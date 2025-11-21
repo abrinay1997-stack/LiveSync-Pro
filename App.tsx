@@ -1,15 +1,15 @@
-
 import React, { useState, useCallback, useEffect } from 'react';
-import { Activity, Plus, Trash2, Sparkles, Box, Settings, Ruler, AlertTriangle, ChevronDown, ChevronUp, ArrowLeft, Calculator, Waves, AudioWaveform, Zap, Info, MousePointerClick, HelpCircle, LogOut, Speaker, ShieldCheck, CheckSquare, Gauge, GitMerge, Network, Home, Cuboid } from 'lucide-react';
+import { Activity, Plus, Trash2, Box, Settings, Ruler, AlertTriangle, ChevronDown, ArrowLeft, Calculator, Waves, AudioWaveform, Zap, HelpCircle, LogOut, Speaker, ShieldCheck, CheckSquare, Network, Home, Cuboid, FileDown, ClipboardCopy, CheckCircle2 } from 'lucide-react';
 import { AppState, Tab, DelayTower, CalculationResult } from './types';
 import { SPEAKER_MODELS } from './constants';
 import { EnvironmentalControls } from './components/EnvironmentalControls';
 import { ResultsVisualizer } from './components/ResultsVisualizer';
 import { Visualizer3D } from './components/Visualizer3D';
 import { calculatePhysics, calculateAtmosphericLoss, calculateAcousticAnalysis, generateLogisticsReport, calculateTemporalDrift, calculateGainShading, calculateSubPolarity } from './utils/physics';
-import { analyzeSystem } from './services/geminiService';
 import { HelpModal, HelpTrigger, HelpTopicKey } from './components/HelpSystem';
 import { AccessGate } from './components/AccessGate';
+import jsPDF from 'jspdf';
+import autoTable from 'jspdf-autotable';
 
 const DEFAULT_STATE: AppState = {
   temperature: 20,
@@ -85,28 +85,28 @@ const AccordionSection: React.FC<{
       {/* Active Indicator Line */}
       <div className={`absolute left-0 top-0 bottom-0 w-1.5 transition-all duration-500 ${isOpen ? 'bg-cyan-500 shadow-[0_0_15px_#06b6d4]' : 'bg-transparent'}`} />
       
-      <div className="px-6 py-5 flex items-center justify-between cursor-pointer" onClick={onToggle}>
-        <div className="flex items-center gap-5 z-10">
-          <div className={`p-3 rounded-2xl transition-all duration-500 ${isOpen ? 'bg-cyan-500/20 text-cyan-300 shadow-[0_0_20px_rgba(6,182,212,0.2)]' : 'bg-white/5 text-slate-500 group-hover:text-slate-300'}`}>
+      <div className="px-5 md:px-6 py-5 flex items-center justify-between cursor-pointer" onClick={onToggle}>
+        <div className="flex items-center gap-4 md:gap-5 z-10 overflow-hidden">
+          <div className={`p-3 rounded-2xl transition-all duration-500 shrink-0 ${isOpen ? 'bg-cyan-500/20 text-cyan-300 shadow-[0_0_20px_rgba(6,182,212,0.2)]' : 'bg-white/5 text-slate-500 group-hover:text-slate-300'}`}>
             {icon}
           </div>
-          <div className="text-left">
-            <h3 className={`text-lg md:text-xl font-bold tracking-tight transition-colors duration-300 ${isOpen ? 'text-white' : 'text-slate-400 group-hover:text-white'}`}>
+          <div className="text-left min-w-0">
+            <h3 className={`text-base md:text-xl font-bold tracking-tight transition-colors duration-300 truncate ${isOpen ? 'text-white' : 'text-slate-400 group-hover:text-white'}`}>
               {title}
             </h3>
-            {subTitle && <p className="text-[10px] text-slate-500 font-medium tracking-widest uppercase mt-0.5">{subTitle}</p>}
+            {subTitle && <p className="text-[9px] md:text-[10px] text-slate-500 font-medium tracking-widest uppercase mt-0.5 truncate">{subTitle}</p>}
           </div>
           {onOpenHelp && (
              <button 
                onClick={(e) => { e.stopPropagation(); onOpenHelp(); }}
-               className="ml-2 p-2 text-slate-500 hover:text-cyan-400 hover:bg-cyan-500/10 rounded-full transition-all"
+               className="ml-2 p-2 text-slate-500 hover:text-cyan-400 hover:bg-cyan-500/10 rounded-full transition-all shrink-0"
                title="Ver Ayuda"
              >
                 <HelpCircle size={18} />
              </button>
           )}
         </div>
-        <div className={`transform transition-transform duration-500 ${isOpen ? 'rotate-180 text-cyan-400 drop-shadow-[0_0_10px_rgba(6,182,212,0.5)]' : 'text-slate-600'}`}>
+        <div className={`transform transition-transform duration-500 shrink-0 ml-2 ${isOpen ? 'rotate-180 text-cyan-400 drop-shadow-[0_0_10px_rgba(6,182,212,0.5)]' : 'text-slate-600'}`}>
           <ChevronDown size={20} />
         </div>
       </div>
@@ -114,7 +114,7 @@ const AccordionSection: React.FC<{
     
     <div className={`grid transition-[grid-template-rows] duration-500 ease-[cubic-bezier(0.4,0,0.2,1)] ${isOpen ? 'grid-rows-[1fr] mt-4' : 'grid-rows-[0fr]'}`}>
       <div className="overflow-hidden">
-        <div className="p-6 md:p-8 bg-slate-950/40 border border-white/10 rounded-3xl backdrop-blur-xl shadow-2xl">
+        <div className="p-5 md:p-8 bg-slate-950/40 border border-white/10 rounded-3xl backdrop-blur-xl shadow-2xl">
           {children}
         </div>
       </div>
@@ -133,10 +133,11 @@ const InputGroup = ({ label, icon, children, error }: { label: string, icon?: Re
   </div>
 );
 
+// UX FIX: Text-base on mobile prevents iOS zoom. Text-sm on desktop looks cleaner.
 const StyledInput = (props: React.InputHTMLAttributes<HTMLInputElement>) => (
   <input 
     {...props}
-    className={`w-full bg-black/20 border border-white/10 text-slate-200 text-sm rounded-xl px-4 py-3.5 outline-none transition-all duration-300 
+    className={`w-full bg-black/20 border border-white/10 text-slate-200 text-base md:text-sm rounded-xl px-4 py-3.5 outline-none transition-all duration-300 
       focus:bg-slate-900/60 focus:border-cyan-500/50 focus:shadow-[0_0_20px_rgba(6,182,212,0.1)] 
       placeholder:text-slate-700 hover:border-white/20 hover:bg-black/30 ${props.className}`}
   />
@@ -146,7 +147,7 @@ const StyledSelect = (props: React.SelectHTMLAttributes<HTMLSelectElement>) => (
   <div className="relative">
     <select 
       {...props}
-      className={`w-full appearance-none bg-black/20 border border-white/10 text-slate-200 text-sm rounded-xl px-4 py-3.5 outline-none transition-all duration-300 
+      className={`w-full appearance-none bg-black/20 border border-white/10 text-slate-200 text-base md:text-sm rounded-xl px-4 py-3.5 outline-none transition-all duration-300 
         focus:bg-slate-900/60 focus:border-cyan-500/50 focus:shadow-[0_0_20px_rgba(6,182,212,0.1)] 
         hover:border-white/20 hover:bg-black/30 cursor-pointer ${props.className}`}
     >
@@ -185,9 +186,9 @@ const App: React.FC = () => {
   const [result, setResult] = useState<CalculationResult | null>(null);
   const [view, setView] = useState<'input' | 'results'>('input');
   const [openSections, setOpenSections] = useState<string[]>(['env', 'main']);
-  const [isAnalyzing, setIsAnalyzing] = useState(false);
-  const [aiAnalysis, setAiAnalysis] = useState<string | null>(null);
-  const [show3D, setShow3D] = useState(false); // New 3D Toggle
+  const [show3D, setShow3D] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const [generatingPdf, setGeneratingPdf] = useState(false);
   
   // HELP SYSTEM STATE
   const [helpOpen, setHelpOpen] = useState(false);
@@ -236,7 +237,6 @@ const App: React.FC = () => {
 
   const updateState = (updates: Partial<AppState>) => {
     setState(prev => ({ ...prev, ...updates }));
-    setAiAnalysis(null);
   };
   
   const updateRoom = (updates: Partial<AppState['roomDimensions']>) => {
@@ -395,12 +395,365 @@ const App: React.FC = () => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, [state]);
 
-  const handleAIAnalysis = async () => {
+  // --- REPORT GENERATION LOGIC (Moved from Visualizer) ---
+
+  const handleDownloadPDF = () => {
     if (!result) return;
-    setIsAnalyzing(true);
-    const analysis = await analyzeSystem(state, result);
-    setAiAnalysis(analysis);
-    setIsAnalyzing(false);
+    setGeneratingPdf(true);
+    const { acousticAnalysis, logistics } = result;
+    const { arrayCoupling } = acousticAnalysis;
+    const doc = new jsPDF();
+    const stageHalfW = state.stageWidth / 2;
+    const date = new Date().toLocaleString();
+    
+    // Brand Colors
+    const CYAN = [6, 182, 212];
+    const DARK = [15, 23, 42];
+    
+    // --- PAGE 1: COVER & DESIGN GEOMETRY ---
+    
+    // Header
+    doc.setFillColor(DARK[0], DARK[1], DARK[2]);
+    doc.rect(0, 0, 210, 40, 'F');
+    doc.setFontSize(24);
+    doc.setTextColor(255, 255, 255);
+    doc.text("LIVESYNC PRO", 14, 20);
+    doc.setFontSize(10);
+    doc.setTextColor(CYAN[0], CYAN[1], CYAN[2]);
+    doc.text("MASTER ENGINEERING REPORT", 14, 28);
+    
+    doc.setFontSize(10);
+    doc.setTextColor(150, 150, 150);
+    doc.text(`Fecha: ${date}`, 195, 20, { align: 'right' });
+    
+    // 1. Environment
+    doc.setTextColor(0, 0, 0);
+    doc.setFontSize(14);
+    doc.text("1. ENTORNO Y ATMÓSFERA", 14, 55);
+    doc.setLineWidth(0.5);
+    doc.setDrawColor(CYAN[0], CYAN[1], CYAN[2]);
+    doc.line(14, 58, 100, 58);
+    
+    doc.setFontSize(10);
+    const envData = [
+        [`Temperatura: ${state.temperature}°C`, `Velocidad Sonido: ${result.soundSpeed.toFixed(2)} m/s`],
+        [`Humedad: ${state.humidity}%`, `Presión: ${(101.325 * Math.pow(1 - 2.25577e-5 * state.altitude, 5.25588)).toFixed(1)} kPa`],
+        [`Viento: ${state.windSpeed} m/s (${state.windDirection}°)`, `Haas Offset: ${state.precedenceMs} ms`]
+    ];
+    autoTable(doc, {
+        startY: 65,
+        head: [],
+        body: envData,
+        theme: 'plain',
+        styles: { fontSize: 10, cellPadding: 1 },
+        columnStyles: { 0: { cellWidth: 80 }, 1: { cellWidth: 80 } }
+    });
+    
+    // 2. System Geometry (3D)
+    const startYGeo = (doc as any).lastAutoTable.finalY + 20;
+    doc.setFontSize(14);
+    doc.text("2. GEOMETRÍA DEL SISTEMA (3D)", 14, startYGeo);
+    doc.line(14, startYGeo + 3, 100, startYGeo + 3);
+    
+    const mainData = [
+        ["SISTEMA PRINCIPAL (MAIN PA)", ""],
+        ["Configuración:", `${state.mainPASetup.toUpperCase()} (${state.paBoxCount} cajas/lado)`],
+        ["Modelo:", state.paModel],
+        ["Altura (Trim):", `+${state.paHeight.toFixed(2)}m`],
+        ["Coordenadas X:", `±${stageHalfW.toFixed(2)}m`],
+        ["Fingerprint Score:", `${arrayCoupling?.score}% (${arrayCoupling?.recommendation.substring(0, 50)}...)`]
+    ];
+    
+    const subData = [
+        ["DISEÑO DE SUBGRAVES", ""],
+        ["Modelo:", `${state.subModel} (${state.subBoxCount} total)`],
+        ["Modo:", state.subArrayMode.toUpperCase()],
+        ["Posición Z (Offset):", `+${state.subDistance.toFixed(2)}m`],
+        ["Alineación:", `${result.subAlignmentDelay.toFixed(2)}ms ${result.subPolarityInvert ? '(INVERT Ø)' : ''}`],
+        ["Separación Física Req:", acousticAnalysis.subArrayStats ? `${acousticAnalysis.subArrayStats.requiredSpacing.toFixed(2)}m` : "N/A"]
+    ];
+    
+    autoTable(doc, {
+        startY: startYGeo + 10,
+        body: [...mainData, ["", ""], ...subData],
+        theme: 'striped',
+        headStyles: { fillColor: DARK },
+        styles: { fontSize: 9 },
+        columnStyles: { 0: { fontStyle: 'bold', cellWidth: 60 } }
+    });
+    
+    // Tower Geometry
+    const towerGeoData = result.towers.filter(t => !t.id.includes('Main')).map(t => {
+         const src = state.towers.find(st => st.id === t.id);
+         return [t.id, `${src?.count}x ${src?.model}`, `${t.distanceMeters.toFixed(1)}m`, `+${src?.height}m`, `${t.slantDistanceMeters.toFixed(1)}m`];
+    });
+    
+    if (towerGeoData.length > 0) {
+        autoTable(doc, {
+            startY: (doc as any).lastAutoTable.finalY + 10,
+            head: [['Torre ID', 'Config', 'Distancia Z', 'Altura Rel Y', 'Hipotenusa']],
+            body: towerGeoData,
+            theme: 'grid',
+            headStyles: { fillColor: [80, 80, 80] },
+            styles: { fontSize: 9 }
+        });
+    }
+    
+    // --- PAGE 2: ALIGNMENT & EQ ---
+    doc.addPage();
+    doc.setFontSize(14);
+    doc.text("3. ALINEACIÓN Y EQ ATMOSFÉRICA", 14, 20);
+    doc.line(14, 23, 100, 23);
+    
+    const alignBody = result.towers.map(t => [
+        t.id,
+        `${t.delayTime.toFixed(2)} ms`,
+        t.gainTrim > 0 ? 'MAX (0dB)' : `${t.gainTrim.toFixed(1)} dB`,
+        `${t.splAtTarget.toFixed(1)} dB`,
+        (t.headroomWarning ? 'LOW HEADROOM' : 'OK')
+    ]);
+    
+    autoTable(doc, {
+        startY: 30,
+        head: [['Zona', 'Delay Time', 'Gain Trim', 'SPL Pred', 'Status']],
+        body: alignBody,
+        theme: 'grid',
+        headStyles: { fillColor: CYAN, textColor: [0,0,0] },
+        styles: { fontSize: 10, halign: 'center' },
+        columnStyles: { 0: { halign: 'left', fontStyle: 'bold' } }
+    });
+    
+    // EQ Matrix
+    doc.text("Compensación HF (Pérdida de Aire)", 14, (doc as any).lastAutoTable.finalY + 20);
+    
+    const freqs = [1000, 2000, 4000, 8000, 12000, 16000];
+    const eqHeader = ['Torre', ...freqs.map(f => f >= 1000 ? `${f/1000}k` : `${f}`)];
+    const eqRows = result.towers.filter(t => !t.id.includes('Main')).map(t => {
+        return [t.id, ...freqs.map(f => `+${t.atmosphericLoss[f]?.toFixed(1)}`)];
+    });
+    
+    autoTable(doc, {
+        startY: (doc as any).lastAutoTable.finalY + 25,
+        head: [eqHeader],
+        body: eqRows,
+        theme: 'grid',
+        styles: { fontSize: 9, halign: 'center' },
+        headStyles: { fillColor: [255, 0, 255] } // Magenta for EQ
+    });
+    
+    doc.setFontSize(10);
+    doc.text(`Coherencia Predicha: ${(acousticAnalysis.predictedCoherence * 100).toFixed(0)}% ${acousticAnalysis.predictedCoherence < 0.5 ? '(CRÍTICO: Viento/Distancia)' : ''}`, 14, (doc as any).lastAutoTable.finalY + 15);
+    
+    // --- PAGE 3: INFRASTRUCTURE ---
+    doc.addPage();
+    doc.setFontSize(14);
+    doc.text("4. INGENIERÍA ELÉCTRICA Y SEGURIDAD", 14, 20);
+    doc.line(14, 23, 100, 23);
+    
+    const powerData = [
+        ["Voltaje:", `${logistics.powerAnalysis.voltage}V (${logistics.powerAnalysis.phase === 'three' ? 'Trifásica' : 'Mono'})`],
+        ["Consumo Total:", `${logistics.powerAnalysis.totalAmps} Amperios`],
+        ["Generador:", logistics.powerAnalysis.generatorRecommend],
+        ["Tierra Física:", logistics.powerAnalysis.groundWarning ? "⚠️ NO DETECTADA" : "✅ OK"],
+        ["Balance L1/L2/L3:", `${logistics.powerAnalysis.phaseLoad.l1}A / ${logistics.powerAnalysis.phaseLoad.l2}A / ${logistics.powerAnalysis.phaseLoad.l3}A`],
+        ["Neutro:", `${logistics.powerAnalysis.phaseLoad.neutral}A ${!logistics.powerAnalysis.phaseBalanced ? '(DESBALANCEADO)' : ''}`]
+    ];
+    
+    autoTable(doc, {
+        startY: 30,
+        body: powerData,
+        theme: 'plain',
+        styles: { fontSize: 11 },
+        columnStyles: { 0: { fontStyle: 'bold', cellWidth: 50 } }
+    });
+    
+    doc.text("Rigging y Carga", 14, (doc as any).lastAutoTable.finalY + 15);
+    const riggingData = [
+        ["Peso Total Sistema:", `${logistics.totalWeight} kg`],
+        ["Peso por Array Main:", `${logistics.riggingAnalysis.weightPerMainArray} kg`],
+        ["Carga por Punto:", `${logistics.riggingAnalysis.loadPerPoint} kg`],
+        ["Capacidad (SWL):", `${logistics.riggingAnalysis.capacityPerPoint} kg`],
+        ["Safety Status:", logistics.riggingAnalysis.safetyStatus.toUpperCase()]
+    ];
+     autoTable(doc, {
+        startY: (doc as any).lastAutoTable.finalY + 20,
+        body: riggingData,
+        theme: 'plain',
+        styles: { fontSize: 10 }
+    });
+
+    doc.text("Red de Audio (Digital)", 14, (doc as any).lastAutoTable.finalY + 15);
+     const networkData = [
+        ["Protocolo:", state.networkConfig.protocol.toUpperCase()],
+        ["Formato:", `${state.networkConfig.sampleRate/1000}kHz / ${state.networkConfig.bitDepth}bit`],
+        ["Ancho de Banda:", `${logistics.networkAnalysis.bandwidthMbps} Mbps`],
+        ["Estado Enlace:", logistics.networkAnalysis.linkStatus]
+    ];
+     autoTable(doc, {
+        startY: (doc as any).lastAutoTable.finalY + 20,
+        body: networkData,
+        theme: 'plain',
+        styles: { fontSize: 10 }
+    });
+    
+    // --- PAGE 4: PATCH LIST ---
+    doc.addPage();
+    doc.setFontSize(14);
+    doc.text("5. LISTA DE PATCH (AUTOMÁTICA)", 14, 20);
+    doc.line(14, 23, 100, 23);
+    
+    const patchRows = logistics.patchList.map(p => [p.zone, p.ampId, p.channel, p.device]);
+    
+    autoTable(doc, {
+        startY: 30,
+        head: [['Zona', 'Amplificador', 'CH', 'Carga (Device)']],
+        body: patchRows,
+        theme: 'striped',
+        headStyles: { fillColor: DARK },
+        styles: { fontSize: 9 }
+    });
+    
+    // Save
+    doc.save('LiveSyncPro_MasterReport.pdf');
+    setGeneratingPdf(false);
+  };
+
+  const handleCopyReport = () => {
+    if (!result) return;
+    const { acousticAnalysis, logistics } = result;
+    const { arrayCoupling } = acousticAnalysis;
+    const date = new Date().toLocaleString();
+    const stageHalfW = state.stageWidth / 2;
+    const freqs = [500, 1000, 2000, 4000, 8000, 12000, 16000];
+
+    // Build EQ Matrix String
+    let eqTable = "Frecuencia |";
+    result.towers.filter(t => !t.id.includes('Main')).forEach(t => { eqTable += ` ${t.id.padEnd(12)} |` });
+    eqTable += "\n" + "-".repeat(eqTable.length) + "\n";
+    
+    freqs.forEach(f => {
+        eqTable += `${(f >= 1000 ? f/1000 + 'kHz' : f + 'Hz').padEnd(10)} |`;
+        result.towers.filter(t => !t.id.includes('Main')).forEach(t => {
+            const val = `+${t.atmosphericLoss[f]?.toFixed(1)}dB`;
+            eqTable += ` ${val.padEnd(12)} |`;
+        });
+        eqTable += "\n";
+    });
+
+    // Build Patch List String
+    let patchText = "Zona".padEnd(20) + " | " + "Amp ID".padEnd(10) + " | " + "CH".padEnd(4) + " | " + "Carga (Device)\n";
+    patchText += "-".repeat(60) + "\n";
+    logistics.patchList.forEach(p => {
+        patchText += `${p.zone.padEnd(20)} | ${p.ampId.padEnd(10)} | ${p.channel.padEnd(4)} | ${p.device}\n`;
+    });
+
+    const text = `
+LIVE SYNC PRO - REPORTE MAESTRO DE INGENIERÍA
+Generado: ${date}
+================================================
+
+SECCIÓN 1: DISEÑO Y GEOMETRÍA 3D
+------------------------------------------------
+SISTEMA PRINCIPAL (MAIN PA):
+- Configuración: ${state.mainPASetup.toUpperCase()} (${state.paBoxCount} cajas por lado)
+- Modelo: ${state.paModel}
+- Altura Trim: +${state.paHeight.toFixed(2)}m
+- Coordenadas X: ±${stageHalfW.toFixed(2)}m (Desde centro)
+- Ángulos Splay: ${state.splayAngles || "No definidos"}
+- Salud del Arreglo (Fingerprint): ${arrayCoupling?.score}% (${arrayCoupling?.recommendation})
+
+DISEÑO DE SUBGRAVES:
+- Modelo: ${state.subModel} (Total: ${state.subBoxCount})
+- Modo: ${state.subArrayMode.toUpperCase()}
+- Distancia Offset Z: +${state.subDistance.toFixed(2)}m
+- Polaridad: ${result.subPolarityInvert ? 'INVERTIDA (Ø)' : 'NORMAL'}
+- Delay de Alineación (Time Align): ${result.subAlignmentDelay.toFixed(2)}ms
+${acousticAnalysis.subArrayStats ? `
+DETALLE ARREGLO SUBS (${state.subArrayMode.toUpperCase()}):
+- Separación Física Requerida: ${acousticAnalysis.subArrayStats.requiredSpacing.toFixed(2)}m
+- Delay Electrónico (Back/Rear): ${acousticAnalysis.subArrayStats.requiredDelay.toFixed(2)}ms
+- Rechazo Trasero Estimado: -${acousticAnalysis.subArrayStats.rearRejectionDB}dB
+` : ''}
+
+ZONAS DE DELAY Y POSICIONAMIENTO:
+${result.towers.filter(t => !t.id.includes('Main')).map(t => {
+    const src = state.towers.find(st => st.id === t.id);
+    if (!src) return '';
+    return `[${t.id}]
+  - Config: ${src.count}x Torres (${src.model})
+  - Distancia (Z): ${t.distanceMeters.toFixed(1)}m
+  - Altura Relativa (Y): ${src.height}m
+  - Hipotenusa Real: ${t.slantDistanceMeters.toFixed(1)}m`;
+}).join('\n')}
+
+SECCIÓN 2: DATOS DE ALINEACIÓN & DSP
+------------------------------------------------
+ENTORNO:
+- Temp: ${state.temperature}°C | Humedad: ${state.humidity}% | Presión: ${(101.325 * Math.pow(1 - 2.25577e-5 * state.altitude, 5.25588)).toFixed(1)} kPa
+- Velocidad Sonido: ${result.soundSpeed.toFixed(1)} m/s
+- Offset Psicoacústico (Haas): ${state.precedenceMs}ms
+
+TIEMPOS DE DELAY Y NIVELES:
+${result.towers.map(t => `  > ${t.id}: Delay ${t.delayTime.toFixed(2)}ms | Gain Trim ${t.gainTrim.toFixed(1)}dB | SPL Pred: ${t.splAtTarget.toFixed(1)}dB`).join('\n')}
+
+CORRECCIÓN ATMOSFÉRICA (EQ DE AIRE):
+Coherencia Predicha: ${(acousticAnalysis.predictedCoherence * 100).toFixed(0)}% ${acousticAnalysis.predictedCoherence < 0.5 ? '(CRÍTICO: Viento alto)' : '(Estable)'}
+
+${eqTable}
+
+SECCIÓN 3: INGENIERÍA ELÉCTRICA & REDES
+------------------------------------------------
+ANÁLISIS DE POTENCIA:
+- Voltaje: ${logistics.powerAnalysis.voltage}V (${logistics.powerAnalysis.phase === 'three' ? 'Trifásica' : 'Monofásica'})
+- Consumo Total Estimado: ${logistics.powerAnalysis.totalAmps} Amperios
+- Generador Recomendado: ${logistics.powerAnalysis.generatorRecommend}
+- Factor de Potencia (PFC): ${logistics.powerAnalysis.powerFactorUsed}
+- Tierra Física: ${logistics.powerAnalysis.groundWarning ? '⚠️ NO DETECTADA' : '✅ OK'}
+
+BALANCEO DE FASES (ESTIMADO):
+- L1: ${logistics.powerAnalysis.phaseLoad.l1}A
+- L2: ${logistics.powerAnalysis.phaseLoad.l2}A
+- L3: ${logistics.powerAnalysis.phaseLoad.l3}A
+- Neutro: ${logistics.powerAnalysis.phaseLoad.neutral}A ${!logistics.powerAnalysis.phaseBalanced ? '(⚠️ DESBALANCE ALTO)' : ''}
+
+CABLEADO Y AMPLIFICACIÓN:
+- Caída de Voltaje (Speaker Line): ${logistics.electricalAnalysis.voltageDropPct.toFixed(2)}%
+- Damping Factor Efectivo: ${logistics.electricalAnalysis.effectiveDampingFactor.toFixed(0)} ${logistics.electricalAnalysis.status === 'critical' ? '(CRÍTICO: Bajos fangosos)' : ''}
+
+RED DE AUDIO (DIGITAL):
+- Protocolo: ${state.networkConfig.protocol.toUpperCase()}
+- Formato: ${state.networkConfig.sampleRate/1000}kHz / ${state.networkConfig.bitDepth}bit
+- Ancho de Banda: ${logistics.networkAnalysis.bandwidthMbps} Mbps
+- Status Enlace: ${logistics.networkAnalysis.linkStatus}
+
+SECCIÓN 4: LOGÍSTICA & RIGGING
+------------------------------------------------
+RESUMEN DE CARGA:
+- Peso Total Sistema: ${logistics.totalWeight} kg
+- Total Cajas: ${logistics.totalBoxes}
+- Amplificadores Totales: ${logistics.amplifiers}
+
+SEGURIDAD ESTRUCTURAL (POR ARRAY MAIN):
+- Peso por Array: ${logistics.riggingAnalysis.weightPerMainArray} kg
+- Puntos de Colgado: ${state.riggingPointsPerArray}
+- Carga por Punto: ${logistics.riggingAnalysis.loadPerPoint} kg
+- Capacidad (SWL): ${logistics.riggingAnalysis.capacityPerPoint} kg
+- Margen de Seguridad: ${logistics.riggingAnalysis.safetyMargin.toFixed(1)}% utilizado
+- Status: ${logistics.riggingAnalysis.safetyStatus.toUpperCase()}
+
+SECCIÓN 5: PATCH LIST (RUTEO AUTOMÁTICO)
+------------------------------------------------
+${patchText}
+
+Aviso Legal
+ESTOS DATOS SON ESTIMACIONES MATEMÁTICAS PARA ASISTENCIA EN CAMPO.
+NO SUSTITUYEN PLANOS DE INGENIERÍA ESTRUCTURAL NI SIMULACIÓN ACÚSTICA 3D DEL FABRICANTE.
+    `.trim();
+
+    navigator.clipboard.writeText(text).then(() => {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    });
   };
 
   // --- ACCESS CONTROL ---
@@ -420,9 +773,9 @@ const App: React.FC = () => {
 
       {/* Header */}
       <header className="sticky top-0 z-50 backdrop-blur-2xl bg-slate-950/60 border-b border-white/5 shadow-2xl">
-        <div className="max-w-6xl mx-auto px-6 py-4 flex items-center justify-between">
-          <div className="flex items-center gap-4">
-            <div className="relative w-10 h-10 group cursor-pointer">
+        <div className="max-w-6xl mx-auto px-4 md:px-6 py-4 flex items-center justify-between">
+          <div className="flex items-center gap-3 md:gap-4">
+            <div className="relative w-8 h-8 md:w-10 md:h-10 group cursor-pointer">
                 <div className="absolute inset-0 bg-cyan-500/20 rounded-xl rotate-3 transition-transform group-hover:rotate-6"></div>
                 <img 
                   alt="Logo" 
@@ -431,12 +784,12 @@ const App: React.FC = () => {
                 />
             </div>
             <div>
-              <h1 className="text-2xl font-bold text-white tracking-tight leading-none">LiveSync <span className="text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 to-purple-400">Pro</span></h1>
-              <p className="text-[9px] text-slate-400 font-bold tracking-[0.3em] uppercase mt-1">System Alignment Engine</p>
+              <h1 className="text-lg md:text-2xl font-bold text-white tracking-tight leading-none">LiveSync <span className="text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 to-purple-400">Pro</span></h1>
+              <p className="text-[8px] md:text-[9px] text-slate-400 font-bold tracking-[0.2em] md:tracking-[0.3em] uppercase mt-1">System Alignment Engine</p>
             </div>
           </div>
           
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-3 md:gap-4">
              {/* Global Help Button */}
              <button 
                onClick={() => openHelp('ENV_BASIC')} // Starts with basic intro
@@ -449,7 +802,7 @@ const App: React.FC = () => {
              {view === 'input' && (
                  <button 
                    onClick={resetConfig}
-                   className="p-2.5 rounded-xl text-slate-400 hover:text-white hover:bg-white/10 transition-all border border-transparent"
+                   className="p-2 md:p-2.5 rounded-xl text-slate-400 hover:text-white hover:bg-white/10 transition-all border border-transparent"
                    title="Reiniciar Configuración"
                  >
                    <Trash2 size={18} />
@@ -459,16 +812,16 @@ const App: React.FC = () => {
              {view === 'results' && (
                <button 
                  onClick={() => setView('input')}
-                 className="bg-white/5 hover:bg-white/10 text-slate-300 hover:text-white border border-white/10 hover:border-white/20 px-5 py-2.5 rounded-xl transition-all text-xs font-bold uppercase tracking-wider flex items-center gap-2 backdrop-blur-md"
+                 className="bg-white/5 hover:bg-white/10 text-slate-300 hover:text-white border border-white/10 hover:border-white/20 px-3 py-2 md:px-5 md:py-2.5 rounded-xl transition-all text-[10px] md:text-xs font-bold uppercase tracking-wider flex items-center gap-2 backdrop-blur-md"
                >
-                 <ArrowLeft size={16} /> Configure
+                 <ArrowLeft size={14} /> <span className="hidden md:inline">Configure</span>
                </button>
              )}
 
              {/* Logout Button */}
              <button 
                 onClick={handleLogout}
-                className="p-2.5 rounded-xl text-slate-400 hover:text-red-400 hover:bg-red-500/10 transition-all border border-transparent hover:border-red-500/20"
+                className="p-2 md:p-2.5 rounded-xl text-slate-400 hover:text-red-400 hover:bg-red-500/10 transition-all border border-transparent hover:border-red-500/20"
                 title="Cerrar Sesión"
              >
                 <LogOut size={18} />
@@ -477,14 +830,14 @@ const App: React.FC = () => {
         </div>
       </header>
 
-      <main className="max-w-5xl mx-auto px-6 py-12 relative z-10">
+      <main className="max-w-5xl mx-auto px-4 md:px-6 py-8 md:py-12 relative z-10">
         
         {/* --- CONFIGURATION VIEW --- */}
         {view === 'input' && (
           <div className="animate-in fade-in slide-in-from-bottom-4 duration-700">
-            <div className="text-center mb-16">
-              <h2 className="text-4xl md:text-5xl font-bold text-white mb-6 drop-shadow-2xl tracking-tight">Configuración del Sistema</h2>
-              <p className="text-slate-400 max-w-lg mx-auto text-lg font-light leading-relaxed">
+            <div className="text-center mb-12 md:mb-16">
+              <h2 className="text-3xl md:text-5xl font-bold text-white mb-4 md:mb-6 drop-shadow-2xl tracking-tight">Configuración del Sistema</h2>
+              <p className="text-slate-400 max-w-lg mx-auto text-sm md:text-lg font-light leading-relaxed">
                 Define los parámetros acústicos y mecánicos de tu entorno para un análisis de precisión.
               </p>
             </div>
@@ -559,14 +912,14 @@ const App: React.FC = () => {
             >
                 <div className="space-y-8">
                     {/* Power Section */}
-                    <div className="bg-slate-900/50 rounded-2xl p-6 border border-yellow-500/20">
+                    <div className="bg-slate-900/50 rounded-2xl p-4 md:p-6 border border-yellow-500/20">
                          <div className="flex items-center gap-3 mb-6 border-b border-white/5 pb-3">
                              <div className="p-2 bg-yellow-500/20 rounded-lg text-yellow-400"><Zap size={18}/></div>
                              <div>
                                  <h4 className="text-sm font-bold uppercase text-white tracking-widest">Energía y Factor de Potencia</h4>
                              </div>
                          </div>
-                         <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+                         <div className="grid grid-cols-1 md:grid-cols-3 gap-6 md:gap-8">
                              <InputGroup label="Voltaje (V)">
                                  <StyledSelect value={state.powerVoltage} onChange={(e) => updateState({ powerVoltage: parseInt(e.target.value) })}>
                                      <option value="110">110V - 120V (US/MX)</option>
@@ -600,7 +953,7 @@ const App: React.FC = () => {
                     </div>
 
                     {/* Network Audio Section */}
-                     <div className="bg-slate-900/50 rounded-2xl p-6 border border-cyan-500/20">
+                     <div className="bg-slate-900/50 rounded-2xl p-4 md:p-6 border border-cyan-500/20">
                          <div className="flex items-center gap-3 mb-6 border-b border-white/5 pb-3">
                              <div className="p-2 bg-cyan-500/20 rounded-lg text-cyan-400"><Network size={18}/></div>
                              <div>
@@ -634,7 +987,7 @@ const App: React.FC = () => {
                     </div>
 
                     {/* Rigging Section */}
-                    <div className="bg-slate-900/50 rounded-2xl p-6 border border-red-500/20">
+                    <div className="bg-slate-900/50 rounded-2xl p-4 md:p-6 border border-red-500/20">
                          <div className="flex items-center gap-3 mb-6 border-b border-white/5 pb-3">
                              <div className="p-2 bg-red-500/20 rounded-lg text-red-400"><Activity size={18}/></div>
                              <div>
@@ -642,7 +995,7 @@ const App: React.FC = () => {
                                  <p className="text-[10px] text-slate-500">Límites estructurales del recinto</p>
                              </div>
                          </div>
-                         <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+                         <div className="grid grid-cols-1 md:grid-cols-2 gap-6 md:gap-8">
                              <InputGroup label="Capacidad Máx. por Punto (SWL)">
                                  <div className="relative">
                                     <StyledInput type="number" value={state.riggingCapPerPoint} onChange={(e) => updateState({ riggingCapPerPoint: parseFloat(e.target.value) })} />
@@ -678,8 +1031,8 @@ const App: React.FC = () => {
               onToggle={() => toggleSection('main')}
               onOpenHelp={() => openHelp('SYS_MAIN')}
             >
-               <div className="space-y-10">
-                 <div className="grid grid-cols-1 md:grid-cols-2 gap-10">
+               <div className="space-y-8 md:space-y-10">
+                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6 md:gap-10">
                    <InputGroup label="Configuración" icon={<Settings size={14}/>}>
                      <StyledSelect value={state.mainPASetup} onChange={(e) => updateState({ mainPASetup: e.target.value as any })}>
                        <option value="stereo" className="bg-slate-900 text-slate-200">Stereo (L/R Arrays)</option>
@@ -700,7 +1053,7 @@ const App: React.FC = () => {
                    </InputGroup>
                  </div>
 
-                 <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+                 <div className="grid grid-cols-1 md:grid-cols-3 gap-6 md:gap-8">
                    <InputGroup label="Cajas Main por Lado">
                       <StyledInput type="number" min="1" max="24" value={state.paBoxCount} onChange={e => updateState({paBoxCount: parseInt(e.target.value) || 0})} />
                    </InputGroup>
@@ -713,12 +1066,12 @@ const App: React.FC = () => {
                 </div>
 
                 {/* Subwoofer Section */}
-                <div className="p-6 bg-slate-900/50 border border-purple-500/20 rounded-2xl backdrop-blur-sm">
+                <div className="p-4 md:p-6 bg-slate-900/50 border border-purple-500/20 rounded-2xl backdrop-blur-sm">
                   <div className="flex items-center gap-3 mb-6 border-b border-white/5 pb-2">
                      <div className="p-2 bg-purple-500/20 rounded-lg text-purple-400"><Speaker size={16}/></div>
                      <h4 className="text-xs font-bold uppercase text-slate-300 tracking-widest">Subwoofer Array Designer</h4>
                   </div>
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-6 md:gap-8">
                      <div className="md:col-span-1">
                        <InputGroup label="Modelo de Subwoofer">
                          <StyledSelect value={state.subModel} onChange={(e) => updateState({ subModel: e.target.value })}>
@@ -760,7 +1113,7 @@ const App: React.FC = () => {
                     className={splayMismatch ? "!border-red-500/50 !focus:border-red-500" : ""}
                   />
                   {/* PRO: Auto Splay Buttons */}
-                  <div className="flex items-center gap-2 mt-2">
+                  <div className="flex flex-wrap items-center gap-2 mt-2">
                      <span className="text-[10px] text-slate-500 font-bold uppercase tracking-wider">Presets Rápidos:</span>
                      <button onClick={() => applySplayPreset('Linear')} className="text-[10px] bg-white/5 hover:bg-white/10 border border-white/10 px-2 py-1 rounded text-slate-400 hover:text-white transition-colors">0° (Tiro Largo)</button>
                      <button onClick={() => applySplayPreset('J')} className="text-[10px] bg-white/5 hover:bg-white/10 border border-white/10 px-2 py-1 rounded text-slate-400 hover:text-white transition-colors">J-Shape</button>
@@ -781,7 +1134,7 @@ const App: React.FC = () => {
               onOpenHelp={() => openHelp('SYS_TARGETS')}
             >
               <div className="space-y-8">
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6 md:gap-8">
                    <InputGroup label="Offset Físico Subs (m)" icon={<ArrowLeft size={14}/>}>
                       <StyledInput type="number" step="0.1" value={state.subDistance} onChange={e => updateState({subDistance: parseFloat(e.target.value)})} />
                       <div className="text-[10px] text-slate-500 mt-1">Distancia física entre Mains y Subs (e.g., Subs delante del escenario).</div>
@@ -799,7 +1152,7 @@ const App: React.FC = () => {
                        </InputGroup>
                    </div>
                 </div>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6 md:gap-8">
                    <InputGroup label="SPL Objetivo (dB)">
                       <StyledInput type="number" value={state.targetSPL} onChange={e => updateState({targetSPL: parseFloat(e.target.value)})} />
                    </InputGroup>
@@ -839,7 +1192,7 @@ const App: React.FC = () => {
 
                 {state.towers.map((tower, index) => (
                   <div key={index} className="bg-black/20 border border-white/5 rounded-2xl p-6 relative group hover:border-white/10 transition-all shadow-inner">
-                     <button onClick={(e) => { e.stopPropagation(); removeTower(index); }} className="absolute top-4 right-4 text-slate-600 hover:text-red-400 transition-colors p-2 hover:bg-red-500/10 rounded-lg">
+                     <button onClick={(e) => { e.stopPropagation(); removeTower(index); }} className="absolute top-4 right-4 text-slate-600 hover:text-red-400 transition-colors p-2 hover:bg-red-500/10 rounded-lg z-10">
                         <Trash2 size={18} />
                      </button>
                      
@@ -848,13 +1201,15 @@ const App: React.FC = () => {
                            <label className="text-[10px] text-slate-500 uppercase font-bold mb-2 block">Nombre</label>
                            <StyledInput value={tower.id} onChange={(e) => updateTower(index, { id: e.target.value })} className="!py-2.5 !text-xs" />
                         </div>
-                        <div className="md:col-span-2">
-                           <label className="text-[10px] text-slate-500 uppercase font-bold mb-2 block">Dist. (m)</label>
-                           <StyledInput type="number" value={tower.distance} onChange={(e) => updateTower(index, { distance: parseFloat(e.target.value) })} className="!py-2.5 !text-xs font-mono text-cyan-400" />
-                        </div>
-                        <div className="md:col-span-2">
-                           <label className="text-[10px] text-slate-500 uppercase font-bold mb-2 block" title="Diferencia de Altura (Altura Torre - Altura PA)">Alt. Rel. (m)</label>
-                           <StyledInput type="number" value={tower.height} onChange={(e) => updateTower(index, { height: parseFloat(e.target.value) })} className="!py-2.5 !text-xs font-mono text-purple-400" placeholder="0" />
+                        <div className="grid grid-cols-2 md:contents gap-4">
+                           <div className="md:col-span-2">
+                              <label className="text-[10px] text-slate-500 uppercase font-bold mb-2 block">Dist. (m)</label>
+                              <StyledInput type="number" value={tower.distance} onChange={(e) => updateTower(index, { distance: parseFloat(e.target.value) })} className="!py-2.5 !text-xs font-mono text-cyan-400" />
+                           </div>
+                           <div className="md:col-span-2">
+                              <label className="text-[10px] text-slate-500 uppercase font-bold mb-2 block" title="Diferencia de Altura (Altura Torre - Altura PA)">Alt. Rel. (m)</label>
+                              <StyledInput type="number" value={tower.height} onChange={(e) => updateTower(index, { height: parseFloat(e.target.value) })} className="!py-2.5 !text-xs font-mono text-purple-400" placeholder="0" />
+                           </div>
                         </div>
                         <div className="md:col-span-3">
                            <label className="text-[10px] text-slate-500 uppercase font-bold mb-2 block">Modelo</label>
@@ -884,14 +1239,14 @@ const App: React.FC = () => {
               </div>
             </AccordionSection>
 
-            {/* Calculate Action */}
-            <div className="mt-20 mb-12 flex justify-center">
+            {/* Calculate Action - Responsive Button Size */}
+            <div className="mt-12 md:mt-20 mb-8 md:mb-12 flex justify-center">
               <button 
                 onClick={calculate}
-                className="group relative bg-cyan-500 hover:bg-cyan-400 text-slate-950 text-lg font-bold py-5 px-20 rounded-2xl transition-all shadow-[0_0_40px_rgba(6,182,212,0.3)] hover:shadow-[0_0_80px_rgba(6,182,212,0.5)] transform hover:-translate-y-1 flex items-center gap-4 overflow-hidden"
+                className="group relative bg-cyan-500 hover:bg-cyan-400 text-slate-950 text-base md:text-lg font-bold py-4 px-8 md:py-5 md:px-20 rounded-2xl transition-all shadow-[0_0_40px_rgba(6,182,212,0.3)] hover:shadow-[0_0_80px_rgba(6,182,212,0.5)] transform hover:-translate-y-1 flex items-center gap-3 md:gap-4 overflow-hidden w-full md:w-auto justify-center"
               >
                 <div className="absolute inset-0 bg-white/30 translate-y-full group-hover:translate-y-0 transition-transform duration-500 skew-y-12"></div>
-                <Calculator size={26} className="relative z-10" /> 
+                <Calculator className="relative z-10 w-[22px] h-[22px] md:w-[26px] md:h-[26px]" /> 
                 <span className="relative z-10 tracking-wide">CALCULAR SISTEMA</span>
               </button>
             </div>
@@ -903,9 +1258,9 @@ const App: React.FC = () => {
           <div className="animate-in slide-in-from-right duration-700">
              
              {/* Results Header Compact - Optimized Size */}
-             <div className="flex flex-col md:flex-row items-center justify-between mb-6 bg-slate-950/40 px-6 py-4 rounded-2xl border border-white/10 backdrop-blur-xl shadow-2xl">
-                <div className="flex items-center gap-4">
-                  <div className="w-10 h-10 bg-gradient-to-br from-cyan-500 to-blue-600 rounded-lg flex items-center justify-center shadow-[0_0_20px_rgba(6,182,212,0.3)]">
+             <div className="flex flex-col md:flex-row items-center justify-between mb-6 bg-slate-950/40 px-4 md:px-6 py-4 rounded-2xl border border-white/10 backdrop-blur-xl shadow-2xl gap-4">
+                <div className="flex items-center gap-4 w-full md:w-auto">
+                  <div className="w-10 h-10 bg-gradient-to-br from-cyan-500 to-blue-600 rounded-lg flex items-center justify-center shadow-[0_0_20px_rgba(6,182,212,0.3)] shrink-0">
                     <Activity className="text-white" size={18} />
                   </div>
                   <div>
@@ -914,25 +1269,32 @@ const App: React.FC = () => {
                   </div>
                 </div>
                 
-                <div className="flex gap-3 mt-3 md:mt-0">
+                {/* Consolidated Action Buttons */}
+                <div className="flex gap-2 md:gap-3 w-full md:w-auto">
                    {/* 3D Toggle Button */}
                    <button 
                     onClick={() => setShow3D(!show3D)}
-                    className={`px-5 py-2 rounded-lg flex items-center gap-2 transition-all font-bold tracking-wide text-[10px] uppercase border ${show3D ? 'bg-cyan-500 text-black border-cyan-500' : 'bg-black/30 text-cyan-400 border-cyan-500/30 hover:border-cyan-500/50'}`}
+                    className={`flex-1 md:flex-none justify-center px-4 py-2 rounded-lg flex items-center gap-2 transition-all font-bold tracking-wide text-[10px] uppercase border ${show3D ? 'bg-cyan-500 text-black border-cyan-500' : 'bg-black/30 text-cyan-400 border-cyan-500/30 hover:border-cyan-500/50'}`}
                    >
-                     <Cuboid size={14} /> {show3D ? 'Ocultar Visualizador 3D' : 'Ver Modelo 3D'}
+                     <Cuboid size={14} /> {show3D ? 'Ocultar 3D' : 'Ver 3D'}
                    </button>
 
-                   {result && (
-                    <button 
-                      onClick={handleAIAnalysis}
-                      disabled={isAnalyzing}
-                      className="bg-purple-500/10 hover:bg-purple-500/20 border border-purple-500/30 text-purple-300 px-5 py-2 rounded-lg flex items-center gap-2 transition-all font-bold hover:shadow-[0_0_15px_rgba(168,85,247,0.2)] backdrop-blur-sm tracking-wide text-[10px] uppercase"
-                    >
-                      <Sparkles size={12} className={isAnalyzing ? "animate-spin" : ""} /> 
-                      {isAnalyzing ? 'AUDITANDO...' : 'AUDITORÍA IA'}
-                    </button>
-                   )}
+                   <button 
+                      onClick={handleCopyReport}
+                      className="flex-1 md:flex-none justify-center flex items-center gap-2 bg-cyan-500/10 hover:bg-cyan-500/20 border border-cyan-500/30 text-cyan-400 px-4 py-2 rounded-lg text-[10px] font-bold uppercase tracking-widest transition-all shadow-[0_0_15px_rgba(6,182,212,0.1)] hover:shadow-[0_0_25px_rgba(6,182,212,0.2)]"
+                   >
+                      {copied ? <CheckCircle2 size={14} className="text-emerald-400"/> : <ClipboardCopy size={14}/>}
+                      {copied ? 'Copiado' : 'Copiar Texto'}
+                   </button>
+                   
+                   <button 
+                      onClick={handleDownloadPDF}
+                      disabled={generatingPdf}
+                      className="flex-1 md:flex-none justify-center flex items-center gap-2 bg-purple-500/10 hover:bg-purple-500/20 border border-purple-500/30 text-purple-300 px-4 py-2 rounded-lg text-[10px] font-bold uppercase tracking-widest transition-all shadow-[0_0_15px_rgba(168,85,247,0.1)] hover:shadow-[0_0_25px_rgba(168,85,247,0.2)]"
+                   >
+                      <FileDown size={14}/>
+                      {generatingPdf ? '...' : 'PDF'}
+                   </button>
                 </div>
              </div>
 
@@ -942,24 +1304,11 @@ const App: React.FC = () => {
                     <div className="bg-slate-950/40 backdrop-blur-xl rounded-3xl border border-cyan-500/30 p-1 shadow-[0_0_40px_rgba(6,182,212,0.05)]">
                        <Visualizer3D state={state} />
                     </div>
-                    <div className="text-center mt-2 text-[10px] text-slate-500 uppercase font-bold tracking-widest">
+                    <div className="text-center mt-2 text-[9px] md:text-[10px] text-slate-500 uppercase font-bold tracking-widest">
                        Visualización Geométrica (Click + Arrastrar para rotar)
                     </div>
                  </div>
              )}
-
-             {aiAnalysis && (
-              <div className="mb-10 bg-slate-950/40 border border-purple-500/30 rounded-3xl p-10 shadow-2xl animate-in fade-in slide-in-from-top-4 duration-700 backdrop-blur-xl relative overflow-hidden">
-                 <div className="absolute -top-10 -right-10 p-10 opacity-20 bg-purple-500 blur-[100px] rounded-full w-64 h-64 pointer-events-none"></div>
-                 <h3 className="text-purple-300 font-bold mb-6 flex items-center gap-3 text-xl border-b border-white/5 pb-6">
-                   <div className="bg-purple-500/20 p-2.5 rounded-xl shadow-[0_0_15px_rgba(168,85,247,0.2)]"><Sparkles size={22} /></div> 
-                   Análisis Inteligente Gemini
-                 </h3>
-                 <div className="prose prose-invert prose-sm max-w-none text-slate-300 leading-relaxed font-light tracking-wide">
-                    <div dangerouslySetInnerHTML={{ __html: aiAnalysis.replace(/\n/g, '<br/>').replace(/\*\*(.*?)\*\*/g, '<strong class="text-purple-200 font-bold text-base">$1</strong>') }} />
-                 </div>
-              </div>
-            )}
 
             <ResultsVisualizer result={result} state={state} onOpenHelp={openHelp} />
 

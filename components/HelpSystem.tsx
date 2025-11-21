@@ -8,7 +8,10 @@ export type HelpTopicKey =
   | 'DELAY_THEORY' | 'DELAY_GAIN'
   | 'RES_ALIGNMENT' | 'RES_EQ' | 'RES_PHYSICS' | 'RES_LOGISTICS'
   | 'RES_POWER_ALLEY' | 'RES_ARRAY_LIMIT' | 'RES_SUB_ALIGN' | 'RES_GROUND'
-  | 'RES_CABLE' | 'RES_WEIGHT';
+  | 'RES_CABLE' | 'RES_WEIGHT'
+  // NEW KEYS
+  | 'RES_PATCH' | 'RES_NETWORK' | 'RES_POWER_DIST' 
+  | 'RES_REAR_REJECTION' | 'RES_SUB_SPL' | 'RES_ARRAY_MODE' | 'RES_FINGERPRINT';
 
 interface HelpContent {
   title: string;
@@ -124,6 +127,47 @@ export const HELP_DB: Record<HelpTopicKey, HelpContent> = {
     title: "Peso Total (Total Weight)",
     basic: "El peso total aproximado que colgarás del techo o estructura. Incluye altavoces, bumpers (marcos de metal) y cables gordos.",
     advanced: "Estimación de carga estática para Rigging. Incluye el peso de las cajas (según modelo), Bumpers (Top Grid) y un estimado de cableado (Socapex 2.5mm² + Speaker Cable pesa aprox 0.5kg/m). No incluye carga dinámica de motores en movimiento. Verifique siempre con un ingeniero estructural.",
+  },
+  // --- NEW TOPICS ---
+  RES_PATCH: {
+      title: "Patch & Routing Automático",
+      basic: "Lista automática que te dice qué caja conectar a qué amplificador. Organiza tu sistema por zonas (Main L, Main R, Subs, Delays).",
+      advanced: "El algoritmo distribuye la carga basándose en amplificadores estándar de 4 canales. Agrupa cajas en paralelo (máximo 3 por canal) para optimizar la impedancia de carga (2.7Ω - 4Ω) y el uso de recursos DSP. Genera etiquetas lógicas para el parcheo físico.",
+      proTip: "Copie esta lista en la sección 'Notas' de su procesador Lake/Galaxy para tener referencia rápida en caso de fallas."
+  },
+  RES_NETWORK: {
+      title: "Network Audio (Dante/AVB)",
+      basic: "¿Aguantará mi cable de red? Calcula si estás saturando la conexión digital de audio.",
+      advanced: "Calcula el ancho de banda (Mbps) = Fs * BitDepth * ChCount + Overhead de protocolo (aprox 20%). Advierte si el flujo supera los 100Mbps (Fast Ethernet) requiriendo Gigabit Switches. Es vital para evitar 'drops' de audio en sistemas grandes.",
+      proTip: "Siempre use switches Gigabit Gestionados con QoS (Quality of Service) activado para priorizar los paquetes PTP (reloj)."
+  },
+  RES_POWER_DIST: {
+      title: "Power Distro & Fases",
+      basic: "Cálculo de consumo eléctrico. Te dice si necesitas un generador trifásico y cómo repartir los amplificadores para no quemar nada.",
+      advanced: "Utiliza la Ley de Watt (P=IV) y factor de potencia (PFC) para estimar amperaje. Simula el balanceo de cargas en un sistema trifásico (L1/L2/L3) y calcula la corriente de retorno por el Neutro. Un Neutro sobrecargado es la causa #1 de fallas catastróficas por voltaje flotante.",
+      proTip: "Mantenga el desbalance entre fases por debajo del 20% para minimizar la corriente en el neutro y reducir el 'hum' de inducción."
+  },
+  RES_REAR_REJECTION: {
+      title: "Rechazo Trasero (Rear Rejection)",
+      basic: "Cuánto silencio logras en el escenario detrás de los subwoofers. Vital para que el baterista no sufra y los micrófonos no se acoplen.",
+      advanced: "Es la diferencia de SPL entre el frente y la parte trasera del arreglo. Arreglos Cardioides (CSA) logran típicamente 15dB de rechazo mediante cancelación de fase activa. Arreglos End-Fire logran 12-20dB dependiendo de la longitud de la línea.",
+  },
+  RES_SUB_SPL: {
+      title: "Sub SPL Max (Theoretical)",
+      basic: "El volumen máximo que tus bajos pueden dar si los pones todos juntos.",
+      advanced: "Cálculo de suma coherente: SPL_Max_Unit + 20*log10(N). Asume acoplamiento perfecto en media esfera (Half-Space, suelo). No considera compresión de potencia térmica ni pérdidas por separación física excesiva.",
+  },
+  RES_ARRAY_MODE: {
+      title: "Topología de Subgraves",
+      basic: "La forma física en que colocas los bajos cambia cómo suenan.",
+      advanced: "OMNI: Línea simple, máxima eficiencia al frente, mucho ruido atrás. CARDIOIDE (CSA): 2 frente / 1 atrás invertido. Cancela atrás, pierde un poco de impacto al frente. END-FIRE: Fila india. Máximo 'tiro' (throw) y rechazo trasero, pero requiere mucho espacio físico (profundidad).",
+      proTip: "Use Cardioide para escenarios con micrófonos sensibles (Orquestas/Pop). Use End-Fire para EDM/DJs donde se necesita impacto a larga distancia."
+  },
+  RES_FINGERPRINT: {
+      title: "Salud del Arreglo (Fingerprint)",
+      basic: "Verifica si tu Line Array está bien curvado. Si abres mucho los ángulos, el sonido se rompe (huecos). Si los cierras mucho, se solapa (interferencia).",
+      advanced: "Analiza la progresión de splay angles. Detecta 'Broken Line Source' (Splay > Dispersión nominal de la caja) que causa pérdida de HF. Detecta 'Over-Coupling' que causa filtrado de peine. Busca una progresión logarítmica suave (J-Shape) para cobertura uniforme.",
+      proTip: "Mantenga los ángulos superiores cerrados (0-1°) para tiro largo y ábralos progresivamente para tiro corto (downfill)."
   }
 };
 

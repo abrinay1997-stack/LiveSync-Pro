@@ -1,6 +1,6 @@
 
 import React, { useState } from 'react';
-import { Lock, Star, Zap, Activity, ShieldCheck, CheckCircle2, X, Waves, Layout, Cpu, Mic2 } from 'lucide-react';
+import { Lock, Star, Zap, Activity, ShieldCheck, CheckCircle2, X, Waves, Layout, Cpu, Mic2, Network, FileText, Box } from 'lucide-react';
 
 interface AccessGateProps {
   onLogin: () => void;
@@ -43,7 +43,7 @@ export const AccessGate: React.FC<AccessGateProps> = ({ onLogin }) => {
                   <Activity className="relative text-white w-full h-full opacity-90" strokeWidth={1.5} />
                </div>
                <h1 className="text-xl font-bold text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 to-purple-500 tracking-[0.2em]">LIVESYNC PRO</h1>
-               <p className="text-[#666] text-[10px] uppercase tracking-widest mt-1">Audio Analysis Suite</p>
+               <p className="text-[#666] text-[10px] uppercase tracking-widest mt-1">System Engineering Suite</p>
             </div>
 
             {/* Login Card */}
@@ -82,7 +82,7 @@ export const AccessGate: React.FC<AccessGateProps> = ({ onLogin }) => {
                 onClick={() => setShowLicense(true)}
                 className="flex items-center gap-2 bg-transparent border border-cyan-500/30 hover:border-cyan-400 text-cyan-500 hover:text-cyan-400 px-6 py-2 rounded text-[10px] font-bold uppercase tracking-wider transition-all hover:bg-cyan-950/30"
               >
-                <Star size={10} fill="currentColor"/> Obtén Acceso
+                <Star size={10} fill="currentColor"/> Obtén Licencia
               </button>
             </div>
           </div>
@@ -101,24 +101,26 @@ export const AccessGate: React.FC<AccessGateProps> = ({ onLogin }) => {
                         <span className="bg-[#1a1a1a] text-[#888] text-[10px] font-bold px-2 py-1 rounded border border-[#333]">SUITE v1.0</span>
                      </div>
                      <p className="text-[#888] text-sm leading-relaxed">
-                        Herramientas de ingeniería y asistencia de alineación para ingenieros de sistemas profesionales.
+                        La herramienta definitiva de ingeniería de sistemas para eventos en vivo. Diseño, Alineación, Seguridad y Logística en una sola plataforma.
                      </p>
                   </div>
 
-                  <div className="space-y-3">
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                      {[
-                        { title: "Atmospheric Physics Engine", desc: "Cálculo ISO 9613-1 de absorción de aire.", icon: <Waves size={18} className="text-cyan-400"/> },
-                        { title: "Thermal Drift Prediction", desc: "Simulación delta-time para cambios de temperatura.", icon: <Activity size={18} className="text-purple-400"/> },
-                        { title: "AI Auditor Gemini Flash", desc: "Análisis inteligente de topología de sistema.", icon: <Cpu size={18} className="text-cyan-400"/> },
-                        { title: "Interactive Pro Guides", desc: "Base de datos técnica de física acústica.", icon: <Layout size={18} className="text-purple-400"/> },
-                        { title: "Production Vault", desc: "Generador de reportes de logística y crew.", icon: <ShieldCheck size={18} className="text-cyan-400"/> },
-                        { title: "Sub Alignment Phase", desc: "Detección de polaridad y delay de arreglos.", icon: <Mic2 size={18} className="text-purple-400"/> }
+                        { title: "Atmospheric Physics", desc: "Absorción ISO 9613-1 y Drift Térmico.", icon: <Waves size={16} className="text-cyan-400"/> },
+                        { title: "Auto-Patch Routing", desc: "Generador automático de líneas de amp.", icon: <Layout size={16} className="text-purple-400"/> },
+                        { title: "Power & Safety", desc: "Cálculo de Rigging, Fases y Voltaje.", icon: <ShieldCheck size={16} className="text-emerald-400"/> },
+                        { title: "Subwoofer Designer", desc: "Cardioide, End-Fire y Rechazo Trasero.", icon: <Box size={16} className="text-orange-400"/> },
+                        { title: "3D Visualizer", desc: "Verificación geométrica de recintos.", icon: <Cpu size={16} className="text-cyan-400"/> },
+                        { title: "Network Audio", desc: "Calculadora de ancho de banda Dante/AVB.", icon: <Network size={16} className="text-blue-400"/> },
+                        { title: "Master PDF Report", desc: "Exportación de Rider Técnico completo.", icon: <FileText size={16} className="text-pink-400"/> },
+                        { title: "Detailed PDF Export", desc: "Reportes detallados de ingeniería.", icon: <FileText size={16} className="text-yellow-400"/> }
                      ].map((feat, i) => (
-                        <div key={i} className="bg-[#141414] border border-[#252525] p-4 rounded-lg flex items-start gap-4 hover:border-[#333] hover:bg-[#181818] transition-colors group">
-                           <div className="bg-[#1a1a1a] p-2.5 rounded border border-[#2a2a2a] group-hover:border-cyan-500/30 transition-colors shadow-inner">{feat.icon}</div>
+                        <div key={i} className="bg-[#141414] border border-[#252525] p-3 rounded-lg flex items-start gap-3 hover:border-[#333] hover:bg-[#181818] transition-colors group">
+                           <div className="bg-[#1a1a1a] p-2 rounded border border-[#2a2a2a] group-hover:border-cyan-500/30 transition-colors shadow-inner mt-0.5">{feat.icon}</div>
                            <div>
-                              <h4 className="text-sm font-bold text-[#ddd] group-hover:text-white transition-colors">{feat.title}</h4>
-                              <p className="text-[11px] text-[#555] mt-1 font-medium">{feat.desc}</p>
+                              <h4 className="text-xs font-bold text-[#ddd] group-hover:text-white transition-colors">{feat.title}</h4>
+                              <p className="text-[10px] text-[#666] mt-0.5 font-medium leading-tight">{feat.desc}</p>
                            </div>
                         </div>
                      ))}
@@ -140,7 +142,7 @@ export const AccessGate: React.FC<AccessGateProps> = ({ onLogin }) => {
                            <span className="text-white font-bold">Incluido</span>
                         </div>
                         <div className="flex justify-between items-center text-sm">
-                           <span className="text-[#888]">Actualizaciones</span>
+                           <span className="text-[#888]">Actualizaciones Futuras</span>
                            <span className="text-white font-bold">Incluido</span>
                         </div>
                         <div className="flex justify-between items-center text-sm">
@@ -158,7 +160,7 @@ export const AccessGate: React.FC<AccessGateProps> = ({ onLogin }) => {
                         <span className="text-4xl font-bold text-cyan-400">$67</span>
                         <span className="text-sm text-[#666] font-bold">USD</span>
                      </div>
-                     <p className="text-[10px] text-[#555] mt-1">Precio Único</p>
+                     <p className="text-[10px] text-[#555] mt-1">Pago Único (Lifetime)</p>
                   </div>
 
                   <div className="mt-8">

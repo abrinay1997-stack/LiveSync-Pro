@@ -1,8 +1,7 @@
-
-import React, { useState } from 'react';
+import React from 'react';
 import { CalculationResult, AppState } from '../types';
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts';
-import { FileText, Cpu, Cable, Users, Zap, Anchor, AlertTriangle, Wind, AlignLeft, BarChart2, Box, Info, Waves, Moon, ArrowRight, Clock, AudioWaveform, ClipboardCopy, CheckCircle2, Speaker, Scale, ShieldAlert, Plug, Activity, GitMerge, Network, Home, Layers, List } from 'lucide-react';
+import { FileText, Zap, Anchor, AlignLeft, Waves, Moon, ArrowRight, Speaker, Scale, ShieldAlert, GitMerge, Network, Home, Layers, List } from 'lucide-react';
 import { HelpTrigger, HelpTopicKey } from './HelpSystem';
 
 interface Props {
@@ -27,12 +26,11 @@ const MetricCard = ({ label, value, unit, subtext, colorClass = "text-white", he
 );
 
 export const ResultsVisualizer: React.FC<Props> = ({ result, state, onOpenHelp }) => {
-  const [copied, setCopied] = useState(false);
   
   if (!result) return null;
 
-  const { acousticAnalysis, logistics, soundSpeed, localTemp, driftAnalysis } = result;
-  const { arrayCoupling } = acousticAnalysis; // New
+  const { acousticAnalysis, logistics, driftAnalysis } = result;
+  const { arrayCoupling } = acousticAnalysis;
 
   const eqData = [
     { name: '500Hz', freq: 500 }, { name: '1kHz', freq: 1000 }, { name: '2kHz', freq: 2000 },
@@ -46,92 +44,8 @@ export const ResultsVisualizer: React.FC<Props> = ({ result, state, onOpenHelp }
     return point;
   });
 
-  const handleCopyReport = () => {
-    const date = new Date().toLocaleString();
-    const text = `
-LIVE SYNC PRO - REPORTE TÉCNICO
-Generado: ${date}
-=========================================
-
-CONDICIONES AMBIENTALES
------------------------------------------
-Temperatura: ${state.temperature}°C
-Humedad: ${state.humidity}%
-Velocidad Viento: ${state.windSpeed} m/s
-Dirección Viento: ${state.windDirection}°
-Altitud: ${state.altitude} ${state.altitudeUnit}
-Coherencia Predicha: ${(acousticAnalysis.predictedCoherence * 100).toFixed(0)}%
-RT60 (Indoor): ${acousticAnalysis.rt60.toFixed(2)}s
-
-SEGURIDAD E INFRAESTRUCTURA
------------------------------------------
-Voltaje: ${logistics.powerAnalysis.voltage}V (${logistics.powerAnalysis.phase})
-Consumo: ${logistics.powerAnalysis.totalAmps} Amps (Max Phase)
-Factor de Potencia (Est): ${logistics.powerAnalysis.powerFactorUsed}
-Phase Balance: L1:${logistics.powerAnalysis.phaseLoad.l1}A / L2:${logistics.powerAnalysis.phaseLoad.l2}A / L3:${logistics.powerAnalysis.phaseLoad.l3}A
-Neutral Current: ${logistics.powerAnalysis.phaseLoad.neutral}A
-Generador Rec.: ${logistics.powerAnalysis.generatorRecommend}
-Damping Factor Efectivo: ${logistics.electricalAnalysis.effectiveDampingFactor.toFixed(0)} (Status: ${logistics.electricalAnalysis.status})
-
-RED DIGITAL
------------------------------------------
-Protocolo: ${state.networkConfig.protocol.toUpperCase()}
-Ancho de Banda: ${logistics.networkAnalysis.bandwidthMbps} Mbps
-Status: ${logistics.networkAnalysis.linkStatus}
-
-CONFIGURACIÓN DEL SISTEMA
------------------------------------------
-Modelo PA: ${state.paModel}
-Configuración: ${state.mainPASetup.toUpperCase()}
-Cajas por Lado: ${state.paBoxCount}
-Subwoofers: ${state.subModel} (${state.subBoxCount}x)
-Modo Subs: ${state.subArrayMode.toUpperCase()}
-Rechazo Trasero Subs: ${acousticAnalysis.subArrayStats ? acousticAnalysis.subArrayStats.rearRejectionDB : 0}dB
-SPL Objetivo: ${state.targetSPL}dB @ ${state.targetDistance}m
-DSP Filter: ${state.crossoverFilterType}
-
-ALINEACIÓN & DELAY
------------------------------------------
-Velocidad del Sonido: ${soundSpeed.toFixed(2)} m/s
-Offset Precedencia (Haas): ${state.precedenceMs} ms
-Sub Alignment: ${result.subAlignmentDelay.toFixed(2)} ms ${result.subPolarityInvert ? '[POLARIDAD INVERTIDA]' : ''}
-
-${result.towers.map(t => 
-`[${t.id}]
-  Distancia (Horiz): ${t.distanceMeters.toFixed(1)} m
-  Distancia (Real): ${t.slantDistanceMeters.toFixed(1)} m
-  Delay Time: ${t.delayTime.toFixed(2)} ms
-  SPL Predicho: ${t.splAtTarget.toFixed(1)} dB
-  Gain Trim: ${t.gainTrim.toFixed(1)} dB
-`).join('\n')}
-
-LOGÍSTICA
------------------------------------------
-Peso Total Est.: ${logistics.totalWeight} kg
-Total Cajas: ${logistics.totalBoxes}
-Amplificadores: ${logistics.amplifiers}
-Potencia Req: ${logistics.powerRequirements}
-    `.trim();
-
-    navigator.clipboard.writeText(text).then(() => {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    });
-  };
-
   return (
     <div className="space-y-8">
-      
-      {/* Action Bar */}
-      <div className="flex justify-end gap-3 mb-4">
-         <button 
-            onClick={handleCopyReport}
-            className="flex items-center gap-2 bg-cyan-500/10 hover:bg-cyan-500/20 border border-cyan-500/30 text-cyan-400 px-6 py-3 rounded-xl text-xs font-bold uppercase tracking-widest transition-all shadow-[0_0_15px_rgba(6,182,212,0.1)] hover:shadow-[0_0_25px_rgba(6,182,212,0.2)]"
-         >
-            {copied ? <CheckCircle2 size={18} className="text-emerald-400"/> : <ClipboardCopy size={18}/>}
-            {copied ? 'Reporte Copiado' : 'Copiar Reporte Completo'}
-         </button>
-      </div>
       
       {/* THERMAL DRIFT ANALYSIS (Pro Feature) */}
       {driftAnalysis && (
@@ -159,7 +73,7 @@ Potencia Req: ${logistics.powerRequirements}
            <div className="p-8">
               {driftAnalysis.critical && (
                 <div className="mb-6 text-indigo-300 text-sm bg-indigo-500/10 p-4 rounded-xl border border-indigo-500/20 flex gap-3">
-                    <AlertTriangle size={18} className="shrink-0 mt-0.5"/>
+                    <ShieldAlert size={18} className="shrink-0 mt-0.5"/>
                     <p><strong>Desplazamiento Crítico Detectado:</strong> El cambio de temperatura provocará un error de alineación superior a 0.5ms. Se recomienda reajustar los tiempos de delay antes del show.</p>
                 </div>
               )}
@@ -167,7 +81,7 @@ Potencia Req: ${logistics.powerRequirements}
                   {/* Tonal Drift Card */}
                   <div className="bg-black/20 rounded-xl p-4 border border-white/5 flex flex-col justify-between">
                      <div className="flex items-center gap-2 text-[10px] uppercase text-pink-400 font-bold mb-2">
-                        <AudioWaveform size={12}/> Sugerencia EQ (12kHz)
+                        <Speaker size={12}/> Sugerencia EQ (12kHz)
                      </div>
                      <div className="text-right">
                         <div className={`text-2xl font-mono font-bold ${Math.abs(driftAnalysis.tonalDrift) > 2 ? 'text-pink-400' : 'text-slate-300'}`}>
@@ -457,7 +371,7 @@ Potencia Req: ${logistics.powerRequirements}
         <div className="bg-slate-950/40 backdrop-blur-xl rounded-3xl border border-white/10 overflow-hidden shadow-2xl p-8 flex flex-col">
              <div className="flex items-center justify-between mb-8 border-b border-white/5 pb-4">
                <div className="flex items-center gap-3">
-                 <div className="bg-purple-500/20 p-2 rounded-lg text-purple-400"><FileText size={18}/></div>
+                 <div className="bg-purple-500/20 p-2 rounded-lg text-purple-400"><Zap size={18}/></div>
                  <h3 className="text-lg font-bold text-white">Ingeniería Eléctrica</h3>
                </div>
                <HelpTrigger topic="RES_LOGISTICS" onOpen={onOpenHelp} />
@@ -557,7 +471,7 @@ Potencia Req: ${logistics.powerRequirements}
                         <div className="text-[10px] uppercase text-slate-500 font-bold">Kg Total</div>
                     </div>
                     <div className="bg-white/5 p-4 rounded-2xl text-center border border-white/5">
-                        <div className="text-cyan-400 mb-2 flex justify-center"><Box size={20}/></div>
+                        <div className="text-cyan-400 mb-2 flex justify-center"><FileText size={20}/></div>
                         <div className="text-2xl font-bold text-white">{logistics.totalBoxes}</div>
                         <div className="text-[10px] uppercase text-slate-500 font-bold">Cajas</div>
                     </div>

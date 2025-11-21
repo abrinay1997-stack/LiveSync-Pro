@@ -1,8 +1,9 @@
 
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { AppState } from '../types';
+import { MousePointer2, Lock, Unlock } from 'lucide-react';
 
 interface Props {
   state: AppState;
@@ -15,6 +16,7 @@ export const Visualizer3D: React.FC<Props> = ({ state }) => {
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
   const controlsRef = useRef<OrbitControls | null>(null);
   const reqIdRef = useRef<number>(0);
+  const [isInteracting, setIsInteracting] = useState(false); // UX Fix: Prevent scroll trap
 
   useEffect(() => {
     if (!containerRef.current) return;
@@ -45,6 +47,7 @@ export const Visualizer3D: React.FC<Props> = ({ state }) => {
     controls.enableDamping = true;
     controls.dampingFactor = 0.05;
     controls.maxPolarAngle = Math.PI / 2 - 0.05; // Don't go below ground
+    controls.enabled = false; // DISABLED INITIALLY to prevent scroll trap
     controlsRef.current = controls;
 
     // 5. Lights
@@ -70,7 +73,7 @@ export const Visualizer3D: React.FC<Props> = ({ state }) => {
     // 7. Animation Loop
     const animate = () => {
       reqIdRef.current = requestAnimationFrame(animate);
-      controls.update();
+      if (controls.enabled) controls.update();
       renderer.render(scene, camera);
     };
     animate();
@@ -96,6 +99,17 @@ export const Visualizer3D: React.FC<Props> = ({ state }) => {
       renderer.dispose();
     };
   }, []);
+
+  // Toggle Interaction to prevent Scroll Trap
+  const toggleInteraction = () => {
+      setIsInteracting(prev => {
+          const newVal = !prev;
+          if (controlsRef.current) {
+              controlsRef.current.enabled = newVal;
+          }
+          return newVal;
+      });
+  };
 
   // --- REACTIVE UPDATES: Redraw Scene when state changes ---
   useEffect(() => {
@@ -197,11 +211,6 @@ export const Visualizer3D: React.FC<Props> = ({ state }) => {
     // 4. SUBS
     const subSize = 0.8;
     const geoSub = new THREE.BoxGeometry(subSize, subSize, subSize);
-    
-    // Calculate positions based on topology
-    // Omni = Line across front
-    // Cardioid = Groups of 3 (2 front, 1 back)
-    // End-Fire = Deep lines
     
     const subY = subSize / 2;
     const subZOffset = state.subDistance || 0;
@@ -305,18 +314,10 @@ export const Visualizer3D: React.FC<Props> = ({ state }) => {
     meshFOH.position.set(0, 1, state.fohDistance);
     meshFOH.name = 'dynamic_mesh';
     scene.add(meshFOH);
-    
-    // Text Label using simple Sprites is hard in raw Three without fonts loaded.
-    // We will skip text for now to keep it robust.
 
     // 7. WIND INDICATOR
     if (state.venueType === 'outdoor' && state.windSpeed > 0) {
-         const dirRad = THREE.MathUtils.degToRad(state.windDirection); // 0 = Frontal (From stage to audience?)
-         // In audio, Wind Direction usually means "Coming From". 
-         // Let's assume standard meteorological: 0 deg = N (we need to map this to stage coords).
-         // Simplified: 0 deg in App = "Frontal" (From Stage to Audience).
-         // Vector direction.
-         
+         const dirRad = THREE.MathUtils.degToRad(state.windDirection);
          const arrowLen = 10 + (state.windSpeed / 2);
          const arrowDir = new THREE.Vector3(0, 0, 1); // Default Z
          // Rotate vector
@@ -330,13 +331,35 @@ export const Visualizer3D: React.FC<Props> = ({ state }) => {
   }, [state]);
 
   return (
-    <div className="w-full h-[500px] bg-black/50 rounded-3xl overflow-hidden border border-white/10 relative group">
-       <div ref={containerRef} className="w-full h-full cursor-move" />
-       <div className="absolute bottom-4 left-6 pointer-events-none text-slate-500 text-[10px] font-mono space-y-1">
-           <div>L-Click + Drag: Rotate</div>
-           <div>R-Click + Drag: Pan</div>
-           <div>Scroll: Zoom</div>
+    <div className="w-full h-[350px] md:h-[500px] bg-black/50 rounded-3xl overflow-hidden border border-white/10 relative group">
+       <div ref={containerRef} className={`w-full h-full ${isInteracting ? 'cursor-move' : 'cursor-default'}`} />
+       
+       {/* UI OVERLAYS */}
+       <div className="absolute top-4 left-6 pointer-events-none text-slate-400 text-[10px] font-mono space-y-1">
+           <div className="flex items-center gap-2">
+                <div className={`w-2 h-2 rounded-full ${isInteracting ? 'bg-emerald-500' : 'bg-slate-600'}`}></div>
+                {isInteracting ? 'CONTROLES ACTIVOS' : 'VISTA FIJA (SCROLL SEGURO)'}
+           </div>
        </div>
+
+       {/* INTERACTION TOGGLE */}
+       <button 
+        onClick={toggleInteraction}
+        className={`absolute bottom-4 right-4 px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all shadow-lg ${isInteracting ? 'bg-cyan-500 text-black hover:bg-cyan-400' : 'bg-white/10 text-white backdrop-blur-md border border-white/20 hover:bg-white/20'}`}
+       >
+          {isInteracting ? <Unlock size={14} /> : <Lock size={14} />}
+          {isInteracting ? 'Desbloquear Scroll' : 'Activar 3D'}
+       </button>
+
+       {/* HELP TEXT */}
+       {isInteracting && (
+           <div className="absolute bottom-4 left-6 pointer-events-none text-slate-500 text-[10px] font-mono space-y-1 hidden md:block">
+               <div>L-Click + Drag: Rotate</div>
+               <div>R-Click + Drag: Pan</div>
+               <div>Scroll: Zoom</div>
+           </div>
+       )}
+
        {state.venueType === 'outdoor' && state.windSpeed > 0 && (
            <div className="absolute top-4 right-6 pointer-events-none flex items-center gap-2 text-red-400 font-bold text-xs uppercase">
                <div className="w-3 h-3 bg-red-500 rounded-full animate-pulse"></div> Viento Activo
