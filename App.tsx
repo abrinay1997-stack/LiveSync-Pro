@@ -1,7 +1,8 @@
+
 import React, { useState, useCallback, useEffect } from 'react';
 import { Activity, Plus, Trash2, Box, Settings, Ruler, AlertTriangle, ChevronDown, ArrowLeft, Calculator, Waves, AudioWaveform, Zap, HelpCircle, LogOut, Speaker, ShieldCheck, CheckSquare, Network, Home, Cuboid, FileDown, ClipboardCopy, CheckCircle2 } from 'lucide-react';
 import { AppState, Tab, DelayTower, CalculationResult } from './types';
-import { SPEAKER_MODELS } from './constants';
+import { SPEAKER_MODELS, ACCESS_PIN } from './constants';
 import { EnvironmentalControls } from './components/EnvironmentalControls';
 import { ResultsVisualizer } from './components/ResultsVisualizer';
 import { Visualizer3D } from './components/Visualizer3D';
@@ -162,9 +163,11 @@ const StyledSelect = (props: React.SelectHTMLAttributes<HTMLSelectElement>) => (
 // --- Main Application ---
 
 const App: React.FC = () => {
-  // AUTH STATE WITH PERSISTENCE
+  // AUTH STATE WITH SECURITY CHECK
+  // Instead of just checking 'true', we check if the stored token MATCHES the current ACCESS_PIN.
+  // This invalidates old sessions if you change the PIN in constants.ts.
   const [isAuthenticated, setIsAuthenticated] = useState(() => {
-    return localStorage.getItem('livesync_auth') === 'true';
+    return localStorage.getItem('livesync_auth_token') === ACCESS_PIN;
   });
 
   // STATE PERSISTENCE INIT
@@ -205,12 +208,13 @@ const App: React.FC = () => {
   };
 
   const handleLoginSuccess = () => {
-    localStorage.setItem('livesync_auth', 'true');
+    // Store the ACTUAL PIN, not just 'true'
+    localStorage.setItem('livesync_auth_token', ACCESS_PIN);
     setIsAuthenticated(true);
   };
 
   const handleLogout = () => {
-    localStorage.removeItem('livesync_auth');
+    localStorage.removeItem('livesync_auth_token');
     setIsAuthenticated(false);
     setResult(null);
     setView('input');
@@ -387,7 +391,7 @@ const App: React.FC = () => {
         subPolarityInvert, // Add polarity result
         towers: resultsTowers, 
         acousticAnalysis, 
-        logistics,
+        logistics, 
         driftAnalysis 
     });
     setView('results');

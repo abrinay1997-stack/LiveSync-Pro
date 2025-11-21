@@ -2,6 +2,9 @@
 
 import { SpeakerBrand } from './types';
 
+// SECURITY CONFIG
+export const ACCESS_PIN = "avalon"; // Cambia esto para invalidar todas las sesiones anteriores
+
 export const SPEAKER_MODELS: SpeakerBrand = {
   "L-Acoustics": [
     { name: "K1", category: "top", type: "line_array_large", spl: 149, weight: 106, verticalDispersion: 5, impedance: 8 },

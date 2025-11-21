@@ -1,6 +1,7 @@
 
 import React, { useState } from 'react';
 import { Lock, Star, Zap, Activity, ShieldCheck, CheckCircle2, X, Waves, Layout, Cpu, Mic2, Network, FileText, Box, Thermometer, ArrowRight, AlertTriangle, Smartphone, Layers, Scale, ChevronDown, ChevronUp, MousePointer2, Gauge, ThumbsUp } from 'lucide-react';
+import { ACCESS_PIN } from '../constants';
 
 interface AccessGateProps {
   onLogin: () => void;
@@ -14,7 +15,8 @@ export const AccessGate: React.FC<AccessGateProps> = ({ onLogin }) => {
 
   const handleLogin = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    if (pin.toLowerCase() === 'avalon') {
+    // Check against centralized constant
+    if (pin.toLowerCase() === ACCESS_PIN.toLowerCase()) {
       onLogin();
     } else {
       setError(true);
