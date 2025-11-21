@@ -306,12 +306,12 @@ export const AccessGate: React.FC<AccessGateProps> = ({ onLogin }) => {
                               </div>
 
                               {/* 4. Honest Limitations */}
-                              <div className="bg-red-500/5 border border-red-500/20 p-5 rounded-xl">
-                                  <h4 className="text-red-400 font-bold uppercase text-xs tracking-widest mb-3 flex items-center gap-2"><Scale size={14}/> 4. Honestidad Brutal</h4>
+                              <div className="bg-green-500/5 border border-green-500/20 p-5 rounded-xl">
+                                  <h4 className="text-green-400 font-bold uppercase text-xs tracking-widest mb-3 flex items-center gap-2"><Scale size={14}/> 4. Honestidad Primero</h4>
                                   <div className="space-y-2 text-[11px] text-slate-400">
-                                      <p><strong>❌ Sin Heatmaps:</strong> No verás colores de cobertura SPL. Para diseño desde cero, usa Soundvision.</p>
-                                      <p><strong>❌ Modelo Simplificado:</strong> Usamos matemáticas de fuente lineal ideal, no datos GLL de cámara anecoica.</p>
-                                      <p className="pt-2 text-slate-300 italic">"Update: Con la inclusión de Gráficas Polares para Subs y Exportación DXF, LiveSync es ahora la herramienta de campo más completa del mercado."</p>
+                                      <p><strong>❌ Sin Heatmaps:</strong> No verás colores de cobertura SPL. Para diseños desde cero, Mejor usa MAPP 3D, Smaart, Soundvision/EASE.</p>
+                                      <p><strong>✅ No competimos.</strong> Somos la "Navaja Táctica de FOH" de Logística y Ajuste de Campo.</p>
+                                      <p>✅ Llenamos el hueco gigante que existe entre el "Diseño Teórico" (Oficina) y la "Medición Real" (Smaart). Ahorra miles de dólares en equipos quemados y horas de trabajo.</p>
                                   </div>
                               </div>
 
@@ -340,8 +340,8 @@ export const AccessGate: React.FC<AccessGateProps> = ({ onLogin }) => {
                   <div className="mb-6 mt-2">
                       <p className="text-xs font-bold text-purple-400 uppercase tracking-widest mb-2">Oferta de Lanzamiento</p>
                       <div className="flex items-baseline gap-2">
-                          <span className="text-4xl font-bold text-white">$67</span>
-                          <span className="text-sm text-slate-500 line-through">$97</span>
+                          <span className="text-4xl font-bold text-white">$97</span>
+                          <span className="text-sm text-slate-500 line-through">$197</span>
                       </div>
                       <p className="text-[#666] text-xs mt-1">Pago Único (Lifetime Access)</p>
                   </div>
