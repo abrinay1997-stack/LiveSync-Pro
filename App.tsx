@@ -1,6 +1,6 @@
 
 import React, { useState, useCallback, useEffect } from 'react';
-import { Activity, Plus, Trash2, Box, Settings, Ruler, AlertTriangle, ChevronDown, ArrowLeft, Calculator, Waves, AudioWaveform, Zap, HelpCircle, LogOut, Speaker, ShieldCheck, CheckSquare, Network, Home, Cuboid, FileDown, ClipboardCopy, CheckCircle2 } from 'lucide-react';
+import { Activity, Plus, Trash2, Box, Settings, Ruler, AlertTriangle, ChevronDown, ArrowLeft, Calculator, Waves, AudioWaveform, Zap, HelpCircle, LogOut, Speaker, ShieldCheck, CheckSquare, Network, Home, Cuboid, FileDown, ClipboardCopy, CheckCircle2, PenTool } from 'lucide-react';
 import { AppState, Tab, DelayTower, CalculationResult } from './types';
 import { SPEAKER_MODELS, ACCESS_PIN } from './constants';
 import { EnvironmentalControls } from './components/EnvironmentalControls';
@@ -398,6 +398,132 @@ const App: React.FC = () => {
     setShow3D(false); // Reset view preference
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, [state]);
+
+  // --- DXF EXPORT LOGIC ---
+  const handleDownloadDXF = () => {
+    if (!result) return;
+    
+    let dxf = "";
+    // Header
+    dxf += "0\nSECTION\n2\nHEADER\n9\n$ACADVER\n1\nAC1009\n0\nENDSEC\n";
+    // Tables (Layers)
+    dxf += "0\nSECTION\n2\nTABLES\n0\nTABLE\n2\nLAYER\n70\n6\n";
+    // Layers setup
+    dxf += "0\nLAYER\n2\n0\n70\n0\n62\n7\n6\nCONTINUOUS\n0\n";
+    dxf += "0\nLAYER\n2\nSTAGE\n70\n0\n62\n3\n6\nCONTINUOUS\n0\n"; // Green
+    dxf += "0\nLAYER\n2\nPA\n70\n0\n62\n4\n6\nCONTINUOUS\n0\n"; // Cyan
+    dxf += "0\nLAYER\n2\nSUBS\n70\n0\n62\n6\n6\nCONTINUOUS\n0\n"; // Magenta
+    dxf += "0\nLAYER\n2\nDELAYS\n70\n0\n62\n2\n6\nCONTINUOUS\n0\n"; // Yellow
+    dxf += "0\nLAYER\n2\nFOH\n70\n0\n62\n1\n6\nCONTINUOUS\n0\n"; // Red
+    dxf += "0\nENDTAB\n0\nENDSEC\n";
+    
+    // Entities
+    dxf += "0\nSECTION\n2\nENTITIES\n";
+
+    // Helper for Line
+    const addLine = (x1: number, y1: number, z1: number, x2: number, y2: number, z2: number, layer: string) => {
+        dxf += `0\nLINE\n8\n${layer}\n10\n${x1}\n20\n${y1}\n30\n${z1}\n11\n${x2}\n21\n${y2}\n31\n${z2}\n`;
+    };
+
+    // Helper for Box Wireframe
+    const addBox = (x: number, y: number, z: number, w: number, h: number, d: number, layer: string) => {
+        const xMin = x - w/2; const xMax = x + w/2;
+        // Vertices for box centered at X,Z but Y is bottom
+        const yMin = y; const yMax = y + h;
+        const zMin = z - d/2; const zMax = z + d/2;
+
+        // Bottom Loop
+        addLine(xMin, yMin, zMin, xMax, yMin, zMin, layer);
+        addLine(xMax, yMin, zMin, xMax, yMin, zMax, layer);
+        addLine(xMax, yMin, zMax, xMin, yMin, zMax, layer);
+        addLine(xMin, yMin, zMax, xMin, yMin, zMin, layer);
+        
+        // Top Loop
+        addLine(xMin, yMax, zMin, xMax, yMax, zMin, layer);
+        addLine(xMax, yMax, zMin, xMax, yMax, zMax, layer);
+        addLine(xMax, yMax, zMax, xMin, yMax, zMax, layer);
+        addLine(xMin, yMax, zMax, xMin, yMax, zMin, layer);
+        
+        // Vertical pillars
+        addLine(xMin, yMin, zMin, xMin, yMax, zMin, layer);
+        addLine(xMax, yMin, zMin, xMax, yMax, zMin, layer);
+        addLine(xMax, yMin, zMax, xMax, yMax, zMax, layer);
+        addLine(xMin, yMin, zMax, xMin, yMax, zMax, layer);
+    };
+
+    // STAGE (Green)
+    const stageH = 1.5;
+    const stageD = 10;
+    addBox(0, 0, -stageD/2, state.stageWidth, stageH, stageD, "STAGE");
+
+    // PA (Cyan)
+    const paY = state.paHeight; 
+    const arrayLen = state.paBoxCount * 0.3;
+    const xOff = state.stageWidth / 2;
+    // Left & Right
+    if (state.mainPASetup === 'stereo') {
+        addBox(-xOff, paY - arrayLen, 0, 1, arrayLen, 0.5, "PA");
+        addBox(xOff, paY - arrayLen, 0, 1, arrayLen, 0.5, "PA");
+    } else {
+        addBox(0, paY - arrayLen, 0, 1, arrayLen, 0.5, "PA");
+    }
+
+    // SUBS (Magenta)
+    const subSize = 0.8;
+    const subZ = state.subDistance;
+    if (state.subArrayMode === 'omni') {
+         const width = state.stageWidth * 0.8;
+         const spacing = state.subBoxCount > 1 ? width / (state.subBoxCount - 1) : 0;
+         const startX = -width / 2;
+         for(let i=0; i<state.subBoxCount; i++) {
+             addBox(startX + (i*spacing), 0, subZ, subSize, subSize, subSize, "SUBS");
+         }
+    } else {
+         // Simplified representation for others
+         const width = state.stageWidth * 0.6;
+         const spacing = state.subBoxCount > 1 ? width / (state.subBoxCount - 1) : 0;
+         const startX = -width / 2;
+         for(let i=0; i<state.subBoxCount; i++) {
+             addBox(startX + (i*spacing), 0, subZ, subSize, subSize, subSize, "SUBS");
+         }
+    }
+
+    // DELAYS (Yellow)
+    state.towers.forEach(t => {
+        const z = t.distance;
+        const h = t.height || 0; 
+        const towerH = 5 + h;
+        const w = t.width || 10;
+        
+        const drawTower = (x: number) => {
+            addLine(x, 0, z, x, towerH, z, "DELAYS"); // Pillar
+            addBox(x, towerH - 1, z, 0.6, 1, 0.5, "DELAYS"); // Array
+        };
+
+        if (t.count > 1) {
+             drawTower(-w/2);
+             drawTower(w/2);
+        } else {
+             drawTower(0);
+        }
+    });
+    
+    // FOH (Red)
+    addBox(0, 0, state.fohDistance, 4, 1.2, 2, "FOH");
+
+    dxf += "0\nENDSEC\n0\nEOF\n";
+
+    // Trigger Download
+    const blob = new Blob([dxf], { type: 'application/dxf' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = "LiveSync_Design.dxf";
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
 
   // --- REPORT GENERATION LOGIC (Moved from Visualizer) ---
 
@@ -1299,6 +1425,14 @@ NO SUSTITUYEN PLANOS DE INGENIERÍA ESTRUCTURAL NI SIMULACIÓN ACÚSTICA 3D DEL 
                       <FileDown size={14}/>
                       {generatingPdf ? '...' : 'PDF'}
                    </button>
+                   
+                   <button 
+                      onClick={handleDownloadDXF}
+                      className="flex-1 md:flex-none justify-center flex items-center gap-2 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 px-4 py-2 rounded-lg text-[10px] font-bold uppercase tracking-widest transition-all shadow-[0_0_15px_rgba(16,185,129,0.1)] hover:shadow-[0_0_25px_rgba(16,185,129,0.2)]"
+                   >
+                      <PenTool size={14}/>
+                      CAD
+                   </button>
                 </div>
              </div>
 
@@ -1333,3 +1467,4 @@ NO SUSTITUYEN PLANOS DE INGENIERÍA ESTRUCTURAL NI SIMULACIÓN ACÚSTICA 3D DEL 
 };
 
 export default App;
+    

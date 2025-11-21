@@ -1,6 +1,6 @@
 
 import React, { useState } from 'react';
-import { Lock, Star, Zap, Activity, ShieldCheck, CheckCircle2, X, Waves, Layout, Cpu, Mic2, Network, FileText, Box, Thermometer, ArrowRight, AlertTriangle, Smartphone, Layers, Scale, ChevronDown, ChevronUp, MousePointer2, Gauge, ThumbsUp } from 'lucide-react';
+import { Lock, Star, Zap, Activity, ShieldCheck, CheckCircle2, X, Waves, Layout, Cpu, Mic2, Network, FileText, Box, Thermometer, ArrowRight, AlertTriangle, Smartphone, Layers, Scale, ChevronDown, ChevronUp, MousePointer2, Gauge, ThumbsUp, PenTool, Clock, Volume2, List, Home, Plug } from 'lucide-react';
 import { ACCESS_PIN } from '../constants';
 
 interface AccessGateProps {
@@ -87,7 +87,7 @@ export const AccessGate: React.FC<AccessGateProps> = ({ onLogin }) => {
               </div>
               
               <div className="mt-8 text-[#333] text-[10px] font-mono">
-                v2.5.0 | Build 2024.10
+                v1.0.0 | Build 2025.10
               </div>
             </div>
           ) : (
@@ -131,54 +131,102 @@ export const AccessGate: React.FC<AccessGateProps> = ({ onLogin }) => {
                       
                       {/* TAB 1: FEATURES */}
                       {activeTab === 'features' && (
-                          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 animate-in fade-in duration-300">
+                          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 animate-in fade-in duration-300">
+                             
+                             {/* CORE AUDIO */}
+                             <div className="md:col-span-2 text-xs font-bold text-slate-500 uppercase tracking-widest mt-2 mb-1 pl-1">Núcleo de Ingeniería</div>
+                             
+                             <FeatureCard 
+                                icon={<Clock size={18}/>} 
+                                title="Precision Delay Alignment" 
+                                desc="Cálculo geométrico exacto (Slant) con corrección por Efecto Haas. Sincronización perfecta de torres." 
+                                color="text-cyan-400"
+                             />
+                             <FeatureCard 
+                                icon={<Volume2 size={18}/>} 
+                                title="Gain Shading Calculator" 
+                                desc="Calcula la atenuación necesaria por distancia para una cobertura SPL homogénea (Iso-SPL)." 
+                                color="text-cyan-400"
+                             />
                              <FeatureCard 
                                 icon={<Thermometer size={18}/>} 
                                 title="Thermal Drift Prediction" 
-                                desc="Calcula el 'Delta Time' por cambio de temperatura. Ajusta tus delays antes del show sin medir." 
+                                desc="Predicción Delta-Time por cambio de temperatura. Ajusta tus delays antes del show sin medir." 
                                 color="text-orange-400"
                              />
                              <FeatureCard 
-                                icon={<Zap size={18}/>} 
-                                title="Power Analysis" 
-                                desc="Calculadora de Carga de Fases (L1/L2/L3) y Corriente de Neutro. Previene sobrecargas." 
-                                color="text-yellow-400"
+                                icon={<Waves size={18}/>} 
+                                title="Atmospheric EQ (ISO 9613)" 
+                                desc="Compensación de pérdida de HF por humedad banda por banda (1k-16kHz)." 
+                                color="text-blue-400"
                              />
+
+                             {/* ADVANCED SYSTEM */}
+                             <div className="md:col-span-2 text-xs font-bold text-slate-500 uppercase tracking-widest mt-4 mb-1 pl-1">Diseño de Sistema</div>
+
                              <FeatureCard 
                                 icon={<Layers size={18}/>} 
                                 title="Subwoofer Designer" 
-                                desc="Diseña arreglos Cardioides y End-Fire en segundos con tiempos y distancias exactas." 
+                                desc="Diseña arreglos Cardioides, End-Fire y Omni con tiempos de delay y separación física exacta." 
                                 color="text-purple-400"
                              />
                              <FeatureCard 
-                                icon={<FileText size={18}/>} 
-                                title="Master PDF Report" 
-                                desc="Genera Riders y Reportes de Ingeniería completos con Patch List y Seguridad." 
+                                icon={<Activity size={18}/>} 
+                                title="Array Fingerprint" 
+                                desc="Análisis de salud de Splay. Detecta roturas de línea (Broken Line) y Over-Coupling." 
+                                color="text-orange-400"
+                             />
+                             <FeatureCard 
+                                icon={<Home size={18}/>} 
+                                title="Indoor Acoustics (RT60)" 
+                                desc="Estimación de Tiempo de Reverberación (Sabine) y Distancia Crítica para recintos cerrados." 
+                                color="text-indigo-400"
+                             />
+                             <FeatureCard 
+                                icon={<PenTool size={18}/>} 
+                                title="CAD / DXF Export" 
+                                desc="Exporta tu diseño 3D a AutoCAD/Vectorworks para verificar montaje y líneas de visión." 
                                 color="text-emerald-400"
+                             />
+
+                             {/* INFRASTRUCTURE */}
+                             <div className="md:col-span-2 text-xs font-bold text-slate-500 uppercase tracking-widest mt-4 mb-1 pl-1">Infraestructura & Logística</div>
+
+                             <FeatureCard 
+                                icon={<Zap size={18}/>} 
+                                title="Power Analysis" 
+                                desc="Calculadora de Carga de Fases (L1/L2/L3), Neutro y Factor de Potencia. Previene sobrecargas." 
+                                color="text-yellow-400"
                              />
                              <FeatureCard 
                                 icon={<Network size={18}/>} 
                                 title="Network Calculator" 
-                                desc="Verifica ancho de banda para Dante/AVB (48k/96k) y saturación de enlace." 
+                                desc="Ancho de banda para Dante/AVB (48k/96k). Detecta saturación de enlace Gigabit." 
                                 color="text-cyan-400"
+                             />
+                             <FeatureCard 
+                                icon={<List size={18}/>} 
+                                title="Auto Patching" 
+                                desc="Generador automático de Input/Output List. Asigna amplificadores y canales por zona." 
+                                color="text-blue-400"
+                             />
+                             <FeatureCard 
+                                icon={<Plug size={18}/>} 
+                                title="Cable Damping Factor" 
+                                desc="Cálculo de pérdida de voltaje y Damping Factor efectivo según calibre y longitud de cable." 
+                                color="text-red-400"
                              />
                              <FeatureCard 
                                 icon={<ShieldCheck size={18}/>} 
                                 title="Rigging Safety" 
-                                desc="Estimación de peso total y carga por punto. Alertas de SWL." 
+                                desc="Estimación de peso total y carga por punto. Alertas de SWL y viento." 
                                 color="text-red-400"
                              />
                              <FeatureCard 
-                                icon={<Waves size={18}/>} 
-                                title="Atmospheric EQ" 
-                                desc="Compensación de pérdida de HF por humedad (ISO 9613) banda por banda." 
-                                color="text-blue-400"
-                             />
-                             <FeatureCard 
-                                icon={<Box size={18}/>} 
-                                title="3D Visualizer" 
-                                desc="Verificación geométrica del recinto y posicionamiento de torres en 3D." 
-                                color="text-white"
+                                icon={<FileText size={18}/>} 
+                                title="Master PDF Report" 
+                                desc="Genera Riders Técnicos y Reportes de Ingeniería completos con un click." 
+                                color="text-emerald-400"
                              />
                           </div>
                       )}
@@ -191,7 +239,7 @@ export const AccessGate: React.FC<AccessGateProps> = ({ onLogin }) => {
                               <div className="bg-gradient-to-r from-cyan-500/10 to-purple-500/10 border border-white/10 p-5 rounded-xl">
                                   <div className="flex items-center justify-between mb-2">
                                       <h3 className="text-white font-bold text-lg">La "Navaja Suiza" del FOH</h3>
-                                      <div className="bg-emerald-500/20 text-emerald-400 px-3 py-1 rounded-full text-xs font-bold uppercase">Veredicto: 8.8/10</div>
+                                      <div className="bg-emerald-500/20 text-emerald-400 px-3 py-1 rounded-full text-xs font-bold uppercase">Veredicto: 9.2/10</div>
                                   </div>
                                   <p className="text-slate-400 text-xs">
                                       Ningún otro software (ni MAPP, ni EASE, ni NS-1) integra <span className="text-white font-medium">Cálculo Acústico + Eléctrico + Redes + Clima</span> en una sola interfaz.
@@ -234,9 +282,9 @@ export const AccessGate: React.FC<AccessGateProps> = ({ onLogin }) => {
                                         icon={<Zap size={16} className="text-yellow-400"/>}
                                       />
                                       <FeatureReview 
-                                        title="Gain Shading Agnóstico"
-                                        desc="Te damos el DATO CRUDO de pérdida atmosférica (ISO 9613) para que lo copies a CUALQUIER procesador (Lake, Galaxy, Q-SYS). No estás atado a una marca."
-                                        icon={<Gauge size={16} className="text-blue-400"/>}
+                                        title="Interoperabilidad CAD (DXF)"
+                                        desc="Exporta tu geometría a AutoCAD/Vectorworks instantáneamente desde el navegador. Sin dongles, sin instalaciones pesadas, ideal para Production Managers."
+                                        icon={<PenTool size={16} className="text-emerald-400"/>}
                                       />
                                   </div>
                               </div>
@@ -296,6 +344,7 @@ export const AccessGate: React.FC<AccessGateProps> = ({ onLogin }) => {
                       <CheckItem text="Acceso Ilimitado de por vida" />
                       <CheckItem text="Todas las calculadoras (Drift, Power, Subs)" />
                       <CheckItem text="Generador de Reportes PDF" />
+                      <CheckItem text="Exportación CAD 3D (.dxf)" />
                       <CheckItem text="Soporte Técnico Prioritario" />
                       <CheckItem text="Actualizaciones Gratuitas (v3.0)" />
                   </div>
