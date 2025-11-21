@@ -1,5 +1,6 @@
+
 import React, { useState } from 'react';
-import { Lock, Star, Zap, Activity, ShieldCheck, CheckCircle2, X, Waves, Layout, Cpu, Mic2, Network, FileText, Box } from 'lucide-react';
+import { Lock, Star, Zap, Activity, ShieldCheck, CheckCircle2, X, Waves, Layout, Cpu, Mic2, Network, FileText, Box, Thermometer, ArrowRight, AlertTriangle, Smartphone, Layers, Scale, ChevronDown, ChevronUp, MousePointer2, Gauge, ThumbsUp } from 'lucide-react';
 
 interface AccessGateProps {
   onLogin: () => void;
@@ -9,6 +10,7 @@ export const AccessGate: React.FC<AccessGateProps> = ({ onLogin }) => {
   const [pin, setPin] = useState('');
   const [error, setError] = useState(false);
   const [showLicense, setShowLicense] = useState(false);
+  const [activeTab, setActiveTab] = useState<'features' | 'comparison'>('features');
 
   const handleLogin = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
@@ -22,7 +24,6 @@ export const AccessGate: React.FC<AccessGateProps> = ({ onLogin }) => {
   };
 
   // --- VST/DAW Style Design System ---
-  // Darker, Solid backgrounds. Cyan/Purple Accents.
   
   return (
     <div className="fixed inset-0 z-[100] overflow-y-auto bg-[#050505] bg-opacity-95">
@@ -32,7 +33,7 @@ export const AccessGate: React.FC<AccessGateProps> = ({ onLogin }) => {
         <div className="relative w-full z-10 flex justify-center">
           
           {!showLicense ? (
-            /* --- LOGIN VIEW (Reference 2) --- */
+            /* --- LOGIN VIEW --- */
             <div className="flex flex-col items-center w-full max-w-sm animate-in fade-in zoom-in duration-300">
               
               {/* Logo */}
@@ -47,7 +48,6 @@ export const AccessGate: React.FC<AccessGateProps> = ({ onLogin }) => {
 
               {/* Login Card */}
               <div className="w-full bg-[#0f0f0f] border border-[#333] rounded-lg p-6 shadow-2xl relative overflow-hidden">
-                 {/* Cyan Top Line Accent */}
                  <div className="absolute top-0 left-0 w-full h-0.5 bg-cyan-500/50 shadow-[0_0_10px_rgba(6,182,212,0.5)]"></div>
                  
                  <form onSubmit={handleLogin} className="space-y-5">
@@ -72,128 +72,285 @@ export const AccessGate: React.FC<AccessGateProps> = ({ onLogin }) => {
                       Acceder
                     </button>
                  </form>
-              </div>
 
-              {/* Secondary Action */}
-              <div className="mt-8">
-                <p className="text-[#444] text-[10px] mb-3 text-center">¿Aún no tienes acceso?</p>
-                <button 
-                  onClick={() => setShowLicense(true)}
-                  className="flex items-center gap-2 bg-transparent border border-cyan-500/30 hover:border-cyan-400 text-cyan-500 hover:text-cyan-400 px-6 py-2 rounded text-[10px] font-bold uppercase tracking-wider transition-all hover:bg-cyan-950/30"
-                >
-                  <Star size={10} fill="currentColor"/> Obtén Licencia
-                </button>
+                 <div className="mt-6 pt-6 border-t border-[#222] text-center">
+                    <p className="text-[#555] text-xs mb-3">¿No tienes una licencia?</p>
+                    <button 
+                      onClick={() => setShowLicense(true)}
+                      className="text-cyan-400 text-xs font-bold hover:text-cyan-300 hover:underline transition-all uppercase tracking-wide"
+                    >
+                      Obtener Licencia PRO
+                    </button>
+                 </div>
+              </div>
+              
+              <div className="mt-8 text-[#333] text-[10px] font-mono">
+                v2.5.0 | Build 2024.10
               </div>
             </div>
           ) : (
-            /* --- LICENSE VIEW (Reference 1) --- */
-            <div className="w-full max-w-4xl animate-in fade-in slide-in-from-bottom-4 duration-500">
-              
-              {/* Main Container - 2 Columns (Reverse on Mobile to show Checkout first) */}
-              <div className="bg-[#0b0b0b] rounded-xl overflow-hidden shadow-[0_0_100px_rgba(6,182,212,0.05)] border border-[#222] flex flex-col-reverse md:grid md:grid-cols-3 min-h-[500px]">
-                 
-                 {/* LEFT: Features Column (Span 2) */}
-                 <div className="md:col-span-2 p-6 md:p-10 bg-[#0f0f0f]">
-                    <div className="mb-8">
-                       <div className="flex items-center gap-3 mb-2">
-                          <h2 className="text-2xl font-bold text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 to-purple-500">LIVESYNC PRO</h2>
-                          <span className="bg-[#1a1a1a] text-[#888] text-[10px] font-bold px-2 py-1 rounded border border-[#333]">SUITE v1.0</span>
-                       </div>
-                       <p className="text-[#888] text-sm leading-relaxed">
-                          La herramienta definitiva de ingeniería de sistemas para eventos en vivo. Diseño, Alineación, Seguridad y Logística en una sola plataforma.
-                       </p>
-                    </div>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 md:gap-4">
-                       {[
-                          { title: "Atmospheric Physics", desc: "Absorción ISO 9613-1 y Drift Térmico.", icon: <Waves size={16} className="text-cyan-400"/> },
-                          { title: "Auto-Patch Routing", desc: "Generador automático de líneas de amp.", icon: <Layout size={16} className="text-purple-400"/> },
-                          { title: "Power & Safety", desc: "Cálculo de Rigging, Fases y Voltaje.", icon: <ShieldCheck size={16} className="text-emerald-400"/> },
-                          { title: "Subwoofer Designer", desc: "Cardioide, End-Fire y Rechazo Trasero.", icon: <Box size={16} className="text-orange-400"/> },
-                          { title: "3D Visualizer", desc: "Verificación geométrica de recintos.", icon: <Cpu size={16} className="text-cyan-400"/> },
-                          { title: "Network Audio", desc: "Calculadora de ancho de banda Dante/AVB.", icon: <Network size={16} className="text-blue-400"/> },
-                          { title: "Master PDF Report", desc: "Exportación de Rider Técnico completo.", icon: <FileText size={16} className="text-pink-400"/> },
-                          { title: "Detailed PDF Export", desc: "Reportes detallados de ingeniería.", icon: <FileText size={16} className="text-yellow-400"/> }
-                       ].map((feat, i) => (
-                          <div key={i} className="bg-[#141414] border border-[#252525] p-3 rounded-lg flex items-start gap-3 hover:border-[#333] hover:bg-[#181818] transition-colors group">
-                             <div className="bg-[#1a1a1a] p-2 rounded border border-[#2a2a2a] group-hover:border-cyan-500/30 transition-colors shadow-inner mt-0.5">{feat.icon}</div>
-                             <div>
-                                <h4 className="text-xs font-bold text-[#ddd] group-hover:text-white transition-colors">{feat.title}</h4>
-                                <p className="text-[10px] text-[#666] mt-0.5 font-medium leading-tight">{feat.desc}</p>
-                             </div>
+            /* --- SALES VIEW (LICENSE) --- */
+            <div className="w-full max-w-5xl bg-[#0a0a0a] border border-[#222] rounded-2xl shadow-2xl overflow-hidden animate-in slide-in-from-bottom-10 duration-500 flex flex-col-reverse md:flex-row">
+               
+               {/* LEFT PANEL: CONTENT TABS */}
+               <div className="flex-1 p-6 md:p-10 bg-[#0f0f0f] relative overflow-hidden flex flex-col">
+                  
+                  {/* Header & Tabs */}
+                  <div className="mb-8 z-10">
+                      <div className="flex items-center justify-between mb-6">
+                          <div className="flex items-center gap-3">
+                             <Activity className="text-cyan-500" size={24}/>
+                             <h2 className="text-2xl font-bold text-white tracking-tight">LiveSync <span className="text-cyan-400">PRO</span></h2>
                           </div>
-                       ))}
-                    </div>
-                 </div>
-
-                 {/* RIGHT: Checkout Column (Span 1) */}
-                 <div className="bg-black border-b md:border-b-0 md:border-l border-[#222] p-6 md:p-10 flex flex-col justify-between relative">
-                    <button onClick={() => setShowLicense(false)} className="absolute top-4 right-4 text-[#444] hover:text-white transition-colors z-20">
-                      <X size={20} />
-                    </button>
-
-                    <div>
-                       <h3 className="text-white font-bold text-lg mb-8 border-b border-[#222] pb-4">Licencia de Usuario</h3>
-                       
-                       <div className="space-y-4 mb-8 hidden md:block">
-                          <div className="flex justify-between items-center text-sm">
-                             <span className="text-[#888]">Acceso Suite Completa</span>
-                             <span className="text-white font-bold">Incluido</span>
+                          <div className="px-3 py-1 bg-purple-500/10 border border-purple-500/20 rounded-full text-[10px] font-bold text-purple-400 uppercase tracking-wider hidden md:block">
+                             Lifetime License
                           </div>
-                          <div className="flex justify-between items-center text-sm">
-                             <span className="text-[#888]">Actualizaciones Futuras</span>
-                             <span className="text-white font-bold">Incluido</span>
+                      </div>
+
+                      {/* Tabs Navigation */}
+                      <div className="flex p-1 bg-black/40 rounded-lg border border-white/5">
+                          <button 
+                             onClick={() => setActiveTab('features')}
+                             className={`flex-1 py-2 text-[10px] font-bold uppercase tracking-widest rounded-md transition-all ${activeTab === 'features' ? 'bg-white/10 text-white shadow-sm' : 'text-slate-500 hover:text-slate-300'}`}
+                          >
+                             Prestaciones
+                          </button>
+                          <button 
+                             onClick={() => setActiveTab('comparison')}
+                             className={`flex-1 py-2 text-[10px] font-bold uppercase tracking-widest rounded-md transition-all ${activeTab === 'comparison' ? 'bg-white/10 text-white shadow-sm' : 'text-slate-500 hover:text-slate-300'}`}
+                          >
+                             Review & ROI
+                          </button>
+                      </div>
+                  </div>
+
+                  {/* SCROLLABLE CONTENT AREA */}
+                  <div className="flex-1 overflow-y-auto pr-2 custom-scrollbar z-10 max-h-[500px] md:max-h-[600px]">
+                      
+                      {/* TAB 1: FEATURES */}
+                      {activeTab === 'features' && (
+                          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 animate-in fade-in duration-300">
+                             <FeatureCard 
+                                icon={<Thermometer size={18}/>} 
+                                title="Thermal Drift Prediction" 
+                                desc="Calcula el 'Delta Time' por cambio de temperatura. Ajusta tus delays antes del show sin medir." 
+                                color="text-orange-400"
+                             />
+                             <FeatureCard 
+                                icon={<Zap size={18}/>} 
+                                title="Power Analysis" 
+                                desc="Calculadora de Carga de Fases (L1/L2/L3) y Corriente de Neutro. Previene sobrecargas." 
+                                color="text-yellow-400"
+                             />
+                             <FeatureCard 
+                                icon={<Layers size={18}/>} 
+                                title="Subwoofer Designer" 
+                                desc="Diseña arreglos Cardioides y End-Fire en segundos con tiempos y distancias exactas." 
+                                color="text-purple-400"
+                             />
+                             <FeatureCard 
+                                icon={<FileText size={18}/>} 
+                                title="Master PDF Report" 
+                                desc="Genera Riders y Reportes de Ingeniería completos con Patch List y Seguridad." 
+                                color="text-emerald-400"
+                             />
+                             <FeatureCard 
+                                icon={<Network size={18}/>} 
+                                title="Network Calculator" 
+                                desc="Verifica ancho de banda para Dante/AVB (48k/96k) y saturación de enlace." 
+                                color="text-cyan-400"
+                             />
+                             <FeatureCard 
+                                icon={<ShieldCheck size={18}/>} 
+                                title="Rigging Safety" 
+                                desc="Estimación de peso total y carga por punto. Alertas de SWL." 
+                                color="text-red-400"
+                             />
+                             <FeatureCard 
+                                icon={<Waves size={18}/>} 
+                                title="Atmospheric EQ" 
+                                desc="Compensación de pérdida de HF por humedad (ISO 9613) banda por banda." 
+                                color="text-blue-400"
+                             />
+                             <FeatureCard 
+                                icon={<Box size={18}/>} 
+                                title="3D Visualizer" 
+                                desc="Verificación geométrica del recinto y posicionamiento de torres en 3D." 
+                                color="text-white"
+                             />
                           </div>
-                          <div className="flex justify-between items-center text-sm">
-                             <span className="text-[#888]">Suscripción Mensual</span>
-                             <span className="text-purple-400 font-bold">NO</span>
+                      )}
+
+                      {/* TAB 2: COMPARISON & ROI */}
+                      {activeTab === 'comparison' && (
+                          <div className="space-y-8 animate-in fade-in slide-in-from-right-4 duration-300 text-slate-300 text-sm leading-relaxed">
+                              
+                              {/* Intro / Verdict */}
+                              <div className="bg-gradient-to-r from-cyan-500/10 to-purple-500/10 border border-white/10 p-5 rounded-xl">
+                                  <div className="flex items-center justify-between mb-2">
+                                      <h3 className="text-white font-bold text-lg">La "Navaja Suiza" del FOH</h3>
+                                      <div className="bg-emerald-500/20 text-emerald-400 px-3 py-1 rounded-full text-xs font-bold uppercase">Veredicto: 8.8/10</div>
+                                  </div>
+                                  <p className="text-slate-400 text-xs">
+                                      Ningún otro software (ni MAPP, ni EASE, ni NS-1) integra <span className="text-white font-medium">Cálculo Acústico + Eléctrico + Redes + Clima</span> en una sola interfaz.
+                                  </p>
+                              </div>
+
+                              {/* 1. The Context */}
+                              <div>
+                                  <h4 className="text-white font-bold text-sm uppercase tracking-widest mb-4 flex items-center gap-2"><Layout size={16} className="text-slate-500"/> 1. El Ecosistema</h4>
+                                  <div className="space-y-3">
+                                      <div className="bg-black/30 p-3 rounded-lg border-l-2 border-purple-500">
+                                          <div className="text-xs font-bold text-purple-400 uppercase mb-1">Soundvision / ArrayCalc</div>
+                                          <p className="text-[11px] text-slate-400">Herramientas de <strong>DISEÑO</strong>. Fenomenales para vender el proyecto y ver mapas de calor (Heatmaps), pero estáticos.</p>
+                                      </div>
+                                      <div className="bg-black/30 p-3 rounded-lg border-l-2 border-emerald-500">
+                                          <div className="text-xs font-bold text-emerald-400 uppercase mb-1">Smaart / RiTA</div>
+                                          <div className="text-[11px] text-slate-400">Herramientas de <strong>MEDICIÓN</strong>. Te dicen qué pasa, pero no te dan la solución matemática predictiva inmediata (Delta Time).</div>
+                                      </div>
+                                      <div className="bg-cyan-500/10 p-4 rounded-lg border border-cyan-500/20">
+                                          <div className="text-xs font-bold text-cyan-400 uppercase mb-1 flex items-center gap-2"><Zap size={14}/> LiveSync PRO</div>
+                                          <p className="text-[11px] text-cyan-100">
+                                              Ingeniería de <strong>CAMPO y LOGÍSTICA</strong>. La herramienta que abres cuando ya estás en el show y la realidad te golpea (Clima, Generadores, Redes).
+                                          </p>
+                                      </div>
+                                  </div>
+                              </div>
+
+                              {/* 2. What We Do Better */}
+                              <div>
+                                  <h4 className="text-white font-bold text-sm uppercase tracking-widest mb-4 flex items-center gap-2"><Star size={16} className="text-yellow-400"/> 2. Killer Features</h4>
+                                  <div className="grid gap-4">
+                                      <FeatureReview 
+                                        title="Thermal Drift (El Santo Grial)"
+                                        desc="En Soundvision defines la temperatura una vez. Pero en un festival, ajustas a 30°C y el show es a 15°C. LiveSync calcula el 'Delta Time' exacto para salvar tu mezcla sin volver a medir."
+                                        icon={<Thermometer size={16} className="text-orange-400"/>}
+                                      />
+                                      <FeatureReview 
+                                        title="Ingeniería Eléctrica y Redes"
+                                        desc="Soundvision no te dice si quemarás el generador. LiveSync calcula Carga de Fases (L1/L2/L3) y ancho de banda Dante (128ch @ 96k). Seguridad pura."
+                                        icon={<Zap size={16} className="text-yellow-400"/>}
+                                      />
+                                      <FeatureReview 
+                                        title="Gain Shading Agnóstico"
+                                        desc="Te damos el DATO CRUDO de pérdida atmosférica (ISO 9613) para que lo copies a CUALQUIER procesador (Lake, Galaxy, Q-SYS). No estás atado a una marca."
+                                        icon={<Gauge size={16} className="text-blue-400"/>}
+                                      />
+                                  </div>
+                              </div>
+
+                              {/* 3. Module Ratings */}
+                              <div>
+                                  <h4 className="text-white font-bold text-sm uppercase tracking-widest mb-4 flex items-center gap-2"><ThumbsUp size={16} className="text-emerald-400"/> 3. Análisis de Módulos</h4>
+                                  <div className="grid grid-cols-3 gap-3">
+                                     <RatingBox score="9.0" label="Sub Designer" sub="Increíblemente rápido" />
+                                     <RatingBox score="9.5" label="Logística" sub="Oro para el PM" />
+                                     <RatingBox score="10" label="Interfaz UX" sub="Moderno vs Win98" />
+                                  </div>
+                              </div>
+
+                              {/* 4. Honest Limitations */}
+                              <div className="bg-red-500/5 border border-red-500/20 p-5 rounded-xl">
+                                  <h4 className="text-red-400 font-bold uppercase text-xs tracking-widest mb-3 flex items-center gap-2"><Scale size={14}/> 4. Honestidad Brutal</h4>
+                                  <div className="space-y-2 text-[11px] text-slate-400">
+                                      <p><strong>❌ Sin Heatmaps:</strong> No verás colores de cobertura SPL. Para diseño desde cero, usa Soundvision.</p>
+                                      <p><strong>❌ Modelo Simplificado:</strong> Usamos matemáticas de fuente lineal ideal, no datos GLL de cámara anecoica.</p>
+                                      <p className="pt-2 text-slate-300 italic">"LiveSync no reemplaza a Soundvision. Se convierte en tu segunda pantalla obligatoria para todo lo que Soundvision ignora."</p>
+                                  </div>
+                              </div>
+
                           </div>
-                       </div>
-                       
-                       <div className="border-t border-[#222] my-6 hidden md:block"></div>
+                      )}
+                      
+                  </div>
 
-                       <div className="flex items-end gap-2 mb-1">
-                          <span className="text-[#444] line-through text-sm mb-1">$197 USD</span>
-                       </div>
-                       <div className="flex items-baseline gap-2">
-                          <span className="text-4xl font-bold text-cyan-400">$67</span>
-                          <span className="text-sm text-[#666] font-bold">USD</span>
-                       </div>
-                       <p className="text-[10px] text-[#555] mt-1">Pago Único (Lifetime)</p>
-                    </div>
+                  {/* Background Elements */}
+                  <div className="absolute top-0 right-0 w-64 h-64 bg-cyan-500 blur-[100px] opacity-5 pointer-events-none"></div>
+                  <div className="absolute bottom-0 left-0 w-64 h-64 bg-purple-500 blur-[100px] opacity-5 pointer-events-none"></div>
+               </div>
 
-                    <div className="mt-8">
-                       <a 
-                         href="https://www.paypal.com/ncp/payment/9G8MHZR4DJ5AA" 
-                         target="_blank" 
-                         rel="noopener noreferrer"
-                         className="w-full bg-white hover:bg-cyan-50 text-black font-bold py-4 rounded flex items-center justify-center gap-2 transition-colors mb-4 shadow-[0_0_20px_rgba(255,255,255,0.1)]"
-                       >
-                          <Lock size={16} /> Comprar Licencia
-                       </a>
-                       <p className="text-[9px] text-[#444] text-center leading-relaxed px-2">
-                          Pago seguro procesado por PayPal. Garantía de devolución de 14 días si no estás satisfecho.
-                       </p>
-                    </div>
-                 </div>
+               {/* RIGHT PANEL: CHECKOUT (Mobile Optimized - Top on Mobile) */}
+               <div className="w-full md:w-[320px] bg-[#0a0a0a] border-t md:border-t-0 md:border-l border-[#222] p-6 md:p-8 flex flex-col relative">
+                  
+                  <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-cyan-500 via-purple-500 to-cyan-500 opacity-50"></div>
 
-              </div>
+                  <button 
+                    onClick={() => setShowLicense(false)}
+                    className="absolute top-4 right-4 text-slate-600 hover:text-white transition-colors"
+                  >
+                    <X size={20} />
+                  </button>
+
+                  <div className="mb-6 mt-2">
+                      <p className="text-xs font-bold text-purple-400 uppercase tracking-widest mb-2">Oferta de Lanzamiento</p>
+                      <div className="flex items-baseline gap-2">
+                          <span className="text-4xl font-bold text-white">$67</span>
+                          <span className="text-sm text-slate-500 line-through">$197</span>
+                      </div>
+                      <p className="text-[#666] text-xs mt-1">Pago Único (Lifetime Access)</p>
+                  </div>
+
+                  <div className="space-y-4 mb-8 flex-1 overflow-y-auto max-h-[200px] md:max-h-none custom-scrollbar">
+                      <CheckItem text="Acceso Ilimitado de por vida" />
+                      <CheckItem text="Todas las calculadoras (Drift, Power, Subs)" />
+                      <CheckItem text="Generador de Reportes PDF" />
+                      <CheckItem text="Soporte Técnico Prioritario" />
+                      <CheckItem text="Actualizaciones Gratuitas (v3.0)" />
+                  </div>
+
+                  <div className="mt-auto space-y-3 pt-4 border-t border-white/5">
+                      <a 
+                        href="https://www.paypal.com/ncp/payment/9G8MHZR4DJ5AA" 
+                        target="_blank" 
+                        rel="noopener noreferrer"
+                        className="block w-full bg-gradient-to-r from-cyan-600 to-cyan-500 hover:from-cyan-500 hover:to-cyan-400 text-white font-bold py-4 rounded text-center text-sm uppercase tracking-wider transition-all shadow-lg shadow-cyan-900/20 hover:shadow-cyan-500/30 hover:-translate-y-0.5"
+                      >
+                        Comprar Licencia
+                      </a>
+                      <p className="text-[10px] text-center text-[#444]">
+                        Pago seguro vía PayPal. Acceso inmediato.
+                        <br/>Garantía de devolución de 7 días.
+                      </p>
+                  </div>
+               </div>
+
             </div>
           )}
-
         </div>
       </div>
-      
-      <style>{`
-        @keyframes shake {
-          0%, 100% { transform: translateX(0); }
-          10%, 30%, 50%, 70%, 90% { transform: translateX(-4px); }
-          20%, 40%, 60%, 80% { transform: translateX(4px); }
-        }
-        .animate-shake {
-          animation: shake 0.4s cubic-bezier(.36,.07,.19,.97) both;
-        }
-      `}</style>
     </div>
   );
 };
+
+const FeatureCard = ({ icon, title, desc, color }: any) => (
+    <div className="bg-white/5 border border-white/5 rounded-xl p-4 hover:bg-white/10 transition-all group">
+        <div className={`${color} mb-3 group-hover:scale-110 transition-transform duration-300`}>{icon}</div>
+        <h3 className="text-white font-bold text-sm mb-1">{title}</h3>
+        <p className="text-xs text-slate-400 leading-relaxed">{desc}</p>
+    </div>
+);
+
+const FeatureReview = ({ title, desc, icon }: any) => (
+    <div className="flex gap-4 p-3 bg-white/5 rounded-xl border border-white/5">
+        <div className="shrink-0 mt-1">{icon}</div>
+        <div>
+            <h4 className="text-slate-200 font-bold text-xs mb-1">{title}</h4>
+            <p className="text-[11px] text-slate-400 leading-relaxed">{desc}</p>
+        </div>
+    </div>
+);
+
+const RatingBox = ({ score, label, sub }: any) => (
+    <div className="bg-white/5 border border-white/10 p-3 rounded-xl text-center">
+        <div className="text-xl font-bold text-white mb-1">{score}</div>
+        <div className="text-[10px] font-bold text-cyan-400 uppercase tracking-tight">{label}</div>
+        <div className="text-[9px] text-slate-500 mt-1">{sub}</div>
+    </div>
+);
+
+const CheckItem = ({ text }: { text: string }) => (
+    <div className="flex items-center gap-3">
+        <div className="text-cyan-500 shrink-0"><CheckCircle2 size={16} /></div>
+        <span className="text-slate-300 text-xs">{text}</span>
+    </div>
+);
