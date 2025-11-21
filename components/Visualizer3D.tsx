@@ -125,12 +125,12 @@ export const Visualizer3D: React.FC<Props> = ({ state }) => {
     toRemove.forEach(obj => scene.remove(obj));
 
     // --- MATERIALS ---
-    const matStage = new THREE.MeshLambertMaterial({ color: 0x1e293b }); // Dark Slate
+    const matStage = new THREE.MeshLambertMaterial({ color: 0xbcbcbc }); // Light Gray
     const matPA = new THREE.MeshStandardMaterial({ color: 0x06b6d4, roughness: 0.4, metalness: 0.6 }); // Cyan
     const matSub = new THREE.MeshStandardMaterial({ color: 0xa855f7, roughness: 0.5, metalness: 0.4 }); // Purple
     const matTower = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.2 }); // White
     const matWire = new THREE.LineBasicMaterial({ color: 0x64748b });
-    const matFOH = new THREE.MeshLambertMaterial({ color: 0x0f172a, transparent: true, opacity: 0.8 });
+    const matFOH = new THREE.MeshLambertMaterial({ color: 0xf44336, transparent: true, opacity: 0.8 }); // Red/Orange
     const matWind = new THREE.MeshBasicMaterial({ color: 0xef4444 }); // Red arrow
 
     // 1. VENUE (Indoor/Outdoor)
