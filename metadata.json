@@ -1,0 +1,7 @@
+{
+  "name": "LiveSync Pro",
+  "description": "Professional live sound system alignment calculator with environmental analysis and AI system auditing.",
+  "requestFramePermissions": [
+    "geolocation"
+  ]
+}

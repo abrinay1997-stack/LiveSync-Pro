@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>LiveSync Pro | Audio Alignment</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+      body {
+        font-family: 'Inter', sans-serif;
+        margin: 0;
+        padding: 0;
+        width: 100%;
+        min-height: 100vh;
+        overflow-x: hidden;
+        background-color: #080112;
+        color: #f8fafc;
+      }
+
+      /* Background Container - Fixed behind everything */
+      #canvas-container {
+          position: fixed;
+          top: 0;
+          left: 0;
+          width: 100%;
+          height: 100%;
+          z-index: 0; /* Lowest level */
+          pointer-events: none; /* Allow clicks to pass through */
+      }
+
+      /* App Container - Sits on top */
+      #root {
+          position: relative;
+          z-index: 10;
+          min-height: 100vh;
+      }
+
+      /* FIX: Scope styles to only affect the background SVG, not UI icons */
+      #canvas-container svg {
+          width: 100%;
+          height: 100%;
+          mix-blend-mode: screen;
+          display: block;
+      }
+
+      .wave-group {
+          opacity: 0.9;
+          transform-origin: center;
+          animation: breathe 12s ease-in-out infinite alternate;
+          will-change: transform; /* Performance Optimization */
+      }
+
+      @keyframes breathe {
+          0% { transform: scale(1) rotate(0deg); }
+          100% { transform: scale(1.02) rotate(0.5deg); }
+      }
+
+      /* Custom scrollbar for a cleaner look */
+      ::-webkit-scrollbar {
+        width: 6px;
+        height: 6px;
+      }
+      ::-webkit-scrollbar-track {
+        background: rgba(15, 23, 42, 0.3);
+      }
+      ::-webkit-scrollbar-thumb {
+        background: rgba(99, 102, 241, 0.5);
+        border-radius: 3px;
+      }
+      ::-webkit-scrollbar-thumb:hover {
+        background: rgba(99, 102, 241, 0.8);
+      }
+      
+      /* Hide number input spinners */
+      input[type=number]::-webkit-inner-spin-button, 
+      input[type=number]::-webkit-outer-spin-button { 
+        -webkit-appearance: none; 
+        margin: 0; 
+      }
+    </style>
+  <script type="importmap">
+{
+  "imports": {
+    "react-dom/": "https://aistudiocdn.com/react-dom@^19.2.0/",
+    "@google/genai": "https://aistudiocdn.com/@google/genai@^1.30.0",
+    "lucide-react": "https://aistudiocdn.com/lucide-react@^0.554.0",
+    "recharts": "https://aistudiocdn.com/recharts@^3.4.1",
+    "react/": "https://aistudiocdn.com/react@^19.2.0/",
+    "react": "https://aistudiocdn.com/react@^19.2.0",
+    "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/",
+    "three/": "https://aistudiocdn.com/three@^0.181.2/"
+  }
+}
+</script>
+</head>
+  <body>
+    <div id="canvas-container"></div>
+    <div id="root"></div>
+    
+    <script>
+        const container = document.getElementById('canvas-container');
+        const ns = "http://www.w3.org/2000/svg";
+        const svg = document.createElementNS(ns, "svg");
+        
+        const width = 1920;
+        const height = 1080;
+        svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
+        svg.setAttribute("preserveAspectRatio", "xMidYMid slice");
+        container.appendChild(svg);
+
+        const defs = document.createElementNS(ns, "defs");
+        
+        // --- FILTRO DE BRILLO (GLOW) ---
+        const filter = document.createElementNS(ns, "filter");
+        filter.setAttribute("id", "glow");
+        filter.innerHTML = `
+            <feGaussianBlur stdDeviation="2.5" result="coloredBlur"/>
+            <feMerge>
+                <feMergeNode in="coloredBlur"/>
+                <feMergeNode in="SourceGraphic"/>
+            </feMerge>
+        `;
+        defs.appendChild(filter);
+
+        // GRADIENTES REFINADOS
+        createGradient(defs, "gradCyan", "#00f2ff", "#4361ee", 0.6);
+        createGradient(defs, "gradMagenta", "#f72585", "#7209b7", 0.6); 
+        createGradient(defs, "gradPurple", "#cc00ff", "#3a0ca3", 0.5);
+        
+        svg.appendChild(defs);
+
+        function createGradient(defs, id, col1, col2, op) {
+            const grad = document.createElementNS(ns, "linearGradient");
+            grad.setAttribute("id", id);
+            grad.setAttribute("x1", "0%"); grad.setAttribute("y1", "0%");
+            grad.setAttribute("x2", "100%"); grad.setAttribute("y2", "100%");
+            
+            const stop1 = document.createElementNS(ns, "stop");
+            stop1.setAttribute("offset", "0%");
+            stop1.setAttribute("stop-color", col1);
+            
+            const stop2 = document.createElementNS(ns, "stop");
+            stop2.setAttribute("offset", "100%");
+            stop2.setAttribute("stop-color", col2);
+            
+            grad.appendChild(stop1);
+            grad.appendChild(stop2);
+            defs.appendChild(grad);
+        }
+
+        function createMesh(config) {
+            const group = document.createElementNS(ns, "g");
+            group.setAttribute("class", "wave-group");
+            
+            if (config.glow) {
+                group.setAttribute("filter", "url(#glow)");
+            }
+            
+            const count = config.lines;
+            
+            for (let i = 0; i < count; i++) {
+                const p = i / count; 
+                const path = document.createElementNS(ns, "path");
+
+                const sx = config.startX + (config.spreadSX * i);
+                const sy = config.startY + (config.spreadSY * i);
+                const ex = config.endX + (config.spreadEX * i);
+                const ey = config.endY + (config.spreadEY * i);
+
+                const turbX = Math.sin(p * Math.PI * 1.5) * config.turbulence;
+                const turbY = Math.cos(p * Math.PI * 1.5) * config.turbulence;
+
+                const cp1x = sx + config.ctrl1OffsetX + turbX;
+                const cp1y = sy + config.ctrl1OffsetY + turbY;
+                const cp2x = ex + config.ctrl2OffsetX - turbX;
+                const cp2y = ey + config.ctrl2OffsetY + turbY;
+
+                const d = `M ${sx},${sy} C ${cp1x},${cp1y} ${cp2x},${cp2y} ${ex},${ey}`;
+
+                path.setAttribute("d", d);
+                path.setAttribute("stroke", `url(#${config.gradient})`);
+                path.setAttribute("stroke-width", config.strokeWidth || 0.25); 
+                path.setAttribute("fill", "none");
+                path.setAttribute("stroke-opacity", config.opacity || 0.3);
+
+                group.appendChild(path);
+            }
+            svg.appendChild(group);
+        }
+
+        // --- CONFIGURACIÓN ALTA FIDELIDAD (OPTIMIZADA) ---
+        // Se redujo el conteo de líneas un 40% para mejor rendimiento
+
+        // 1. CAPA PRINCIPAL (MAGENTA)
+        createMesh({
+            lines: 80, // Reduced from 130
+            gradient: "gradMagenta",
+            startX: -600, startY: height + 100,
+            endX: width + 500, endY: 400,
+            spreadSX: 4, spreadSY: -8,
+            spreadEX: -2, spreadEY: 6,
+            ctrl1OffsetX: -500, ctrl1OffsetY: -1100, 
+            ctrl2OffsetX: 500, ctrl2OffsetY: 900,
+            turbulence: 120, 
+            opacity: 0.7,
+            strokeWidth: 0.3,
+            glow: true 
+        });
+
+        // 2. CAPA SECUNDARIA (CYAN)
+        createMesh({
+            lines: 70, // Reduced from 110
+            gradient: "gradCyan",
+            startX: 100, startY: -200,
+            endX: width/2 + 200, endY: height + 200,
+            spreadSX: 8, spreadSY: 0,
+            spreadEX: 12, spreadEY: 0,
+            ctrl1OffsetX: 300, ctrl1OffsetY: 900,
+            ctrl2OffsetX: -300, ctrl2OffsetY: -500,
+            turbulence: 90,
+            strokeWidth: 0.25,
+            opacity: 0.4,
+            glow: true
+        });
+
+        // 3. TORBELLINO CENTRAL (PURPLE)
+        createMesh({
+            lines: 50, // Reduced from 80
+            gradient: "gradPurple",
+            startX: -300, startY: height * 0.7,
+            endX: width + 300, endY: height * 0.3,
+            spreadSX: 2, spreadSY: 15,
+            spreadEX: 2, spreadEY: -15,
+            ctrl1OffsetX: 900, ctrl1OffsetY: -600,
+            ctrl2OffsetX: -900, ctrl2OffsetY: 600,
+            turbulence: 60,
+            strokeWidth: 0.4,
+            opacity: 0.3
+        });
+
+        // 4. TEXTURA DE FONDO
+        createMesh({
+            lines: 40, // Reduced from 60
+            gradient: "gradPurple",
+            startX: width, startY: 0,
+            endX: 0, endY: height,
+            spreadSX: -10, spreadSY: 10,
+            spreadEX: 10, spreadEY: -10,
+            ctrl1OffsetX: -500, ctrl1OffsetY: 500,
+            ctrl2OffsetX: 500, ctrl2OffsetY: -500,
+            turbulence: 40,
+            strokeWidth: 0.2,
+            opacity: 0.15
+        });
+    </script>
+    <script type="module" src="./index.tsx"></script>
+  </body>
+</html>

@@ -1,0 +1,616 @@
+
+import React, { useState } from 'react';
+import { CalculationResult, AppState } from '../types';
+import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts';
+import { FileText, Cpu, Cable, Users, Zap, Anchor, AlertTriangle, Wind, AlignLeft, BarChart2, Box, Info, Waves, Moon, ArrowRight, Clock, AudioWaveform, ClipboardCopy, CheckCircle2, Speaker, Scale, ShieldAlert, Plug, Activity, GitMerge, Network, Home, Layers, List } from 'lucide-react';
+import { HelpTrigger, HelpTopicKey } from './HelpSystem';
+
+interface Props {
+  result: CalculationResult | null;
+  state: AppState;
+  onOpenHelp: (topic: HelpTopicKey) => void;
+}
+
+const MetricCard = ({ label, value, unit, subtext, colorClass = "text-white", helpTopic, onOpenHelp }: any) => (
+  <div className="bg-slate-900/40 p-4 rounded-xl border border-white/5 hover:border-white/10 transition-all group relative">
+    <div className="flex justify-between items-start">
+        <div className="text-[10px] uppercase tracking-widest text-slate-500 font-bold mb-1">{label}</div>
+        {helpTopic && onOpenHelp && (
+            <div className="opacity-0 group-hover:opacity-100 transition-opacity">
+                <HelpTrigger topic={helpTopic} onOpen={onOpenHelp} />
+            </div>
+        )}
+    </div>
+    <div className={`text-2xl font-bold ${colorClass} font-mono`}>{value} <span className="text-sm text-slate-500 font-sans font-normal">{unit}</span></div>
+    {subtext && <div className="text-[10px] text-slate-600 mt-1">{subtext}</div>}
+  </div>
+);
+
+export const ResultsVisualizer: React.FC<Props> = ({ result, state, onOpenHelp }) => {
+  const [copied, setCopied] = useState(false);
+  
+  if (!result) return null;
+
+  const { acousticAnalysis, logistics, soundSpeed, localTemp, driftAnalysis } = result;
+  const { arrayCoupling } = acousticAnalysis; // New
+
+  const eqData = [
+    { name: '500Hz', freq: 500 }, { name: '1kHz', freq: 1000 }, { name: '2kHz', freq: 2000 },
+    { name: '4kHz', freq: 4000 }, { name: '8kHz', freq: 8000 }, { name: '12kHz', freq: 12000 },
+    { name: '16kHz', freq: 16000 },
+  ].map(f => {
+    const point: any = { name: f.name };
+    result.towers.forEach(t => {
+      if (!t.id.includes('Main PA')) point[t.id] = t.atmosphericLoss[f.freq]?.toFixed(1) || 0;
+    });
+    return point;
+  });
+
+  const handleCopyReport = () => {
+    const date = new Date().toLocaleString();
+    const text = `
+LIVE SYNC PRO - REPORTE TÉCNICO
+Generado: ${date}
+=========================================
+
+CONDICIONES AMBIENTALES
+-----------------------------------------
+Temperatura: ${state.temperature}°C
+Humedad: ${state.humidity}%
+Velocidad Viento: ${state.windSpeed} m/s
+Dirección Viento: ${state.windDirection}°
+Altitud: ${state.altitude} ${state.altitudeUnit}
+Coherencia Predicha: ${(acousticAnalysis.predictedCoherence * 100).toFixed(0)}%
+RT60 (Indoor): ${acousticAnalysis.rt60.toFixed(2)}s
+
+SEGURIDAD E INFRAESTRUCTURA
+-----------------------------------------
+Voltaje: ${logistics.powerAnalysis.voltage}V (${logistics.powerAnalysis.phase})
+Consumo: ${logistics.powerAnalysis.totalAmps} Amps (Max Phase)
+Factor de Potencia (Est): ${logistics.powerAnalysis.powerFactorUsed}
+Phase Balance: L1:${logistics.powerAnalysis.phaseLoad.l1}A / L2:${logistics.powerAnalysis.phaseLoad.l2}A / L3:${logistics.powerAnalysis.phaseLoad.l3}A
+Neutral Current: ${logistics.powerAnalysis.phaseLoad.neutral}A
+Generador Rec.: ${logistics.powerAnalysis.generatorRecommend}
+Damping Factor Efectivo: ${logistics.electricalAnalysis.effectiveDampingFactor.toFixed(0)} (Status: ${logistics.electricalAnalysis.status})
+
+RED DIGITAL
+-----------------------------------------
+Protocolo: ${state.networkConfig.protocol.toUpperCase()}
+Ancho de Banda: ${logistics.networkAnalysis.bandwidthMbps} Mbps
+Status: ${logistics.networkAnalysis.linkStatus}
+
+CONFIGURACIÓN DEL SISTEMA
+-----------------------------------------
+Modelo PA: ${state.paModel}
+Configuración: ${state.mainPASetup.toUpperCase()}
+Cajas por Lado: ${state.paBoxCount}
+Subwoofers: ${state.subModel} (${state.subBoxCount}x)
+Modo Subs: ${state.subArrayMode.toUpperCase()}
+Rechazo Trasero Subs: ${acousticAnalysis.subArrayStats ? acousticAnalysis.subArrayStats.rearRejectionDB : 0}dB
+SPL Objetivo: ${state.targetSPL}dB @ ${state.targetDistance}m
+DSP Filter: ${state.crossoverFilterType}
+
+ALINEACIÓN & DELAY
+-----------------------------------------
+Velocidad del Sonido: ${soundSpeed.toFixed(2)} m/s
+Offset Precedencia (Haas): ${state.precedenceMs} ms
+Sub Alignment: ${result.subAlignmentDelay.toFixed(2)} ms ${result.subPolarityInvert ? '[POLARIDAD INVERTIDA]' : ''}
+
+${result.towers.map(t => 
+`[${t.id}]
+  Distancia (Horiz): ${t.distanceMeters.toFixed(1)} m
+  Distancia (Real): ${t.slantDistanceMeters.toFixed(1)} m
+  Delay Time: ${t.delayTime.toFixed(2)} ms
+  SPL Predicho: ${t.splAtTarget.toFixed(1)} dB
+  Gain Trim: ${t.gainTrim.toFixed(1)} dB
+`).join('\n')}
+
+LOGÍSTICA
+-----------------------------------------
+Peso Total Est.: ${logistics.totalWeight} kg
+Total Cajas: ${logistics.totalBoxes}
+Amplificadores: ${logistics.amplifiers}
+Potencia Req: ${logistics.powerRequirements}
+    `.trim();
+
+    navigator.clipboard.writeText(text).then(() => {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    });
+  };
+
+  return (
+    <div className="space-y-8">
+      
+      {/* Action Bar */}
+      <div className="flex justify-end gap-3 mb-4">
+         <button 
+            onClick={handleCopyReport}
+            className="flex items-center gap-2 bg-cyan-500/10 hover:bg-cyan-500/20 border border-cyan-500/30 text-cyan-400 px-6 py-3 rounded-xl text-xs font-bold uppercase tracking-widest transition-all shadow-[0_0_15px_rgba(6,182,212,0.1)] hover:shadow-[0_0_25px_rgba(6,182,212,0.2)]"
+         >
+            {copied ? <CheckCircle2 size={18} className="text-emerald-400"/> : <ClipboardCopy size={18}/>}
+            {copied ? 'Reporte Copiado' : 'Copiar Reporte Completo'}
+         </button>
+      </div>
+      
+      {/* THERMAL DRIFT ANALYSIS (Pro Feature) */}
+      {driftAnalysis && (
+        <div className={`bg-slate-950/40 backdrop-blur-xl rounded-3xl border ${driftAnalysis.critical ? 'border-indigo-500/40 shadow-[0_0_30px_rgba(99,102,241,0.15)]' : 'border-white/10'} overflow-hidden`}>
+           <div className={`px-8 py-6 border-b ${driftAnalysis.critical ? 'border-indigo-500/20 bg-indigo-500/5' : 'border-white/5 bg-black/20'} flex justify-between items-center`}>
+              <h3 className="flex items-center gap-3 text-lg font-bold text-white">
+                <div className="bg-indigo-500/20 p-2 rounded-lg text-indigo-400"><Moon size={18}/></div>
+                Análisis de Drift Térmico
+              </h3>
+              <div className="flex items-center gap-4">
+                 <HelpTrigger topic="ENV_DRIFT" onOpen={onOpenHelp} />
+                 <div className="flex items-center gap-4 text-xs font-bold">
+                    <div className="flex flex-col items-end">
+                      <span className="text-slate-500 uppercase tracking-wider">Check</span>
+                      <span className="text-white">{state.temperature}°C ({driftAnalysis.soundSpeedCheck.toFixed(1)} m/s)</span>
+                    </div>
+                    <ArrowRight size={14} className="text-slate-600"/>
+                    <div className="flex flex-col items-start">
+                      <span className="text-indigo-400 uppercase tracking-wider">Show</span>
+                      <span className="text-indigo-300">{state.showtimeTemperature}°C ({driftAnalysis.soundSpeedShow.toFixed(1)} m/s)</span>
+                    </div>
+                 </div>
+              </div>
+           </div>
+           <div className="p-8">
+              {driftAnalysis.critical && (
+                <div className="mb-6 text-indigo-300 text-sm bg-indigo-500/10 p-4 rounded-xl border border-indigo-500/20 flex gap-3">
+                    <AlertTriangle size={18} className="shrink-0 mt-0.5"/>
+                    <p><strong>Desplazamiento Crítico Detectado:</strong> El cambio de temperatura provocará un error de alineación superior a 0.5ms. Se recomienda reajustar los tiempos de delay antes del show.</p>
+                </div>
+              )}
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  {/* Tonal Drift Card */}
+                  <div className="bg-black/20 rounded-xl p-4 border border-white/5 flex flex-col justify-between">
+                     <div className="flex items-center gap-2 text-[10px] uppercase text-pink-400 font-bold mb-2">
+                        <AudioWaveform size={12}/> Sugerencia EQ (12kHz)
+                     </div>
+                     <div className="text-right">
+                        <div className={`text-2xl font-mono font-bold ${Math.abs(driftAnalysis.tonalDrift) > 2 ? 'text-pink-400' : 'text-slate-300'}`}>
+                           {driftAnalysis.tonalDrift > 0 ? '+' : ''}{driftAnalysis.tonalDrift.toFixed(1)} dB
+                        </div>
+                        <div className="text-[10px] text-slate-500 leading-tight mt-1">
+                           {driftAnalysis.tonalDrift > 0 ? 'Aire más seco/denso. Aumentar HF.' : 'Aire más húmedo. Reducir HF.'}
+                        </div>
+                     </div>
+                  </div>
+
+                  {driftAnalysis.towers.map(t => (
+                     <div key={t.id} className="bg-black/20 rounded-xl p-4 border border-white/5">
+                        <div className="text-[10px] uppercase text-slate-500 font-bold mb-2">{t.id}</div>
+                        <div className="flex justify-between items-end">
+                           <div>
+                              <div className="text-xs text-slate-400">Drift</div>
+                              <div className={`text-xl font-mono font-bold ${Math.abs(t.driftMs) > 0.5 ? 'text-indigo-400' : 'text-slate-300'}`}>
+                                {t.driftMs > 0 ? '+' : ''}{t.driftMs.toFixed(2)} ms
+                              </div>
+                           </div>
+                           <div className="text-right">
+                               <div className="text-xs text-slate-400">Nuevo Delay</div>
+                               <div className="text-sm font-mono text-white font-bold">{t.newDelayRequired.toFixed(2)} ms</div>
+                           </div>
+                        </div>
+                     </div>
+                  ))}
+              </div>
+           </div>
+        </div>
+      )}
+
+      {/* 1. DELAY ALIGNMENT TABLE */}
+      <div className="bg-slate-950/40 backdrop-blur-xl rounded-3xl border border-white/10 overflow-hidden shadow-2xl">
+        <div className="px-8 py-6 border-b border-white/5 flex justify-between items-center bg-black/20">
+          <h3 className="flex items-center gap-3 text-lg font-bold text-white">
+            <div className="bg-emerald-500/20 p-2 rounded-lg text-emerald-400"><AlignLeft size={18}/></div>
+            Tabla de Alineación
+          </h3>
+          <div className="flex items-center gap-4">
+             <HelpTrigger topic="RES_ALIGNMENT" onOpen={onOpenHelp} />
+             <span className="text-[10px] font-bold text-emerald-400 bg-emerald-500/10 px-3 py-1 rounded-full border border-emerald-500/20 uppercase tracking-wider">Target: {state.targetSPL}dB</span>
+          </div>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-left">
+            <thead className="bg-white/5 text-slate-400 text-[10px] uppercase tracking-widest font-bold">
+              <tr>
+                <th className="px-8 py-4">ID</th>
+                <th className="px-8 py-4">Dist. Real (Slant)</th>
+                <th className="px-8 py-4 text-emerald-400">
+                   Delay Time
+                   <span className="block text-[9px] text-emerald-600 normal-case font-medium">Incl. {state.precedenceMs}ms Haas</span>
+                </th>
+                <th className="px-8 py-4">Predicción SPL</th>
+                <th className="px-8 py-4 text-cyan-400 flex items-center gap-1">
+                    Gain Trim
+                    <HelpTrigger topic="DELAY_GAIN" onOpen={onOpenHelp} className="w-3 h-3 ml-1 bg-cyan-500/20 text-cyan-400" />
+                </th>
+                <th className="px-8 py-4">Air Loss (12k)</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-white/5 text-sm">
+              {result.towers.map((tower) => (
+                <tr key={tower.id} className="hover:bg-white/5 transition-colors">
+                  <td className="px-8 py-5 font-bold text-white">
+                    {tower.id}
+                    {!tower.id.includes('Main PA') && state.mainPASetup === 'stereo' ? ' (L/R)' : ''}
+                    {tower.id.includes('Main PA') && <span className="ml-2 text-[9px] bg-cyan-500 text-black px-1.5 py-0.5 rounded font-bold">MAIN</span>}
+                  </td>
+                  <td className="px-8 py-5 text-slate-300 font-mono">
+                      {tower.slantDistanceMeters > 0 ? tower.slantDistanceMeters.toFixed(1) : '-'} m
+                  </td>
+                  <td className="px-8 py-5 font-mono text-emerald-400 font-bold text-base bg-emerald-500/5">{tower.delayTime.toFixed(2)} ms</td>
+                  <td className="px-8 py-5">
+                    <span className={`font-mono font-bold ${tower.splAtTarget < 85 ? 'text-orange-400' : 'text-white'}`}>
+                      {tower.splAtTarget.toFixed(1)} dB
+                    </span>
+                    {tower.headroomWarning && <span className="ml-2 text-orange-400 text-xs" title="Low Headroom">⚠️</span>}
+                  </td>
+                  <td className="px-8 py-5 font-mono">
+                      {tower.id.includes('Main') ? '-' : (
+                          <span className={`font-bold ${tower.gainTrim > 0 ? 'text-orange-400' : 'text-cyan-400'}`}>
+                              {tower.gainTrim > 0 ? 'MAX' : `${tower.gainTrim.toFixed(1)} dB`}
+                          </span>
+                      )}
+                  </td>
+                  <td className="px-8 py-5 text-slate-400 font-mono">
+                    {tower.id.includes('Main') ? '-' : `+${tower.atmosphericLoss[12000]?.toFixed(1) || 0} dB`}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* 2. ATMOSPHERIC EQ & COHERENCE CHART */}
+      <div className="bg-slate-950/40 backdrop-blur-xl rounded-3xl border border-white/10 overflow-hidden shadow-2xl p-8">
+          <div className="flex items-center justify-between mb-8 border-b border-white/5 pb-4">
+             <div className="flex items-center gap-3">
+                <div className="bg-pink-500/20 p-2 rounded-lg text-pink-400"><Waves size={18}/></div>
+                <div>
+                    <h3 className="text-lg font-bold text-white">EQ Atmosférica y Coherencia</h3>
+                    <p className="text-xs text-slate-500 uppercase tracking-wider mt-0.5">
+                         Coherencia Predicha: <span className={acousticAnalysis.predictedCoherence > 0.7 ? "text-emerald-400" : "text-red-400"}>{(acousticAnalysis.predictedCoherence * 100).toFixed(0)}%</span>
+                    </p>
+                </div>
+             </div>
+             <HelpTrigger topic="RES_EQ" onOpen={onOpenHelp} />
+          </div>
+          
+          {acousticAnalysis.predictedCoherence < 0.5 && (
+              <div className="mb-4 text-[10px] bg-red-500/10 border border-red-500/20 p-2 rounded text-red-300 text-center">
+                  ADVERTENCIA: Baja coherencia predicha por viento/distancia. No aplique EQ en altas frecuencias.
+              </div>
+          )}
+          
+          <div className="h-96 w-full relative">
+            <ResponsiveContainer width="100%" height="100%">
+              <LineChart data={eqData} margin={{ top: 10, right: 30, left: 0, bottom: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.05)" vertical={false} />
+                <XAxis dataKey="name" stroke="#94a3b8" tick={{fontSize: 12}} axisLine={false} tickLine={false} dy={15} />
+                <YAxis stroke="#94a3b8" tick={{fontSize: 12}} axisLine={false} tickLine={false} dx={-10} label={{ value: 'dB', angle: -90, position: 'insideLeft', style: {fill: '#64748b'} }} />
+                <Tooltip 
+                  contentStyle={{ backgroundColor: '#0f172a', borderColor: '#1e293b', color: '#f1f5f9', borderRadius: '12px', padding: '12px' }}
+                  itemStyle={{ color: '#e2e8f0', fontSize: '12px', fontWeight: 'bold' }}
+                  cursor={{stroke: 'rgba(255,255,255,0.1)', strokeWidth: 2}}
+                />
+                <Legend wrapperStyle={{ paddingTop: '20px' }} />
+                {result.towers.filter(t => !t.id.includes('Main PA')).map((t, i) => (
+                  <Line 
+                    key={t.id} 
+                    type="monotone" 
+                    dataKey={t.id} 
+                    name={`${t.id} (${t.slantDistanceMeters.toFixed(0)}m)`}
+                    stroke={`hsl(${300 + (i * 40)}, 80%, 60%)`} 
+                    strokeWidth={3} 
+                    strokeDasharray={acousticAnalysis.predictedCoherence < 0.5 ? "5 5" : ""}
+                    dot={{r: 4, fill: '#0f172a', strokeWidth: 2}} 
+                  />
+                ))}
+              </LineChart>
+            </ResponsiveContainer>
+          </div>
+      </div>
+
+      {/* 2.5 ROOM ACOUSTICS DASHBOARD (New) - Only show if data present */}
+      {acousticAnalysis.rt60 > 0 && (
+         <div className="bg-slate-950/40 backdrop-blur-xl rounded-3xl border border-white/10 overflow-hidden shadow-2xl p-8">
+             <div className="flex items-center gap-3 mb-6 border-b border-white/5 pb-4">
+                 <div className="bg-purple-500/20 p-2 rounded-lg text-purple-400"><Home size={18}/></div>
+                 <h3 className="text-lg font-bold text-white">Acústica de Sala (Sabine)</h3>
+             </div>
+             <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                 <MetricCard label="RT60 (Reverb Time)" value={acousticAnalysis.rt60.toFixed(2)} unit="s" colorClass="text-purple-400" subtext="@ 1kHz" />
+                 <MetricCard label="Distancia Crítica (Dc)" value={acousticAnalysis.criticalDistance.toFixed(1)} unit="m" colorClass="text-cyan-400" subtext="50% Direct / 50% Reverb" />
+                 <div className="col-span-2 bg-white/5 rounded-xl p-4 border border-white/5">
+                     <div className="text-[10px] uppercase text-slate-500 font-bold mb-2">Interpretación</div>
+                     <p className="text-sm text-slate-300">
+                         {state.targetDistance > acousticAnalysis.criticalDistance 
+                          ? "El oyente está en el campo reverberante (Más allá de Dc). La inteligibilidad será pobre sin torres de delay." 
+                          : "El oyente está en campo directo. Buena inteligibilidad."}
+                     </p>
+                 </div>
+             </div>
+         </div>
+      )}
+
+      {/* 2.6 ARRAY FINGERPRINT (NEW) */}
+      {arrayCoupling && (
+          <div className="bg-slate-950/40 backdrop-blur-xl rounded-3xl border border-white/10 overflow-hidden shadow-2xl p-8">
+             <div className="flex items-center justify-between mb-6 border-b border-white/5 pb-4">
+                 <div className="flex items-center gap-3">
+                     <div className="bg-orange-500/20 p-2 rounded-lg text-orange-400"><Layers size={18}/></div>
+                     <div>
+                         <h3 className="text-lg font-bold text-white">Salud del Arreglo (Fingerprint)</h3>
+                         <p className="text-xs text-slate-500 uppercase font-bold">{state.paBoxCount} Cajas - Análisis de Splay</p>
+                     </div>
+                 </div>
+                 <div className={`px-3 py-1 rounded-full border text-xs font-bold uppercase ${arrayCoupling.score > 80 ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400' : 'bg-orange-500/10 border-orange-500/20 text-orange-400'}`}>
+                     Score: {arrayCoupling.score}%
+                 </div>
+             </div>
+             
+             <div className="mb-6">
+                 <div className="h-2 w-full bg-slate-800 rounded-full overflow-hidden mb-4">
+                     <div 
+                        className={`h-full transition-all duration-1000 ${arrayCoupling.score > 80 ? 'bg-emerald-500' : arrayCoupling.score > 50 ? 'bg-orange-500' : 'bg-red-500'}`}
+                        style={{ width: `${arrayCoupling.score}%` }}
+                     ></div>
+                 </div>
+                 <p className="text-sm text-slate-300 italic border-l-2 border-white/20 pl-3">{arrayCoupling.recommendation}</p>
+             </div>
+
+             <div className="bg-black/40 rounded-xl p-4 border border-white/5 overflow-x-auto">
+                 <div className="flex gap-2">
+                     {arrayCoupling.segmentMap.map((seg) => (
+                         <div key={seg.index} className="flex flex-col items-center gap-1 min-w-[40px]">
+                             <div className={`w-full h-8 rounded flex items-center justify-center text-[10px] font-bold text-black ${seg.status === 'optimal' ? 'bg-emerald-500' : seg.status === 'gap' ? 'bg-red-500' : 'bg-yellow-500'}`} title={seg.status}>
+                                 {seg.angle}°
+                             </div>
+                             <div className="text-[9px] text-slate-500">#{seg.index+1}</div>
+                         </div>
+                     ))}
+                 </div>
+                 <div className="flex gap-4 mt-4 text-[10px] text-slate-500 font-bold uppercase">
+                     <span className="flex items-center gap-1"><div className="w-2 h-2 rounded-full bg-emerald-500"></div> Optimal</span>
+                     <span className="flex items-center gap-1"><div className="w-2 h-2 rounded-full bg-red-500"></div> Broken Line (Gap)</span>
+                     <span className="flex items-center gap-1"><div className="w-2 h-2 rounded-full bg-yellow-500"></div> Abrupt Change</span>
+                 </div>
+             </div>
+          </div>
+      )}
+
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+        
+        {/* 3. ACOUSTIC ANALYSIS & SUBWOOFER DESIGNER */}
+        <div className="lg:col-span-2 bg-slate-950/40 backdrop-blur-xl rounded-3xl border border-white/10 overflow-hidden shadow-2xl p-8 flex flex-col">
+            <div className="flex items-center justify-between mb-8 border-b border-white/5 pb-4">
+               <div className="flex items-center gap-3">
+                 <div className="bg-cyan-500/20 p-2 rounded-lg text-cyan-400"><Speaker size={18}/></div>
+                 <h3 className="text-lg font-bold text-white">Diseño de Subgraves</h3>
+               </div>
+               <HelpTrigger topic="RES_SUB_ALIGN" onOpen={onOpenHelp} />
+            </div>
+            
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
+               <MetricCard label="Modo Array" value={state.subArrayMode === 'omni' ? 'OMNI' : state.subArrayMode === 'cardioid' ? 'CSA' : 'End-Fire'} unit="" colorClass="text-white" />
+               <MetricCard label="Sub SPL (Max)" value={acousticAnalysis.maxSubSPL.toFixed(0)} unit="dB" colorClass="text-purple-400" subtext="Half-Space" />
+               <MetricCard label="Power Alley" value={acousticAnalysis.powerAlleySPL.toFixed(0)} unit="dB" colorClass="text-pink-400" subtext="Center Sum" />
+               <MetricCard label="Rechazo Trasero" value={acousticAnalysis.subArrayStats ? acousticAnalysis.subArrayStats.rearRejectionDB : 0} unit="dB" colorClass="text-emerald-400" subtext="Stage Quietness" />
+            </div>
+
+            {/* Sub Array Visualization / Instructions */}
+             {acousticAnalysis.subArrayStats && (
+                <div className="bg-black/30 border border-cyan-500/20 rounded-xl p-5 mb-6 relative overflow-hidden">
+                    <div className="absolute top-0 left-0 w-1 h-full bg-cyan-500"></div>
+                    <h4 className="text-sm font-bold text-cyan-400 uppercase mb-2 tracking-widest flex items-center gap-2"><GitMerge size={14}/> Topología Requerida</h4>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <div>
+                            <div className="text-[10px] text-slate-500 uppercase font-bold mb-1">Separación Física</div>
+                            <div className="text-2xl font-mono text-white">{acousticAnalysis.subArrayStats.requiredSpacing.toFixed(2)} m</div>
+                            <div className="text-[10px] text-slate-500">Entre centros acústicos (λ/4 @ 63Hz)</div>
+                        </div>
+                        <div>
+                            <div className="text-[10px] text-slate-500 uppercase font-bold mb-1">Delay Electrónico</div>
+                            <div className="text-2xl font-mono text-white">{acousticAnalysis.subArrayStats.requiredDelay.toFixed(2)} ms</div>
+                            <div className="text-[10px] text-slate-500">Aplicar a la fuente trasera</div>
+                        </div>
+                    </div>
+                    <p className="text-xs text-slate-400 mt-4 border-t border-white/5 pt-2 italic">
+                        {acousticAnalysis.subArrayStats.description}
+                    </p>
+                </div>
+             )}
+
+             {/* ALIGNMENT DETAILS TEXT */}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mt-auto">
+                <div className="bg-white/5 p-5 rounded-xl border border-white/5 group relative">
+                    <div className="flex justify-between items-start mb-1">
+                        <div className="text-xs text-slate-400 font-bold uppercase tracking-wider">DSP Phase Shift</div>
+                    </div>
+                    <div className="text-white font-bold text-lg">{acousticAnalysis.phaseShiftAtXover}°</div>
+                    <div className="text-[10px] text-slate-500 mt-1 leading-tight">Rotación de fase estimada por filtro {state.crossoverFilterType}.</div>
+                </div>
+                
+                <div className={`p-5 rounded-xl border group relative ${result.subAlignmentDelay > 0 ? 'bg-orange-500/10 border-orange-500/20' : 'bg-white/5 border-white/5'}`}>
+                        <div className="flex justify-between items-start mb-1">
+                            <div className="flex items-center gap-2">
+                                <div className={`text-xs font-bold uppercase tracking-wider ${result.subAlignmentDelay > 0 ? 'text-orange-300' : 'text-slate-400'}`}>Sub Time Align</div>
+                            </div>
+                        </div>
+                         {result.subPolarityInvert && (
+                                <div className="bg-red-500 text-white text-[9px] px-1.5 py-0.5 rounded font-bold inline-block mb-1">Ø INVERT</div>
+                         )}
+                        <div className="text-white font-bold text-lg">{result.subAlignmentDelay > 0 ? `${result.subAlignmentDelay.toFixed(2)} ms` : '0.00 ms'}</div>
+                        <div className={`text-[10px] mt-1 leading-tight ${result.subAlignmentDelay > 0 ? 'text-orange-400/70' : 'text-slate-500'}`}>
+                        {result.subAlignmentDelay > 0 ? 'Delay necesario en Subs.' : 'Alineado físicamente.'}
+                        </div>
+                </div>
+            </div>
+        </div>
+
+        {/* 4. LOGISTICS & SAFETY COLUMN */}
+        <div className="bg-slate-950/40 backdrop-blur-xl rounded-3xl border border-white/10 overflow-hidden shadow-2xl p-8 flex flex-col">
+             <div className="flex items-center justify-between mb-8 border-b border-white/5 pb-4">
+               <div className="flex items-center gap-3">
+                 <div className="bg-purple-500/20 p-2 rounded-lg text-purple-400"><FileText size={18}/></div>
+                 <h3 className="text-lg font-bold text-white">Ingeniería Eléctrica</h3>
+               </div>
+               <HelpTrigger topic="RES_LOGISTICS" onOpen={onOpenHelp} />
+            </div>
+
+            <div className="space-y-6 flex-1">
+
+                {/* MOVED ALERTS SECTION */}
+                {(acousticAnalysis.structuralWarnings.length > 0 || logistics.riggingAnalysis.safetyStatus === 'critical' || logistics.powerAnalysis.groundWarning || logistics.electricalAnalysis.status === 'critical' || !logistics.powerAnalysis.phaseBalanced || logistics.networkAnalysis.linkStatus === 'Critical') && (
+                  <div className="bg-red-500/10 backdrop-blur-md border-l-4 border-red-500 rounded-r-xl p-4 shadow-[0_0_30px_rgba(239,68,68,0.1)]">
+                      <div className="flex items-center gap-3 text-red-400 font-bold text-xs mb-2 uppercase tracking-widest">
+                          <ShieldAlert size={16} /> Alertas Críticas
+                      </div>
+                      <ul className="list-none text-red-200 space-y-2 text-[10px] font-medium ml-0">
+                          {logistics.riggingAnalysis.safetyStatus === 'critical' && (
+                              <li>• SOBRECARGA: El peso ({logistics.riggingAnalysis.weightPerMainArray}kg) excede 90% de SWL.</li>
+                          )}
+                          {logistics.powerAnalysis.groundWarning && (
+                              <li>• PELIGRO ELÉCTRICO: Sin tierra física.</li>
+                          )}
+                          {!logistics.powerAnalysis.phaseBalanced && (
+                              <li>• DESBALANCE FASES: Neutro {logistics.powerAnalysis.phaseLoad.neutral}A.</li>
+                          )}
+                          {logistics.networkAnalysis.linkStatus === 'Critical' && (
+                              <li>• RED SATURADA: {logistics.networkAnalysis.bandwidthMbps} Mbps excede 1Gbps.</li>
+                          )}
+                          {logistics.electricalAnalysis.status === 'critical' && (
+                              <li>• CABLEADO: Damping Factor bajo ({logistics.electricalAnalysis.effectiveDampingFactor}).</li>
+                          )}
+                          {acousticAnalysis.structuralWarnings.map((w, i) => <li key={i}>• {w}</li>)}
+                      </ul>
+                  </div>
+                )}
+
+                {/* ELECTRICAL ANALYSIS DASHBOARD */}
+                <div className="bg-black/40 rounded-2xl p-4 border border-white/5 space-y-3">
+                    <h4 className="text-[10px] uppercase text-slate-500 font-bold tracking-widest mb-2 flex items-center gap-2"><Zap size={12}/> Power Distribution</h4>
+                    
+                    {/* Phase Balance Visualization */}
+                    <div className="space-y-1.5 pb-3 border-b border-white/5">
+                        {['L1', 'L2', 'L3'].map((phase, i) => {
+                            const val = phase === 'L1' ? logistics.powerAnalysis.phaseLoad.l1 : phase === 'L2' ? logistics.powerAnalysis.phaseLoad.l2 : logistics.powerAnalysis.phaseLoad.l3;
+                            const pct = (val / logistics.powerAnalysis.totalAmps) * 100;
+                            return (
+                                <div key={phase} className="flex items-center gap-2 text-[10px]">
+                                    <span className="w-4 font-bold text-slate-400">{phase}</span>
+                                    <div className="flex-1 h-1.5 bg-slate-800 rounded-full overflow-hidden">
+                                        <div className="h-full bg-purple-500" style={{ width: `${pct}%` }}></div>
+                                    </div>
+                                    <span className="w-8 text-right font-mono text-slate-300">{val}A</span>
+                                </div>
+                            );
+                        })}
+                        <div className="flex justify-between items-center pt-1">
+                             <span className="text-[10px] text-slate-500">Neutral Current</span>
+                             <span className={`text-[10px] font-mono font-bold ${logistics.powerAnalysis.phaseBalanced ? 'text-emerald-400' : 'text-red-400'}`}>{logistics.powerAnalysis.phaseLoad.neutral}A</span>
+                        </div>
+                    </div>
+
+                    {/* Damping Factor */}
+                    <div className="pt-2 space-y-2">
+                        <div className="flex justify-between items-center">
+                             <span className="text-[10px] text-slate-400 uppercase font-bold">Damping Factor</span>
+                             <span className={`text-xs font-bold px-2 py-0.5 rounded ${logistics.electricalAnalysis.status === 'excellent' ? 'bg-emerald-500/20 text-emerald-400' : logistics.electricalAnalysis.status === 'critical' ? 'bg-red-500/20 text-red-400' : 'bg-yellow-500/20 text-yellow-400'}`}>
+                                 {logistics.electricalAnalysis.effectiveDampingFactor.toFixed(0)}
+                             </span>
+                        </div>
+                        <div className="flex justify-between items-center">
+                             <span className="text-[10px] text-slate-400 uppercase font-bold">Voltage Drop</span>
+                             <span className={`text-xs font-mono ${logistics.electricalAnalysis.voltageDropPct > 5 ? 'text-red-400' : 'text-slate-300'}`}>
+                                 {logistics.electricalAnalysis.voltageDropPct.toFixed(2)}%
+                             </span>
+                        </div>
+                    </div>
+                </div>
+
+                {/* NETWORK DASHBOARD */}
+                <div className="bg-black/40 rounded-2xl p-4 border border-cyan-500/10 space-y-2">
+                     <h4 className="text-[10px] uppercase text-cyan-500 font-bold tracking-widest mb-2 flex items-center gap-2"><Network size={12}/> Network Audio</h4>
+                     <div className="flex justify-between items-center">
+                         <span className="text-[10px] text-slate-400">Bandwidth</span>
+                         <span className={`text-xs font-mono font-bold ${logistics.networkAnalysis.linkStatus === 'Critical' ? 'text-red-400' : 'text-white'}`}>{logistics.networkAnalysis.bandwidthMbps} Mbps</span>
+                     </div>
+                      <div className="flex justify-between items-center">
+                         <span className="text-[10px] text-slate-400">Link Req.</span>
+                         <span className={`text-[10px] font-bold uppercase ${logistics.networkAnalysis.linkStatus === '100Mbps OK' ? 'text-emerald-400' : 'text-orange-400'}`}>{logistics.networkAnalysis.linkStatus}</span>
+                     </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-4">
+                    <div className="bg-white/5 p-4 rounded-2xl text-center border border-white/5 relative group">
+                        <div className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity">
+                             <HelpTrigger topic="RES_WEIGHT" onOpen={onOpenHelp} />
+                        </div>
+                        <div className="text-purple-400 mb-2 flex justify-center"><Anchor size={20}/></div>
+                        <div className="text-2xl font-bold text-white">{logistics.totalWeight}</div>
+                        <div className="text-[10px] uppercase text-slate-500 font-bold">Kg Total</div>
+                    </div>
+                    <div className="bg-white/5 p-4 rounded-2xl text-center border border-white/5">
+                        <div className="text-cyan-400 mb-2 flex justify-center"><Box size={20}/></div>
+                        <div className="text-2xl font-bold text-white">{logistics.totalBoxes}</div>
+                        <div className="text-[10px] uppercase text-slate-500 font-bold">Cajas</div>
+                    </div>
+                </div>
+
+                {/* GIANT DISCLAIMER */}
+                <div className="bg-yellow-500/10 border border-yellow-500/30 p-4 rounded-xl mt-4">
+                    <div className="flex items-center gap-2 text-yellow-500 font-bold text-xs uppercase tracking-widest mb-2">
+                        <Scale size={14} /> Aviso Legal Crítico
+                    </div>
+                    <p className="text-[10px] text-slate-300 leading-relaxed font-medium">
+                        ESTOS DATOS SON ESTIMACIONES DE REFERENCIA. 
+                        <span className="text-yellow-500 font-bold block mt-1">NO USAR PARA INGENIERÍA ESTRUCTURAL.</span>
+                        Consulte siempre el software oficial del fabricante (Soundvision / ArrayCalc).
+                    </p>
+                </div>
+            </div>
+        </div>
+      </div>
+
+      {/* 5. NEW: AUTOMATED PATCH LIST */}
+      <div className="bg-slate-950/40 backdrop-blur-xl rounded-3xl border border-white/10 overflow-hidden shadow-2xl p-8">
+          <div className="flex items-center gap-3 mb-6 border-b border-white/5 pb-4">
+              <div className="bg-blue-500/20 p-2 rounded-lg text-blue-400"><List size={18}/></div>
+              <div>
+                  <h3 className="text-lg font-bold text-white">Patch & Routing</h3>
+                  <p className="text-xs text-slate-500 uppercase font-bold">Lista Automática de Amplificación</p>
+              </div>
+          </div>
+          <div className="overflow-x-auto max-h-96 custom-scrollbar">
+              <table className="w-full text-left">
+                  <thead className="bg-black/40 text-slate-400 text-[10px] uppercase tracking-widest font-bold sticky top-0">
+                      <tr>
+                          <th className="px-6 py-3">Zona</th>
+                          <th className="px-6 py-3">Amplificador</th>
+                          <th className="px-6 py-3">Canal</th>
+                          <th className="px-6 py-3">Carga (Device)</th>
+                      </tr>
+                  </thead>
+                  <tbody className="divide-y divide-white/5 text-sm">
+                      {logistics.patchList.map((p) => (
+                          <tr key={p.id} className="hover:bg-white/5">
+                              <td className="px-6 py-3 text-slate-300 font-medium">{p.zone}</td>
+                              <td className="px-6 py-3 text-cyan-400 font-mono font-bold">{p.ampId}</td>
+                              <td className="px-6 py-3 text-white font-mono bg-white/5">{p.channel}</td>
+                              <td className="px-6 py-3 text-slate-400">{p.device}</td>
+                          </tr>
+                      ))}
+                  </tbody>
+              </table>
+          </div>
+      </div>
+
+    </div>
+  );
+};

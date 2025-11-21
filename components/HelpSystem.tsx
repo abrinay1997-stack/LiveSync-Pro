@@ -1,0 +1,226 @@
+
+import React from 'react';
+import { X, BookOpen, Zap, GraduationCap, HelpCircle, ChevronRight } from 'lucide-react';
+
+export type HelpTopicKey = 
+  | 'ENV_BASIC' | 'ENV_WIND' | 'ENV_HAAS' | 'ENV_DRIFT' | 'ENV_HUMIDITY'
+  | 'SYS_MAIN' | 'SYS_SPLAY' | 'SYS_TARGETS'
+  | 'DELAY_THEORY' | 'DELAY_GAIN'
+  | 'RES_ALIGNMENT' | 'RES_EQ' | 'RES_PHYSICS' | 'RES_LOGISTICS'
+  | 'RES_POWER_ALLEY' | 'RES_ARRAY_LIMIT' | 'RES_SUB_ALIGN' | 'RES_GROUND'
+  | 'RES_CABLE' | 'RES_WEIGHT';
+
+interface HelpContent {
+  title: string;
+  basic: string;
+  advanced: string;
+  proTip?: string;
+}
+
+export const HELP_DB: Record<HelpTopicKey, HelpContent> = {
+  ENV_BASIC: {
+    title: "Entorno Atmosférico",
+    basic: "El sonido viaja a través del aire. Si el aire cambia (temperatura o humedad), el sonido cambia. Aquí defines las condiciones actuales para que la calculadora ajuste la velocidad y la ecualización necesaria.",
+    advanced: "La velocidad del sonido (c) depende principalmente de la temperatura (c ≈ 331.3 + 0.6T). La humedad tiene un efecto menor en la velocidad pero es CRÍTICA para la absorción de altas frecuencias (Air Absorption Loss). La altitud afecta la presión atmosférica, alterando la densidad del aire y por tanto las curvas de atenuación ISO 9613-1.",
+    proTip: "Mida siempre la temperatura en el FOH a la sombra. Un sensor al sol puede dar +5°C de error, desalineando tus delays por varios milisegundos."
+  },
+  ENV_HUMIDITY: {
+    title: "Humedad Relativa",
+    basic: "La humedad afecta qué tan lejos viajan los sonidos agudos. Aire muy seco = el sonido muere rápido. Aire húmedo = el sonido viaja mejor.",
+    advanced: "Contrario a la intuición, el aire húmedo es menos denso que el seco (H2O pesa menos que N2/O2), pero la absorción molecular del oxígeno y nitrógeno se relaja con la humedad. En condiciones secas (<30%), la atenuación a 10kHz puede superar 1dB cada 30 metros.",
+    proTip: "Si la humedad es baja (<40%), necesitarás usar High Shelving filters agresivos en las torres de delay o acercarlas físicamente."
+  },
+  ENV_WIND: {
+    title: "Viento y Refracción",
+    basic: "El viento puede 'doblar' el sonido hacia arriba o hacia abajo, y empujarlo. Si el viento viene hacia ti, el sonido podría pasar por encima de tu cabeza.",
+    advanced: "El gradiente de viento crea refracción. Viento en contra (Headwind) refracta el sonido hacia arriba (creando zonas de sombra). Viento a favor (Tailwind) lo refracta hacia el suelo. El vector de velocidad del viento también se suma/resta vectorialmente a la velocidad del sonido, aunque su impacto en el tiempo de llegada es menor comparado con la temperatura.",
+    proTip: "En festivales outdoor, el viento es el mayor enemigo de la coherencia de fase en frecuencias altas. No intente corregir con EQ lo que el viento se lleva; es un fenómeno físico inestable."
+  },
+  ENV_HAAS: {
+    title: "Efecto Haas (Precedencia)",
+    basic: "Es un truco cerebral. Si el sonido de la torre de delay llega 'demasiado perfecto' (al mismo tiempo que el principal), el cerebro se confunde. Atrasamos la torre un poquito más (10-15ms) para que el cerebro crea que TODO el sonido viene del escenario.",
+    advanced: "El Efecto de Precedencia establece que el sistema auditivo localiza la fuente basándose en el primer frente de onda que llega (0-1ms). Sonidos posteriores (hasta 30-40ms) se integran como 'volumen' y 'cuerpo' sin afectar la localización. Añadir 10-15ms sobre el tiempo matemático de vuelo asegura que el PA Principal llegue primero, manteniendo la imagen estéreo frontal.",
+    proTip: "Start at 10ms. If echoes are perceived (drums usually), reduce to 5-7ms. For speeches/corporate, 5ms ensures maximum intelligibility."
+  },
+  ENV_DRIFT: {
+    title: "Drift Térmico (Predicción)",
+    basic: "El clima cambia de la tarde a la noche. Cuando hace frío, el sonido viaja más lento. Si ajustas el sistema a las 2pm y no corriges para las 9pm, las torres de delay sonarán tarde (eco).",
+    advanced: "Δt = d * (1/c1 - 1/c2). Una caída de 10°C reduce la velocidad del sonido aprox. 6 m/s. En una torre a 100m, esto representa un drift de ~1.7ms. Esto es suficiente para causar comb filtering severo en la zona de transición o un eco discreto si el offset Haas ya era alto.",
+    proTip: "Use esta herramienta para calcular el 'New Delay Time' antes del show principal sin tener que volver a disparar ruido rosa con público presente."
+  },
+  SYS_MAIN: {
+    title: "Configuración del PA",
+    basic: "Define qué tipo de sistema principal tienes. ¿Es un arreglo Line Array colgado? ¿Izquierda/Derecha o solo uno central?",
+    advanced: "La longitud del arreglo (Line Length) determina la frecuencia de control vertical. Arreglos más largos controlan frecuencias más bajas. El modelo de altavoz define el SPL máximo teórico y la respuesta de fase nativa que debe alinearse con los subs y delays.",
+  },
+  SYS_SPLAY: {
+    title: "Ángulos Inter-caja (Splay)",
+    basic: "La curvatura de la banana. Si está muy recta (0°), dispara lejos como un láser. Si está muy curva, abre el sonido para cubrir a la gente cerca.",
+    advanced: "Los ángulos determinan la cobertura vertical y la suma entre componentes. Ángulos pequeños (0-1°) crean suma coherente para tiro largo (Long Throw). Ángulos grandes desvinculan las fuentes para tiro corto. Un 'J-Shape' progresivo es estándar para mantener tonalidad consistente.",
+    proTip: "Utilice los botones de 'Presets Rápidos' para poblar una configuración inicial estándar si no tiene los datos de predicción exactos."
+  },
+  SYS_TARGETS: {
+    title: "Objetivos (SPL y Distancia)",
+    basic: "¿Qué tan fuerte quieres que suene y hasta dónde? Esto nos ayuda a saber si tu sistema es suficiente o si estás en peligro de romperlo.",
+    advanced: "Usamos la Ley del Cuadrado Inverso (6dB por duplicación de distancia para fuentes puntuales) o la teoría de Fuente Lineal (3dB por duplicación en campo cercano) para estimar la pérdida de nivel. El Headroom es la diferencia entre el SPL máximo del sistema y tu objetivo.",
+  },
+  DELAY_THEORY: {
+    title: "Teoría de Torres de Delay",
+    basic: "Las torres no son solo para 'sonar más fuerte'. Son para recuperar los agudos que el aire se comió y mantener el volumen constante hasta el final del público.",
+    advanced: "El objetivo de una línea de delay es mantener la relación Señal/Ruido (S/N) alta sobre el ruido de la audiencia y extender el campo directo. Idealmente, una torre debe tomar el relevo cuando el PA principal cae al mismo nivel que el ruido ambiente o pierde inteligibilidad por reverberación.",
+  },
+  DELAY_GAIN: {
+    title: "Gain Shading (Alineación de Nivel)",
+    basic: "No pongas la torre al 100% de volumen. Debe mezclarse suavemente con el sonido que viene del escenario. Esta herramienta te dice cuánto bajarle.",
+    advanced: "Para una transición imperceptible, el nivel de la torre debe ser solo 2-3dB superior al nivel del PA principal en el punto de escucha de la torre. Si la torre está demasiado fuerte, el efecto Haas colapsa y el público se gira hacia la torre. El 'Gain Trim' calculado sugiere la atenuación necesaria respecto al headroom máximo de la caja.",
+  },
+  RES_ALIGNMENT: {
+    title: "Tabla de Alineación",
+    basic: "Aquí están tus números mágicos. Pon estos tiempos de delay en tu procesador o consola digital.",
+    advanced: "Los tiempos mostrados incluyen: Tiempo de Vuelo Geométrico + Offset Haas seleccionado. El SPL predicho es una estimación de campo libre y no considera suma constructiva/destructiva de fase en la zona de crossover electrónico, pero sí la suma energética.",
+  },
+  RES_EQ: {
+    title: "Curvas de Corrección EQ",
+    basic: "El aire actúa como un filtro que quita brillo. Estas gráficas te dicen cuánto 'Treble' o agudos debes subirle a cada torre para que suene igual que el escenario.",
+    advanced: "Muestra la absorción atmosférica (ISO 9613-1) acumulada por distancia. Observe cómo las frecuencias superiores a 8kHz caen drásticamente. Use filtros High-Shelf o Compensación HF en los amplificadores para restaurar esta respuesta, pero tenga cuidado de no saturar los drivers de compresión.",
+  },
+  RES_PHYSICS: {
+    title: "Análisis Físico",
+    basic: "Resumen de salud del sistema. Muestra métricas avanzadas sobre cómo interactúa tu PA con el entorno y los Subwoofers.",
+    advanced: "Incluye cálculos de velocidad del sonido en tiempo real, potencial SPL máximo teórico (sumando todas las cajas en fase) y la interacción con el suelo.",
+  },
+  RES_LOGISTICS: {
+    title: "Logística y Crew",
+    basic: "¿Cuántos camiones, cables y personas necesitas? Calculado en base al equipo que configuraste.",
+    advanced: "Cálculos estimados basados en estándares de producción. El peso incluye cableado (Socapex/Multicore) y Bumpers. El personal (Crew) se escala según la complejidad (número de motores de rigging y volumen de carga).",
+  },
+  RES_POWER_ALLEY: {
+    title: "Power Alley (Callejón de Potencia)",
+    basic: "Es una línea invisible en el centro del público donde los bajos suenan MUCHO más fuerte. Ocurre porque estás exactamente a la misma distancia de los altavoces izquierdo y derecho.",
+    advanced: "En el eje central geométrico entre L y R, la llegada de señal es perfectamente coherente en fase para todas las frecuencias, resultando en una suma de +6dB. A medida que te mueves lateralmente, la diferencia de tiempo crea cancelaciones (Comb Filtering), reduciendo drásticamente el nivel de subgraves fuera del centro.",
+    proTip: "Para reducir este efecto y suavizar la cobertura de bajos, considere configuraciones de 'Gradient Subwoofer Array' o arcos de delay."
+  },
+  RES_ARRAY_LIMIT: {
+    title: "Line Array Limit (Transición)",
+    basic: "Es la distancia hasta donde tu arreglo lineal funciona 'bien' como una línea. Más allá de este punto, el sonido cae más rápido (se comporta como un altavoz normal).",
+    advanced: "Marca la transición de Campo Cercano (Fresnel) a Campo Lejano (Fraunhofer). Dentro de esta distancia, el arreglo decae teóricamente a 3dB por duplicación de distancia (onda cilíndrica coherente). Más allá, decae a 6dB (onda esférica). Calculado aprox. como D = (H^2 * f) / 2c.",
+  },
+  RES_SUB_ALIGN: {
+    title: "Sub Alignment (Alineación de Subs)",
+    basic: "Alinear los Subbajos con el PA Principal. Si no están alineados, el golpe del bombo pierde fuerza o desaparece en ciertas zonas.",
+    advanced: "Implica igualar el tiempo de llegada de la energía acústica de los Subs y el Main PA en la frecuencia de crossover. Un desalineamiento de media longitud de onda provoca cancelación total. Si el sistema detecta un desfase cercano a 180°, sugerirá invertir la polaridad (Ø) en lugar de añadir delays masivos.",
+  },
+  RES_GROUND: {
+    title: "Efecto Suelo (Ground Bounce)",
+    basic: "El suelo rebota el sonido. A veces ese rebote choca con el sonido directo y cancela ciertas frecuencias, quitando 'cuerpo' a las voces o guitarras.",
+    advanced: "La interferencia entre el sonido directo y el reflejado en el suelo crea un filtro de peine (Comb Filter). La frecuencia de la primera cancelación (null) depende de la altura del PA y la distancia del oyente. F = c / (2 * delta_d). Superficies duras (concreto) reflejan más que blandas (público/césped).",
+  },
+  RES_CABLE: {
+    title: "Main Snake / Drive Lines",
+    basic: "Son las 'venas' del sistema. Los cables principales que llevan la señal desde tu consola (FOH) hasta el escenario y los amplificadores.",
+    advanced: "El cálculo asume longitudes estándar para Snake analógico o digital (CAT6/Fiber) considerando la distancia FOH + ancho de escenario + holgura (slack) para subida a amplificadores. Es crítico mantener estas líneas separadas de la corriente eléctrica para evitar ruido inducido.",
+  },
+  RES_WEIGHT: {
+    title: "Peso Total (Total Weight)",
+    basic: "El peso total aproximado que colgarás del techo o estructura. Incluye altavoces, bumpers (marcos de metal) y cables gordos.",
+    advanced: "Estimación de carga estática para Rigging. Incluye el peso de las cajas (según modelo), Bumpers (Top Grid) y un estimado de cableado (Socapex 2.5mm² + Speaker Cable pesa aprox 0.5kg/m). No incluye carga dinámica de motores en movimiento. Verifique siempre con un ingeniero estructural.",
+  }
+};
+
+export const HelpTrigger = ({ topic, onOpen, className = "" }: { topic: HelpTopicKey, onOpen: (t: HelpTopicKey) => void, className?: string }) => (
+  <button 
+    onClick={(e) => { e.stopPropagation(); onOpen(topic); }}
+    className={`group flex items-center justify-center w-5 h-5 rounded-full bg-white/10 hover:bg-cyan-500 hover:text-black text-slate-400 transition-all ${className}`}
+    title="Información"
+  >
+    <HelpCircle size={12} />
+  </button>
+);
+
+export const HelpModal = ({ 
+  isOpen, 
+  onClose, 
+  topicKey 
+}: { 
+  isOpen: boolean; 
+  onClose: () => void; 
+  topicKey: HelpTopicKey | null; 
+}) => {
+  if (!isOpen || !topicKey) return null;
+
+  const content = HELP_DB[topicKey];
+
+  return (
+    <div className="fixed inset-0 z-[100] flex justify-end pointer-events-none">
+      {/* Backdrop */}
+      <div 
+        className="absolute inset-0 bg-black/60 backdrop-blur-sm transition-opacity pointer-events-auto" 
+        onClick={onClose}
+      />
+
+      {/* Slide-over Panel */}
+      <div className="relative w-full max-w-md h-full bg-slate-950/90 border-l border-white/10 shadow-2xl transform transition-transform pointer-events-auto flex flex-col overflow-hidden">
+        {/* Header */}
+        <div className="p-6 border-b border-white/10 bg-white/5 flex justify-between items-start">
+          <div className="flex items-center gap-3">
+             <div className="bg-cyan-500/20 p-2 rounded-xl text-cyan-400">
+                <BookOpen size={24} />
+             </div>
+             <div>
+               <h2 className="text-xl font-bold text-white">{content.title}</h2>
+               <p className="text-xs text-slate-400 uppercase tracking-wider font-medium mt-1">Base de Conocimiento</p>
+             </div>
+          </div>
+          <button 
+            onClick={onClose}
+            className="text-slate-400 hover:text-white hover:bg-white/10 p-2 rounded-full transition-colors"
+          >
+            <X size={20} />
+          </button>
+        </div>
+
+        {/* Scrollable Content */}
+        <div className="flex-1 overflow-y-auto p-6 space-y-8 custom-scrollbar">
+           
+           {/* Basic Section */}
+           <div className="space-y-3 animate-in fade-in slide-in-from-right-4 duration-500 delay-100">
+              <div className="flex items-center gap-2 text-emerald-400 font-bold uppercase text-xs tracking-widest">
+                 <GraduationCap size={16} /> Concepto Básico
+              </div>
+              <p className="text-slate-300 leading-relaxed text-sm bg-emerald-500/5 border border-emerald-500/10 p-4 rounded-2xl">
+                {content.basic}
+              </p>
+           </div>
+
+           {/* Advanced Section */}
+           <div className="space-y-3 animate-in fade-in slide-in-from-right-4 duration-500 delay-200">
+              <div className="flex items-center gap-2 text-purple-400 font-bold uppercase text-xs tracking-widest">
+                 <Zap size={16} /> Ingeniería Avanzada
+              </div>
+              <p className="text-slate-400 leading-relaxed text-sm border-l-2 border-purple-500/30 pl-4">
+                {content.advanced}
+              </p>
+           </div>
+
+           {/* Pro Tip */}
+           {content.proTip && (
+             <div className="mt-6 bg-cyan-500/10 border border-cyan-500/20 p-5 rounded-2xl animate-in fade-in slide-in-from-bottom-4 duration-500 delay-300">
+                <div className="flex items-center gap-2 text-cyan-300 font-bold text-xs uppercase tracking-widest mb-2">
+                   <ChevronRight size={14} className="bg-cyan-500 text-black rounded-full p-0.5"/> Pro Tip
+                </div>
+                <p className="text-cyan-100/80 text-sm italic font-medium">
+                   "{content.proTip}"
+                </p>
+             </div>
+           )}
+
+        </div>
+
+        {/* Footer */}
+        <div className="p-4 border-t border-white/10 bg-black/20 text-center">
+           <p className="text-[10px] text-slate-600">LiveSync Pro by. Bukoflow LLC</p>
+        </div>
+      </div>
+    </div>
+  );
+};

@@ -1,0 +1,88 @@
+
+
+import { SpeakerBrand } from './types';
+
+export const SPEAKER_MODELS: SpeakerBrand = {
+  "L-Acoustics": [
+    { name: "K1", category: "top", type: "line_array_large", spl: 149, weight: 106, verticalDispersion: 5, impedance: 8 },
+    { name: "K2", category: "top", type: "line_array_large", spl: 147, weight: 56, verticalDispersion: 10, impedance: 8 },
+    { name: "K3", category: "top", type: "line_array_medium", spl: 143, weight: 43, verticalDispersion: 10, impedance: 8 },
+    { name: "Kara II", category: "top", type: "line_array_medium", spl: 142, weight: 26, verticalDispersion: 10, impedance: 8 },
+    { name: "KS28", category: "sub", type: "subwoofer", spl: 145, weight: 79, verticalDispersion: 0, impedance: 4 },
+    { name: "SB28", category: "sub", type: "subwoofer", spl: 142, weight: 93, verticalDispersion: 0, impedance: 4 }
+  ],
+  "Meyer Sound": [
+    { name: "Panther", category: "top", type: "line_array_large", spl: 150, weight: 68, verticalDispersion: 7, impedance: 8 }, // Active, but simulating cable loss for consistency or power
+    { name: "LEO-M", category: "top", type: "line_array_large", spl: 146, weight: 120, verticalDispersion: 5, impedance: 8 },
+    { name: "Leopard", category: "top", type: "line_array_medium", spl: 139, weight: 34, verticalDispersion: 10, impedance: 8 },
+    { name: "1100-LFC", category: "sub", type: "subwoofer", spl: 140, weight: 113, verticalDispersion: 0, impedance: 4 },
+    { name: "900-LFC", category: "sub", type: "subwoofer", spl: 136, weight: 61, verticalDispersion: 0, impedance: 4 }
+  ],
+  "d&b audiotechnik": [
+    { name: "GSL8", category: "top", type: "line_array_large", spl: 150, weight: 80, verticalDispersion: 7, impedance: 8 },
+    { name: "KSL8", category: "top", type: "line_array_large", spl: 145, weight: 58, verticalDispersion: 7, impedance: 8 },
+    { name: "J8", category: "top", type: "line_array_large", spl: 145, weight: 60, verticalDispersion: 7, impedance: 8 },
+    { name: "V8", category: "top", type: "line_array_medium", spl: 142, weight: 34, verticalDispersion: 10, impedance: 8 },
+    { name: "SL-SUB", category: "sub", type: "subwoofer", spl: 144, weight: 138, verticalDispersion: 0, impedance: 4 },
+    { name: "J-SUB", category: "sub", type: "subwoofer", spl: 139, weight: 64, verticalDispersion: 0, impedance: 4 }
+  ],
+  "JBL": [
+    { name: "VTX A12", category: "top", type: "line_array_large", spl: 146, weight: 61, verticalDispersion: 10, impedance: 8 },
+    { name: "VTX V25", category: "top", type: "line_array_large", spl: 147, weight: 88, verticalDispersion: 10, impedance: 8 },
+    { name: "VTX B28", category: "sub", type: "subwoofer", spl: 141, weight: 87, verticalDispersion: 0, impedance: 4 },
+    { name: "VTX G28", category: "sub", type: "subwoofer", spl: 142, weight: 93, verticalDispersion: 0, impedance: 4 }
+  ],
+  "Adamson": [
+     { name: "E15", category: "top", type: "line_array_large", spl: 147, weight: 80, verticalDispersion: 6, impedance: 8 },
+     { name: "S10", category: "top", type: "line_array_medium", spl: 141, weight: 27, verticalDispersion: 10, impedance: 8 },
+     { name: "E219", category: "sub", type: "subwoofer", spl: 144, weight: 106, verticalDispersion: 0, impedance: 4 }
+  ]
+};
+
+export const GROUND_ABSORPTION: Record<string, number> = {
+  concrete: 0.95,
+  wood: 0.85,
+  carpet: 0.70,
+  sand: 0.60,
+  grass: 0.50,
+  crowd: 0.40
+};
+
+// Sabine Absorption Coefficients (Average at 1kHz)
+export const MATERIAL_ABSORPTION: Record<string, number> = {
+    concrete: 0.03,
+    brick: 0.04,
+    drywall: 0.05,
+    wood: 0.10,
+    carpet: 0.35,
+    curtain: 0.60,
+    acoustic_tile: 0.70,
+    metal: 0.05,
+    glass: 0.03
+};
+
+// Safety constants
+export const SAFETY_CONSTANTS = {
+  BUMPER_WEIGHT_LARGE: 100, // kg (e.g., K2 bumper)
+  BUMPER_WEIGHT_MEDIUM: 45, // kg (e.g., Kara bumper)
+  CABLE_WEIGHT_PER_M: 0.5 // kg per meter for heavy multicore/socapex
+};
+
+// Electrical Constants
+export const AMP_DAMPING_FACTOR = 1000; // Average modern touring amp (e.g. LA12X, D80)
+export const CABLE_RESISTANCE_OHMS_PER_M: Record<number, number> = {
+  10: 0.00328, // 10 AWG
+  12: 0.00521, // 12 AWG
+  14: 0.00828, // 14 AWG
+  16: 0.01317  // 16 AWG
+};
+
+export const DIGITAL_AUDIO = {
+    DANTE_OVERHEAD: 1.2, // 20% overhead
+    AVB_OVERHEAD: 1.1,
+    MBPS_PER_CH_48_24: 1.15, // Approx raw throughput per channel
+    MBPS_PER_CH_96_24: 2.3,
+    MBPS_PER_CH_96_32: 3.1
+};
+
+export const FREQUENCIES = [500, 1000, 2000, 4000, 8000, 12000, 16000];

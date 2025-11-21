@@ -1,0 +1,311 @@
+
+import React, { useState } from 'react';
+import { AppState, Tab } from '../types';
+import { Thermometer, Droplets, Mountain, Wind, MapPin, CloudRain, AlertTriangle, Clock, Moon, Ear, Volume2, Loader2, Compass, Info } from 'lucide-react';
+import { HelpTrigger, HelpTopicKey } from './HelpSystem';
+
+interface Props {
+  state: AppState;
+  onChange: (updates: Partial<AppState>) => void;
+  activeTab: Tab;
+  setActiveTab: (t: Tab) => void;
+  onOpenHelp: (topic: HelpTopicKey) => void;
+}
+
+const StyledInput = (props: React.InputHTMLAttributes<HTMLInputElement>) => (
+  <input 
+    {...props}
+    className={`w-full bg-black/20 border border-white/10 text-slate-200 text-sm rounded-xl px-4 py-3.5 outline-none transition-all duration-300 focus:border-cyan-500/50 focus:bg-slate-900/60 focus:shadow-[0_0_20px_rgba(6,182,212,0.1)] placeholder:text-slate-600 hover:border-white/20 hover:bg-black/30 ${props.className}`}
+  />
+);
+
+const ControlCard = ({ label, icon, children, helpTopic, onOpenHelp }: { label: string, icon: React.ReactNode, children?: React.ReactNode, helpTopic?: HelpTopicKey, onOpenHelp?: (t: HelpTopicKey) => void }) => (
+  <div className="space-y-2.5 relative">
+    <div className="flex items-center justify-between">
+        <label className="flex items-center gap-2 text-[10px] uppercase tracking-widest font-bold text-slate-500 pl-1">
+        {icon} {label}
+        </label>
+        {helpTopic && onOpenHelp && <HelpTrigger topic={helpTopic} onOpen={onOpenHelp} className="w-4 h-4" />}
+    </div>
+    {children}
+  </div>
+);
+
+export const EnvironmentalControls: React.FC<Props> = ({ state, onChange, activeTab, setActiveTab, onOpenHelp }) => {
+  const [loadingWeather, setLoadingWeather] = useState(false);
+
+  const fetchLocalWeather = () => {
+    setLoadingWeather(true);
+    if (!navigator.geolocation) {
+      alert("La geolocalización no es soportada por tu navegador.");
+      setLoadingWeather(false);
+      return;
+    }
+
+    navigator.geolocation.getCurrentPosition(
+      async (position) => {
+        const lat = position.coords.latitude;
+        const lon = position.coords.longitude;
+        
+        try {
+          // Open-Meteo API (Free, No Key Required)
+          // We ask for temp, humidity, wind speed, wind direction, and elevation (provided by API logic)
+          const response = await fetch(
+            `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,relative_humidity_2m,wind_speed_10m,wind_direction_10m,surface_pressure`
+          );
+          const data = await response.json();
+          
+          if (data.current) {
+            onChange({
+              temperature: data.current.temperature_2m,
+              showtimeTemperature: data.current.temperature_2m, // Sync initially
+              humidity: data.current.relative_humidity_2m,
+              windSpeed: (data.current.wind_speed_10m / 3.6), // Convert km/h to m/s
+              windDirection: data.current.wind_direction_10m,
+              // Open-Meteo returns elevation in the response metadata
+              altitude: data.elevation || 0
+            });
+          }
+        } catch (error) {
+          console.error("Weather API Error:", error);
+          alert("Error al conectar con el servicio de clima.");
+        } finally {
+          setLoadingWeather(false);
+        }
+      },
+      (error) => {
+        console.error("Geolocation Error:", error);
+        let msg = "Error desconocido al obtener ubicación.";
+        // GeolocationPositionError codes: 1 = PERMISSION_DENIED, 2 = POSITION_UNAVAILABLE, 3 = TIMEOUT
+        switch(error.code) {
+            case 1: 
+                msg = "Permiso de ubicación denegado. Por favor habilítalo en la configuración de tu navegador."; 
+                break;
+            case 2: 
+                msg = "La información de ubicación no está disponible."; 
+                break;
+            case 3: 
+                msg = "Se agotó el tiempo de espera para obtener la ubicación."; 
+                break;
+            default: 
+                msg = `Error de ubicación: ${error.message}`;
+        }
+        alert(msg);
+        setLoadingWeather(false);
+      }
+    );
+  };
+
+  return (
+    <div className="w-full">
+      {/* Tabs - High End Glassmorphism */}
+      <div className="flex p-1.5 bg-slate-950/40 rounded-2xl mb-8 border border-white/10 backdrop-blur-xl shadow-lg">
+        {[
+          { id: Tab.BASIC, label: 'Básico', icon: <CloudRain size={14} /> }, 
+          { id: Tab.ADVANCED, label: 'Viento / Avanzado', icon: <Wind size={14} /> }, 
+          { id: Tab.VENUE, label: 'Recinto', icon: <MapPin size={14} /> }
+        ].map((tab) => (
+          <button
+            key={tab.id}
+            onClick={() => setActiveTab(tab.id)}
+            className={`flex-1 flex items-center justify-center gap-2 py-3 text-[10px] md:text-xs font-bold uppercase tracking-widest rounded-xl transition-all duration-300 ${
+              activeTab === tab.id 
+                ? 'bg-cyan-500/10 text-cyan-400 border border-cyan-500/20 shadow-[0_0_15px_rgba(6,182,212,0.1)]' 
+                : 'text-slate-500 hover:text-slate-300 hover:bg-white/5'
+            }`}
+          >
+            {tab.icon} {tab.label}
+          </button>
+        ))}
+      </div>
+
+      <div className="animate-in fade-in duration-500">
+        {activeTab === Tab.BASIC && (
+          <div className="space-y-6">
+             {/* API Fetch Button */}
+             <div className="flex justify-end">
+                <button 
+                  onClick={fetchLocalWeather}
+                  disabled={loadingWeather}
+                  className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-wider text-cyan-400 bg-cyan-500/10 hover:bg-cyan-500/20 border border-cyan-500/20 px-4 py-2 rounded-lg transition-all"
+                >
+                  {loadingWeather ? <Loader2 size={14} className="animate-spin"/> : <Compass size={14} />}
+                  Detectar Clima Local & Altitud
+                </button>
+             </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+              <ControlCard label="Temperatura EN SITIO (°C)" icon={<Thermometer size={14} className="text-orange-400" />}>
+                <StyledInput
+                  type="number"
+                  value={state.temperature}
+                  onChange={(e) => {
+                     const newTemp = parseFloat(e.target.value);
+                     const updateShowtime = state.showtimeTemperature === state.temperature;
+                     onChange({ 
+                         temperature: newTemp, 
+                         showtimeTemperature: updateShowtime ? newTemp : state.showtimeTemperature 
+                     });
+                  }}
+                />
+              </ControlCard>
+              <ControlCard label="Humedad (%)" icon={<Droplets size={14} className="text-blue-400" />} helpTopic="ENV_HUMIDITY" onOpenHelp={onOpenHelp}>
+                <StyledInput
+                  type="number"
+                  min="0" max="100"
+                  value={state.humidity}
+                  onChange={(e) => onChange({ humidity: parseFloat(e.target.value) })}
+                />
+              </ControlCard>
+              <ControlCard label="Altitud Geográfica" icon={<Mountain size={14} className="text-purple-400" />}>
+                <div className="flex gap-3">
+                  <StyledInput
+                    type="number"
+                    value={state.altitude}
+                    onChange={(e) => onChange({ altitude: parseFloat(e.target.value) })}
+                  />
+                  <select
+                    value={state.altitudeUnit}
+                    onChange={(e) => onChange({ altitudeUnit: e.target.value as any })}
+                    className="bg-black/20 border border-white/10 text-slate-400 rounded-xl px-4 text-xs outline-none focus:border-cyan-500/50 hover:border-white/20 hover:bg-black/30 transition-all"
+                  >
+                    <option value="m">m</option>
+                    <option value="ft">ft</option>
+                  </select>
+                </div>
+              </ControlCard>
+            </div>
+
+            {/* IMPORTANT USER NOTE */}
+             <div className="bg-slate-900/40 border border-slate-800 rounded-xl p-4 flex gap-3 items-start">
+                <Info size={16} className="text-slate-500 mt-0.5 shrink-0"/>
+                <div className="text-xs text-slate-400 leading-relaxed">
+                  <strong className="text-slate-300 block mb-1">Nota de Ingeniería:</strong>
+                  Ingrese la temperatura medida <strong>EN EL LUGAR (FOH)</strong>. El sistema ya no resta automáticamente la altitud (Lapse Rate).
+                  <br/>
+                  <span className="text-slate-500 italic">La altitud se usa ahora exclusivamente para calcular la presión barométrica y su impacto en la absorción de HF.</span>
+                </div>
+             </div>
+          </div>
+        )}
+
+        {activeTab === Tab.ADVANCED && (
+          <div className="space-y-8">
+             <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+                <ControlCard label="Velocidad Viento (m/s)" icon={<Wind size={14} className="text-emerald-400" />} helpTopic="ENV_WIND" onOpenHelp={onOpenHelp}>
+                  <StyledInput
+                    type="number"
+                    value={state.windSpeed}
+                    onChange={(e) => onChange({ windSpeed: parseFloat(e.target.value) })}
+                  />
+                </ControlCard>
+                <ControlCard label="Dirección (0° = Frontal)" icon={<MapPin size={14} className="text-emerald-400" />}>
+                  <select
+                    value={state.windDirection}
+                    onChange={(e) => onChange({ windDirection: parseFloat(e.target.value) })}
+                    className="w-full bg-black/20 border border-white/10 text-slate-200 text-sm rounded-xl px-4 py-3.5 outline-none transition-all focus:border-cyan-500/50 focus:bg-slate-900/60 hover:bg-black/30"
+                  >
+                    <option value="0">0° (Frontal - Hacia Público)</option>
+                    <option value="45">45° (Lateral Frontal)</option>
+                    <option value="90">90° (Lateral)</option>
+                    <option value="180">180° (Trasero - Desde Público)</option>
+                  </select>
+                </ControlCard>
+            </div>
+
+            {/* Psychoacoustic Haas Control */}
+            <div className="p-6 bg-slate-900/50 border border-white/5 rounded-2xl backdrop-blur-md">
+               <div className="flex items-center justify-between mb-4 border-b border-white/5 pb-2">
+                    <div className="flex items-center gap-3 text-slate-300 font-bold uppercase tracking-widest text-xs">
+                        <Ear size={14} className="text-cyan-400"/> Offset Psicoacústico (Efecto Haas)
+                    </div>
+                    <HelpTrigger topic="ENV_HAAS" onOpen={onOpenHelp} />
+               </div>
+               <div className="grid grid-cols-1 md:grid-cols-2 gap-8 items-center">
+                  <div className="text-sm text-slate-500">
+                     Añade tiempo extra a las torres para que el cerebro localice el sonido en el Main PA (Precedencia).
+                     <span className="block text-cyan-500 mt-1 text-[10px]">Recomendado: 10-15ms para festivales.</span>
+                  </div>
+                  <div className="space-y-2">
+                     <div className="flex justify-between text-xs text-slate-400">
+                        <span>0ms (Matemático)</span>
+                        <span className="text-cyan-400 font-bold">{state.precedenceMs} ms</span>
+                        <span>30ms (Eco)</span>
+                     </div>
+                     <input 
+                        type="range" 
+                        min="0" max="30" step="0.5"
+                        value={state.precedenceMs}
+                        onChange={(e) => onChange({ precedenceMs: parseFloat(e.target.value) })}
+                        className="w-full h-2 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-cyan-500"
+                     />
+                  </div>
+               </div>
+            </div>
+
+            {/* Drift Prediction Toggle */}
+            <div className="p-6 bg-indigo-500/10 border border-indigo-500/20 rounded-2xl backdrop-blur-md">
+               <div className="flex items-center justify-between mb-4 border-b border-white/5 pb-2">
+                  <div className="flex items-center gap-3 text-indigo-300 font-bold uppercase tracking-widest text-xs">
+                     <Moon size={14} /> Predicción para el Show (Drift Térmico)
+                  </div>
+                  <HelpTrigger topic="ENV_DRIFT" onOpen={onOpenHelp} />
+               </div>
+               <div className="grid grid-cols-1 md:grid-cols-2 gap-8 items-center">
+                  <div className="text-sm text-slate-400">
+                    Ajuste la temperatura esperada durante el show para calcular el desplazamiento temporal (drift) de los delays.
+                  </div>
+                  <ControlCard label="Temp. Noche / Show (°C)" icon={<Clock size={14} className="text-indigo-400" />}>
+                    <StyledInput
+                      type="number"
+                      value={state.showtimeTemperature}
+                      onChange={(e) => onChange({ showtimeTemperature: parseFloat(e.target.value) })}
+                      className="!bg-indigo-500/5 !border-indigo-500/30 focus:!bg-indigo-500/10 focus:!shadow-[0_0_20px_rgba(99,102,241,0.1)]"
+                    />
+                  </ControlCard>
+               </div>
+            </div>
+          </div>
+        )}
+        
+        {activeTab === Tab.VENUE && (
+           <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+             <ControlCard label="Tipo de Recinto" icon={<MapPin size={14} className="text-slate-400" />}>
+              <select
+                value={state.venueType}
+                onChange={(e) => onChange({ venueType: e.target.value as any })}
+                className="w-full bg-black/20 border border-white/10 text-slate-200 text-sm rounded-xl px-4 py-3.5 outline-none transition-all focus:border-cyan-500/50 focus:bg-slate-900/60 hover:bg-black/30"
+              >
+                <option value="outdoor">Outdoor Open Air</option>
+                <option value="indoor">Indoor / Cerrado</option>
+                <option value="semi-outdoor">Carpa / Cubierto</option>
+              </select>
+            </ControlCard>
+            <ControlCard label="Superficie Suelo" icon={<MapPin size={14} className="text-slate-400" />}>
+              <select
+                value={state.groundType}
+                onChange={(e) => onChange({ groundType: e.target.value as any })}
+                className="w-full bg-black/20 border border-white/10 text-slate-200 text-sm rounded-xl px-4 py-3.5 outline-none transition-all focus:border-cyan-500/50 focus:bg-slate-900/60 hover:bg-black/30"
+              >
+                <option value="grass">Césped</option>
+                <option value="concrete">Concreto / Asfalto</option>
+                <option value="crowd">Público (Absorbente)</option>
+                <option value="sand">Arena</option>
+              </select>
+            </ControlCard>
+           </div>
+        )}
+        
+        {state.humidity < 30 && (
+          <div className="mt-8 p-5 bg-orange-500/5 border border-orange-500/20 rounded-2xl text-orange-200 text-xs flex items-start gap-4 backdrop-blur-md shadow-[0_0_20px_rgba(249,115,22,0.1)]">
+            <div className="bg-orange-500/10 p-2 rounded-lg"><AlertTriangle size={18} className="text-orange-400"/></div>
+            <div>
+              <strong className="block mb-1 text-orange-100 uppercase tracking-widest font-bold">Advertencia Crítica</strong>
+              La humedad baja ({state.humidity}%) causará una pérdida masiva de HF. Considere usar torres de relevo más cercanas.
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};

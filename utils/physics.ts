@@ -1,0 +1,638 @@
+
+import { FREQUENCIES, GROUND_ABSORPTION, SAFETY_CONSTANTS, CABLE_RESISTANCE_OHMS_PER_M, AMP_DAMPING_FACTOR, MATERIAL_ABSORPTION, DIGITAL_AUDIO } from '../constants';
+import { LogisticsReport, AppState, AcousticAnalysis, SpeakerModel, DriftAnalysis, ArrayCouplingResult, PatchLine } from '../types';
+
+const KELVIN_C = 273.15;
+const GAMMA = 1.4;
+const R_GAS = 287.05;
+
+// --- Basic Physics ---
+
+export const calculatePhysics = (
+  tempC: number,
+  humidity: number,
+  altitudeM: number,
+  windSpeed: number,
+  windDir: number
+) => {
+  // CRITICAL FIX: We do NOT subtract Lapse Rate anymore.
+  // We assume the engineer is measuring temperature AT the venue (On Site).
+  const tempK = tempC + KELVIN_C;
+  
+  // Speed of Sound (c) depends primarily on Temperature.
+  let c = Math.sqrt(GAMMA * R_GAS * tempK);
+  c *= 1 + 0.0016 * (humidity / 100) * (tempK / 293.15);
+  
+  // Calculate Barometric Pressure based on Altitude (International Barometric Formula)
+  const pressureKPa = 101.325 * Math.pow(1 - 2.25577e-5 * altitudeM, 5.25588);
+
+  // Wind vector component
+  const effectiveSpeed = c + (windSpeed * Math.cos(windDir * Math.PI / 180));
+  
+  return {
+    speedOfSound: effectiveSpeed,
+    localTemp: tempC, 
+    tempK,
+    pressure: pressureKPa
+  };
+};
+
+// --- Atmospheric Loss ---
+
+export function attenuationCoefficient(pressure: number, tempK: number, humidity: number, freq: number): number {
+  const pr = 101.325; 
+  const tr = 293.15; 
+  const pressureRatio = pressure / pr; 
+  const T_Tr = tempK / tr;
+  
+  const C = -6.8346 * Math.pow(tr / tempK, 1.261) + 4.6151;
+  const psat = pr * Math.pow(10, C);
+  const h = (humidity * Math.pow(psat / pressure, -1)) / 100; 
+  const frO = pressureRatio * (24 + 4.04e4 * h * ((0.02 + h) / (0.391 + h)));
+  const frN = pressureRatio * Math.pow(T_Tr, -0.5) * (9 + 280 * h * Math.exp(-4.17 * (Math.pow(T_Tr, -1/3) - 1)));
+  
+  const alpha = 8.686 * freq * freq * (
+    1.84e-11 * Math.sqrt(T_Tr) / pressureRatio +
+    Math.pow(T_Tr, -2.5) * (
+      (0.01275 * Math.exp(-2239.1 / tempK)) / (frO + (freq*freq)/frO) +
+      (0.1068 * Math.exp(-3352 / tempK)) / (frN + (freq*freq)/frN)
+    )
+  );
+  
+  return alpha;
+}
+
+export const calculateAtmosphericLoss = (
+  distance: number,
+  tempK: number,
+  humidity: number,
+  pressure: number = 101.325
+) => {
+  const loss: Record<number, number> = {};
+  FREQUENCIES.forEach(f => {
+    const alpha = attenuationCoefficient(pressure, tempK, humidity, f);
+    loss[f] = alpha * distance;
+  });
+  return loss;
+};
+
+// --- Temporal Drift Calculation ---
+export const calculateTemporalDrift = (
+  currentPhysics: { speedOfSound: number, tempK: number, pressure: number },
+  state: AppState,
+  towers: AppState['towers']
+): DriftAnalysis | null => {
+  if (state.showtimeTemperature === state.temperature) return null;
+
+  const altM = state.altitudeUnit === 'ft' ? state.altitude * 0.3048 : state.altitude;
+  const showPhysics = calculatePhysics(state.showtimeTemperature, state.humidity, altM, state.windSpeed, state.windDirection);
+
+  const refDist = 100;
+  const lossCheck = attenuationCoefficient(currentPhysics.pressure, currentPhysics.tempK, state.humidity, 12000) * refDist;
+  const lossShow = attenuationCoefficient(showPhysics.pressure, showPhysics.tempK, state.humidity, 12000) * refDist;
+  
+  const tonalDrift = lossShow - lossCheck; 
+
+  const driftData: DriftAnalysis = {
+    soundSpeedCheck: currentPhysics.speedOfSound,
+    soundSpeedShow: showPhysics.speedOfSound,
+    deltaSpeed: showPhysics.speedOfSound - currentPhysics.speedOfSound,
+    critical: false,
+    tonalDrift,
+    towers: []
+  };
+
+  let maxDrift = 0;
+
+  towers.forEach(t => {
+    const horizontalDistM = t.distanceUnit === 'ft' ? t.distance * 0.3048 : t.distance;
+    const heightM = t.height || 0;
+    const slantDistM = Math.sqrt(Math.pow(horizontalDistM, 2) + Math.pow(heightM, 2));
+
+    const timeCheck = (slantDistM / currentPhysics.speedOfSound) * 1000;
+    const timeShow = (slantDistM / showPhysics.speedOfSound) * 1000;
+    const drift = timeShow - timeCheck; 
+    
+    if (Math.abs(drift) > maxDrift) maxDrift = Math.abs(drift);
+
+    driftData.towers.push({
+      id: t.id,
+      originalDelay: timeCheck + (state.precedenceMs || 0),
+      driftMs: drift,
+      newDelayRequired: timeShow + (state.precedenceMs || 0)
+    });
+  });
+
+  driftData.critical = maxDrift > 0.5;
+
+  return driftData;
+};
+
+// --- Pro Tools: Gain Shading & Polarity ---
+
+export const calculateSubPolarity = (subDistance: number, crossoverFreq: number, speedOfSound: number): boolean => {
+  if (subDistance === 0 || crossoverFreq === 0) return false;
+  const wavelength = speedOfSound / crossoverFreq;
+  const phaseShift = (subDistance / wavelength) * 360;
+  const normalizedPhase = phaseShift % 360;
+  return normalizedPhase > 135 && normalizedPhase < 225;
+};
+
+export const calculateGainShading = (
+  mainMaxSPL: number,
+  towerMaxSPL: number,
+  distanceMeters: number
+): number => {
+  const mainFalloff = 20 * Math.log10(distanceMeters);
+  const mainSPLAtTower = mainMaxSPL - mainFalloff;
+  const targetTowerLevel = mainSPLAtTower + 3;
+  const trim = targetTowerLevel - towerMaxSPL;
+  return trim;
+};
+
+// --- RT60 & Critical Distance ---
+
+export const calculateRoomAcoustics = (state: AppState) => {
+    if (state.venueType !== 'indoor' || !state.roomDimensions) {
+        return { rt60: 0, criticalDistance: 0 };
+    }
+    const { length, width, height, wallMaterial, ceilingMaterial, floorMaterial } = state.roomDimensions;
+    
+    const volume = length * width * height;
+    const wallArea = (length * height * 2) + (width * height * 2);
+    const ceilingArea = length * width;
+    const floorArea = length * width;
+
+    const avgAlpha = (
+        (wallArea * MATERIAL_ABSORPTION[wallMaterial]) +
+        (ceilingArea * MATERIAL_ABSORPTION[ceilingMaterial]) +
+        (floorArea * MATERIAL_ABSORPTION[floorMaterial])
+    ) / (wallArea + ceilingArea + floorArea);
+
+    // Sabine Formula
+    const totalSurfaceArea = wallArea + ceilingArea + floorArea;
+    const rt60 = (0.161 * volume) / (totalSurfaceArea * avgAlpha);
+    
+    // Critical Distance (Dc)
+    // Dc = 0.057 * sqrt(V / RT60) * sqrt(Q) -> Q approx 10 for line array
+    const Q = 10; // Directivity factor est. for line array
+    const criticalDistance = 0.057 * Math.sqrt(volume / rt60) * Math.sqrt(Q);
+
+    return { rt60, criticalDistance };
+};
+
+// --- Array Fingerprint Analysis ---
+export const analyzeArrayCoupling = (
+    splayAnglesStr: string, 
+    boxCount: number, 
+    modelDispersion: number
+): ArrayCouplingResult | null => {
+    if (!splayAnglesStr || boxCount <= 0) return null;
+    
+    const angles = splayAnglesStr.split(',').map(s => parseFloat(s.trim())).filter(n => !isNaN(n));
+    
+    if (angles.length === 0) return null;
+
+    const segments = [];
+    let score = 100;
+    const issues: string[] = [];
+
+    for (let i = 0; i < Math.min(angles.length, boxCount - 1); i++) {
+        const angle = angles[i];
+        let status: 'optimal' | 'gap' | 'overlap' = 'optimal';
+        
+        // Check for Broken Line Source (Gap > Dispersion)
+        // Most line arrays allow splays up to their dispersion, but best coupling is < dispersion/2
+        if (angle > modelDispersion) {
+            status = 'gap';
+            score -= 15;
+            if (!issues.includes("Broken Line Source (Gap > Nominal Dispersion)")) {
+                issues.push("Broken Line Source (Gap > Nominal Dispersion)");
+            }
+        }
+        
+        // Check for abrupt progression change (> 5 deg)
+        if (i > 0) {
+            const prev = angles[i-1];
+            if (Math.abs(angle - prev) > 5) {
+                 score -= 10;
+                 if (!issues.includes("Progresión de splay inconsistente (Cambio > 5°)")) {
+                    issues.push("Progresión de splay inconsistente (Cambio > 5°)");
+                 }
+            }
+        }
+
+        segments.push({ index: i, angle, status });
+    }
+
+    if (angles.length < boxCount - 1) {
+        issues.push(`Faltan ángulos: ${boxCount-1} requeridos, ${angles.length} definidos.`);
+        score -= 20;
+    }
+
+    let recommendation = "Acoplamiento geométrico óptimo.";
+    if (score < 60) recommendation = "CRÍTICO: El arreglo tiene 'roturas' (Broken Line). Revise los ángulos mayores a la dispersión nominal.";
+    else if (score < 90) recommendation = "Aceptable, pero verifique la progresión suave de ángulos (J-Shape).";
+
+    return {
+        score: Math.max(0, score),
+        issues,
+        segmentMap: segments,
+        recommendation
+    };
+};
+
+// --- Automated Patch Generator ---
+export const generatePatchList = (state: AppState, towers: AppState['towers']): PatchLine[] => {
+    const patch: PatchLine[] = [];
+    let ampCounter = 1;
+    
+    // Helper to distribute boxes to channels
+    const addAmpLoad = (zoneName: string, boxType: string, totalBoxes: number, boxesPerChannel: number) => {
+        let boxCursor = 1;
+        let channelCursor = 0; // 0=A, 1=B, 2=C, 3=D
+        const channels = ['A', 'B', 'C', 'D'];
+        let currentAmp = ampCounter;
+        
+        // Assuming Stereo L/R setup usually separates amps, but we'll sequentially number them
+        // If totalBoxes > 0
+        if (totalBoxes <= 0) return;
+
+        while (boxCursor <= totalBoxes) {
+            const boxesInThisChannel = Math.min(boxesPerChannel, (totalBoxes - boxCursor) + 1);
+            const endBox = boxCursor + boxesInThisChannel - 1;
+            const deviceLabel = boxesInThisChannel > 1 ? `${boxType} #${boxCursor}-${endBox}` : `${boxType} #${boxCursor}`;
+            
+            patch.push({
+                id: `patch-${patch.length}`,
+                zone: zoneName,
+                ampId: `AMP ${currentAmp}`,
+                channel: channels[channelCursor],
+                device: deviceLabel
+            });
+            
+            boxCursor += boxesInThisChannel;
+            channelCursor++;
+            
+            if (channelCursor > 3) {
+                channelCursor = 0;
+                currentAmp++;
+                ampCounter++;
+            }
+        }
+        if (channelCursor !== 0) ampCounter++; 
+    };
+
+    // 1. Main PA
+    if (state.mainPASetup === 'stereo') {
+        addAmpLoad('Main PA (Left)', state.paModel, state.paBoxCount, 2); // 2 boxes per channel (4 ohm load)
+        addAmpLoad('Main PA (Right)', state.paModel, state.paBoxCount, 2);
+    } else {
+        addAmpLoad('Main PA (Mono)', state.paModel, state.paBoxCount, 2);
+    }
+
+    // 2. Subs
+    addAmpLoad('Sub Array', state.subModel, state.subBoxCount, 2); 
+
+    // 3. Delays
+    towers.forEach((t, i) => {
+        // For towers, handle "count" (Left/Right pairs)
+        const totalDelayBoxes = t.boxCount; 
+        // Assume Left Tower
+        addAmpLoad(`Delay ${t.id} (L)`, t.model, totalDelayBoxes, 3); // Delays often driven 3 per ch (2.7 ohm)
+        if (t.count > 1) {
+             addAmpLoad(`Delay ${t.id} (R)`, t.model, totalDelayBoxes, 3);
+        }
+    });
+
+    return patch;
+};
+
+
+// --- Advanced Acoustic Analysis ---
+
+export const calculateAcousticAnalysis = (
+  state: AppState,
+  speedOfSound: number,
+  totalPABoxes: number, 
+  paModelData: SpeakerModel,
+  subModelData: SpeakerModel
+): AcousticAnalysis => {
+  
+  const lfCouplingGain = totalPABoxes > 1 ? 20 * Math.log10(totalPABoxes) : 0; 
+  const maxTheoreticalSPL = paModelData.spl + lfCouplingGain;
+
+  const subCouplingGain = state.subBoxCount > 1 ? 20 * Math.log10(state.subBoxCount) : 0;
+  const maxSubSPL = subModelData.spl + subCouplingGain;
+
+  const powerAlleySPL = state.mainPASetup === 'stereo' ? (maxTheoreticalSPL - 3) + 6 : maxTheoreticalSPL; 
+
+  const distLoss = 20 * Math.log10(state.targetDistance);
+  const paRequiredSPLAt1m = state.targetSPL + distLoss;
+
+  const arrayHeight = state.paBoxCount * 0.35; 
+  const freqRef = 1000; 
+  const lineArrayTransitionDist = (Math.pow(arrayHeight, 2) * freqRef) / (2 * speedOfSound);
+
+  const hs = state.paHeight; 
+  const hr = 1.7; 
+  const d = state.targetDistance;
+  
+  const r1 = Math.sqrt(Math.pow(d, 2) + Math.pow(hs - hr, 2)); 
+  const r2 = Math.sqrt(Math.pow(d, 2) + Math.pow(hs + hr, 2)); 
+  const pathDiff = r2 - r1;
+  
+  let groundFreq = 0;
+  let groundDepth = 0;
+
+  if (pathDiff > 0) {
+    groundFreq = speedOfSound / (2 * pathDiff);
+    const reflectionCoeff = 1 - (GROUND_ABSORPTION[state.groundType] || 0.5);
+    groundDepth = -1 * (10 * reflectionCoeff); 
+  }
+
+  let splayTotalCoverage = 0;
+  if (state.splayAngles && state.splayAngles.trim().length > 0) {
+      const angles = state.splayAngles.split(',').map(s => parseFloat(s.trim())).filter(n => !isNaN(n));
+      const sumAngles = angles.reduce((a, b) => a + b, 0);
+      splayTotalCoverage = sumAngles + paModelData.verticalDispersion;
+  } else {
+      splayTotalCoverage = paModelData.verticalDispersion;
+  }
+
+  const structuralWarnings: string[] = [];
+  
+  // --- INDOOR BOUNDARY CHECK ---
+  if (state.venueType === 'indoor' && state.roomDimensions) {
+      state.towers.forEach(t => {
+          const tDist = t.distanceUnit === 'ft' ? t.distance * 0.3048 : t.distance;
+          if (tDist > state.roomDimensions!.length) {
+              structuralWarnings.push(`ERROR GEOMÉTRICO: Torre "${t.id}" a ${tDist.toFixed(1)}m excede la longitud del recinto (${state.roomDimensions!.length}m).`);
+          }
+      });
+  }
+
+  // --- WIND ANALYSIS ---
+  if (state.venueType === 'outdoor') {
+      if (state.windSpeed > 10) structuralWarnings.push(`PELIGRO ESTRUCTURAL: Viento de ${(state.windSpeed * 3.6).toFixed(0)} km/h excede límites de operación segura.`);
+      if (state.windSpeed > 15) structuralWarnings.push(`CRÍTICO: DETENER SHOW. Viento de ${(state.windSpeed * 3.6).toFixed(0)} km/h requiere bajar el PA inmediatamente.`);
+      
+      const isHeadwind = state.windDirection > 135 && state.windDirection < 225;
+      const isCrosswind = (state.windDirection > 45 && state.windDirection < 135) || (state.windDirection > 225 && state.windDirection < 315);
+      const acousticThreshold = 5.5; 
+
+      if (state.windSpeed > acousticThreshold) {
+          if (isHeadwind) structuralWarnings.push("CRÍTICO: REFRACCIÓN ASCENDENTE (Headwind). El viento está curvando el sonido hacia arriba. Se crearán zonas de sombra acústica que los delays no pueden corregir.");
+          else if (isCrosswind) structuralWarnings.push("VIENTO CRUZADO CRÍTICO: La alineación de fase en HF será imposible/inestable. Se recomienda suma de potencia (Power Sum) en lugar de fase perfecta.");
+      }
+  }
+
+  if (state.paBoxCount > 16) structuralWarnings.push(`Warning: Longitud de arreglo (${state.paBoxCount} cajas) extrema. Verifique rigging y zonas de compresión.`);
+  if (maxTheoreticalSPL < paRequiredSPLAt1m) structuralWarnings.push(`ALERTA HEADROOM: El PA Principal no alcanza el objetivo de ${state.targetSPL}dB a ${state.targetDistance}m.`);
+
+  // --- COHERENCE PREDICTION ---
+  const criticalDistanceOutdoor = 25; 
+  const distanceRatio = Math.min(1, criticalDistanceOutdoor / state.targetDistance);
+  const windFactor = Math.max(0, 1 - (state.windSpeed / 20)); 
+  const predictedCoherence = parseFloat((distanceRatio * windFactor).toFixed(2));
+
+  // --- SUBWOOFER ARRAY CALCULATOR ---
+  let subArrayStats = null;
+  const subFreq = 63; 
+  const lambda = speedOfSound / subFreq;
+
+  if (state.subArrayMode === 'cardioid') {
+      const spacing = lambda / 4;
+      const delayMs = (spacing / speedOfSound) * 1000;
+      subArrayStats = {
+          rearRejectionDB: 15, 
+          requiredSpacing: spacing,
+          requiredDelay: delayMs,
+          description: "Configuración CSA (Cardioid Subwoofer Array). 1 caja invertida por cada 2 frontales. Delay aplicado a la caja trasera invertida."
+      };
+  } else if (state.subArrayMode === 'end-fire') {
+      const spacing = lambda / 4;
+      const delayMs = (spacing / speedOfSound) * 1000;
+      subArrayStats = {
+          rearRejectionDB: 12,
+          requiredSpacing: spacing,
+          requiredDelay: delayMs,
+          description: "Configuración End-Fire. Línea de subs espaciados λ/4. Delay acumulativo hacia atrás para sumar al frente."
+      };
+  }
+
+  // --- ROOM ACOUSTICS ---
+  const { rt60, criticalDistance } = calculateRoomAcoustics(state);
+
+  // --- DSP FILTER PHASE SHIFT ---
+  let phaseShiftAtXover = 0;
+  if (state.crossoverFilterType.includes('LR24')) phaseShiftAtXover = 360; 
+  else if (state.crossoverFilterType.includes('BW24')) phaseShiftAtXover = 180; 
+  else if (state.crossoverFilterType.includes('BW12')) phaseShiftAtXover = 90;
+  else if (state.crossoverFilterType.includes('LR48')) phaseShiftAtXover = 720;
+
+  // --- NEW: ARRAY FINGERPRINT ---
+  const arrayCoupling = analyzeArrayCoupling(state.splayAngles, state.paBoxCount, paModelData.verticalDispersion);
+
+  return {
+    maxTheoreticalSPL,
+    maxSubSPL,
+    powerAlleySPL,
+    paRequiredSPLAt1m,
+    lineArrayTransitionDist,
+    groundEffect: groundFreq > 0 ? { freq: groundFreq, depth: groundDepth } : null,
+    splayTotalCoverage,
+    structuralWarnings,
+    predictedCoherence,
+    subArrayStats,
+    rt60,
+    criticalDistance,
+    phaseShiftAtXover,
+    arrayCoupling // New Property
+  };
+};
+
+// --- Logistics Generator ---
+
+export const generateLogisticsReport = (
+  state: AppState,
+  towers: AppState['towers'],
+  rawWeightOfBoxes: number, 
+  totalBoxes: number,
+  mainArraySingleWeight: number 
+): LogisticsReport => {
+  
+  const mainChannels = state.mainPASetup === 'stereo' ? 2 : 1;
+  const subChannels = 1; 
+  const delayChannels = towers.length * 2;
+  const dspChannels = mainChannels + subChannels + delayChannels;
+
+  const mainAmps = Math.ceil((state.paBoxCount * (state.mainPASetup === 'stereo' ? 2 : 1)) / 4);
+  const subAmps = Math.ceil(state.subBoxCount / 2); 
+  const delayAmps = towers.reduce((acc, t) => acc + Math.ceil((t.boxCount * t.count) / 4), 0);
+  const amplifiers = mainAmps + subAmps + delayAmps;
+
+  const fohRunLength = Math.ceil((state.fohDistance + state.stageWidth/2) * 1.2); 
+  const xlrMainRuns = [{ count: mainChannels + subChannels, length: fohRunLength, type: "Main Snake / Drive Lines" }];
+  
+  const xlrInterconnects: any[] = [];
+  towers.forEach((t, i) => {
+      const cableSlack = t.height ? t.height * 1.5 : 0;
+      const run = Math.ceil(t.distance * 1.1 + 20 + cableSlack); 
+      xlrInterconnects.push({ count: 2, length: run, type: `Delay Zone ${i+1} (${t.id})` });
+  });
+
+  const isLargeFormat = state.paModel.toLowerCase().includes('k1') || state.paModel.toLowerCase().includes('k2') || state.paModel.toLowerCase().includes('leo') || state.paModel.toLowerCase().includes('gsl');
+  const bumperWeight = isLargeFormat ? SAFETY_CONSTANTS.BUMPER_WEIGHT_LARGE : SAFETY_CONSTANTS.BUMPER_WEIGHT_MEDIUM;
+  
+  const numMainArrays = state.mainPASetup === 'stereo' ? 2 : 1;
+  const numDelayArrays = towers.reduce((acc, t) => acc + t.count, 0);
+  const totalArrays = numMainArrays + numDelayArrays;
+  
+  const totalBumperWeight = totalArrays * bumperWeight;
+  const verticalRuns = (state.paBoxCount * 0.4 * numMainArrays) + towers.reduce((acc, t) => acc + (t.boxCount * 0.3 * t.count), 0); 
+  const totalCableWeight = (verticalRuns + (totalBoxes * 2)) * SAFETY_CONSTANTS.CABLE_WEIGHT_PER_M; 
+  
+  const safeTotalWeight = rawWeightOfBoxes + totalBumperWeight + totalCableWeight;
+
+  // --- RIGGING ANALYSIS ---
+  const mainCableWeight = (state.paBoxCount * 0.4) * SAFETY_CONSTANTS.CABLE_WEIGHT_PER_M;
+  const singleArrayTotalWeight = mainArraySingleWeight + bumperWeight + mainCableWeight;
+  const loadPerPoint = singleArrayTotalWeight / state.riggingPointsPerArray;
+  const capacity = state.riggingCapPerPoint || 1000; 
+  const usagePercent = (loadPerPoint / capacity) * 100;
+  
+  let safetyStatus: 'safe' | 'warning' | 'critical' = 'safe';
+  if (usagePercent > 90) safetyStatus = 'critical';
+  else if (usagePercent > 75) safetyStatus = 'warning';
+
+  // --- POWER ANALYSIS & PFC ---
+  const avgWattsPerAmp = 3500;
+  const totalWatts = amplifiers * avgWattsPerAmp;
+  
+  const pf = state.ampTopology === 'legacy_ab' ? 0.7 : 0.95;
+  
+  const volts = state.powerVoltage || 230;
+  
+  let requiredAmps = 0;
+  let generatorRecommend = "";
+  
+  // Phase Balancing
+  let l1 = 0, l2 = 0, l3 = 0;
+  const ampsPerPhase = Math.floor(amplifiers / 3);
+  const remainder = amplifiers % 3;
+  l1 = ampsPerPhase + (remainder > 0 ? 1 : 0);
+  l2 = ampsPerPhase + (remainder > 1 ? 1 : 0);
+  l3 = ampsPerPhase;
+  
+  const currentL1 = (l1 * avgWattsPerAmp) / (volts * pf);
+  const currentL2 = (l2 * avgWattsPerAmp) / (volts * pf);
+  const currentL3 = (l3 * avgWattsPerAmp) / (volts * pf);
+  
+  const maxImbalance = Math.max(Math.abs(currentL1 - currentL2), Math.abs(currentL2 - currentL3), Math.abs(currentL3 - currentL1));
+  const neutralCurrent = maxImbalance; 
+
+  const totalAmpsSystem = currentL1 + currentL2 + currentL3;
+
+  if (state.powerPhase === 'three') {
+      requiredAmps = Math.max(currentL1, currentL2, currentL3); 
+      generatorRecommend = `${Math.ceil(totalWatts/1000 * 1.25)} kVA Generator (3-Phase)`;
+  } else {
+      requiredAmps = totalWatts / (volts * pf);
+      generatorRecommend = `${Math.ceil(totalWatts/1000 * 1.25)} kVA Generator (Single Phase)`;
+      l1 = requiredAmps; l2 = 0; l3 = 0;
+  }
+
+  // --- ELECTRICAL CABLE ANALYSIS ---
+  const speakerImpedance = 4; 
+  const cableLength = 30; 
+  const resistancePerM = CABLE_RESISTANCE_OHMS_PER_M[state.speakerCableGauge];
+  const totalCableResistance = resistancePerM * cableLength * 2; 
+  
+  const voltageDropPct = (totalCableResistance / (totalCableResistance + speakerImpedance)) * 100;
+  
+  const ampOutputZ = speakerImpedance / AMP_DAMPING_FACTOR;
+  const totalSourceZ = ampOutputZ + totalCableResistance;
+  const effectiveDampingFactor = speakerImpedance / totalSourceZ;
+
+  let electricalStatus: 'excellent' | 'good' | 'poor' | 'critical' = 'excellent';
+  if (effectiveDampingFactor < 20) electricalStatus = 'critical';
+  else if (effectiveDampingFactor < 50) electricalStatus = 'poor';
+  else if (effectiveDampingFactor < 100) electricalStatus = 'good';
+
+  // --- NETWORK ANALYSIS (Dante/AVB) ---
+  const { sampleRate, bitDepth, channelCount, protocol } = state.networkConfig || { sampleRate: 48000, bitDepth: 24, channelCount: 64, protocol: 'dante' };
+  const multiplier = protocol === 'dante' ? DIGITAL_AUDIO.DANTE_OVERHEAD : DIGITAL_AUDIO.AVB_OVERHEAD;
+  
+  const rawMbps = (sampleRate * bitDepth * channelCount) / 1000000;
+  const totalMbps = rawMbps * multiplier;
+  
+  let linkStatus: '100Mbps OK' | '1Gbps Required' | 'Critical' = '100Mbps OK';
+  if (totalMbps > 90) linkStatus = '1Gbps Required';
+  if (totalMbps > 900) linkStatus = 'Critical';
+
+  const crew: string[] = ["1x FOH Engineer", "1x System Engineer (SE)"];
+  if (totalBoxes > 16) crew.push("1x Monitor Engineer");
+  if (totalBoxes > 24 || towers.length > 2) crew.push("1x RF/Comms Tech");
+  const totalMotors = totalArrays * 2;
+  crew.push("1x Head Rigger");
+  if (totalMotors > 4) {
+      const upRiggers = Math.ceil(totalMotors / 6); 
+      const downRiggers = Math.ceil(upRiggers * 1.5);
+      crew.push(`${upRiggers}x Up Riggers`);
+      crew.push(`${downRiggers}x Down Riggers`);
+  } else {
+      crew.push("2x General Riggers");
+  }
+  const paTechs = Math.ceil(totalArrays / 2);
+  crew.push(`${Math.max(2, paTechs)}x PA Fly Techs`);
+  const hands = Math.ceil(totalBoxes / 6) + 4; 
+  crew.push(`${hands}x Stagehands (Load/Unload)`);
+  
+  // --- NEW: GENERATE PATCH LIST ---
+  const patchList = generatePatchList(state, towers);
+
+  return {
+    totalWeight: Math.ceil(safeTotalWeight),
+    totalBoxes,
+    dspChannels,
+    amplifiers,
+    cabling: {
+      xlrMainRuns,
+      xlrInterconnects,
+      speakerRuns: totalBoxes
+    },
+    crew,
+    powerAnalysis: {
+        totalWatts,
+        totalAmps: Math.ceil(requiredAmps),
+        voltage: volts,
+        phase: state.powerPhase,
+        generatorRecommend,
+        groundWarning: !state.powerGroundCheck,
+        phaseLoad: { l1: Math.ceil(currentL1), l2: Math.ceil(currentL2), l3: Math.ceil(currentL3), neutral: Math.ceil(neutralCurrent) },
+        phaseBalanced: neutralCurrent < (requiredAmps * 0.2),
+        powerFactorUsed: pf
+    },
+    riggingAnalysis: {
+        weightPerMainArray: Math.ceil(singleArrayTotalWeight),
+        loadPerPoint: Math.ceil(loadPerPoint),
+        capacityPerPoint: capacity,
+        safetyStatus,
+        safetyMargin: parseFloat(usagePercent.toFixed(1))
+    },
+    electricalAnalysis: {
+        cableResistance: totalCableResistance,
+        voltageDropPct,
+        effectiveDampingFactor,
+        status: electricalStatus
+    },
+    networkAnalysis: {
+        bandwidthMbps: parseFloat(totalMbps.toFixed(2)),
+        linkStatus,
+        description: `Using ${protocol.toUpperCase()} @ ${sampleRate/1000}kHz/${bitDepth}bit. ${totalMbps > 90 ? 'Requires Gigabit Switches.' : 'Standard 100Mbps OK.'}`
+    },
+    powerRequirements: `${(totalWatts / 1000).toFixed(1)}kW @ ${volts}V (${state.powerPhase === 'three' ? '3-Phase' : '1-Phase'})`,
+    patchList // New
+  };
+};
