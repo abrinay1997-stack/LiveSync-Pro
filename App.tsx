@@ -611,6 +611,21 @@ const App: React.FC = () => {
         styles: { fontSize: 9 },
         columnStyles: { 0: { fontStyle: 'bold', cellWidth: 60 } }
     });
+
+    // --- INJECT POLAR PLOT IMAGE ---
+    const polarCanvas = document.getElementById('sub-polar-canvas') as HTMLCanvasElement;
+    if (polarCanvas) {
+        try {
+            const imgData = polarCanvas.toDataURL('image/png');
+            // Position the image on the right side of the geometry table
+            // Adjust positions based on page layout
+            doc.addImage(imgData, 'PNG', 140, startYGeo + 15, 50, 50);
+            doc.setFontSize(8);
+            doc.text("Visualización Polar @ 63Hz", 165, startYGeo + 68, { align: 'center' });
+        } catch (e) {
+            console.error("Could not add polar plot image", e);
+        }
+    }
     
     // Tower Geometry
     const towerGeoData = result.towers.filter(t => !t.id.includes('Main')).map(t => {
@@ -827,7 +842,7 @@ TIEMPOS DE DELAY Y NIVELES:
 ${result.towers.map(t => `  > ${t.id}: Delay ${t.delayTime.toFixed(2)}ms | Gain Trim ${t.gainTrim.toFixed(1)}dB | SPL Pred: ${t.splAtTarget.toFixed(1)}dB`).join('\n')}
 
 CORRECCIÓN ATMOSFÉRICA (EQ DE AIRE):
-Coherencia Predicha: ${(acousticAnalysis.predictedCoherence * 100).toFixed(0)}% ${acousticAnalysis.predictedCoherence < 0.5 ? '(CRÍTICO: Viento alto)' : '(Estable)'}
+Coherencia Predicha: ${(acousticAnalysis.predictedCoherence * 100).toFixed(0)}% ${acousticAnalysis.predictedCoherence < 0.5 ? '(CRÍTICO: Viento/Distancia)' : '(Estable)'}
 
 ${eqTable}
 
@@ -1467,4 +1482,3 @@ NO SUSTITUYEN PLANOS DE INGENIERÍA ESTRUCTURAL NI SIMULACIÓN ACÚSTICA 3D DEL 
 };
 
 export default App;
-    

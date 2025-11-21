@@ -3,6 +3,7 @@ import { CalculationResult, AppState } from '../types';
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts';
 import { FileText, Zap, Anchor, AlignLeft, Waves, Moon, ArrowRight, Speaker, Scale, ShieldAlert, GitMerge, Network, Home, Layers, List } from 'lucide-react';
 import { HelpTrigger, HelpTopicKey } from './HelpSystem';
+import { SubPolarPlot } from './SubPolarPlot';
 
 interface Props {
   result: CalculationResult | null;
@@ -317,28 +318,45 @@ export const ResultsVisualizer: React.FC<Props> = ({ result, state, onOpenHelp }
                <MetricCard label="Rechazo Trasero" value={acousticAnalysis.subArrayStats ? acousticAnalysis.subArrayStats.rearRejectionDB : 0} unit="dB" colorClass="text-emerald-400" subtext="Stage Quietness" />
             </div>
 
-            {/* Sub Array Visualization / Instructions */}
-             {acousticAnalysis.subArrayStats && (
-                <div className="bg-black/30 border border-cyan-500/20 rounded-xl p-5 mb-6 relative overflow-hidden">
-                    <div className="absolute top-0 left-0 w-1 h-full bg-cyan-500"></div>
-                    <h4 className="text-sm font-bold text-cyan-400 uppercase mb-2 tracking-widest flex items-center gap-2"><GitMerge size={14}/> Topología Requerida</h4>
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                        <div>
-                            <div className="text-[10px] text-slate-500 uppercase font-bold mb-1">Separación Física</div>
-                            <div className="text-2xl font-mono text-white">{acousticAnalysis.subArrayStats.requiredSpacing.toFixed(2)} m</div>
-                            <div className="text-[10px] text-slate-500">Entre centros acústicos (λ/4 @ 63Hz)</div>
-                        </div>
-                        <div>
-                            <div className="text-[10px] text-slate-500 uppercase font-bold mb-1">Delay Electrónico</div>
-                            <div className="text-2xl font-mono text-white">{acousticAnalysis.subArrayStats.requiredDelay.toFixed(2)} ms</div>
-                            <div className="text-[10px] text-slate-500">Aplicar a la fuente trasera</div>
-                        </div>
+            {/* Sub Array Visualization (Polar Plot + Instructions) */}
+             <div className="bg-black/30 border border-cyan-500/20 rounded-xl p-5 mb-6 relative overflow-hidden">
+                <div className="absolute top-0 left-0 w-1 h-full bg-cyan-500"></div>
+                <h4 className="text-sm font-bold text-cyan-400 uppercase mb-4 tracking-widest flex items-center gap-2"><GitMerge size={14}/> Topología Requerida</h4>
+                
+                <div className="flex flex-col md:flex-row gap-8">
+                    {/* Polar Plot Component */}
+                    <div className="flex-shrink-0 flex justify-center md:justify-start">
+                        <SubPolarPlot mode={state.subArrayMode} count={state.subBoxCount} />
                     </div>
-                    <p className="text-xs text-slate-400 mt-4 border-t border-white/5 pt-2 italic">
-                        {acousticAnalysis.subArrayStats.description}
-                    </p>
+
+                    <div className="flex-1">
+                        {acousticAnalysis.subArrayStats ? (
+                            <>
+                                <div className="grid grid-cols-2 gap-6 mb-4">
+                                    <div>
+                                        <div className="text-[10px] text-slate-500 uppercase font-bold mb-1">Separación Física</div>
+                                        <div className="text-2xl font-mono text-white">{acousticAnalysis.subArrayStats.requiredSpacing.toFixed(2)} m</div>
+                                        <div className="text-[10px] text-slate-500">Entre centros acústicos (λ/4 @ 63Hz)</div>
+                                    </div>
+                                    <div>
+                                        <div className="text-[10px] text-slate-500 uppercase font-bold mb-1">Delay Electrónico</div>
+                                        <div className="text-2xl font-mono text-white">{acousticAnalysis.subArrayStats.requiredDelay.toFixed(2)} ms</div>
+                                        <div className="text-[10px] text-slate-500">Aplicar a la fuente trasera</div>
+                                    </div>
+                                </div>
+                                <p className="text-xs text-slate-400 border-t border-white/5 pt-2 italic leading-relaxed">
+                                    {acousticAnalysis.subArrayStats.description}
+                                </p>
+                            </>
+                        ) : (
+                            <div className="h-full flex flex-col justify-center">
+                                <div className="text-sm text-slate-300">Configuración Omnidireccional Estándar.</div>
+                                <div className="text-xs text-slate-500 mt-1">Máxima eficiencia frontal. Mínimo rechazo trasero. Ideal para espacios abiertos sin problemas de ruido en escenario.</div>
+                            </div>
+                        )}
+                    </div>
                 </div>
-             )}
+             </div>
 
              {/* ALIGNMENT DETAILS TEXT */}
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mt-auto">

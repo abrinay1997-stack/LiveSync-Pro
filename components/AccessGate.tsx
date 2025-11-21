@@ -1,6 +1,6 @@
 
 import React, { useState } from 'react';
-import { Lock, Star, Zap, Activity, ShieldCheck, CheckCircle2, X, Waves, Layout, Cpu, Mic2, Network, FileText, Box, Thermometer, ArrowRight, AlertTriangle, Smartphone, Layers, Scale, ChevronDown, ChevronUp, MousePointer2, Gauge, ThumbsUp, PenTool, Clock, Volume2, List, Home, Plug } from 'lucide-react';
+import { Lock, Star, Zap, Activity, ShieldCheck, CheckCircle2, X, Waves, Layout, Cpu, Mic2, Network, FileText, Box, Thermometer, ArrowRight, AlertTriangle, Smartphone, Layers, Scale, ChevronDown, ChevronUp, MousePointer2, Gauge, ThumbsUp, PenTool, Clock, Volume2, List, Home, Plug, GitMerge } from 'lucide-react';
 import { ACCESS_PIN } from '../constants';
 
 interface AccessGateProps {
@@ -171,6 +171,12 @@ export const AccessGate: React.FC<AccessGateProps> = ({ onLogin }) => {
                                 color="text-purple-400"
                              />
                              <FeatureCard 
+                                icon={<GitMerge size={18}/>} 
+                                title="Real-Time Polar Plots" 
+                                desc="Visualiza el patrón de directividad de tus Subs (Omni/Cardioide) en tiempo real." 
+                                color="text-purple-400"
+                             />
+                             <FeatureCard 
                                 icon={<Activity size={18}/>} 
                                 title="Array Fingerprint" 
                                 desc="Análisis de salud de Splay. Detecta roturas de línea (Broken Line) y Over-Coupling." 
@@ -239,7 +245,7 @@ export const AccessGate: React.FC<AccessGateProps> = ({ onLogin }) => {
                               <div className="bg-gradient-to-r from-cyan-500/10 to-purple-500/10 border border-white/10 p-5 rounded-xl">
                                   <div className="flex items-center justify-between mb-2">
                                       <h3 className="text-white font-bold text-lg">La "Navaja Suiza" del FOH</h3>
-                                      <div className="bg-emerald-500/20 text-emerald-400 px-3 py-1 rounded-full text-xs font-bold uppercase">Veredicto: 9.2/10</div>
+                                      <div className="bg-emerald-500/20 text-emerald-400 px-3 py-1 rounded-full text-xs font-bold uppercase">Veredicto: 9.5/10</div>
                                   </div>
                                   <p className="text-slate-400 text-xs">
                                       Ningún otro software (ni MAPP, ni EASE, ni NS-1) integra <span className="text-white font-medium">Cálculo Acústico + Eléctrico + Redes + Clima</span> en una sola interfaz.
@@ -283,7 +289,7 @@ export const AccessGate: React.FC<AccessGateProps> = ({ onLogin }) => {
                                       />
                                       <FeatureReview 
                                         title="Interoperabilidad CAD (DXF)"
-                                        desc="Exporta tu geometría a AutoCAD/Vectorworks instantáneamente desde el navegador. Sin dongles, sin instalaciones pesadas, ideal para Production Managers."
+                                        desc="Exporta tu diseño 3D a AutoCAD/Vectorworks instantáneamente desde el navegador. Sin dongles, sin instalaciones pesadas, ideal para Production Managers."
                                         icon={<PenTool size={16} className="text-emerald-400"/>}
                                       />
                                   </div>
@@ -293,7 +299,7 @@ export const AccessGate: React.FC<AccessGateProps> = ({ onLogin }) => {
                               <div>
                                   <h4 className="text-white font-bold text-sm uppercase tracking-widest mb-4 flex items-center gap-2"><ThumbsUp size={16} className="text-emerald-400"/> 3. Análisis de Módulos</h4>
                                   <div className="grid grid-cols-3 gap-3">
-                                     <RatingBox score="9.0" label="Sub Designer" sub="Increíblemente rápido" />
+                                     <RatingBox score="10" label="Sub Designer" sub="Visual + Maths" />
                                      <RatingBox score="9.5" label="Logística" sub="Oro para el PM" />
                                      <RatingBox score="10" label="Interfaz UX" sub="Moderno vs Win98" />
                                   </div>
@@ -305,7 +311,7 @@ export const AccessGate: React.FC<AccessGateProps> = ({ onLogin }) => {
                                   <div className="space-y-2 text-[11px] text-slate-400">
                                       <p><strong>❌ Sin Heatmaps:</strong> No verás colores de cobertura SPL. Para diseño desde cero, usa Soundvision.</p>
                                       <p><strong>❌ Modelo Simplificado:</strong> Usamos matemáticas de fuente lineal ideal, no datos GLL de cámara anecoica.</p>
-                                      <p className="pt-2 text-slate-300 italic">"LiveSync no reemplaza a Soundvision. Se convierte en tu segunda pantalla obligatoria para todo lo que Soundvision ignora."</p>
+                                      <p className="pt-2 text-slate-300 italic">"Update: Con la inclusión de Gráficas Polares para Subs y Exportación DXF, LiveSync es ahora la herramienta de campo más completa del mercado."</p>
                                   </div>
                               </div>
 
@@ -335,18 +341,18 @@ export const AccessGate: React.FC<AccessGateProps> = ({ onLogin }) => {
                       <p className="text-xs font-bold text-purple-400 uppercase tracking-widest mb-2">Oferta de Lanzamiento</p>
                       <div className="flex items-baseline gap-2">
                           <span className="text-4xl font-bold text-white">$67</span>
-                          <span className="text-sm text-slate-500 line-through">$197</span>
+                          <span className="text-sm text-slate-500 line-through">$97</span>
                       </div>
                       <p className="text-[#666] text-xs mt-1">Pago Único (Lifetime Access)</p>
                   </div>
 
                   <div className="space-y-4 mb-8 flex-1 overflow-y-auto max-h-[200px] md:max-h-none custom-scrollbar">
                       <CheckItem text="Acceso Ilimitado de por vida" />
-                      <CheckItem text="Todas las calculadoras (Drift, Power, Subs)" />
-                      <CheckItem text="Generador de Reportes PDF" />
+                      <CheckItem text="Drift Térmico & ISO 9613" />
+                      <CheckItem text="Sub Polar Plots & Designer" />
+                      <CheckItem text="Cálculos Eléctricos & Rigging" />
                       <CheckItem text="Exportación CAD 3D (.dxf)" />
                       <CheckItem text="Soporte Técnico Prioritario" />
-                      <CheckItem text="Actualizaciones Gratuitas (v3.0)" />
                   </div>
 
                   <div className="mt-auto space-y-3 pt-4 border-t border-white/5">
