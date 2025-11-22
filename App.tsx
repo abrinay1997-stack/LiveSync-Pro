@@ -921,10 +921,9 @@ NO SUSTITUYEN PLANOS DE INGENIERÍA ESTRUCTURAL NI SIMULACIÓN ACÚSTICA 3D DEL 
         <div className="max-w-6xl mx-auto px-4 md:px-6 py-4 flex items-center justify-between">
           <div className="flex items-center gap-3 md:gap-4">
             <div className="relative w-8 h-8 md:w-10 md:h-10 group cursor-pointer">
-                <div className="absolute inset-0 bg-cyan-500/20 rounded-xl rotate-3 transition-transform group-hover:rotate-6"></div>
                 <img 
                   alt="Logo" 
-                  className="relative w-full h-full object-contain drop-shadow-[0_0_15px_rgba(6,182,212,0.5)]" 
+                  className="relative w-full h-full object-contain brightness-125 drop-shadow-[0_0_15px_rgba(6,182,212,0.8)] hover:drop-shadow-[0_0_20px_rgba(6,182,212,1)] transition-all duration-300" 
                   src="https://hostedimages-cdn.aweber-static.com/MjM0MTQ0NQ==/thumbnail/188302f5ca5241bd9111d44862883f63.png"
                 />
             </div>
