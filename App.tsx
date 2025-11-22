@@ -1,6 +1,5 @@
-
 import React, { useState, useCallback, useEffect } from 'react';
-import { Activity, Plus, Trash2, Box, Settings, Ruler, AlertTriangle, ChevronDown, ArrowLeft, Calculator, Waves, AudioWaveform, Zap, HelpCircle, LogOut, Speaker, ShieldCheck, CheckSquare, Network, Home, Cuboid, FileDown, ClipboardCopy, CheckCircle2, PenTool } from 'lucide-react';
+import { Activity, Plus, Trash2, Box, Settings, Ruler, AlertTriangle, ChevronDown, ArrowLeft, Calculator, Waves, AudioWaveform, Zap, HelpCircle, LogOut, Speaker, ShieldCheck, CheckSquare, Network, Cuboid, FileDown, ClipboardCopy, CheckCircle2, PenTool, Home } from 'lucide-react';
 import { AppState, Tab, DelayTower, CalculationResult } from './types';
 import { SPEAKER_MODELS, ACCESS_PIN } from './constants';
 import { EnvironmentalControls } from './components/EnvironmentalControls';
@@ -218,6 +217,8 @@ const App: React.FC = () => {
     setIsAuthenticated(false);
     setResult(null);
     setView('input');
+    // Redirect to landing page
+    window.location.href = "https://livesynclanding.netlify.app/";
   };
 
   const resetConfig = () => {

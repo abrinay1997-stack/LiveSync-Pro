@@ -30,6 +30,15 @@ export const AccessGate: React.FC<AccessGateProps> = ({ onLogin }) => {
   return (
     <div className="fixed inset-0 z-[100] overflow-y-auto bg-[#050505] bg-opacity-95">
       
+      {/* HOME BUTTON */}
+      <a 
+        href="https://livesynclanding.netlify.app/"
+        className="fixed top-4 left-4 z-[110] p-2.5 bg-white/5 hover:bg-cyan-500/10 border border-white/10 hover:border-cyan-500/30 rounded-xl text-slate-400 hover:text-cyan-400 transition-all backdrop-blur-md group"
+        title="Volver a Inicio"
+      >
+        <Home size={20} className="group-hover:scale-110 transition-transform" />
+      </a>
+
       <div className="flex min-h-full items-center justify-center p-4">
         
         <div className="relative w-full z-10 flex justify-center">
