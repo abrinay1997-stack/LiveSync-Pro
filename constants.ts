@@ -3,7 +3,8 @@
 import { SpeakerBrand } from './types';
 
 // SECURITY CONFIG
-export const ACCESS_PIN = "avalon"; // Cambia esto para invalidar todas las sesiones anteriores
+// Array of valid passwords (Case insensitive check applied in logic)
+export const ACCESS_PINS = ["avalon", "sonosshop", "musicplanet"]; 
 
 export const SPEAKER_MODELS: SpeakerBrand = {
   "L-Acoustics": [

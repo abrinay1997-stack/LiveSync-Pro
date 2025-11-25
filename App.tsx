@@ -1,7 +1,8 @@
+
 import React, { useState, useCallback, useEffect } from 'react';
 import { Activity, Plus, Trash2, Box, Settings, Ruler, AlertTriangle, ChevronDown, ArrowLeft, Calculator, Waves, AudioWaveform, Zap, HelpCircle, LogOut, Speaker, ShieldCheck, CheckSquare, Network, Cuboid, FileDown, ClipboardCopy, CheckCircle2, PenTool, Home } from 'lucide-react';
 import { AppState, Tab, DelayTower, CalculationResult } from './types';
-import { SPEAKER_MODELS, ACCESS_PIN } from './constants';
+import { SPEAKER_MODELS, ACCESS_PINS } from './constants';
 import { EnvironmentalControls } from './components/EnvironmentalControls';
 import { ResultsVisualizer } from './components/ResultsVisualizer';
 import { Visualizer3D } from './components/Visualizer3D';
@@ -163,10 +164,11 @@ const StyledSelect = (props: React.SelectHTMLAttributes<HTMLSelectElement>) => (
 
 const App: React.FC = () => {
   // AUTH STATE WITH SECURITY CHECK
-  // Instead of just checking 'true', we check if the stored token MATCHES the current ACCESS_PIN.
-  // This invalidates old sessions if you change the PIN in constants.ts.
+  // We check if the stored token MATCHES any of the current valid ACCESS_PINS.
   const [isAuthenticated, setIsAuthenticated] = useState(() => {
-    return localStorage.getItem('livesync_auth_token') === ACCESS_PIN;
+    const token = localStorage.getItem('livesync_auth_token');
+    if (!token) return false;
+    return ACCESS_PINS.some(pin => pin.toLowerCase() === token.toLowerCase());
   });
 
   // STATE PERSISTENCE INIT
@@ -206,9 +208,9 @@ const App: React.FC = () => {
     setHelpOpen(true);
   };
 
-  const handleLoginSuccess = () => {
-    // Store the ACTUAL PIN, not just 'true'
-    localStorage.setItem('livesync_auth_token', ACCESS_PIN);
+  const handleLoginSuccess = (pinUsed: string) => {
+    // Store the ACTUAL PIN used
+    localStorage.setItem('livesync_auth_token', pinUsed);
     setIsAuthenticated(true);
   };
 

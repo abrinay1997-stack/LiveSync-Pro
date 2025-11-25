@@ -1,10 +1,11 @@
 
+
 import React, { useState } from 'react';
 import { Lock, Star, Zap, Activity, ShieldCheck, CheckCircle2, X, Waves, Layout, Cpu, Mic2, Network, FileText, Box, Thermometer, ArrowRight, AlertTriangle, Smartphone, Layers, Scale, ChevronDown, ChevronUp, MousePointer2, Gauge, ThumbsUp, PenTool, Clock, Volume2, List, Home, Plug, GitMerge } from 'lucide-react';
-import { ACCESS_PIN } from '../constants';
+import { ACCESS_PINS } from '../constants';
 
 interface AccessGateProps {
-  onLogin: () => void;
+  onLogin: (pinUsed: string) => void;
 }
 
 export const AccessGate: React.FC<AccessGateProps> = ({ onLogin }) => {
@@ -15,9 +16,9 @@ export const AccessGate: React.FC<AccessGateProps> = ({ onLogin }) => {
 
   const handleLogin = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    // Check against centralized constant
-    if (pin.toLowerCase() === ACCESS_PIN.toLowerCase()) {
-      onLogin();
+    // Check if the entered pin exists in the array of valid pins (case insensitive)
+    if (ACCESS_PINS.some(validPin => validPin.toLowerCase() === pin.toLowerCase())) {
+      onLogin(pin);
     } else {
       setError(true);
       setTimeout(() => setError(false), 500);
