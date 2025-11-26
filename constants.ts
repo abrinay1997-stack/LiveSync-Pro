@@ -96,13 +96,13 @@ export const FREQUENCIES = [500, 1000, 2000, 4000, 8000, 12000, 16000];
 export const PROVIDERS_DB: Provider[] = [
   {
     id: "1",
-    name: "ProAudio Systems",
-    models: ["Venta", "Servicio Integral"],
+    name: "Pro Digital",
+    models: ["Alquiler", "Producción"],
     specialties: ["Main PA", "Line Array", "Dante/AVB"],
-    email: "ventas@proaudiosys.com",
-    phone: "+52 55 1234 5678",
-    location: "CDMX, México",
-    description: "Distribuidores autorizados de L-Acoustics y DiGiCo. Expertos en integración de sistemas para estadios."
+    email: "prodigital@gmail.com",
+    phone: "+507 6643 6469",
+    location: "Panamá, Panamá",
+    description: "Servicios Audio-visuales."
   },
   {
     id: "2",
