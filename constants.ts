@@ -1,6 +1,7 @@
 
 
-import { SpeakerBrand } from './types';
+
+import { SpeakerBrand, Provider } from './types';
 
 // SECURITY CONFIG
 // Array of valid passwords (Case insensitive check applied in logic)
@@ -90,3 +91,57 @@ export const DIGITAL_AUDIO = {
 };
 
 export const FREQUENCIES = [500, 1000, 2000, 4000, 8000, 12000, 16000];
+
+// --- PROVIDERS DIRECTORY MOCK DB ---
+export const PROVIDERS_DB: Provider[] = [
+  {
+    id: "1",
+    name: "ProAudio Systems",
+    models: ["Venta", "Servicio Integral"],
+    specialties: ["Main PA", "Line Array", "Dante/AVB"],
+    email: "ventas@proaudiosys.com",
+    phone: "+52 55 1234 5678",
+    location: "CDMX, México",
+    description: "Distribuidores autorizados de L-Acoustics y DiGiCo. Expertos en integración de sistemas para estadios."
+  },
+  {
+    id: "2",
+    name: "LiveRigging Solutions",
+    models: ["Alquiler", "Producción"],
+    specialties: ["Rigging", "Infraestructura", "Electricidad"],
+    email: "contacto@liverigging.com",
+    phone: "+34 91 987 6543",
+    location: "Madrid, España",
+    description: "Especialistas en estructuras temporales, motores de cadena y seguridad certificada para festivales."
+  },
+  {
+    id: "3",
+    name: "Redes & Frecuencias",
+    models: ["Servicio Integral"],
+    specialties: ["Red y Seguridad", "Dante/AVB", "FOH"],
+    email: "support@redesyfrecuencias.com",
+    phone: "+1 305 555 0101",
+    location: "Miami, USA",
+    description: "Consultoría de RF y redes de audio digital complejas. Coordinación de frecuencias y optimización Dante."
+  },
+  {
+    id: "4",
+    name: "SubBass Rental",
+    models: ["Alquiler"],
+    specialties: ["Sub Array", "Electricidad", "Main PA"],
+    email: "rentals@subbass.com",
+    phone: "+57 1 234 5678",
+    location: "Bogotá, Colombia",
+    description: "Alquiler de backline y sistemas de refuerzo sonoro d&b audiotechnik. Expertos en arreglos cardioides."
+  },
+  {
+    id: "5",
+    name: "Total Event Prod",
+    models: ["Producción"],
+    specialties: ["FOH", "Main PA", "Electricidad", "Rigging"],
+    email: "info@totalevent.com",
+    phone: "+54 11 4444 5555",
+    location: "Buenos Aires, Argentina",
+    description: "Producción técnica integral para giras y eventos corporativos de gran escala."
+  }
+];

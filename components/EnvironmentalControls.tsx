@@ -1,7 +1,7 @@
 
 import React, { useState } from 'react';
 import { AppState, Tab } from '../types';
-import { Thermometer, Droplets, Mountain, Wind, MapPin, CloudRain, AlertTriangle, Clock, Moon, Ear, Volume2, Loader2, Compass, Info } from 'lucide-react';
+import { Thermometer, Droplets, Mountain, Wind, MapPin, CloudRain, AlertTriangle, Clock, Moon, Ear, Volume2, Loader2, Compass, Info, CalendarClock } from 'lucide-react';
 import { HelpTrigger, HelpTopicKey } from './HelpSystem';
 
 interface Props {
@@ -33,6 +33,7 @@ const ControlCard = ({ label, icon, children, helpTopic, onOpenHelp }: { label: 
 
 export const EnvironmentalControls: React.FC<Props> = ({ state, onChange, activeTab, setActiveTab, onOpenHelp }) => {
   const [loadingWeather, setLoadingWeather] = useState(false);
+  const [forecast, setForecast] = useState<{ times: string[], temps: number[] } | null>(null);
 
   const fetchLocalWeather = () => {
     setLoadingWeather(true);
@@ -50,8 +51,9 @@ export const EnvironmentalControls: React.FC<Props> = ({ state, onChange, active
         try {
           // Open-Meteo API (Free, No Key Required)
           // We ask for temp, humidity, wind speed, wind direction, and elevation (provided by API logic)
+          // PLUS hourly forecast for drift prediction
           const response = await fetch(
-            `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,relative_humidity_2m,wind_speed_10m,wind_direction_10m,surface_pressure`
+            `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,relative_humidity_2m,wind_speed_10m,wind_direction_10m,surface_pressure&hourly=temperature_2m&timezone=auto`
           );
           const data = await response.json();
           
@@ -66,6 +68,14 @@ export const EnvironmentalControls: React.FC<Props> = ({ state, onChange, active
               altitude: data.elevation || 0
             });
           }
+
+          if (data.hourly) {
+              setForecast({
+                  times: data.hourly.time,
+                  temps: data.hourly.temperature_2m
+              });
+          }
+
         } catch (error) {
           console.error("Weather API Error:", error);
           alert("Error al conectar con el servicio de clima.");
@@ -263,6 +273,37 @@ export const EnvironmentalControls: React.FC<Props> = ({ state, onChange, active
                       className="!bg-indigo-500/5 !border-indigo-500/30 focus:!bg-indigo-500/10 focus:!shadow-[0_0_20px_rgba(99,102,241,0.1)]"
                     />
                   </ControlCard>
+
+                  {/* HOURLY FORECAST DROPDOWN (Visible if data fetched) */}
+                  {forecast && (
+                      <div className="md:col-span-2 border-t border-indigo-500/20 pt-4 mt-2">
+                          <label className="flex items-center gap-2 text-[10px] uppercase tracking-widest font-bold text-indigo-300 mb-2">
+                              <CalendarClock size={14} /> ¿A qué hora es el Headliner? (Auto-Set)
+                          </label>
+                          <select
+                              onChange={(e) => {
+                                  const idx = parseInt(e.target.value);
+                                  if (!isNaN(idx) && forecast.temps[idx] !== undefined) {
+                                      onChange({ showtimeTemperature: forecast.temps[idx] });
+                                  }
+                              }}
+                              className="w-full bg-indigo-500/20 border border-indigo-500/30 text-indigo-100 text-xs rounded-xl px-4 py-3 outline-none hover:bg-indigo-500/30 cursor-pointer"
+                          >
+                              <option value="" className="bg-slate-900 text-slate-200">Seleccionar hora del show...</option>
+                              {forecast.times.map((t, i) => {
+                                  const date = new Date(t);
+                                  const now = new Date();
+                                  // Show only future times or recent past, limit to next 24-48h
+                                  if (i > 48) return null; 
+                                  return (
+                                      <option key={t} value={i} className="bg-slate-900 text-slate-200">
+                                          {date.toLocaleTimeString([], {hour: '2-digit', minute:'2-digit', weekday: 'short'})} - {forecast.temps[i]}°C (Pronóstico)
+                                      </option>
+                                  )
+                              })}
+                          </select>
+                      </div>
+                  )}
                </div>
             </div>
           </div>

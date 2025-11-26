@@ -124,21 +124,24 @@
     
     <script>
         // MOBILE PERFORMANCE OPTIMIZATION
-        // Only generate heavy SVG waves if screen width > 768px
-        if (window.innerWidth > 768) {
-            const container = document.getElementById('canvas-container');
-            const ns = "http://www.w3.org/2000/svg";
-            const svg = document.createElementNS(ns, "svg");
-            
-            const width = 1920;
-            const height = 1080;
-            svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
-            svg.setAttribute("preserveAspectRatio", "xMidYMid slice");
-            container.appendChild(svg);
+        // We render a lighter version on mobile (fewer lines, no blur filters) to keep FPS high
+        // while still maintaining the visual identity.
+        const container = document.getElementById('canvas-container');
+        const ns = "http://www.w3.org/2000/svg";
+        const svg = document.createElementNS(ns, "svg");
+        const isMobile = window.innerWidth < 768;
 
-            const defs = document.createElementNS(ns, "defs");
-            
-            // --- FILTRO DE BRILLO (GLOW) ---
+        const width = 1920;
+        const height = 1080;
+        svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
+        svg.setAttribute("preserveAspectRatio", "xMidYMid slice");
+        container.appendChild(svg);
+
+        const defs = document.createElementNS(ns, "defs");
+
+        // --- FILTRO DE BRILLO (GLOW) - DESKTOP ONLY ---
+        // Blur filters are very expensive on mobile GPUs
+        if (!isMobile) {
             const filter = document.createElementNS(ns, "filter");
             filter.setAttribute("id", "glow");
             filter.innerHTML = `
@@ -149,109 +152,112 @@
                 </feMerge>
             `;
             defs.appendChild(filter);
+        }
 
-            // GRADIENTES REFINADOS
-            createGradient(defs, "gradCyan", "#00f2ff", "#4361ee", 0.6);
-            createGradient(defs, "gradMagenta", "#f72585", "#7209b7", 0.6); 
-            createGradient(defs, "gradPurple", "#cc00ff", "#3a0ca3", 0.5);
+        // GRADIENTES REFINADOS
+        createGradient(defs, "gradCyan", "#00f2ff", "#4361ee", 0.6);
+        createGradient(defs, "gradMagenta", "#f72585", "#7209b7", 0.6); 
+        createGradient(defs, "gradPurple", "#cc00ff", "#3a0ca3", 0.5);
+        
+        svg.appendChild(defs);
+
+        function createGradient(defs, id, col1, col2, op) {
+            const grad = document.createElementNS(ns, "linearGradient");
+            grad.setAttribute("id", id);
+            grad.setAttribute("x1", "0%"); grad.setAttribute("y1", "0%");
+            grad.setAttribute("x2", "100%"); grad.setAttribute("y2", "100%");
             
-            svg.appendChild(defs);
+            const stop1 = document.createElementNS(ns, "stop");
+            stop1.setAttribute("offset", "0%");
+            stop1.setAttribute("stop-color", col1);
+            
+            const stop2 = document.createElementNS(ns, "stop");
+            stop2.setAttribute("offset", "100%");
+            stop2.setAttribute("stop-color", col2);
+            
+            grad.appendChild(stop1);
+            grad.appendChild(stop2);
+            defs.appendChild(grad);
+        }
 
-            function createGradient(defs, id, col1, col2, op) {
-                const grad = document.createElementNS(ns, "linearGradient");
-                grad.setAttribute("id", id);
-                grad.setAttribute("x1", "0%"); grad.setAttribute("y1", "0%");
-                grad.setAttribute("x2", "100%"); grad.setAttribute("y2", "100%");
-                
-                const stop1 = document.createElementNS(ns, "stop");
-                stop1.setAttribute("offset", "0%");
-                stop1.setAttribute("stop-color", col1);
-                
-                const stop2 = document.createElementNS(ns, "stop");
-                stop2.setAttribute("offset", "100%");
-                stop2.setAttribute("stop-color", col2);
-                
-                grad.appendChild(stop1);
-                grad.appendChild(stop2);
-                defs.appendChild(grad);
+        function createMesh(config) {
+            const group = document.createElementNS(ns, "g");
+            group.setAttribute("class", "wave-group");
+            
+            // Only apply glow if config requests it AND we are on Desktop
+            if (config.glow && !isMobile) {
+                group.setAttribute("filter", "url(#glow)");
             }
+            
+            const count = config.lines;
+            
+            for (let i = 0; i < count; i++) {
+                const p = i / count; 
+                const path = document.createElementNS(ns, "path");
 
-            function createMesh(config) {
-                const group = document.createElementNS(ns, "g");
-                group.setAttribute("class", "wave-group");
-                
-                if (config.glow) {
-                    group.setAttribute("filter", "url(#glow)");
-                }
-                
-                const count = config.lines;
-                
-                for (let i = 0; i < count; i++) {
-                    const p = i / count; 
-                    const path = document.createElementNS(ns, "path");
+                const sx = config.startX + (config.spreadSX * i);
+                const sy = config.startY + (config.spreadSY * i);
+                const ex = config.endX + (config.spreadEX * i);
+                const ey = config.endY + (config.spreadEY * i);
 
-                    const sx = config.startX + (config.spreadSX * i);
-                    const sy = config.startY + (config.spreadSY * i);
-                    const ex = config.endX + (config.spreadEX * i);
-                    const ey = config.endY + (config.spreadEY * i);
+                const turbX = Math.sin(p * Math.PI * 1.5) * config.turbulence;
+                const turbY = Math.cos(p * Math.PI * 1.5) * config.turbulence;
 
-                    const turbX = Math.sin(p * Math.PI * 1.5) * config.turbulence;
-                    const turbY = Math.cos(p * Math.PI * 1.5) * config.turbulence;
+                const cp1x = sx + config.ctrl1OffsetX + turbX;
+                const cp1y = sy + config.ctrl1OffsetY + turbY;
+                const cp2x = ex + config.ctrl2OffsetX - turbX;
+                const cp2y = ey + config.ctrl2OffsetY + turbY;
 
-                    const cp1x = sx + config.ctrl1OffsetX + turbX;
-                    const cp1y = sy + config.ctrl1OffsetY + turbY;
-                    const cp2x = ex + config.ctrl2OffsetX - turbX;
-                    const cp2y = ey + config.ctrl2OffsetY + turbY;
+                const d = `M ${sx},${sy} C ${cp1x},${cp1y} ${cp2x},${cp2y} ${ex},${ey}`;
 
-                    const d = `M ${sx},${sy} C ${cp1x},${cp1y} ${cp2x},${cp2y} ${ex},${ey}`;
+                path.setAttribute("d", d);
+                path.setAttribute("stroke", `url(#${config.gradient})`);
+                path.setAttribute("stroke-width", config.strokeWidth || 0.25); 
+                path.setAttribute("fill", "none");
+                path.setAttribute("stroke-opacity", config.opacity || 0.3);
 
-                    path.setAttribute("d", d);
-                    path.setAttribute("stroke", `url(#${config.gradient})`);
-                    path.setAttribute("stroke-width", config.strokeWidth || 0.25); 
-                    path.setAttribute("fill", "none");
-                    path.setAttribute("stroke-opacity", config.opacity || 0.3);
-
-                    group.appendChild(path);
-                }
-                svg.appendChild(group);
+                group.appendChild(path);
             }
+            svg.appendChild(group);
+        }
 
-            // --- CONFIGURACIÓN ALTA FIDELIDAD (OPTIMIZADA) ---
-            // Se redujo el conteo de líneas un 40% para mejor rendimiento
+        // --- CONFIGURACIÓN ADAPTATIVA ---
+        // Reduces line count by ~60% on mobile and removes blur filters
+        
+        // 1. CAPA PRINCIPAL (MAGENTA)
+        createMesh({
+            lines: isMobile ? 30 : 80, 
+            gradient: "gradMagenta",
+            startX: -600, startY: height + 100,
+            endX: width + 500, endY: 400,
+            spreadSX: 4, spreadSY: -8,
+            spreadEX: -2, spreadEY: 6,
+            ctrl1OffsetX: -500, ctrl1OffsetY: -1100, 
+            ctrl2OffsetX: 500, ctrl2OffsetY: 900,
+            turbulence: 120, 
+            opacity: 0.7,
+            strokeWidth: 0.3,
+            glow: true 
+        });
 
-            // 1. CAPA PRINCIPAL (MAGENTA)
-            createMesh({
-                lines: 80,
-                gradient: "gradMagenta",
-                startX: -600, startY: height + 100,
-                endX: width + 500, endY: 400,
-                spreadSX: 4, spreadSY: -8,
-                spreadEX: -2, spreadEY: 6,
-                ctrl1OffsetX: -500, ctrl1OffsetY: -1100, 
-                ctrl2OffsetX: 500, ctrl2OffsetY: 900,
-                turbulence: 120, 
-                opacity: 0.7,
-                strokeWidth: 0.3,
-                glow: true 
-            });
+        // 2. CAPA SECUNDARIA (CYAN)
+        createMesh({
+            lines: isMobile ? 25 : 70,
+            gradient: "gradCyan",
+            startX: 100, startY: -200,
+            endX: width/2 + 200, endY: height + 200,
+            spreadSX: 8, spreadSY: 0,
+            spreadEX: 12, spreadEY: 0,
+            ctrl1OffsetX: 300, ctrl1OffsetY: 900,
+            ctrl2OffsetX: -300, ctrl2OffsetY: -500,
+            turbulence: 90,
+            strokeWidth: 0.25,
+            opacity: 0.4,
+            glow: true
+        });
 
-            // 2. CAPA SECUNDARIA (CYAN)
-            createMesh({
-                lines: 70,
-                gradient: "gradCyan",
-                startX: 100, startY: -200,
-                endX: width/2 + 200, endY: height + 200,
-                spreadSX: 8, spreadSY: 0,
-                spreadEX: 12, spreadEY: 0,
-                ctrl1OffsetX: 300, ctrl1OffsetY: 900,
-                ctrl2OffsetX: -300, ctrl2OffsetY: -500,
-                turbulence: 90,
-                strokeWidth: 0.25,
-                opacity: 0.4,
-                glow: true
-            });
-
-            // 3. TORBELLINO CENTRAL (PURPLE)
+        // 3. TORBELLINO CENTRAL (PURPLE) - Optional on mobile
+        if (!isMobile) {
             createMesh({
                 lines: 50,
                 gradient: "gradPurple",
@@ -265,22 +271,22 @@
                 strokeWidth: 0.4,
                 opacity: 0.3
             });
-
-            // 4. TEXTURA DE FONDO
-            createMesh({
-                lines: 40,
-                gradient: "gradPurple",
-                startX: width, startY: 0,
-                endX: 0, endY: height,
-                spreadSX: -10, spreadSY: 10,
-                spreadEX: 10, spreadEY: -10,
-                ctrl1OffsetX: -500, ctrl1OffsetY: 500,
-                ctrl2OffsetX: 500, ctrl2OffsetY: -500,
-                turbulence: 40,
-                strokeWidth: 0.2,
-                opacity: 0.15
-            });
         }
+
+        // 4. TEXTURA DE FONDO - Reduced on mobile
+        createMesh({
+            lines: isMobile ? 15 : 40,
+            gradient: "gradPurple",
+            startX: width, startY: 0,
+            endX: 0, endY: height,
+            spreadSX: -10, spreadSY: 10,
+            spreadEX: 10, spreadEY: -10,
+            ctrl1OffsetX: -500, ctrl1OffsetY: 500,
+            ctrl2OffsetX: 500, ctrl2OffsetY: -500,
+            turbulence: 40,
+            strokeWidth: 0.2,
+            opacity: 0.15
+        });
     </script>
     <script type="module" src="./index.tsx"></script>
   </body>

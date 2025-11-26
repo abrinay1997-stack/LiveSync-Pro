@@ -225,3 +225,18 @@ export enum Tab {
   ADVANCED = 'ADVANCED',
   VENUE = 'VENUE'
 }
+
+// --- DIRECTORY TYPES ---
+export type BusinessModel = 'Venta' | 'Alquiler' | 'Producción' | 'Servicio Integral';
+export type Specialty = 'Main PA' | 'Infraestructura' | 'Red y Seguridad' | 'Rigging' | 'Electricidad' | 'Dante/AVB' | 'Sub Array' | 'FOH' | 'Line Array';
+
+export interface Provider {
+  id: string;
+  name: string;
+  models: BusinessModel[];
+  specialties: Specialty[];
+  email: string;
+  phone: string;
+  location?: string;
+  description?: string;
+}

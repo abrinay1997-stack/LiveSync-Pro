@@ -1,6 +1,5 @@
-
 import React, { useState, useCallback, useEffect } from 'react';
-import { Activity, Plus, Trash2, Box, Settings, Ruler, AlertTriangle, ChevronDown, ArrowLeft, Calculator, Waves, AudioWaveform, Zap, HelpCircle, LogOut, Speaker, ShieldCheck, CheckSquare, Network, Cuboid, FileDown, ClipboardCopy, CheckCircle2, PenTool, Home } from 'lucide-react';
+import { Activity, Plus, Trash2, Box, Settings, Ruler, AlertTriangle, ChevronDown, ArrowLeft, Calculator, Waves, AudioWaveform, Zap, HelpCircle, LogOut, Speaker, ShieldCheck, CheckSquare, Network, Cuboid, FileDown, ClipboardCopy, CheckCircle2, PenTool, Home, Users, Menu, X } from 'lucide-react';
 import { AppState, Tab, DelayTower, CalculationResult } from './types';
 import { SPEAKER_MODELS, ACCESS_PINS } from './constants';
 import { EnvironmentalControls } from './components/EnvironmentalControls';
@@ -9,6 +8,7 @@ import { Visualizer3D } from './components/Visualizer3D';
 import { calculatePhysics, calculateAtmosphericLoss, calculateAcousticAnalysis, generateLogisticsReport, calculateTemporalDrift, calculateGainShading, calculateSubPolarity } from './utils/physics';
 import { HelpModal, HelpTrigger, HelpTopicKey } from './components/HelpSystem';
 import { AccessGate } from './components/AccessGate';
+import { DirectoryView } from './components/DirectoryView';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 
@@ -193,6 +193,8 @@ const App: React.FC = () => {
   const [show3D, setShow3D] = useState(false);
   const [copied, setCopied] = useState(false);
   const [generatingPdf, setGeneratingPdf] = useState(false);
+  const [showDirectory, setShowDirectory] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   
   // HELP SYSTEM STATE
   const [helpOpen, setHelpOpen] = useState(false);
@@ -533,7 +535,7 @@ const App: React.FC = () => {
   const handleDownloadPDF = () => {
     if (!result) return;
     setGeneratingPdf(true);
-    const { acousticAnalysis, logistics } = result;
+    const { acousticAnalysis, logistics, driftAnalysis } = result;
     const { arrayCoupling } = acousticAnalysis;
     const doc = new jsPDF();
     const stageHalfW = state.stageWidth / 2;
@@ -689,7 +691,46 @@ const App: React.FC = () => {
         headStyles: { fillColor: [255, 0, 255] } // Magenta for EQ
     });
     
+    // --- THERMAL DRIFT SECTION ---
+    if (driftAnalysis) {
+        const driftY = (doc as any).lastAutoTable.finalY + 15;
+        doc.setFontSize(12);
+        doc.setTextColor(0, 0, 0);
+        doc.text(`ANÁLISIS DE DRIFT TÉRMICO (Predicción @ ${state.showtimeTemperature}°C)`, 14, driftY);
+        
+        const driftData = driftAnalysis.towers.map(t => [
+            t.id,
+            `${t.originalDelay.toFixed(2)} ms`,
+            `${t.driftMs > 0 ? '+' : ''}${t.driftMs.toFixed(2)} ms`,
+            `${t.newDelayRequired.toFixed(2)} ms`,
+            Math.abs(t.driftMs) > 0.5 ? 'CRÍTICO (>0.5ms)' : 'OK'
+        ]);
+
+        autoTable(doc, {
+            startY: driftY + 5,
+            head: [['Torre', 'Delay Original', 'Drift (+/-)', 'Nuevo Delay', 'Status']],
+            body: driftData,
+            theme: 'grid',
+            headStyles: { fillColor: [99, 102, 241] }, // Indigo
+            styles: { fontSize: 9, halign: 'center' },
+            columnStyles: { 
+                0: { halign: 'left', fontStyle: 'bold' },
+                4: { fontStyle: 'bold' }
+            },
+            didParseCell: (data) => {
+                if (data.section === 'body' && data.column.index === 4) {
+                    if (data.cell.raw === 'CRÍTICO (>0.5ms)') {
+                        data.cell.styles.textColor = [220, 38, 38];
+                    } else {
+                        data.cell.styles.textColor = [22, 163, 74];
+                    }
+                }
+            }
+        });
+    }
+
     doc.setFontSize(10);
+    doc.setTextColor(0,0,0);
     doc.text(`Coherencia Predicha: ${(acousticAnalysis.predictedCoherence * 100).toFixed(0)}% ${acousticAnalysis.predictedCoherence < 0.5 ? '(CRÍTICO: Viento/Distancia)' : ''}`, 14, (doc as any).lastAutoTable.finalY + 15);
     
     // --- PAGE 3: INFRASTRUCTURE ---
@@ -768,7 +809,7 @@ const App: React.FC = () => {
 
   const handleCopyReport = () => {
     if (!result) return;
-    const { acousticAnalysis, logistics } = result;
+    const { acousticAnalysis, logistics, driftAnalysis } = result;
     const { arrayCoupling } = acousticAnalysis;
     const date = new Date().toLocaleString();
     const stageHalfW = state.stageWidth / 2;
@@ -843,6 +884,14 @@ ENTORNO:
 
 TIEMPOS DE DELAY Y NIVELES:
 ${result.towers.map(t => `  > ${t.id}: Delay ${t.delayTime.toFixed(2)}ms | Gain Trim ${t.gainTrim.toFixed(1)}dB | SPL Pred: ${t.splAtTarget.toFixed(1)}dB`).join('\n')}
+
+${driftAnalysis ? `PREDICCIÓN DE DRIFT TÉRMICO (Show @ ${state.showtimeTemperature}°C):
+- Delta Temp: ${(state.showtimeTemperature - state.temperature).toFixed(1)}°C
+- Delta Velocidad: ${driftAnalysis.deltaSpeed.toFixed(1)} m/s
+- Tonal Drift (12kHz): ${driftAnalysis.tonalDrift > 0 ? '+' : ''}${driftAnalysis.tonalDrift.toFixed(1)} dB
+Ajustes Sugeridos:
+${driftAnalysis.towers.map(t => `  > ${t.id}: Drift ${t.driftMs > 0 ? '+' : ''}${t.driftMs.toFixed(2)}ms -> Nuevo Delay: ${t.newDelayRequired.toFixed(2)}ms ${Math.abs(t.driftMs) > 0.5 ? '[CRÍTICO]' : ''}`).join('\n')}
+` : ''}
 
 CORRECCIÓN ATMOSFÉRICA (EQ DE AIRE):
 Coherencia Predicha: ${(acousticAnalysis.predictedCoherence * 100).toFixed(0)}% ${acousticAnalysis.predictedCoherence < 0.5 ? '(CRÍTICO: Viento/Distancia)' : '(Estable)'}
@@ -919,6 +968,11 @@ NO SUSTITUYEN PLANOS DE INGENIERÍA ESTRUCTURAL NI SIMULACIÓN ACÚSTICA 3D DEL 
         topicKey={activeHelpTopic} 
       />
 
+      {/* Directory Modal */}
+      {showDirectory && (
+        <DirectoryView onClose={() => setShowDirectory(false)} />
+      )}
+
       {/* Header */}
       <header className="sticky top-0 z-50 backdrop-blur-2xl bg-slate-950/60 border-b border-white/5 shadow-2xl">
         <div className="max-w-6xl mx-auto px-4 md:px-6 py-4 flex items-center justify-between">
@@ -937,7 +991,14 @@ NO SUSTITUYEN PLANOS DE INGENIERÍA ESTRUCTURAL NI SIMULACIÓN ACÚSTICA 3D DEL 
           </div>
           
           <div className="flex items-center gap-3 md:gap-4">
-             {/* Global Help Button */}
+             {/* DESKTOP MENU ITEMS */}
+             <button 
+               onClick={() => setShowDirectory(true)}
+               className="hidden md:flex items-center gap-2 text-[10px] font-bold uppercase tracking-widest text-slate-400 hover:text-cyan-400 transition-colors border border-transparent hover:border-cyan-500/20 hover:bg-cyan-500/10 px-3 py-2 rounded-lg"
+             >
+               <Users size={16} /> Directorio
+             </button>
+
              <button 
                onClick={() => openHelp('ENV_BASIC')} // Starts with basic intro
                className="hidden md:flex items-center gap-2 text-[10px] font-bold uppercase tracking-widest text-slate-400 hover:text-cyan-400 transition-colors"
@@ -945,7 +1006,7 @@ NO SUSTITUYEN PLANOS DE INGENIERÍA ESTRUCTURAL NI SIMULACIÓN ACÚSTICA 3D DEL 
                <HelpCircle size={16} /> Ayuda
              </button>
 
-             {/* Reset Config (New) */}
+             {/* CONTEXT BUTTONS (VISIBLE ON MOBILE & DESKTOP) */}
              {view === 'input' && (
                  <button 
                    onClick={resetConfig}
@@ -965,17 +1026,49 @@ NO SUSTITUYEN PLANOS DE INGENIERÍA ESTRUCTURAL NI SIMULACIÓN ACÚSTICA 3D DEL 
                </button>
              )}
 
-             {/* Logout Button */}
+             {/* DESKTOP LOGOUT */}
              <button 
                 onClick={handleLogout}
-                className="p-2 md:p-2.5 rounded-xl text-slate-400 hover:text-red-400 hover:bg-red-500/10 transition-all border border-transparent hover:border-red-500/20"
+                className="hidden md:flex p-2 md:p-2.5 rounded-xl text-slate-400 hover:text-red-400 hover:bg-red-500/10 transition-all border border-transparent hover:border-red-500/20"
                 title="Cerrar Sesión"
              >
                 <LogOut size={18} />
              </button>
+
+             {/* MOBILE MENU TOGGLE */}
+             <button
+                onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+                className="md:hidden p-2 text-slate-400 hover:text-white transition-colors"
+             >
+                {mobileMenuOpen ? <X size={24} /> : <Menu size={24} />}
+             </button>
           </div>
         </div>
       </header>
+
+      {/* MOBILE MENU OVERLAY */}
+      {mobileMenuOpen && (
+        <div className="fixed inset-0 z-[45] bg-slate-950/95 backdrop-blur-xl pt-24 px-6 md:hidden flex flex-col gap-6 animate-in slide-in-from-top-10 duration-300">
+            <button 
+               onClick={() => { setShowDirectory(true); setMobileMenuOpen(false); }}
+               className="flex items-center gap-4 text-lg font-bold text-slate-300 p-4 rounded-xl bg-white/5 border border-white/5 active:bg-white/10"
+            >
+               <Users size={20} className="text-cyan-400"/> Directorio
+            </button>
+            <button 
+               onClick={() => { openHelp('ENV_BASIC'); setMobileMenuOpen(false); }}
+               className="flex items-center gap-4 text-lg font-bold text-slate-300 p-4 rounded-xl bg-white/5 border border-white/5 active:bg-white/10"
+            >
+               <HelpCircle size={20} className="text-cyan-400"/> Ayuda
+            </button>
+            <button 
+               onClick={handleLogout}
+               className="flex items-center gap-4 text-lg font-bold text-red-400 p-4 rounded-xl bg-red-500/10 border border-red-500/20 mt-auto mb-10 active:bg-red-500/20"
+            >
+               <LogOut size={20}/> Cerrar Sesión
+            </button>
+        </div>
+      )}
 
       <main className="max-w-5xl mx-auto px-4 md:px-6 py-8 md:py-12 relative z-10">
         
