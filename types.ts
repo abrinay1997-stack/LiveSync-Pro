@@ -41,6 +41,16 @@ export interface NetworkConfig {
   redundancy: boolean;
 }
 
+export interface FohConfig {
+  consoleModel: string;
+  consoleQuantity: number;
+  consoleMode: 'Main Only' | 'Main + Backup' | 'FOH + Monitors' | 'Split (A/B)' | 'Broadcast Feed';
+  driveProcessor: string;
+  snakeType: 'analog_copper' | 'digital_fiber' | 'digital_cat6' | 'mixed';
+  fohInfrastructure: string;
+  notes: string;
+}
+
 export interface AppState {
   // Environmental
   temperature: number;
@@ -63,7 +73,8 @@ export interface AppState {
   paHeight: number;
   stageWidth: number;
   paBoxCount: number;
-  speakerCableGauge: 10 | 12 | 14 | 16; // AWG
+  speakerCableGauge: 4 | 8 | 10 | 12 | 14 | 16; // AWG Updated
+  cableLengthMeters: number; // NEW: Critical for damping factor
   
   // Subwoofers
   subModel: string;
@@ -83,11 +94,12 @@ export interface AppState {
   // Infrastructure & Safety (NEW)
   riggingCapPerPoint: number; // SWL in kg
   riggingPointsPerArray: 1 | 2;
-  powerVoltage: number; // 110, 120, 220, 230, 240
+  powerVoltage: number; // 110, 120, 208, 220, 230, 240
   powerPhase: 'single' | 'three';
   powerGroundCheck: boolean;
   ampTopology: 'modern_pfc' | 'legacy_ab'; // New: Affects Power Factor
   networkConfig: NetworkConfig; // New: Digital Audio
+  fohConfig: FohConfig; // NEW: Control Requirements
 
   // Delay Towers
   towers: DelayTower[];

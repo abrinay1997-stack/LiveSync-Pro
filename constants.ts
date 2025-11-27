@@ -1,6 +1,7 @@
 
 
 
+
 import { SpeakerBrand, Provider } from './types';
 
 // SECURITY CONFIG
@@ -76,8 +77,10 @@ export const SAFETY_CONSTANTS = {
 // Electrical Constants
 export const AMP_DAMPING_FACTOR = 1000; // Average modern touring amp (e.g. LA12X, D80)
 export const CABLE_RESISTANCE_OHMS_PER_M: Record<number, number> = {
-  10: 0.00328, // 10 AWG
-  12: 0.00521, // 12 AWG
+  4: 0.00082,  // 4 AWG (~21mm2) - Feeder / Heavy Long Run
+  8: 0.00206,  // 8 AWG (~8.3mm2) - High Power
+  10: 0.00328, // 10 AWG (~5.2mm2)
+  12: 0.00521, // 12 AWG (~3.3mm2)
   14: 0.00828, // 14 AWG
   16: 0.01317  // 16 AWG
 };

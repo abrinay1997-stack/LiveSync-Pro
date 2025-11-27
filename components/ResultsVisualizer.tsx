@@ -1,3 +1,5 @@
+
+
 import React from 'react';
 import { CalculationResult, AppState } from '../types';
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts';

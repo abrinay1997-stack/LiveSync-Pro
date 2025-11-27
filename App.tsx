@@ -1,5 +1,11 @@
+
+
+
+
+
+
 import React, { useState, useCallback, useEffect } from 'react';
-import { Activity, Plus, Trash2, Box, Settings, Ruler, AlertTriangle, ChevronDown, ArrowLeft, Calculator, Waves, AudioWaveform, Zap, HelpCircle, LogOut, Speaker, ShieldCheck, CheckSquare, Network, Cuboid, FileDown, ClipboardCopy, CheckCircle2, PenTool, Home, Users, Menu, X } from 'lucide-react';
+import { Activity, Plus, Trash2, Box, Settings, Ruler, AlertTriangle, ChevronDown, ArrowLeft, Calculator, Waves, AudioWaveform, Zap, HelpCircle, LogOut, Speaker, ShieldCheck, CheckSquare, Network, Cuboid, FileDown, ClipboardCopy, CheckCircle2, PenTool, Home, Users, Menu, X, Sliders, Cpu, Cable, LayoutTemplate } from 'lucide-react';
 import { AppState, Tab, DelayTower, CalculationResult } from './types';
 import { SPEAKER_MODELS, ACCESS_PINS } from './constants';
 import { EnvironmentalControls } from './components/EnvironmentalControls';
@@ -30,7 +36,8 @@ const DEFAULT_STATE: AppState = {
   paHeight: 6,
   stageWidth: 12,
   paBoxCount: 12,
-  speakerCableGauge: 12, // Default 12 AWG
+  speakerCableGauge: 10, // Default 10 AWG (Thicker)
+  cableLengthMeters: 20, // Default 20m (Realistic)
   subModel: 'L-Acoustics KS28', // Default Sub
   subBoxCount: 12,
   subArrayMode: 'omni', // Default
@@ -51,6 +58,17 @@ const DEFAULT_STATE: AppState = {
   powerGroundCheck: false,
   ampTopology: 'modern_pfc',
   networkConfig: { protocol: 'dante', sampleRate: 48000, bitDepth: 24, channelCount: 64, redundancy: true },
+  
+  // FOH / Control Defaults (NEW)
+  fohConfig: {
+      consoleModel: 'DiGiCo Quantum 338',
+      consoleQuantity: 1,
+      consoleMode: 'Main Only',
+      driveProcessor: 'Lake LM44',
+      snakeType: 'digital_fiber',
+      fohInfrastructure: 'Riser 4m x 3m (Techada)',
+      notes: ''
+  },
 
   towers: [
     { id: 'Delay 1', distance: 60, distanceUnit: 'm', height: 0, model: 'L-Acoustics Kara II', boxCount: 8, count: 2, width: 10 }
@@ -262,6 +280,13 @@ const App: React.FC = () => {
       }));
   };
 
+  const updateFoh = (updates: Partial<AppState['fohConfig']>) => {
+      setState(prev => ({
+          ...prev,
+          fohConfig: { ...prev.fohConfig!, ...updates }
+      }));
+  };
+
   // Auto-Generate Splay Presets
   const applySplayPreset = (type: 'J' | 'Arc' | 'Linear') => {
     let angles: number[] = [];
@@ -407,118 +432,110 @@ const App: React.FC = () => {
   // --- DXF EXPORT LOGIC ---
   const handleDownloadDXF = () => {
     if (!result) return;
-    
     let dxf = "";
     // Header
     dxf += "0\nSECTION\n2\nHEADER\n9\n$ACADVER\n1\nAC1009\n0\nENDSEC\n";
     // Tables (Layers)
     dxf += "0\nSECTION\n2\nTABLES\n0\nTABLE\n2\nLAYER\n70\n6\n";
-    // Layers setup
-    dxf += "0\nLAYER\n2\n0\n70\n0\n62\n7\n6\nCONTINUOUS\n0\n";
-    dxf += "0\nLAYER\n2\nSTAGE\n70\n0\n62\n3\n6\nCONTINUOUS\n0\n"; // Green
-    dxf += "0\nLAYER\n2\nPA\n70\n0\n62\n4\n6\nCONTINUOUS\n0\n"; // Cyan
-    dxf += "0\nLAYER\n2\nSUBS\n70\n0\n62\n6\n6\nCONTINUOUS\n0\n"; // Magenta
-    dxf += "0\nLAYER\n2\nDELAYS\n70\n0\n62\n2\n6\nCONTINUOUS\n0\n"; // Yellow
-    dxf += "0\nLAYER\n2\nFOH\n70\n0\n62\n1\n6\nCONTINUOUS\n0\n"; // Red
-    dxf += "0\nENDTAB\n0\nENDSEC\n";
     
+    const layers = [
+        {name: "STAGE", color: 3}, // Green
+        {name: "PA", color: 4},    // Cyan
+        {name: "SUBS", color: 6},  // Magenta
+        {name: "DELAYS", color: 2},// Yellow
+        {name: "FOH", color: 1},   // Red
+        {name: "TEXT", color: 7}   // White
+    ];
+
+    layers.forEach(l => {
+        dxf += `0\nLAYER\n2\n${l.name}\n70\n0\n62\n${l.color}\n6\nCONTINUOUS\n0\n`;
+    });
+    dxf += "0\nENDTAB\n0\nENDSEC\n";
+
     // Entities
     dxf += "0\nSECTION\n2\nENTITIES\n";
 
-    // Helper for Line
-    const addLine = (x1: number, y1: number, z1: number, x2: number, y2: number, z2: number, layer: string) => {
-        dxf += `0\nLINE\n8\n${layer}\n10\n${x1}\n20\n${y1}\n30\n${z1}\n11\n${x2}\n21\n${y2}\n31\n${z2}\n`;
+    // Helper: Draw Box
+    const box = (x: number, y: number, z: number, w: number, h: number, d: number, layer: string) => {
+        const x1 = x - w/2; const x2 = x + w/2;
+        const y1 = y; const y2 = y + h;
+        const z1 = z - d/2; const z2 = z + d/2;
+        
+        // Base
+        dxf += `0\nLINE\n8\n${layer}\n10\n${x1}\n20\n${y1}\n30\n${z1}\n11\n${x2}\n21\n${y1}\n31\n${z1}\n0\n`;
+        dxf += `0\nLINE\n8\n${layer}\n10\n${x2}\n20\n${y1}\n30\n${z1}\n11\n${x2}\n21\n${y1}\n31\n${z2}\n0\n`;
+        dxf += `0\nLINE\n8\n${layer}\n10\n${x2}\n20\n${y1}\n30\n${z2}\n11\n${x1}\n21\n${y1}\n31\n${z2}\n0\n`;
+        dxf += `0\nLINE\n8\n${layer}\n10\n${x1}\n20\n${y1}\n30\n${z2}\n11\n${x1}\n21\n${y1}\n31\n${z1}\n0\n`;
+        // Top
+        dxf += `0\nLINE\n8\n${layer}\n10\n${x1}\n20\n${y2}\n30\n${z1}\n11\n${x2}\n21\n${y2}\n31\n${z1}\n0\n`;
+        dxf += `0\nLINE\n8\n${layer}\n10\n${x2}\n20\n${y2}\n30\n${z1}\n11\n${x2}\n21\n${y2}\n31\n${z2}\n0\n`;
+        dxf += `0\nLINE\n8\n${layer}\n10\n${x2}\n20\n${y2}\n30\n${z2}\n11\n${x1}\n21\n${y2}\n31\n${z2}\n0\n`;
+        dxf += `0\nLINE\n8\n${layer}\n10\n${x1}\n20\n${y2}\n30\n${z2}\n11\n${x1}\n21\n${y2}\n31\n${z1}\n0\n`;
+        // Verticals
+        dxf += `0\nLINE\n8\n${layer}\n10\n${x1}\n20\n${y1}\n30\n${z1}\n11\n${x1}\n21\n${y2}\n31\n${z1}\n0\n`;
+        dxf += `0\nLINE\n8\n${layer}\n10\n${x2}\n20\n${y1}\n30\n${z1}\n11\n${x2}\n21\n${y2}\n31\n${z1}\n0\n`;
+        dxf += `0\nLINE\n8\n${layer}\n10\n${x2}\n20\n${y1}\n30\n${z2}\n11\n${x2}\n21\n${y2}\n31\n${z2}\n0\n`;
+        dxf += `0\nLINE\n8\n${layer}\n10\n${x1}\n20\n${y1}\n30\n${z2}\n11\n${x1}\n21\n${y2}\n31\n${z2}\n0\n`;
     };
 
-    // Helper for Box Wireframe
-    const addBox = (x: number, y: number, z: number, w: number, h: number, d: number, layer: string) => {
-        const xMin = x - w/2; const xMax = x + w/2;
-        // Vertices for box centered at X,Z but Y is bottom
-        const yMin = y; const yMax = y + h;
-        const zMin = z - d/2; const zMax = z + d/2;
+    // 1. Stage
+    box(0, 0, -5, state.stageWidth, 1.5, 10, "STAGE");
 
-        // Bottom Loop
-        addLine(xMin, yMin, zMin, xMax, yMin, zMin, layer);
-        addLine(xMax, yMin, zMin, xMax, yMin, zMax, layer);
-        addLine(xMax, yMin, zMax, xMin, yMin, zMax, layer);
-        addLine(xMin, yMin, zMax, xMin, yMin, zMin, layer);
-        
-        // Top Loop
-        addLine(xMin, yMax, zMin, xMax, yMax, zMin, layer);
-        addLine(xMax, yMax, zMin, xMax, yMax, zMax, layer);
-        addLine(xMax, yMax, zMax, xMin, yMax, zMax, layer);
-        addLine(xMin, yMax, zMax, xMin, yMax, zMin, layer);
-        
-        // Vertical pillars
-        addLine(xMin, yMin, zMin, xMin, yMax, zMin, layer);
-        addLine(xMax, yMin, zMin, xMax, yMax, zMin, layer);
-        addLine(xMax, yMin, zMax, xMax, yMax, zMax, layer);
-        addLine(xMin, yMin, zMax, xMin, yMax, zMax, layer);
+    // 2. PA
+    const boxH = 0.35; 
+    const createArray = (x: number) => {
+        const startY = state.paHeight;
+        for(let i=0; i<state.paBoxCount; i++) {
+            box(x, startY - (i*boxH), 0, 1, boxH, 0.5, "PA");
+        }
+        // Bumper
+        box(x, startY + 0.2, 0, 1, 0.2, 0.8, "PA");
     };
-
-    // STAGE (Green)
-    const stageH = 1.5;
-    const stageD = 10;
-    addBox(0, 0, -stageD/2, state.stageWidth, stageH, stageD, "STAGE");
-
-    // PA (Cyan)
-    const paY = state.paHeight; 
-    const arrayLen = state.paBoxCount * 0.3;
-    const xOff = state.stageWidth / 2;
-    // Left & Right
     if (state.mainPASetup === 'stereo') {
-        addBox(-xOff, paY - arrayLen, 0, 1, arrayLen, 0.5, "PA");
-        addBox(xOff, paY - arrayLen, 0, 1, arrayLen, 0.5, "PA");
+        createArray(-state.stageWidth/2);
+        createArray(state.stageWidth/2);
     } else {
-        addBox(0, paY - arrayLen, 0, 1, arrayLen, 0.5, "PA");
+        createArray(0);
     }
 
-    // SUBS (Magenta)
+    // 3. Subs
     const subSize = 0.8;
+    const subY = 0;
     const subZ = state.subDistance;
-    if (state.subArrayMode === 'omni') {
-         const width = state.stageWidth * 0.8;
-         const spacing = state.subBoxCount > 1 ? width / (state.subBoxCount - 1) : 0;
-         const startX = -width / 2;
-         for(let i=0; i<state.subBoxCount; i++) {
-             addBox(startX + (i*spacing), 0, subZ, subSize, subSize, subSize, "SUBS");
-         }
-    } else {
-         // Simplified representation for others
-         const width = state.stageWidth * 0.6;
-         const spacing = state.subBoxCount > 1 ? width / (state.subBoxCount - 1) : 0;
-         const startX = -width / 2;
-         for(let i=0; i<state.subBoxCount; i++) {
-             addBox(startX + (i*spacing), 0, subZ, subSize, subSize, subSize, "SUBS");
-         }
+    const width = state.stageWidth * 0.8;
+    const spacing = width / (state.subBoxCount - 1 || 1);
+    const startX = -width / 2;
+    for(let i=0; i<state.subBoxCount; i++) {
+        box(startX + (i * spacing), subY, subZ, subSize, subSize, subSize, "SUBS");
     }
 
-    // DELAYS (Yellow)
+    // 4. Towers
     state.towers.forEach(t => {
-        const z = t.distance;
-        const h = t.height || 0; 
-        const towerH = 5 + h;
-        const w = t.width || 10;
+        const tZ = t.distance;
+        const tY = t.height || 0;
+        const h = tY + 5; // Truss height
         
         const drawTower = (x: number) => {
-            addLine(x, 0, z, x, towerH, z, "DELAYS"); // Pillar
-            addBox(x, towerH - 1, z, 0.6, 1, 0.5, "DELAYS"); // Array
+            box(x, 0, tZ, 0.5, h, 0.5, "DELAYS"); // Truss
+            // Boxes
+            for(let i=0; i<t.boxCount; i++) {
+                box(x, h - (i*0.3), tZ+0.5, 0.6, 0.3, 0.4, "DELAYS");
+            }
         };
 
         if (t.count > 1) {
-             drawTower(-w/2);
-             drawTower(w/2);
+            drawTower(-t.width/2);
+            drawTower(t.width/2);
         } else {
-             drawTower(0);
+            drawTower(0);
         }
     });
-    
-    // FOH (Red)
-    addBox(0, 0, state.fohDistance, 4, 1.2, 2, "FOH");
+
+    // 5. FOH
+    box(0, 0, state.fohDistance, 4, 1, 2, "FOH");
 
     dxf += "0\nENDSEC\n0\nEOF\n";
 
-    // Trigger Download
     const blob = new Blob([dxf], { type: 'application/dxf' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -530,427 +547,273 @@ const App: React.FC = () => {
     URL.revokeObjectURL(url);
   };
 
-  // --- REPORT GENERATION LOGIC (Moved from Visualizer) ---
-
-  const handleDownloadPDF = () => {
+  const handleCopyReport = () => {
     if (!result) return;
-    setGeneratingPdf(true);
-    const { acousticAnalysis, logistics, driftAnalysis } = result;
-    const { arrayCoupling } = acousticAnalysis;
-    const doc = new jsPDF();
-    const stageHalfW = state.stageWidth / 2;
-    const date = new Date().toLocaleString();
+    const { logistics, acousticAnalysis, driftAnalysis } = result;
     
-    // Brand Colors
-    const CYAN = [6, 182, 212];
-    const DARK = [15, 23, 42];
-    
-    // --- PAGE 1: COVER & DESIGN GEOMETRY ---
-    
-    // Header
-    doc.setFillColor(DARK[0], DARK[1], DARK[2]);
-    doc.rect(0, 0, 210, 40, 'F');
-    doc.setFontSize(24);
-    doc.setTextColor(255, 255, 255);
-    doc.text("LIVESYNC PRO", 14, 20);
-    doc.setFontSize(10);
-    doc.setTextColor(CYAN[0], CYAN[1], CYAN[2]);
-    doc.text("MASTER ENGINEERING REPORT", 14, 28);
-    
-    doc.setFontSize(10);
-    doc.setTextColor(150, 150, 150);
-    doc.text(`Fecha: ${date}`, 195, 20, { align: 'right' });
-    
-    // 1. Environment
-    doc.setTextColor(0, 0, 0);
-    doc.setFontSize(14);
-    doc.text("1. ENTORNO Y ATMÓSFERA", 14, 55);
-    doc.setLineWidth(0.5);
-    doc.setDrawColor(CYAN[0], CYAN[1], CYAN[2]);
-    doc.line(14, 58, 100, 58);
-    
-    doc.setFontSize(10);
-    const envData = [
-        [`Temperatura: ${state.temperature}°C`, `Velocidad Sonido: ${result.soundSpeed.toFixed(2)} m/s`],
-        [`Humedad: ${state.humidity}%`, `Presión: ${(101.325 * Math.pow(1 - 2.25577e-5 * state.altitude, 5.25588)).toFixed(1)} kPa`],
-        [`Viento: ${state.windSpeed} m/s (${state.windDirection}°)`, `Haas Offset: ${state.precedenceMs} ms`]
-    ];
-    autoTable(doc, {
-        startY: 65,
-        head: [],
-        body: envData,
-        theme: 'plain',
-        styles: { fontSize: 10, cellPadding: 1 },
-        columnStyles: { 0: { cellWidth: 80 }, 1: { cellWidth: 80 } }
-    });
-    
-    // 2. System Geometry (3D)
-    const startYGeo = (doc as any).lastAutoTable.finalY + 20;
-    doc.setFontSize(14);
-    doc.text("2. GEOMETRÍA DEL SISTEMA (3D)", 14, startYGeo);
-    doc.line(14, startYGeo + 3, 100, startYGeo + 3);
-    
-    const mainData = [
-        ["SISTEMA PRINCIPAL (MAIN PA)", ""],
-        ["Configuración:", `${state.mainPASetup.toUpperCase()} (${state.paBoxCount} cajas/lado)`],
-        ["Modelo:", state.paModel],
-        ["Altura (Trim):", `+${state.paHeight.toFixed(2)}m`],
-        ["Coordenadas X:", `±${stageHalfW.toFixed(2)}m`],
-        ["Fingerprint Score:", `${arrayCoupling?.score}% (${arrayCoupling?.recommendation.substring(0, 50)}...)`]
-    ];
-    
-    const subData = [
-        ["DISEÑO DE SUBGRAVES", ""],
-        ["Modelo:", `${state.subModel} (${state.subBoxCount} total)`],
-        ["Modo:", state.subArrayMode.toUpperCase()],
-        ["Posición Z (Offset):", `+${state.subDistance.toFixed(2)}m`],
-        ["Alineación:", `${result.subAlignmentDelay.toFixed(2)}ms ${result.subPolarityInvert ? '(INVERT Ø)' : ''}`],
-        ["Separación Física Req:", acousticAnalysis.subArrayStats ? `${acousticAnalysis.subArrayStats.requiredSpacing.toFixed(2)}m` : "N/A"]
-    ];
-    
-    autoTable(doc, {
-        startY: startYGeo + 10,
-        body: [...mainData, ["", ""], ...subData],
-        theme: 'striped',
-        headStyles: { fillColor: DARK },
-        styles: { fontSize: 9 },
-        columnStyles: { 0: { fontStyle: 'bold', cellWidth: 60 } }
-    });
+    let text = `LIVESYNC PRO - REPORTE TÉCNICO\n`;
+    text += `Fecha: ${new Date().toLocaleDateString()} ${new Date().toLocaleTimeString()}\n`;
+    text += `------------------------------------------------\n\n`;
 
-    // --- INJECT POLAR PLOT IMAGE ---
-    const polarCanvas = document.getElementById('sub-polar-canvas') as HTMLCanvasElement;
-    if (polarCanvas) {
-        try {
-            const imgData = polarCanvas.toDataURL('image/png');
-            // Position the image on the right side of the geometry table
-            // Adjust positions based on page layout
-            doc.addImage(imgData, 'PNG', 140, startYGeo + 15, 50, 50);
-            doc.setFontSize(8);
-            doc.text("Visualización Polar @ 63Hz", 165, startYGeo + 68, { align: 'center' });
-        } catch (e) {
-            console.error("Could not add polar plot image", e);
-        }
+    text += `1. CONDICIONES ATMOSFÉRICAS\n`;
+    text += `Temp: ${state.temperature}°C | Humedad: ${state.humidity}%\n`;
+    if (driftAnalysis) {
+        text += `DRIFT SHOW: ${state.showtimeTemperature}°C (Delta: ${driftAnalysis.deltaSpeed.toFixed(1)} m/s)\n`;
     }
-    
-    // Tower Geometry
-    const towerGeoData = result.towers.filter(t => !t.id.includes('Main')).map(t => {
-         const src = state.towers.find(st => st.id === t.id);
-         return [t.id, `${src?.count}x ${src?.model}`, `${t.distanceMeters.toFixed(1)}m`, `+${src?.height}m`, `${t.slantDistanceMeters.toFixed(1)}m`];
+    text += `\n`;
+
+    text += `2. SISTEMA PRINCIPAL (PA)\n`;
+    text += `Modelo: ${state.paModel} (${state.mainPASetup.toUpperCase()})\n`;
+    text += `Cantidad: ${state.paBoxCount} cajas por lado\n`;
+    text += `Splay Angles: ${state.splayAngles || 'N/A'}\n`;
+    text += `Subwoofers: ${state.subBoxCount}x ${state.subModel} (${state.subArrayMode.toUpperCase()})\n`;
+    text += `\n`;
+
+    text += `3. CONTROL & FOH (INFRAESTRUCTURA)\n`;
+    text += `Consola: ${state.fohConfig.consoleQuantity}x ${state.fohConfig.consoleModel} [${state.fohConfig.consoleMode}]\n`;
+    text += `Procesador: ${state.fohConfig.driveProcessor}\n`;
+    text += `Snake/Transporte: ${state.fohConfig.snakeType.toUpperCase()}\n`;
+    text += `Infraestructura: ${state.fohConfig.fohInfrastructure}\n`;
+    text += `\n`;
+
+    text += `4. ALINEACIÓN Y DELAYS\n`;
+    result.towers.forEach(t => {
+        text += `[${t.id}] ${t.distanceMeters.toFixed(1)}m | Delay: ${t.delayTime.toFixed(2)}ms | Trim: ${t.gainTrim.toFixed(1)}dB\n`;
     });
-    
-    if (towerGeoData.length > 0) {
-        autoTable(doc, {
-            startY: (doc as any).lastAutoTable.finalY + 10,
-            head: [['Torre ID', 'Config', 'Distancia Z', 'Altura Rel Y', 'Hipotenusa']],
-            body: towerGeoData,
-            theme: 'grid',
-            headStyles: { fillColor: [80, 80, 80] },
-            styles: { fontSize: 9 }
+    if (driftAnalysis) {
+        text += `\nPREDICCIÓN DE DRIFT TÉRMICO:\n`;
+        driftAnalysis.towers.forEach(t => {
+             text += ` -> ${t.id}: Drift ${t.driftMs > 0 ? '+' : ''}{t.driftMs.toFixed(2)}ms (Req: ${t.newDelayRequired.toFixed(2)}ms)\n`;
         });
     }
+    text += `\n`;
+
+    text += `5. LOGÍSTICA\n`;
+    text += `Peso Total Estimado: ${logistics.totalWeight} kg\n`;
+    text += `Potencia: ${logistics.powerRequirements}\n`;
+    text += `Generador Sugerido: ${logistics.powerAnalysis.generatorRecommend}\n`;
+    text += `\n`;
     
-    // --- PAGE 2: ALIGNMENT & EQ ---
-    doc.addPage();
-    doc.setFontSize(14);
-    doc.text("3. ALINEACIÓN Y EQ ATMOSFÉRICA", 14, 20);
-    doc.line(14, 23, 100, 23);
-    
-    const alignBody = result.towers.map(t => [
-        t.id,
-        `${t.delayTime.toFixed(2)} ms`,
-        t.gainTrim > 0 ? 'MAX (0dB)' : `${t.gainTrim.toFixed(1)} dB`,
-        `${t.splAtTarget.toFixed(1)} dB`,
-        (t.headroomWarning ? 'LOW HEADROOM' : 'OK')
-    ]);
-    
-    autoTable(doc, {
-        startY: 30,
-        head: [['Zona', 'Delay Time', 'Gain Trim', 'SPL Pred', 'Status']],
-        body: alignBody,
-        theme: 'grid',
-        headStyles: { fillColor: CYAN, textColor: [0,0,0] },
-        styles: { fontSize: 10, halign: 'center' },
-        columnStyles: { 0: { halign: 'left', fontStyle: 'bold' } }
+    text += `6. PATCH LIST (Resumen)\n`;
+    logistics.patchList.slice(0, 5).forEach(p => {
+        text += `${p.ampId} [${p.channel}] -> ${p.device} (${p.zone})\n`;
     });
+    text += `(Ver PDF para lista completa)\n`;
+
+    navigator.clipboard.writeText(text);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
+
+  const handleDownloadPDF = async () => {
+    if (!result) return;
+    setGeneratingPdf(true);
     
-    // EQ Matrix
-    doc.text("Compensación HF (Pérdida de Aire)", 14, (doc as any).lastAutoTable.finalY + 20);
-    
-    const freqs = [1000, 2000, 4000, 8000, 12000, 16000];
-    const eqHeader = ['Torre', ...freqs.map(f => f >= 1000 ? `${f/1000}k` : `${f}`)];
-    const eqRows = result.towers.filter(t => !t.id.includes('Main')).map(t => {
-        return [t.id, ...freqs.map(f => `+${t.atmosphericLoss[f]?.toFixed(1)}`)];
-    });
-    
-    autoTable(doc, {
-        startY: (doc as any).lastAutoTable.finalY + 25,
-        head: [eqHeader],
-        body: eqRows,
-        theme: 'grid',
-        styles: { fontSize: 9, halign: 'center' },
-        headStyles: { fillColor: [255, 0, 255] } // Magenta for EQ
-    });
-    
-    // --- THERMAL DRIFT SECTION ---
-    if (driftAnalysis) {
-        const driftY = (doc as any).lastAutoTable.finalY + 15;
-        doc.setFontSize(12);
-        doc.setTextColor(0, 0, 0);
-        doc.text(`ANÁLISIS DE DRIFT TÉRMICO (Predicción @ ${state.showtimeTemperature}°C)`, 14, driftY);
+    try {
+        const doc = new jsPDF();
+        const { logistics, acousticAnalysis, driftAnalysis } = result;
         
-        const driftData = driftAnalysis.towers.map(t => [
-            t.id,
-            `${t.originalDelay.toFixed(2)} ms`,
-            `${t.driftMs > 0 ? '+' : ''}${t.driftMs.toFixed(2)} ms`,
-            `${t.newDelayRequired.toFixed(2)} ms`,
-            Math.abs(t.driftMs) > 0.5 ? 'CRÍTICO (>0.5ms)' : 'OK'
+        // --- PAGE 1: HEADER & SUMMARY ---
+        doc.setFillColor(8, 1, 18); // Dark BG Header
+        doc.rect(0, 0, 210, 25, 'F');
+        doc.setTextColor(6, 182, 212); // Cyan
+        doc.setFontSize(18);
+        doc.text("LIVESYNC PRO | SYSTEM REPORT", 14, 16);
+        doc.setTextColor(255, 255, 255);
+        doc.setFontSize(10);
+        doc.text(`Fecha: ${new Date().toLocaleDateString()}`, 150, 16);
+
+        // --- NEW: CRITICAL ALERTS ---
+        const criticalWarnings = [
+             ...acousticAnalysis.structuralWarnings,
+             ...(logistics.riggingAnalysis.safetyStatus === 'critical' ? ['PELIGRO DE SOBRECARGA: El sistema excede la capacidad de Rigging.'] : []),
+             ...(logistics.networkAnalysis.linkStatus === 'Critical' ? ['SATURACIÓN DE RED: Ancho de banda excede 1Gbps.'] : []),
+             ...(logistics.electricalAnalysis.status === 'critical' ? ['PROBLEMA ELÉCTRICO: Damping Factor crítico o caída de voltaje excesiva.'] : [])
+        ];
+
+        let startY = 35;
+
+        if (criticalWarnings.length > 0) {
+            autoTable(doc, {
+                startY: 35,
+                head: [['ALERTAS CRÍTICAS DE SEGURIDAD E INGENIERÍA']],
+                body: criticalWarnings.map(w => [`• ${w}`]),
+                headStyles: { fillColor: [220, 38, 38], textColor: 255, fontStyle: 'bold', halign: 'center' },
+                styles: { textColor: [220, 38, 38], fontStyle: 'bold' },
+                theme: 'plain'
+            });
+            startY = (doc as any).lastAutoTable.finalY + 10;
+        }
+
+        // SYSTEM SPECS TABLE
+        doc.setTextColor(0, 0, 0);
+        autoTable(doc, {
+            startY: startY,
+            head: [['SISTEMA PRINCIPAL (PA)', 'SUBWOOFERS']],
+            body: [[
+                `${state.paBoxCount}x ${state.paModel} (${state.mainPASetup})\nAltura: ${state.paHeight}m | Splay: ${state.splayAngles || 'N/A'}`,
+                `${state.subBoxCount}x ${state.subModel}\nModo: ${state.subArrayMode.toUpperCase()}\nSeparación: ${acousticAnalysis.subArrayStats?.requiredSpacing.toFixed(2) || 0}m`
+            ]],
+            theme: 'grid',
+            headStyles: { fillColor: [6, 182, 212], textColor: 255, fontStyle: 'bold' },
+            styles: { fontSize: 10, cellPadding: 4 },
+            margin: { right: 70 } // Fix: Leave space for polar plot image
+        });
+
+        const firstTableFinalY = (doc as any).lastAutoTable.finalY;
+
+        // --- NEW: ACOUSTIC HEALTH TABLE (Left Side, under Specs) ---
+        // Includes the requested missing metrics: Sub SPL, Rejection, Fingerprint, Room Acoustics
+        const acousticsBody = [
+            ['Sub SPL Max (Calc)', `${acousticAnalysis.maxSubSPL.toFixed(0)} dB`],
+            ['Power Alley Sum', `${acousticAnalysis.powerAlleySPL.toFixed(0)} dB`],
+            ['Rechazo Trasero', `${acousticAnalysis.subArrayStats?.rearRejectionDB || 0} dB`],
+            ['Array Fingerprint', `${acousticAnalysis.arrayCoupling?.score || 0}% (${acousticAnalysis.arrayCoupling?.recommendation.substring(0, 30)}...)`]
+        ];
+
+        if (state.venueType === 'indoor') {
+            acousticsBody.push(['RT60 (Sabine)', `${acousticAnalysis.rt60.toFixed(2)} s`]);
+            acousticsBody.push(['Distancia Crítica', `${acousticAnalysis.criticalDistance.toFixed(1)} m`]);
+        }
+
+        autoTable(doc, {
+            startY: firstTableFinalY + 5,
+            head: [['Parámetro Acústico', 'Valor Estimado']],
+            body: acousticsBody,
+            theme: 'striped',
+            headStyles: { fillColor: [71, 85, 105], textColor: 255, fontSize: 8 },
+            styles: { fontSize: 8, cellPadding: 2 },
+            margin: { right: 70 } // Keep right clear for image
+        });
+
+        const acousticTableFinalY = (doc as any).lastAutoTable.finalY;
+
+        // SUB POLAR PLOT IMAGE INJECTION
+        const canvas = document.getElementById('sub-polar-canvas') as HTMLCanvasElement;
+        let nextStartY = Math.max(firstTableFinalY, acousticTableFinalY) + 10;
+
+        if (canvas) {
+            const imgData = canvas.toDataURL("image/png");
+            // Position image in the empty space to the right
+            const imgSize = 50;
+            const imgX = 145;
+            const imgY = startY; // Align with top of Specs table
+            
+            doc.addImage(imgData, 'PNG', imgX, imgY, imgSize, imgSize);
+            
+            // Check if image is taller than table stack, push next table down if so
+            if ((imgY + imgSize) > nextStartY) {
+                nextStartY = imgY + imgSize + 10;
+            }
+        }
+
+        // --- UPDATED: CONTROL FOH TABLE (With Sufficiency Check) ---
+        // Logic to determine if console count is sufficient based on box count
+        const systemScale = state.paBoxCount > 16 ? "Large Format" : state.paBoxCount > 8 ? "Medium Format" : "Small Format";
+        const consoleCheck = (state.paBoxCount > 16 && state.fohConfig.consoleQuantity < 2) 
+            ? "ALERTA: Se recomienda sistema redundante (2 consolas) para este formato."
+            : "Configuración Suficiente.";
+
+        autoTable(doc, {
+            startY: nextStartY,
+            head: [['CONTROL FOH & DRIVE SYSTEM']],
+            body: [
+                [`Consola: ${state.fohConfig.consoleQuantity}x ${state.fohConfig.consoleModel}`],
+                [`Evaluación de Suficiencia: ${consoleCheck} (${systemScale})`],
+                [`Modo Operativo: ${state.fohConfig.consoleMode}`],
+                [`Procesador (Drive): ${state.fohConfig.driveProcessor}`],
+                [`Snake / Transporte: ${state.fohConfig.snakeType.toUpperCase()}`],
+                [`Infraestructura FOH: ${state.fohConfig.fohInfrastructure}`]
+            ],
+            theme: 'striped',
+            headStyles: { fillColor: [168, 85, 247], textColor: 255 }, // Purple
+            styles: { fontSize: 10 }
+        });
+
+        // ALIGNMENT TABLE
+        const alignBody = result.towers.map(t => [
+            t.id, 
+            `${t.slantDistanceMeters.toFixed(1)}m`, 
+            `${t.delayTime.toFixed(2)}ms`, 
+            `${t.splAtTarget.toFixed(1)}dB`,
+            `${t.gainTrim.toFixed(1)}dB`
         ]);
 
         autoTable(doc, {
-            startY: driftY + 5,
-            head: [['Torre', 'Delay Original', 'Drift (+/-)', 'Nuevo Delay', 'Status']],
-            body: driftData,
+            startY: (doc as any).lastAutoTable.finalY + 15,
+            head: [['Torre / Zona', 'Distancia (Slant)', 'Delay Time (Total)', 'SPL Pred.', 'Gain Trim']],
+            body: alignBody,
+            headStyles: { fillColor: [16, 185, 129], textColor: 255 }, // Emerald
+            theme: 'striped'
+        });
+
+        // DRIFT ANALYSIS
+        if (driftAnalysis) {
+             const driftBody = driftAnalysis.towers.map(t => [
+                t.id,
+                `${t.originalDelay.toFixed(2)}ms`,
+                `${t.driftMs > 0 ? '+' : ''}${t.driftMs.toFixed(2)}ms`,
+                `${t.newDelayRequired.toFixed(2)}ms`
+             ]);
+             
+             const driftStartY = (doc as any).lastAutoTable.finalY + 10;
+             doc.setFontSize(11);
+             doc.setTextColor(249, 115, 22); // Orange
+             doc.text(`PREDICCIÓN DRIFT TÉRMICO (${state.temperature}°C -> ${state.showtimeTemperature}°C)`, 14, driftStartY);
+             
+             autoTable(doc, {
+                startY: driftStartY + 2,
+                head: [['Torre', 'Delay Original', 'Drift (+/-)', 'Nuevo Delay (Show)']],
+                body: driftBody,
+                headStyles: { fillColor: [249, 115, 22], textColor: 255 }, // Orange
+                theme: 'striped'
+            });
+        }
+
+        // --- PAGE 2: LOGISTICS & PATCH ---
+        doc.addPage();
+        doc.setFillColor(8, 1, 18);
+        doc.rect(0, 0, 210, 15, 'F');
+        doc.setTextColor(168, 85, 247); // Purple
+        doc.setFontSize(14);
+        doc.text("INFRAESTRUCTURA & LOGÍSTICA", 14, 10);
+        
+        autoTable(doc, {
+            startY: 20,
+            head: [['Electricidad', 'Rigging & Peso', 'Redes']],
+            body: [[
+                `${logistics.powerRequirements}\nGen: ${logistics.powerAnalysis.generatorRecommend}\nCarga L1: ${logistics.powerAnalysis.phaseLoad.l1}A`,
+                `Total: ${logistics.totalWeight} kg\nCarga/Punto: ${logistics.riggingAnalysis.loadPerPoint} kg\nStatus: ${logistics.riggingAnalysis.safetyStatus.toUpperCase()}`,
+                `${logistics.networkAnalysis.description}\nBandwidth: ${logistics.networkAnalysis.bandwidthMbps} Mbps`
+            ]],
             theme: 'grid',
-            headStyles: { fillColor: [99, 102, 241] }, // Indigo
-            styles: { fontSize: 9, halign: 'center' },
-            columnStyles: { 
-                0: { halign: 'left', fontStyle: 'bold' },
-                4: { fontStyle: 'bold' }
-            },
-            didParseCell: (data) => {
-                if (data.section === 'body' && data.column.index === 4) {
-                    if (data.cell.raw === 'CRÍTICO (>0.5ms)') {
-                        data.cell.styles.textColor = [220, 38, 38];
-                    } else {
-                        data.cell.styles.textColor = [22, 163, 74];
-                    }
-                }
-            }
+            headStyles: { fillColor: [50, 50, 50], textColor: 255 }
         });
+
+        // PATCH LIST
+        const patchBody = logistics.patchList.map(p => [p.zone, p.ampId, p.channel, p.device]);
+        
+        const patchY = (doc as any).lastAutoTable.finalY + 15;
+        doc.setTextColor(6, 182, 212); // Cyan
+        doc.text("PATCH LIST (AMPLIFICACIÓN)", 14, patchY);
+        
+        autoTable(doc, {
+            startY: patchY + 5,
+            head: [['Zona', 'Amp ID', 'Ch', 'Carga (Cajas)']],
+            body: patchBody,
+            theme: 'striped',
+            headStyles: { fillColor: [6, 182, 212], textColor: 255 },
+            styles: { fontSize: 9 }
+        });
+
+        doc.save('LiveSync_Pro_Technical_Report.pdf');
+
+    } catch (e) {
+        console.error("PDF Generation Error", e);
+        alert("Error generando PDF.");
+    } finally {
+        setGeneratingPdf(false);
     }
-
-    doc.setFontSize(10);
-    doc.setTextColor(0,0,0);
-    doc.text(`Coherencia Predicha: ${(acousticAnalysis.predictedCoherence * 100).toFixed(0)}% ${acousticAnalysis.predictedCoherence < 0.5 ? '(CRÍTICO: Viento/Distancia)' : ''}`, 14, (doc as any).lastAutoTable.finalY + 15);
-    
-    // --- PAGE 3: INFRASTRUCTURE ---
-    doc.addPage();
-    doc.setFontSize(14);
-    doc.text("4. INGENIERÍA ELÉCTRICA Y SEGURIDAD", 14, 20);
-    doc.line(14, 23, 100, 23);
-    
-    const powerData = [
-        ["Voltaje:", `${logistics.powerAnalysis.voltage}V (${logistics.powerAnalysis.phase === 'three' ? 'Trifásica' : 'Mono'})`],
-        ["Consumo Total:", `${logistics.powerAnalysis.totalAmps} Amperios`],
-        ["Generador:", logistics.powerAnalysis.generatorRecommend],
-        ["Tierra Física:", logistics.powerAnalysis.groundWarning ? "⚠️ NO DETECTADA" : "✅ OK"],
-        ["Balance L1/L2/L3:", `${logistics.powerAnalysis.phaseLoad.l1}A / ${logistics.powerAnalysis.phaseLoad.l2}A / ${logistics.powerAnalysis.phaseLoad.l3}A`],
-        ["Neutro:", `${logistics.powerAnalysis.phaseLoad.neutral}A ${!logistics.powerAnalysis.phaseBalanced ? '(DESBALANCEADO)' : ''}`]
-    ];
-    
-    autoTable(doc, {
-        startY: 30,
-        body: powerData,
-        theme: 'plain',
-        styles: { fontSize: 11 },
-        columnStyles: { 0: { fontStyle: 'bold', cellWidth: 50 } }
-    });
-    
-    doc.text("Rigging y Carga", 14, (doc as any).lastAutoTable.finalY + 15);
-    const riggingData = [
-        ["Peso Total Sistema:", `${logistics.totalWeight} kg`],
-        ["Peso por Array Main:", `${logistics.riggingAnalysis.weightPerMainArray} kg`],
-        ["Carga por Punto:", `${logistics.riggingAnalysis.loadPerPoint} kg`],
-        ["Capacidad (SWL):", `${logistics.riggingAnalysis.capacityPerPoint} kg`],
-        ["Safety Status:", logistics.riggingAnalysis.safetyStatus.toUpperCase()]
-    ];
-     autoTable(doc, {
-        startY: (doc as any).lastAutoTable.finalY + 20,
-        body: riggingData,
-        theme: 'plain',
-        styles: { fontSize: 10 }
-    });
-
-    doc.text("Red de Audio (Digital)", 14, (doc as any).lastAutoTable.finalY + 15);
-     const networkData = [
-        ["Protocolo:", state.networkConfig.protocol.toUpperCase()],
-        ["Formato:", `${state.networkConfig.sampleRate/1000}kHz / ${state.networkConfig.bitDepth}bit`],
-        ["Ancho de Banda:", `${logistics.networkAnalysis.bandwidthMbps} Mbps`],
-        ["Estado Enlace:", logistics.networkAnalysis.linkStatus]
-    ];
-     autoTable(doc, {
-        startY: (doc as any).lastAutoTable.finalY + 20,
-        body: networkData,
-        theme: 'plain',
-        styles: { fontSize: 10 }
-    });
-    
-    // --- PAGE 4: PATCH LIST ---
-    doc.addPage();
-    doc.setFontSize(14);
-    doc.text("5. LISTA DE PATCH (AUTOMÁTICA)", 14, 20);
-    doc.line(14, 23, 100, 23);
-    
-    const patchRows = logistics.patchList.map(p => [p.zone, p.ampId, p.channel, p.device]);
-    
-    autoTable(doc, {
-        startY: 30,
-        head: [['Zona', 'Amplificador', 'CH', 'Carga (Device)']],
-        body: patchRows,
-        theme: 'striped',
-        headStyles: { fillColor: DARK },
-        styles: { fontSize: 9 }
-    });
-    
-    // Save
-    doc.save('LiveSyncPro_MasterReport.pdf');
-    setGeneratingPdf(false);
-  };
-
-  const handleCopyReport = () => {
-    if (!result) return;
-    const { acousticAnalysis, logistics, driftAnalysis } = result;
-    const { arrayCoupling } = acousticAnalysis;
-    const date = new Date().toLocaleString();
-    const stageHalfW = state.stageWidth / 2;
-    const freqs = [500, 1000, 2000, 4000, 8000, 12000, 16000];
-
-    // Build EQ Matrix String
-    let eqTable = "Frecuencia |";
-    result.towers.filter(t => !t.id.includes('Main')).forEach(t => { eqTable += ` ${t.id.padEnd(12)} |` });
-    eqTable += "\n" + "-".repeat(eqTable.length) + "\n";
-    
-    freqs.forEach(f => {
-        eqTable += `${(f >= 1000 ? f/1000 + 'kHz' : f + 'Hz').padEnd(10)} |`;
-        result.towers.filter(t => !t.id.includes('Main')).forEach(t => {
-            const val = `+${t.atmosphericLoss[f]?.toFixed(1)}dB`;
-            eqTable += ` ${val.padEnd(12)} |`;
-        });
-        eqTable += "\n";
-    });
-
-    // Build Patch List String
-    let patchText = "Zona".padEnd(20) + " | " + "Amp ID".padEnd(10) + " | " + "CH".padEnd(4) + " | " + "Carga (Device)\n";
-    patchText += "-".repeat(60) + "\n";
-    logistics.patchList.forEach(p => {
-        patchText += `${p.zone.padEnd(20)} | ${p.ampId.padEnd(10)} | ${p.channel.padEnd(4)} | ${p.device}\n`;
-    });
-
-    const text = `
-LIVE SYNC PRO - REPORTE MAESTRO DE INGENIERÍA
-Generado: ${date}
-================================================
-
-SECCIÓN 1: DISEÑO Y GEOMETRÍA 3D
-------------------------------------------------
-SISTEMA PRINCIPAL (MAIN PA):
-- Configuración: ${state.mainPASetup.toUpperCase()} (${state.paBoxCount} cajas por lado)
-- Modelo: ${state.paModel}
-- Altura Trim: +${state.paHeight.toFixed(2)}m
-- Coordenadas X: ±${stageHalfW.toFixed(2)}m (Desde centro)
-- Ángulos Splay: ${state.splayAngles || "No definidos"}
-- Salud del Arreglo (Fingerprint): ${arrayCoupling?.score}% (${arrayCoupling?.recommendation})
-
-DISEÑO DE SUBGRAVES:
-- Modelo: ${state.subModel} (Total: ${state.subBoxCount})
-- Modo: ${state.subArrayMode.toUpperCase()}
-- Distancia Offset Z: +${state.subDistance.toFixed(2)}m
-- Polaridad: ${result.subPolarityInvert ? 'INVERTIDA (Ø)' : 'NORMAL'}
-- Delay de Alineación (Time Align): ${result.subAlignmentDelay.toFixed(2)}ms
-${acousticAnalysis.subArrayStats ? `
-DETALLE ARREGLO SUBS (${state.subArrayMode.toUpperCase()}):
-- Separación Física Requerida: ${acousticAnalysis.subArrayStats.requiredSpacing.toFixed(2)}m
-- Delay Electrónico (Back/Rear): ${acousticAnalysis.subArrayStats.requiredDelay.toFixed(2)}ms
-- Rechazo Trasero Estimado: -${acousticAnalysis.subArrayStats.rearRejectionDB}dB
-` : ''}
-
-ZONAS DE DELAY Y POSICIONAMIENTO:
-${result.towers.filter(t => !t.id.includes('Main')).map(t => {
-    const src = state.towers.find(st => st.id === t.id);
-    if (!src) return '';
-    return `[${t.id}]
-  - Config: ${src.count}x Torres (${src.model})
-  - Distancia (Z): ${t.distanceMeters.toFixed(1)}m
-  - Altura Relativa (Y): ${src.height}m
-  - Hipotenusa Real: ${t.slantDistanceMeters.toFixed(1)}m`;
-}).join('\n')}
-
-SECCIÓN 2: DATOS DE ALINEACIÓN & DSP
-------------------------------------------------
-ENTORNO:
-- Temp: ${state.temperature}°C | Humedad: ${state.humidity}% | Presión: ${(101.325 * Math.pow(1 - 2.25577e-5 * state.altitude, 5.25588)).toFixed(1)} kPa
-- Velocidad Sonido: ${result.soundSpeed.toFixed(1)} m/s
-- Offset Psicoacústico (Haas): ${state.precedenceMs}ms
-
-TIEMPOS DE DELAY Y NIVELES:
-${result.towers.map(t => `  > ${t.id}: Delay ${t.delayTime.toFixed(2)}ms | Gain Trim ${t.gainTrim.toFixed(1)}dB | SPL Pred: ${t.splAtTarget.toFixed(1)}dB`).join('\n')}
-
-${driftAnalysis ? `PREDICCIÓN DE DRIFT TÉRMICO (Show @ ${state.showtimeTemperature}°C):
-- Delta Temp: ${(state.showtimeTemperature - state.temperature).toFixed(1)}°C
-- Delta Velocidad: ${driftAnalysis.deltaSpeed.toFixed(1)} m/s
-- Tonal Drift (12kHz): ${driftAnalysis.tonalDrift > 0 ? '+' : ''}${driftAnalysis.tonalDrift.toFixed(1)} dB
-Ajustes Sugeridos:
-${driftAnalysis.towers.map(t => `  > ${t.id}: Drift ${t.driftMs > 0 ? '+' : ''}${t.driftMs.toFixed(2)}ms -> Nuevo Delay: ${t.newDelayRequired.toFixed(2)}ms ${Math.abs(t.driftMs) > 0.5 ? '[CRÍTICO]' : ''}`).join('\n')}
-` : ''}
-
-CORRECCIÓN ATMOSFÉRICA (EQ DE AIRE):
-Coherencia Predicha: ${(acousticAnalysis.predictedCoherence * 100).toFixed(0)}% ${acousticAnalysis.predictedCoherence < 0.5 ? '(CRÍTICO: Viento/Distancia)' : '(Estable)'}
-
-${eqTable}
-
-SECCIÓN 3: INGENIERÍA ELÉCTRICA & REDES
-------------------------------------------------
-ANÁLISIS DE POTENCIA:
-- Voltaje: ${logistics.powerAnalysis.voltage}V (${logistics.powerAnalysis.phase === 'three' ? 'Trifásica' : 'Monofásica'})
-- Consumo Total Estimado: ${logistics.powerAnalysis.totalAmps} Amperios
-- Generador Recomendado: ${logistics.powerAnalysis.generatorRecommend}
-- Factor de Potencia (PFC): ${logistics.powerAnalysis.powerFactorUsed}
-- Tierra Física: ${logistics.powerAnalysis.groundWarning ? '⚠️ NO DETECTADA' : '✅ OK'}
-
-BALANCEO DE FASES (ESTIMADO):
-- L1: ${logistics.powerAnalysis.phaseLoad.l1}A
-- L2: ${logistics.powerAnalysis.phaseLoad.l2}A
-- L3: ${logistics.powerAnalysis.phaseLoad.l3}A
-- Neutro: ${logistics.powerAnalysis.phaseLoad.neutral}A ${!logistics.powerAnalysis.phaseBalanced ? '(⚠️ DESBALANCE ALTO)' : ''}
-
-CABLEADO Y AMPLIFICACIÓN:
-- Caída de Voltaje (Speaker Line): ${logistics.electricalAnalysis.voltageDropPct.toFixed(2)}%
-- Damping Factor Efectivo: ${logistics.electricalAnalysis.effectiveDampingFactor.toFixed(0)} ${logistics.electricalAnalysis.status === 'critical' ? '(CRÍTICO: Bajos fangosos)' : ''}
-
-RED DE AUDIO (DIGITAL):
-- Protocolo: ${state.networkConfig.protocol.toUpperCase()}
-- Formato: ${state.networkConfig.sampleRate/1000}kHz / ${state.networkConfig.bitDepth}bit
-- Ancho de Banda: ${logistics.networkAnalysis.bandwidthMbps} Mbps
-- Status Enlace: ${logistics.networkAnalysis.linkStatus}
-
-SECCIÓN 4: LOGÍSTICA & RIGGING
-------------------------------------------------
-RESUMEN DE CARGA:
-- Peso Total Sistema: ${logistics.totalWeight} kg
-- Total Cajas: ${logistics.totalBoxes}
-- Amplificadores Totales: ${logistics.amplifiers}
-
-SEGURIDAD ESTRUCTURAL (POR ARRAY MAIN):
-- Peso por Array: ${logistics.riggingAnalysis.weightPerMainArray} kg
-- Puntos de Colgado: ${state.riggingPointsPerArray}
-- Carga por Punto: ${logistics.riggingAnalysis.loadPerPoint} kg
-- Capacidad (SWL): ${logistics.riggingAnalysis.capacityPerPoint} kg
-- Margen de Seguridad: ${logistics.riggingAnalysis.safetyMargin.toFixed(1)}% utilizado
-- Status: ${logistics.riggingAnalysis.safetyStatus.toUpperCase()}
-
-SECCIÓN 5: PATCH LIST (RUTEO AUTOMÁTICO)
-------------------------------------------------
-${patchText}
-
-Aviso Legal
-ESTOS DATOS SON ESTIMACIONES MATEMÁTICAS PARA ASISTENCIA EN CAMPO.
-NO SUSTITUYEN PLANOS DE INGENIERÍA ESTRUCTURAL NI SIMULACIÓN ACÚSTICA 3D DEL FABRICANTE.
-    `.trim();
-
-    navigator.clipboard.writeText(text).then(() => {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    });
   };
 
   // --- ACCESS CONTROL ---
@@ -1000,13 +863,13 @@ NO SUSTITUYEN PLANOS DE INGENIERÍA ESTRUCTURAL NI SIMULACIÓN ACÚSTICA 3D DEL 
              </button>
 
              <button 
-               onClick={() => openHelp('ENV_BASIC')} // Starts with basic intro
+               onClick={() => openHelp('ENV_BASIC')} 
                className="hidden md:flex items-center gap-2 text-[10px] font-bold uppercase tracking-widest text-slate-400 hover:text-cyan-400 transition-colors"
              >
                <HelpCircle size={16} /> Ayuda
              </button>
 
-             {/* CONTEXT BUTTONS (VISIBLE ON MOBILE & DESKTOP) */}
+             {/* CONTEXT BUTTONS */}
              {view === 'input' && (
                  <button 
                    onClick={resetConfig}
@@ -1046,7 +909,7 @@ NO SUSTITUYEN PLANOS DE INGENIERÍA ESTRUCTURAL NI SIMULACIÓN ACÚSTICA 3D DEL 
         </div>
       </header>
 
-      {/* MOBILE MENU OVERLAY */}
+      {/* MOBILE MENU */}
       {mobileMenuOpen && (
         <div className="fixed inset-0 z-[45] bg-slate-950/95 backdrop-blur-xl pt-24 px-6 md:hidden flex flex-col gap-6 animate-in slide-in-from-top-10 duration-300">
             <button 
@@ -1100,7 +963,6 @@ NO SUSTITUYEN PLANOS DE INGENIERÍA ESTRUCTURAL NI SIMULACIÓN ACÚSTICA 3D DEL 
                     setActiveTab={setActiveTab} 
                     onOpenHelp={openHelp}
                 />
-                {/* RT60 ROOM ACOUSTICS INPUT - Show only if Indoor */}
                 {state.venueType === 'indoor' && activeTab === Tab.VENUE && (
                     <div className="mt-8 border-t border-white/5 pt-6 animate-in fade-in">
                         <div className="flex items-center gap-2 text-purple-400 font-bold uppercase text-xs tracking-widest mb-4">
@@ -1118,147 +980,26 @@ NO SUSTITUYEN PLANOS DE INGENIERÍA ESTRUCTURAL NI SIMULACIÓN ACÚSTICA 3D DEL 
                             <div className="space-y-2">
                                 <label className="text-[10px] text-slate-500 uppercase font-bold">Paredes</label>
                                 <StyledSelect value={state.roomDimensions?.wallMaterial} onChange={(e) => updateRoom({wallMaterial: e.target.value as any})}>
-                                    <option value="concrete">Concreto</option>
-                                    <option value="brick">Ladrillo</option>
-                                    <option value="drywall">Drywall / Pladur</option>
-                                    <option value="wood">Madera</option>
-                                    <option value="curtain">Cortinaje Pesado</option>
+                                    <option value="concrete" className="bg-slate-900 text-slate-200">Concreto</option>
+                                    <option value="brick" className="bg-slate-900 text-slate-200">Ladrillo</option>
+                                    <option value="drywall" className="bg-slate-900 text-slate-200">Drywall / Pladur</option>
+                                    <option value="wood" className="bg-slate-900 text-slate-200">Madera</option>
+                                    <option value="curtain" className="bg-slate-900 text-slate-200">Cortinaje Pesado</option>
                                 </StyledSelect>
                             </div>
                             <div className="space-y-2">
                                 <label className="text-[10px] text-slate-500 uppercase font-bold">Techo</label>
                                 <StyledSelect value={state.roomDimensions?.ceilingMaterial} onChange={(e) => updateRoom({ceilingMaterial: e.target.value as any})}>
-                                    <option value="concrete">Concreto</option>
-                                    <option value="acoustic_tile">Cielo Acústico</option>
-                                    <option value="metal">Metal / Estructura</option>
-                                    <option value="wood">Madera</option>
+                                    <option value="concrete" className="bg-slate-900 text-slate-200">Concreto</option>
+                                    <option value="acoustic_tile" className="bg-slate-900 text-slate-200">Cielo Acústico</option>
+                                    <option value="metal" className="bg-slate-900 text-slate-200">Metal / Estructura</option>
+                                    <option value="wood" className="bg-slate-900 text-slate-200">Madera</option>
                                 </StyledSelect>
                             </div>
                         </div>
                     </div>
                 )}
               </div>
-            </AccordionSection>
-
-            {/* 2. Infrastructure & Safety (NEW) */}
-            <AccordionSection
-                id="infra"
-                title="Infraestructura, Red y Seguridad"
-                subTitle="Rigging, Electricidad y Dante/AVB"
-                icon={<ShieldCheck size={24} />}
-                isOpen={openSections.includes('infra')}
-                onToggle={() => toggleSection('infra')}
-                onOpenHelp={() => openHelp('RES_WEIGHT')} // Reusing weight help for now
-            >
-                <div className="space-y-8">
-                    {/* Power Section */}
-                    <div className="bg-slate-900/50 rounded-2xl p-4 md:p-6 border border-yellow-500/20">
-                         <div className="flex items-center gap-3 mb-6 border-b border-white/5 pb-3">
-                             <div className="p-2 bg-yellow-500/20 rounded-lg text-yellow-400"><Zap size={18}/></div>
-                             <div>
-                                 <h4 className="text-sm font-bold uppercase text-white tracking-widest">Energía y Factor de Potencia</h4>
-                             </div>
-                         </div>
-                         <div className="grid grid-cols-1 md:grid-cols-3 gap-6 md:gap-8">
-                             <InputGroup label="Voltaje (V)">
-                                 <StyledSelect value={state.powerVoltage} onChange={(e) => updateState({ powerVoltage: parseInt(e.target.value) })}>
-                                     <option value="110">110V - 120V (US/MX)</option>
-                                     <option value="220">220V (EU/LatAm)</option>
-                                     <option value="230">230V (UK)</option>
-                                     <option value="240">240V (AU)</option>
-                                 </StyledSelect>
-                             </InputGroup>
-                             <InputGroup label="Fases">
-                                 <StyledSelect value={state.powerPhase} onChange={(e) => updateState({ powerPhase: e.target.value as any })}>
-                                     <option value="single">Monofásica (Single Phase)</option>
-                                     <option value="three">Trifásica (3-Phase)</option>
-                                 </StyledSelect>
-                             </InputGroup>
-                             <InputGroup label="Topología Amp (PFC)">
-                                 <StyledSelect value={state.ampTopology} onChange={(e) => updateState({ ampTopology: e.target.value as any })}>
-                                     <option value="modern_pfc">Modern Class D (PFC 0.95)</option>
-                                     <option value="legacy_ab">Legacy Class AB (PFC 0.7)</option>
-                                 </StyledSelect>
-                             </InputGroup>
-                         </div>
-                         <div className="mt-4 pt-4 border-t border-white/5">
-                                 <label className={`flex items-center gap-3 cursor-pointer border p-3 rounded-xl w-full transition-all ${state.powerGroundCheck ? 'bg-emerald-500/10 border-emerald-500/30' : 'bg-red-500/10 border-red-500/30'}`}>
-                                     <div className={`w-5 h-5 rounded border flex items-center justify-center ${state.powerGroundCheck ? 'bg-emerald-500 border-emerald-500 text-black' : 'border-red-400'}`}>
-                                         {state.powerGroundCheck && <CheckSquare size={14}/>}
-                                     </div>
-                                     <input type="checkbox" checked={state.powerGroundCheck} onChange={(e) => updateState({ powerGroundCheck: e.target.checked })} className="hidden" />
-                                     <span className={`text-xs font-bold uppercase ${state.powerGroundCheck ? 'text-emerald-400' : 'text-red-400'}`}>Tierra Física Verificada</span>
-                                 </label>
-                         </div>
-                    </div>
-
-                    {/* Network Audio Section */}
-                     <div className="bg-slate-900/50 rounded-2xl p-4 md:p-6 border border-cyan-500/20">
-                         <div className="flex items-center gap-3 mb-6 border-b border-white/5 pb-3">
-                             <div className="p-2 bg-cyan-500/20 rounded-lg text-cyan-400"><Network size={18}/></div>
-                             <div>
-                                 <h4 className="text-sm font-bold uppercase text-white tracking-widest">Red Digital Audio</h4>
-                                 <p className="text-[10px] text-slate-500">Ancho de banda para Dante / AVB</p>
-                             </div>
-                         </div>
-                         <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-                             <InputGroup label="Protocolo">
-                                 <StyledSelect value={state.networkConfig?.protocol} onChange={(e) => updateNetwork({protocol: e.target.value as any})}>
-                                     <option value="dante">Dante</option>
-                                     <option value="avb">AVB / Milan</option>
-                                 </StyledSelect>
-                             </InputGroup>
-                             <InputGroup label="Sample Rate">
-                                 <StyledSelect value={state.networkConfig?.sampleRate} onChange={(e) => updateNetwork({sampleRate: parseInt(e.target.value) as any})}>
-                                     <option value="48000">48 kHz</option>
-                                     <option value="96000">96 kHz</option>
-                                 </StyledSelect>
-                             </InputGroup>
-                             <InputGroup label="Bit Depth">
-                                 <StyledSelect value={state.networkConfig?.bitDepth} onChange={(e) => updateNetwork({bitDepth: parseInt(e.target.value) as any})}>
-                                     <option value="24">24-bit</option>
-                                     <option value="32">32-bit Float</option>
-                                 </StyledSelect>
-                             </InputGroup>
-                             <InputGroup label="Canales Totales">
-                                 <StyledInput type="number" value={state.networkConfig?.channelCount} onChange={(e) => updateNetwork({channelCount: parseInt(e.target.value)})} />
-                             </InputGroup>
-                         </div>
-                    </div>
-
-                    {/* Rigging Section */}
-                    <div className="bg-slate-900/50 rounded-2xl p-4 md:p-6 border border-red-500/20">
-                         <div className="flex items-center gap-3 mb-6 border-b border-white/5 pb-3">
-                             <div className="p-2 bg-red-500/20 rounded-lg text-red-400"><Activity size={18}/></div>
-                             <div>
-                                 <h4 className="text-sm font-bold uppercase text-white tracking-widest">Rigging y Carga</h4>
-                                 <p className="text-[10px] text-slate-500">Límites estructurales del recinto</p>
-                             </div>
-                         </div>
-                         <div className="grid grid-cols-1 md:grid-cols-2 gap-6 md:gap-8">
-                             <InputGroup label="Capacidad Máx. por Punto (SWL)">
-                                 <div className="relative">
-                                    <StyledInput type="number" value={state.riggingCapPerPoint} onChange={(e) => updateState({ riggingCapPerPoint: parseFloat(e.target.value) })} />
-                                    <span className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-500 text-xs font-bold">kg</span>
-                                 </div>
-                                 <div className="text-[10px] text-slate-500 mt-1">Dato provisto por el Venue/Rigger.</div>
-                             </InputGroup>
-                             <InputGroup label="Motores por Array (Main)">
-                                  <div className="flex gap-4 mt-1">
-                                      {[1, 2].map(num => (
-                                          <button 
-                                            key={num}
-                                            onClick={() => updateState({ riggingPointsPerArray: num as 1|2 })}
-                                            className={`flex-1 py-3 rounded-xl border text-xs font-bold transition-all ${state.riggingPointsPerArray === num ? 'bg-cyan-500 text-white border-cyan-500' : 'bg-black/20 border-white/10 text-slate-500 hover:bg-white/5'}`}
-                                          >
-                                              {num} Motor{num > 1 ? 'es' : ''}
-                                          </button>
-                                      ))}
-                                  </div>
-                             </InputGroup>
-                         </div>
-                    </div>
-                </div>
             </AccordionSection>
 
             {/* 2. Main System */}
@@ -1279,13 +1020,12 @@ NO SUSTITUYEN PLANOS DE INGENIERÍA ESTRUCTURAL NI SIMULACIÓN ACÚSTICA 3D DEL 
                        <option value="mono" className="bg-slate-900 text-slate-200">Mono / Center Array</option>
                      </StyledSelect>
                    </InputGroup>
-                   
                    <InputGroup label="Modelo Main (Top)" icon={<Box size={14}/>}>
                      <StyledSelect value={state.paModel} onChange={(e) => updateState({ paModel: e.target.value })}>
                       {Object.keys(SPEAKER_MODELS).map(brand => (
                         <optgroup label={brand} key={brand} className="bg-slate-900 text-slate-400 font-bold">
                           {SPEAKER_MODELS[brand].filter(m => m.category === 'top').map(m => (
-                             <option key={m.name} value={`${brand} ${m.name}`} className="text-slate-200 font-normal">{m.name}</option>
+                             <option key={m.name} value={`${brand} ${m.name}`} className="bg-slate-900 text-slate-200 font-normal">{m.name}</option>
                           ))}
                         </optgroup>
                       ))}
@@ -1305,7 +1045,6 @@ NO SUSTITUYEN PLANOS DE INGENIERÍA ESTRUCTURAL NI SIMULACIÓN ACÚSTICA 3D DEL 
                    </InputGroup>
                 </div>
 
-                {/* Subwoofer Section */}
                 <div className="p-4 md:p-6 bg-slate-900/50 border border-purple-500/20 rounded-2xl backdrop-blur-sm">
                   <div className="flex items-center gap-3 mb-6 border-b border-white/5 pb-2">
                      <div className="p-2 bg-purple-500/20 rounded-lg text-purple-400"><Speaker size={16}/></div>
@@ -1318,7 +1057,7 @@ NO SUSTITUYEN PLANOS DE INGENIERÍA ESTRUCTURAL NI SIMULACIÓN ACÚSTICA 3D DEL 
                           {Object.keys(SPEAKER_MODELS).map(brand => (
                             <optgroup label={brand} key={brand} className="bg-slate-900 text-slate-400 font-bold">
                               {SPEAKER_MODELS[brand].filter(m => m.category === 'sub').map(m => (
-                                 <option key={m.name} value={`${brand} ${m.name}`} className="text-slate-200 font-normal">{m.name}</option>
+                                 <option key={m.name} value={`${brand} ${m.name}`} className="bg-slate-900 text-slate-200 font-normal">{m.name}</option>
                               ))}
                             </optgroup>
                           ))}
@@ -1327,9 +1066,9 @@ NO SUSTITUYEN PLANOS DE INGENIERÍA ESTRUCTURAL NI SIMULACIÓN ACÚSTICA 3D DEL 
                      </div>
                      <InputGroup label="Topología / Modo">
                          <StyledSelect value={state.subArrayMode} onChange={(e) => updateState({ subArrayMode: e.target.value as any })}>
-                             <option value="omni">Omnidireccional (Estándar)</option>
-                             <option value="cardioid">Cardioide Invertido (CSA)</option>
-                             <option value="end-fire">End-Fire Line</option>
+                             <option value="omni" className="bg-slate-900 text-slate-200">Omnidireccional (Estándar)</option>
+                             <option value="cardioid" className="bg-slate-900 text-slate-200">Cardioide Invertido (CSA)</option>
+                             <option value="end-fire" className="bg-slate-900 text-slate-200">End-Fire Line</option>
                          </StyledSelect>
                      </InputGroup>
                      <InputGroup label="Cantidad Total Subs">
@@ -1352,7 +1091,6 @@ NO SUSTITUYEN PLANOS DE INGENIERÍA ESTRUCTURAL NI SIMULACIÓN ACÚSTICA 3D DEL 
                     placeholder="e.g. 0, 1, 2, 3, 4.5, 6..."
                     className={splayMismatch ? "!border-red-500/50 !focus:border-red-500" : ""}
                   />
-                  {/* PRO: Auto Splay Buttons */}
                   <div className="flex flex-wrap items-center gap-2 mt-2">
                      <span className="text-[10px] text-slate-500 font-bold uppercase tracking-wider">Presets Rápidos:</span>
                      <button onClick={() => applySplayPreset('Linear')} className="text-[10px] bg-white/5 hover:bg-white/10 border border-white/10 px-2 py-1 rounded text-slate-400 hover:text-white transition-colors">0° (Tiro Largo)</button>
@@ -1361,6 +1099,132 @@ NO SUSTITUYEN PLANOS DE INGENIERÍA ESTRUCTURAL NI SIMULACIÓN ACÚSTICA 3D DEL 
                   </div>
                 </InputGroup>
               </div>
+            </AccordionSection>
+
+            {/* NEW: CONTROL FOH & DRIVE */}
+            <AccordionSection
+                id="control"
+                title="Control FOH & Drive"
+                subTitle="Especificaciones de Consola y Proceso"
+                icon={<Sliders size={24} />}
+                isOpen={openSections.includes('control')}
+                onToggle={() => toggleSection('control')}
+                onOpenHelp={() => openHelp('FOH_DETAILS')} 
+            >
+                <div className="space-y-8">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <InputGroup label="Consola FOH Preferida" icon={<Sliders size={14} />}>
+                            <div className="flex gap-4">
+                                <div className="flex-none w-20">
+                                    <StyledInput 
+                                        type="number" 
+                                        min="1" 
+                                        value={state.fohConfig?.consoleQuantity} 
+                                        onChange={(e) => updateFoh({ consoleQuantity: parseInt(e.target.value) || 1 })}
+                                        className="text-center !px-2"
+                                    />
+                                </div>
+                                <div className="flex-1">
+                                    <StyledSelect 
+                                        value={state.fohConfig?.consoleModel} 
+                                        onChange={(e) => updateFoh({ consoleModel: e.target.value })}
+                                    >
+                                        <option value="" className="bg-slate-900 text-slate-500">Seleccionar Consola...</option>
+                                        
+                                        {/* A. PROSUMER */}
+                                        <optgroup label="Prosumer / Small Format" className="bg-slate-900 text-slate-400">
+                                            <option value="PreSonus StudioLive 64S" className="bg-slate-900 text-slate-200">PreSonus StudioLive 64S</option>
+                                            <option value="PreSonus StudioLive 32S" className="bg-slate-900 text-slate-200">PreSonus StudioLive 32S</option>
+                                            <option value="QSC TouchMix-30 Pro" className="bg-slate-900 text-slate-200">QSC TouchMix-30 Pro</option>
+                                            <option value="Mackie DL32S" className="bg-slate-900 text-slate-200">Mackie DL32S</option>
+                                            <option value="Yamaha TF5" className="bg-slate-900 text-slate-200">Yamaha TF5</option>
+                                            <option value="Yamaha DM3-D" className="bg-slate-900 text-slate-200">Yamaha DM3-D</option>
+                                            <option value="Allen & Heath SQ-5" className="bg-slate-900 text-slate-200">Allen & Heath SQ-5</option>
+                                            <option value="Allen & Heath SQ-7" className="bg-slate-900 text-slate-200">Allen & Heath SQ-7</option>
+                                            <option value="Behringer X32" className="bg-slate-900 text-slate-200">Behringer X32</option>
+                                            <option value="Behringer WING" className="bg-slate-900 text-slate-200">Behringer WING</option>
+                                            <option value="Midas M32 LIVE" className="bg-slate-900 text-slate-200">Midas M32 LIVE</option>
+                                        </optgroup>
+
+                                        {/* B. RENTAL / STANDARD */}
+                                        <optgroup label="Rental / Professional Standard" className="bg-slate-900 text-slate-400">
+                                            <option value="Allen & Heath dLive S7000" className="bg-slate-900 text-slate-200">A&H dLive S7000</option>
+                                            <option value="Allen & Heath dLive C3500" className="bg-slate-900 text-slate-200">A&H dLive C3500</option>
+                                            <option value="Allen & Heath Avantis" className="bg-slate-900 text-slate-200">A&H Avantis</option>
+                                            <option value="Yamaha CL5" className="bg-slate-900 text-slate-200">Yamaha CL5</option>
+                                            <option value="Yamaha QL5" className="bg-slate-900 text-slate-200">Yamaha QL5</option>
+                                            <option value="Midas PRO2" className="bg-slate-900 text-slate-200">Midas PRO2</option>
+                                            <option value="DiGiCo SD12" className="bg-slate-900 text-slate-200">DiGiCo SD12</option>
+                                            <option value="DiGiCo SD10" className="bg-slate-900 text-slate-200">DiGiCo SD10</option>
+                                        </optgroup>
+
+                                        {/* C. HIGH-END */}
+                                        <optgroup label="High-End / Touring" className="bg-slate-900 text-slate-400">
+                                            <option value="DiGiCo SD7 Quantum" className="bg-slate-900 text-slate-200">DiGiCo SD7 Quantum</option>
+                                            <option value="DiGiCo Quantum 338" className="bg-slate-900 text-slate-200">DiGiCo Quantum 338</option>
+                                            <option value="DiGiCo Quantum 852" className="bg-slate-900 text-slate-200">DiGiCo Quantum 852</option>
+                                            <option value="Avid S6L-48D" className="bg-slate-900 text-slate-200">Avid S6L-48D</option>
+                                            <option value="Avid S6L-24C" className="bg-slate-900 text-slate-200">Avid S6L-24C</option>
+                                            <option value="Yamaha Rivage PM10" className="bg-slate-900 text-slate-200">Yamaha Rivage PM10</option>
+                                            <option value="Yamaha Rivage PM7" className="bg-slate-900 text-slate-200">Yamaha Rivage PM7</option>
+                                            <option value="SSL Live L650" className="bg-slate-900 text-slate-200">SSL Live L650</option>
+                                            <option value="Midas Heritage D" className="bg-slate-900 text-slate-200">Midas Heritage D (HD96)</option>
+                                        </optgroup>
+                                    </StyledSelect>
+                                </div>
+                            </div>
+                        </InputGroup>
+
+                        <InputGroup label="Drive Processor" icon={<Cpu size={14} />}>
+                            <StyledSelect 
+                                value={state.fohConfig?.driveProcessor} 
+                                onChange={(e) => updateFoh({ driveProcessor: e.target.value })}
+                            >
+                                <option value="Lake LM44" className="bg-slate-900 text-slate-200">Lake LM44/26</option>
+                                <option value="Meyer Galaxy 816" className="bg-slate-900 text-slate-200">Meyer Galaxy 816</option>
+                                <option value="Outline Newton" className="bg-slate-900 text-slate-200">Outline Newton</option>
+                                <option value="DirectAudio.MP" className="bg-slate-900 text-slate-200">Prodigy.MP</option>
+                                <option value="Internal Console Matrix" className="bg-slate-900 text-slate-200">Internal Matrix (Consola)</option>
+                            </StyledSelect>
+                        </InputGroup>
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <InputGroup label="Modo de Operación" icon={<LayoutTemplate size={14} />}>
+                            <StyledSelect 
+                                value={state.fohConfig?.consoleMode} 
+                                onChange={(e) => updateFoh({ consoleMode: e.target.value as any })}
+                            >
+                                <option value="Main Only" className="bg-slate-900 text-slate-200">Main Only (Solo FOH)</option>
+                                <option value="Main + Backup" className="bg-slate-900 text-slate-200">Main + Backup (Redundante)</option>
+                                <option value="FOH + Monitors" className="bg-slate-900 text-slate-200">FOH + Monitores (Separados)</option>
+                                <option value="Split (A/B)" className="bg-slate-900 text-slate-200">Split A/B (Festivales)</option>
+                                <option value="Broadcast Feed" className="bg-slate-900 text-slate-200">Broadcast Feed</option>
+                            </StyledSelect>
+                        </InputGroup>
+
+                        <InputGroup label="Transporte / Snake" icon={<Cable size={14} />}>
+                            <StyledSelect 
+                                value={state.fohConfig?.snakeType} 
+                                onChange={(e) => updateFoh({ snakeType: e.target.value as any })}
+                            >
+                                <option value="digital_fiber" className="bg-slate-900 text-slate-200">Fibra Óptica (Optocore/Redundante)</option>
+                                <option value="digital_cat6" className="bg-slate-900 text-slate-200">Digital CAT6 (Dante/AES50)</option>
+                                <option value="analog_copper" className="bg-slate-900 text-slate-200">Analógico (Cobre Multipin)</option>
+                                <option value="mixed" className="bg-slate-900 text-slate-200">Híbrido (Digital + Analog Backup)</option>
+                            </StyledSelect>
+                        </InputGroup>
+                    </div>
+                    
+                    <InputGroup label="Infraestructura FOH">
+                        <StyledInput 
+                            type="text" 
+                            value={state.fohConfig?.fohInfrastructure} 
+                            onChange={(e) => updateFoh({ fohInfrastructure: e.target.value })}
+                            placeholder="Ej: Riser 4x3m, Carpa 4x4, EasyUp..."
+                        />
+                    </InputGroup>
+                </div>
             </AccordionSection>
 
             {/* 3. Targets */}
@@ -1385,9 +1249,9 @@ NO SUSTITUYEN PLANOS DE INGENIERÍA ESTRUCTURAL NI SIMULACIÓN ACÚSTICA 3D DEL 
                        </InputGroup>
                        <InputGroup label="Tipo Filtro DSP">
                           <StyledSelect value={state.crossoverFilterType} onChange={e => updateState({crossoverFilterType: e.target.value as any})}>
-                              <option value="LR24">L-R 24dB/oct (Std)</option>
-                              <option value="BW24">Butterworth 24dB</option>
-                              <option value="BW12">Butterworth 12dB</option>
+                              <option value="LR24" className="bg-slate-900 text-slate-200">L-R 24dB/oct (Std)</option>
+                              <option value="BW24" className="bg-slate-900 text-slate-200">Butterworth 24dB</option>
+                              <option value="BW12" className="bg-slate-900 text-slate-200">Butterworth 12dB</option>
                           </StyledSelect>
                        </InputGroup>
                    </div>
@@ -1413,6 +1277,7 @@ NO SUSTITUYEN PLANOS DE INGENIERÍA ESTRUCTURAL NI SIMULACIÓN ACÚSTICA 3D DEL 
               onToggle={() => toggleSection('delays')}
               onOpenHelp={() => openHelp('DELAY_THEORY')}
             >
+              {/* Existing Delay Tower UI */}
               <div className="space-y-6">
                 <div className="flex justify-between items-center mb-6 border-b border-white/5 pb-4">
                    <h4 className="text-xs font-bold uppercase text-slate-500 tracking-widest">Inventario de Torres {state.mainPASetup === 'stereo' ? '(L/R)' : ''}</h4>
@@ -1457,7 +1322,7 @@ NO SUSTITUYEN PLANOS DE INGENIERÍA ESTRUCTURAL NI SIMULACIÓN ACÚSTICA 3D DEL 
                                {Object.keys(SPEAKER_MODELS).map(brand => (
                                   <optgroup label={brand} key={brand} className="bg-slate-900 text-slate-400">
                                     {SPEAKER_MODELS[brand].filter(m => m.category === 'top').map(m => (
-                                      <option key={m.name} value={`${brand} ${m.name}`} className="text-slate-200">{m.name}</option>
+                                      <option key={m.name} value={`${brand} ${m.name}`} className="bg-slate-900 text-slate-200">{m.name}</option>
                                     ))}
                                   </optgroup>
                                 ))}
@@ -1479,7 +1344,168 @@ NO SUSTITUYEN PLANOS DE INGENIERÍA ESTRUCTURAL NI SIMULACIÓN ACÚSTICA 3D DEL 
               </div>
             </AccordionSection>
 
-            {/* Calculate Action - Responsive Button Size */}
+            {/* 5. Infrastructure (Already present - No changes) */}
+            <AccordionSection
+                id="infra"
+                title="Infraestructura, Red y Seguridad"
+                subTitle="Rigging, Electricidad y Dante/AVB"
+                icon={<ShieldCheck size={24} />}
+                isOpen={openSections.includes('infra')}
+                onToggle={() => toggleSection('infra')}
+                onOpenHelp={() => openHelp('RES_WEIGHT')} 
+            >
+                <div className="space-y-8">
+                    {/* Power Section */}
+                    <div className="bg-slate-900/50 rounded-2xl p-4 md:p-6 border border-yellow-500/20">
+                         <div className="flex items-center justify-between mb-6 border-b border-white/5 pb-3">
+                             <div className="flex items-center gap-3">
+                                 <div className="p-2 bg-yellow-500/20 rounded-lg text-yellow-400"><Zap size={18}/></div>
+                                 <div>
+                                     <h4 className="text-sm font-bold uppercase text-white tracking-widest">Energía y Factor de Potencia</h4>
+                                 </div>
+                             </div>
+                             <HelpTrigger topic="INFRA_POWER" onOpen={openHelp} />
+                         </div>
+                         <div className="grid grid-cols-1 md:grid-cols-3 gap-6 md:gap-8">
+                             <InputGroup label="Voltaje de Amplificación (V)">
+                                 <StyledSelect value={state.powerVoltage} onChange={(e) => updateState({ powerVoltage: parseInt(e.target.value) })}>
+                                     <optgroup label="US / Japan" className="bg-slate-900 text-slate-400">
+                                         <option value="110" className="bg-slate-900 text-slate-200">110V (Residencial)</option>
+                                         <option value="120" className="bg-slate-900 text-slate-200">120V (Std US)</option>
+                                         <option value="208" className="bg-slate-900 text-slate-200">208V (Pro Audio 3P)</option>
+                                     </optgroup>
+                                     <optgroup label="Europa / LatAm" className="bg-slate-900 text-slate-400">
+                                         <option value="220" className="bg-slate-900 text-slate-200">220V</option>
+                                         <option value="230" className="bg-slate-900 text-slate-200">230V (Std EU)</option>
+                                         <option value="240" className="bg-slate-900 text-slate-200">240V (UK/AU)</option>
+                                     </optgroup>
+                                 </StyledSelect>
+                             </InputGroup>
+                             <InputGroup label="Fases">
+                                 <StyledSelect value={state.powerPhase} onChange={(e) => updateState({ powerPhase: e.target.value as any })}>
+                                     <option value="single" className="bg-slate-900 text-slate-200">Monofásica (Single Phase)</option>
+                                     <option value="three" className="bg-slate-900 text-slate-200">Trifásica (3-Phase)</option>
+                                 </StyledSelect>
+                             </InputGroup>
+                             <InputGroup label="Topología Amp (PFC)">
+                                 <StyledSelect value={state.ampTopology} onChange={(e) => updateState({ ampTopology: e.target.value as any })}>
+                                     <option value="modern_pfc" className="bg-slate-900 text-slate-200">Modern Class D (PFC 0.95)</option>
+                                     <option value="legacy_ab" className="bg-slate-900 text-slate-200">Legacy Class AB (PFC 0.7)</option>
+                                 </StyledSelect>
+                             </InputGroup>
+                         </div>
+
+                         {/* CABLE GAUGE & LENGTH (New Controls for Damping Factor) */}
+                         <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mt-6 pt-6 border-t border-white/5">
+                             <InputGroup label="Calibre Cable Altavoz (Gauge)">
+                                 <StyledSelect value={state.speakerCableGauge} onChange={(e) => updateState({ speakerCableGauge: parseInt(e.target.value) as any })}>
+                                     <option value="16" className="bg-slate-900 text-slate-200">16 AWG (1.31mm²) - Muy fino</option>
+                                     <option value="14" className="bg-slate-900 text-slate-200">14 AWG (2.08mm²) - Estándar Corto</option>
+                                     <option value="12" className="bg-slate-900 text-slate-200">12 AWG (3.31mm²) - Estándar Pro</option>
+                                     <option value="10" className="bg-slate-900 text-slate-200">10 AWG (5.26mm²) - Heavy Duty</option>
+                                     <option value="8" className="bg-slate-900 text-slate-200">8 AWG (8.36mm²) - Subs / High Power</option>
+                                     <option value="4" className="bg-slate-900 text-slate-200">4 AWG (21.2mm²) - Feeder / Extreme</option>
+                                 </StyledSelect>
+                             </InputGroup>
+                             <InputGroup label={`Longitud Cable a Cajas: ${state.cableLengthMeters || 20}m`}>
+                                 <input 
+                                    type="range" 
+                                    min="5" max="100" step="5"
+                                    value={state.cableLengthMeters || 20}
+                                    onChange={(e) => updateState({ cableLengthMeters: parseInt(e.target.value) })}
+                                    className="w-full h-2 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-yellow-400 mt-3"
+                                 />
+                                 <div className="flex justify-between text-[10px] text-slate-500 mt-1">
+                                     <span>5m (Rack Volado)</span>
+                                     <span>100m (Torres Lejanas)</span>
+                                 </div>
+                             </InputGroup>
+                         </div>
+
+                         <div className="mt-4 pt-4 border-t border-white/5">
+                                 <label className={`flex items-center gap-3 cursor-pointer border p-3 rounded-xl w-full transition-all ${state.powerGroundCheck ? 'bg-emerald-500/10 border-emerald-500/30' : 'bg-red-500/10 border-red-500/30'}`}>
+                                     <div className={`w-5 h-5 rounded border flex items-center justify-center ${state.powerGroundCheck ? 'bg-emerald-500 border-emerald-500 text-black' : 'border-red-400'}`}>
+                                         {state.powerGroundCheck && <CheckSquare size={14}/>}
+                                     </div>
+                                     <input type="checkbox" checked={state.powerGroundCheck} onChange={(e) => updateState({ powerGroundCheck: e.target.checked })} className="hidden" />
+                                     <span className={`text-xs font-bold uppercase ${state.powerGroundCheck ? 'text-emerald-400' : 'text-red-400'}`}>Tierra Física Verificada</span>
+                                 </label>
+                         </div>
+                    </div>
+
+                    {/* Network Audio Section */}
+                     <div className="bg-slate-900/50 rounded-2xl p-4 md:p-6 border border-cyan-500/20">
+                         <div className="flex items-center justify-between mb-6 border-b border-white/5 pb-3">
+                             <div className="flex items-center gap-3">
+                                 <div className="p-2 bg-cyan-500/20 rounded-lg text-cyan-400"><Network size={18}/></div>
+                                 <div>
+                                     <h4 className="text-sm font-bold uppercase text-white tracking-widest">Red Digital Audio</h4>
+                                     <p className="text-[10px] text-slate-500">Ancho de banda para Dante / AVB</p>
+                                 </div>
+                             </div>
+                             <HelpTrigger topic="INFRA_NETWORK" onOpen={openHelp} />
+                         </div>
+                         <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+                             <InputGroup label="Protocolo">
+                                 <StyledSelect value={state.networkConfig?.protocol} onChange={(e) => updateNetwork({protocol: e.target.value as any})}>
+                                     <option value="dante" className="bg-slate-900 text-slate-200">Dante</option>
+                                     <option value="avb" className="bg-slate-900 text-slate-200">AVB / Milan</option>
+                                 </StyledSelect>
+                             </InputGroup>
+                             <InputGroup label="Sample Rate">
+                                 <StyledSelect value={state.networkConfig?.sampleRate} onChange={(e) => updateNetwork({sampleRate: parseInt(e.target.value) as any})}>
+                                     <option value="48000" className="bg-slate-900 text-slate-200">48 kHz</option>
+                                     <option value="96000" className="bg-slate-900 text-slate-200">96 kHz</option>
+                                 </StyledSelect>
+                             </InputGroup>
+                             <InputGroup label="Bit Depth">
+                                 <StyledSelect value={state.networkConfig?.bitDepth} onChange={(e) => updateNetwork({bitDepth: parseInt(e.target.value) as any})}>
+                                     <option value="24" className="bg-slate-900 text-slate-200">24-bit</option>
+                                     <option value="32" className="bg-slate-900 text-slate-200">32-bit Float</option>
+                                 </StyledSelect>
+                             </InputGroup>
+                             <InputGroup label="Canales Totales">
+                                 <StyledInput type="number" value={state.networkConfig?.channelCount} onChange={(e) => updateNetwork({channelCount: parseInt(e.target.value)})} />
+                             </InputGroup>
+                         </div>
+                    </div>
+
+                    {/* Rigging Section */}
+                    <div className="bg-slate-900/50 rounded-2xl p-4 md:p-6 border border-red-500/20">
+                         <div className="flex items-center gap-3 mb-6 border-b border-white/5 pb-3">
+                             <div className="p-2 bg-red-500/20 rounded-lg text-red-400"><Activity size={18}/></div>
+                             <div>
+                                 <h4 className="text-sm font-bold uppercase text-white tracking-widest">Rigging y Carga</h4>
+                                 <p className="text-[10px] text-slate-500">Límites estructurales del recinto</p>
+                             </div>
+                         </div>
+                         <div className="grid grid-cols-1 md:grid-cols-2 gap-6 md:gap-8">
+                             <InputGroup label="Capacidad Máx. por Punto (SWL)">
+                                 <div className="relative">
+                                    <StyledInput type="number" value={state.riggingCapPerPoint} onChange={(e) => updateState({ riggingCapPerPoint: parseFloat(e.target.value) })} />
+                                    <span className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-500 text-xs font-bold">kg</span>
+                                 </div>
+                                 <div className="text-[10px] text-slate-500 mt-1">Dato provisto por el Venue/Rigger.</div>
+                             </InputGroup>
+                             <InputGroup label="Motores por Array (Main)">
+                                  <div className="flex gap-4 mt-1">
+                                      {[1, 2].map(num => (
+                                          <button 
+                                            key={num}
+                                            onClick={() => updateState({ riggingPointsPerArray: num as 1|2 })}
+                                            className={`flex-1 py-3 rounded-xl border text-xs font-bold transition-all ${state.riggingPointsPerArray === num ? 'bg-cyan-500 text-white border-cyan-500' : 'bg-black/20 border-white/10 text-slate-500 hover:bg-white/5'}`}
+                                          >
+                                              {num} Motor{num > 1 ? 'es' : ''}
+                                          </button>
+                                      ))}
+                                  </div>
+                             </InputGroup>
+                         </div>
+                    </div>
+                </div>
+            </AccordionSection>
+
+            {/* Calculate Action */}
             <div className="mt-12 md:mt-20 mb-8 md:mb-12 flex justify-center">
               <button 
                 onClick={calculate}
@@ -1493,11 +1519,11 @@ NO SUSTITUYEN PLANOS DE INGENIERÍA ESTRUCTURAL NI SIMULACIÓN ACÚSTICA 3D DEL 
           </div>
         )}
 
-        {/* --- RESULTS VIEW --- */}
+        {/* ... (Results View Logic from existing file) ... */}
         {view === 'results' && (
           <div className="animate-in slide-in-from-right duration-700">
              
-             {/* Results Header Compact - Optimized Size */}
+             {/* Results Header */}
              <div className="flex flex-col md:flex-row items-center justify-between mb-6 bg-slate-950/40 px-4 md:px-6 py-4 rounded-2xl border border-white/10 backdrop-blur-xl shadow-2xl gap-4">
                 <div className="flex items-center gap-4 w-full md:w-auto">
                   <div className="w-10 h-10 bg-gradient-to-br from-cyan-500 to-blue-600 rounded-lg flex items-center justify-center shadow-[0_0_20px_rgba(6,182,212,0.3)] shrink-0">
@@ -1509,14 +1535,13 @@ NO SUSTITUYEN PLANOS DE INGENIERÍA ESTRUCTURAL NI SIMULACIÓN ACÚSTICA 3D DEL 
                   </div>
                 </div>
                 
-                {/* Consolidated Action Buttons */}
+                {/* Action Buttons */}
                 <div className="flex gap-2 md:gap-3 w-full md:w-auto">
-                   {/* 3D Toggle Button */}
                    <button 
                     onClick={() => setShow3D(!show3D)}
                     className={`flex-1 md:flex-none justify-center px-4 py-2 rounded-lg flex items-center gap-2 transition-all font-bold tracking-wide text-[10px] uppercase border ${show3D ? 'bg-cyan-500 text-black border-cyan-500' : 'bg-black/30 text-cyan-400 border-cyan-500/30 hover:border-cyan-500/50'}`}
                    >
-                     <Cuboid size={14} /> {show3D ? 'Ocultar 3D' : 'Ver 3D'}
+                     <Cuboid size={14} /> {show3D ? 'Ocultar 3D' : '3D'}
                    </button>
 
                    <button 
@@ -1524,7 +1549,7 @@ NO SUSTITUYEN PLANOS DE INGENIERÍA ESTRUCTURAL NI SIMULACIÓN ACÚSTICA 3D DEL 
                       className="flex-1 md:flex-none justify-center flex items-center gap-2 bg-cyan-500/10 hover:bg-cyan-500/20 border border-cyan-500/30 text-cyan-400 px-4 py-2 rounded-lg text-[10px] font-bold uppercase tracking-widest transition-all shadow-[0_0_15px_rgba(6,182,212,0.1)] hover:shadow-[0_0_25px_rgba(6,182,212,0.2)]"
                    >
                       {copied ? <CheckCircle2 size={14} className="text-emerald-400"/> : <ClipboardCopy size={14}/>}
-                      {copied ? 'Copiado' : 'Copiar Texto'}
+                      {copied ? 'Copiado' : 'Copy'}
                    </button>
                    
                    <button 

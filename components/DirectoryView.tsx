@@ -1,5 +1,5 @@
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { X, Search, Mail, Phone, MapPin, Filter, Briefcase, Wrench, ChevronRight, Store, CheckCircle2, Star, ShieldCheck, Zap, Users } from 'lucide-react';
 import { PROVIDERS_DB } from '../constants';
 import { BusinessModel, Specialty } from '../types';
@@ -59,6 +59,74 @@ export const DirectoryView: React.FC<DirectoryViewProps> = ({ onClose }) => {
       default: return 'bg-slate-500/20 text-slate-400';
     }
   };
+
+  // PayPal Integration
+  useEffect(() => {
+    if (showPricing) {
+        const scriptId = 'paypal-sdk-script';
+        
+        const renderButtons = () => {
+            // Standard Button
+            const containerStd = document.getElementById('paypal-button-container-P-1T596709PG339233ENETWSOY');
+            if (containerStd && (window as any).paypal) {
+                containerStd.innerHTML = '';
+                (window as any).paypal.Buttons({
+                    style: {
+                        shape: 'pill',
+                        color: 'gold',
+                        layout: 'vertical',
+                        label: 'subscribe'
+                    },
+                    createSubscription: function(data: any, actions: any) {
+                        return actions.subscription.create({
+                            plan_id: 'P-1T596709PG339233ENETWSOY'
+                        });
+                    },
+                    onApprove: function(data: any, actions: any) {
+                        alert('Suscripción Estándar Exitosa: ' + data.subscriptionID);
+                    }
+                }).render('#paypal-button-container-P-1T596709PG339233ENETWSOY');
+            }
+
+            // Corporate PRO Button
+            const containerCorp = document.getElementById('paypal-button-container-P-40M74619EP649391VNETWU5Q');
+            if (containerCorp && (window as any).paypal) {
+                containerCorp.innerHTML = '';
+                (window as any).paypal.Buttons({
+                    style: {
+                        shape: 'rect',
+                        color: 'gold',
+                        layout: 'vertical',
+                        label: 'subscribe'
+                    },
+                    createSubscription: function(data: any, actions: any) {
+                        return actions.subscription.create({
+                            plan_id: 'P-40M74619EP649391VNETWU5Q'
+                        });
+                    },
+                    onApprove: function(data: any, actions: any) {
+                        alert('Suscripción Corporativa Exitosa: ' + data.subscriptionID);
+                    }
+                }).render('#paypal-button-container-P-40M74619EP649391VNETWU5Q');
+            }
+        };
+
+        if (!document.getElementById(scriptId)) {
+            const script = document.createElement('script');
+            script.id = scriptId;
+            script.src = "https://www.paypal.com/sdk/js?client-id=AcIjfVo6DT8GJ5m1KR2yD_GUrrWdNR5oIkWHgBcY1Id1e6b16vy2hgbClB4nu_NMKUPoYxUsOYOmyRw_&vault=true&intent=subscription";
+            script.setAttribute('data-sdk-integration-source', 'button-factory');
+            script.async = true;
+            script.onload = () => {
+                setTimeout(renderButtons, 500); // Small delay to ensure DOM readiness
+            };
+            document.body.appendChild(script);
+        } else {
+            // If script already exists, wait for modal animation/DOM update
+            setTimeout(renderButtons, 500);
+        }
+    }
+  }, [showPricing]);
 
   return (
     <div className="fixed inset-0 z-[200] bg-[#080112] text-slate-200 overflow-hidden flex flex-col animate-in fade-in duration-300">
@@ -264,100 +332,98 @@ export const DirectoryView: React.FC<DirectoryViewProps> = ({ onClose }) => {
         </div>
       </div>
 
-      {/* PRICING MODAL */}
+      {/* PRICING MODAL (MOBILE OPTIMIZED) */}
       {showPricing && (
-          <div className="fixed inset-0 z-[210] bg-black/90 backdrop-blur-lg flex items-center justify-center p-4 overflow-y-auto">
-              <div className="w-full max-w-5xl bg-slate-950 border border-white/10 rounded-3xl overflow-hidden shadow-2xl animate-in zoom-in duration-300 relative">
-                  <button 
-                    onClick={() => setShowPricing(false)}
-                    className="absolute top-6 right-6 text-slate-500 hover:text-white transition-colors z-10"
-                  >
-                    <X size={24} />
-                  </button>
+          <div className="fixed inset-0 z-[210] bg-black/95 backdrop-blur-lg overflow-y-auto">
+              <div className="flex min-h-full items-center justify-center p-0 md:p-4">
+                  <div className="w-full max-w-5xl bg-slate-950 border-y md:border border-white/10 md:rounded-3xl shadow-2xl relative flex flex-col">
+                      <button 
+                        onClick={() => setShowPricing(false)}
+                        className="absolute top-4 right-4 z-50 p-2 bg-black/50 rounded-full text-slate-400 hover:text-white hover:bg-white/10 transition-all backdrop-blur-md"
+                      >
+                        <X size={24} />
+                      </button>
 
-                  <div className="grid grid-cols-1 lg:grid-cols-5">
-                      
-                      {/* INTRO SIDEBAR */}
-                      <div className="lg:col-span-2 bg-slate-900/50 p-8 lg:p-10 border-b lg:border-b-0 lg:border-r border-white/5 flex flex-col justify-center">
-                          <div className="mb-6">
-                              <div className="w-12 h-12 bg-cyan-500/10 rounded-2xl flex items-center justify-center mb-4 border border-cyan-500/20">
-                                  <Store className="text-cyan-400" size={24} />
-                              </div>
-                              <h2 className="text-2xl lg:text-3xl font-bold text-white tracking-tight mb-2">
-                                  Partner <span className="text-cyan-400">Program</span>
-                              </h2>
-                              <p className="text-sm text-slate-400 leading-relaxed">
-                                  Posiciona tu empresa ante miles de ingenieros, production managers y directores técnicos que usan LiveSync Pro diariamente para tomar decisiones críticas.
-                              </p>
-                          </div>
-                          <div className="space-y-4">
-                              <div className="flex gap-3">
-                                  <div className="mt-1"><Users size={16} className="text-purple-400"/></div>
-                                  <div>
-                                      <h4 className="text-xs font-bold text-white uppercase tracking-wide">Audiencia Calificada</h4>
-                                      <p className="text-[11px] text-slate-500">Llega directo a quien toma la decisión de alquiler y compra.</p>
+                      <div className="grid grid-cols-1 lg:grid-cols-5">
+                          
+                          {/* INTRO SIDEBAR */}
+                          <div className="lg:col-span-2 bg-slate-900/50 p-6 md:p-8 lg:p-10 border-b lg:border-b-0 lg:border-r border-white/5 flex flex-col justify-center relative">
+                              <div className="mb-6 mt-8 md:mt-0">
+                                  <div className="w-12 h-12 bg-cyan-500/10 rounded-2xl flex items-center justify-center mb-4 border border-cyan-500/20">
+                                      <Store className="text-cyan-400" size={24} />
                                   </div>
+                                  <h2 className="text-2xl lg:text-3xl font-bold text-white tracking-tight mb-2">
+                                      Partner <span className="text-cyan-400">Program</span>
+                                  </h2>
+                                  <p className="text-sm text-slate-400 leading-relaxed">
+                                      Posiciona tu empresa ante miles de ingenieros, production managers y directores técnicos que usan LiveSync Pro diariamente para tomar decisiones críticas.
+                                  </p>
                               </div>
-                              <div className="flex gap-3">
-                                  <div className="mt-1"><Zap size={16} className="text-yellow-400"/></div>
-                                  <div>
-                                      <h4 className="text-xs font-bold text-white uppercase tracking-wide">Software Incluido</h4>
-                                      <p className="text-[11px] text-slate-500">Equipa a tu staff con licencias de LiveSync Pro.</p>
-                                  </div>
-                              </div>
-                          </div>
-                      </div>
-
-                      {/* PRICING CARDS */}
-                      <div className="lg:col-span-3 p-6 lg:p-10 bg-black/40">
-                          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 lg:gap-6 h-full items-center">
-                              
-                              {/* STANDARD TIER */}
-                              <div className="bg-slate-900/40 border border-white/5 rounded-2xl p-6 flex flex-col hover:border-white/10 transition-all">
-                                  <div className="mb-4">
-                                      <h3 className="text-sm font-bold text-slate-300 uppercase tracking-widest">Estándar</h3>
-                                      <div className="flex items-baseline gap-1 mt-2">
-                                          <span className="text-2xl font-bold text-white">$199</span>
-                                          <span className="text-xs text-slate-500">/ año</span>
+                              <div className="space-y-4">
+                                  <div className="flex gap-3">
+                                      <div className="mt-1"><Users size={16} className="text-purple-400"/></div>
+                                      <div>
+                                          <h4 className="text-xs font-bold text-white uppercase tracking-wide">Audiencia Calificada</h4>
+                                          <p className="text-[11px] text-slate-500">Llega directo a quien toma la decisión de alquiler y compra.</p>
                                       </div>
-                                      <p className="text-[10px] text-slate-500 mt-1">Para Freelancers y Pymes</p>
                                   </div>
-                                  <ul className="space-y-3 mb-6 flex-1">
-                                      <li className="flex items-center gap-2 text-xs text-slate-300"><CheckCircle2 size={14} className="text-slate-500"/> Ficha de Empresa Básica</li>
-                                      <li className="flex items-center gap-2 text-xs text-slate-300"><CheckCircle2 size={14} className="text-slate-500"/> Búsqueda por Ciudad</li>
-                                      <li className="flex items-center gap-2 text-xs text-slate-300"><CheckCircle2 size={14} className="text-slate-500"/> Contacto Directo (Tel/Mail)</li>
-                                      <li className="flex items-center gap-2 text-xs font-bold text-emerald-400"><Zap size={14} /> BONUS: 1 Licencia Pro</li>
-                                  </ul>
-                                  <a href="mailto:bukoflowpanama@gmail.com?subject=Alta Partner Estándar" className="block w-full py-3 rounded-xl border border-white/10 hover:bg-white/5 text-center text-xs font-bold text-slate-300 uppercase tracking-wider transition-all">
-                                      Solicitar Alta
-                                  </a>
-                              </div>
-
-                              {/* PRO TIER */}
-                              <div className="bg-slate-900/80 border border-cyan-500/30 rounded-2xl p-6 flex flex-col relative shadow-[0_0_30px_rgba(6,182,212,0.1)] transform md:-translate-y-2">
-                                  <div className="absolute top-0 right-0 bg-cyan-500 text-black text-[9px] font-bold px-2 py-1 rounded-bl-lg rounded-tr-lg uppercase">
-                                      Recomendado
-                                  </div>
-                                  <div className="mb-4">
-                                      <h3 className="text-sm font-bold text-cyan-400 uppercase tracking-widest">Corporativo PRO</h3>
-                                      <div className="flex items-baseline gap-1 mt-2">
-                                          <span className="text-3xl font-bold text-white">$499</span>
-                                          <span className="text-xs text-slate-500">/ año</span>
+                                  <div className="flex gap-3">
+                                      <div className="mt-1"><Zap size={16} className="text-yellow-400"/></div>
+                                      <div>
+                                          <h4 className="text-xs font-bold text-white uppercase tracking-wide">Software Incluido</h4>
+                                          <p className="text-[11px] text-slate-500">Equipa a tu staff con licencias de LiveSync Pro.</p>
                                       </div>
-                                      <p className="text-[10px] text-slate-500 mt-1">Máxima Visibilidad & Herramientas</p>
                                   </div>
-                                  <ul className="space-y-3 mb-6 flex-1">
-                                      <li className="flex items-center gap-2 text-xs text-white font-medium"><Star size={14} className="text-yellow-400"/> Posicionamiento TOP</li>
-                                      <li className="flex items-center gap-2 text-xs text-slate-300"><ShieldCheck size={14} className="text-cyan-500"/> Perfil Verificado & Logo</li>
-                                      <li className="flex items-center gap-2 text-xs text-slate-300"><CheckCircle2 size={14} className="text-cyan-500"/> Badges de Especialidad</li>
-                                      <li className="flex items-center gap-2 text-xs text-slate-300"><CheckCircle2 size={14} className="text-cyan-500"/> Link a Website & WhatsApp</li>
-                                      <li className="flex items-center gap-2 text-xs font-bold text-emerald-400"><Zap size={14} /> BONUS: 5 Licencias Pro</li>
-                                  </ul>
-                                  <a href="mailto:bukoflowpanama@gmail.com?subject=Alta Partner Corporativo PRO" className="block w-full py-3 rounded-xl bg-gradient-to-r from-cyan-600 to-cyan-500 hover:from-cyan-500 hover:to-cyan-400 text-center text-xs font-bold text-white uppercase tracking-wider transition-all shadow-lg">
-                                      Convertirse en Partner
-                                  </a>
                               </div>
+                          </div>
 
+                          {/* PRICING CARDS */}
+                          <div className="lg:col-span-3 p-4 md:p-6 lg:p-10 bg-black/40">
+                              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 lg:gap-6 h-full items-start md:items-center">
+                                  
+                                  {/* STANDARD TIER */}
+                                  <div className="bg-slate-900/40 border border-white/5 rounded-2xl p-5 md:p-6 flex flex-col hover:border-white/10 transition-all">
+                                      <div className="mb-4">
+                                          <h3 className="text-sm font-bold text-slate-300 uppercase tracking-widest">Estándar</h3>
+                                          <div className="flex items-baseline gap-1 mt-2">
+                                              <span className="text-2xl font-bold text-white">$199</span>
+                                              <span className="text-xs text-slate-500">/ año</span>
+                                          </div>
+                                          <p className="text-[10px] text-slate-500 mt-1">Para Freelancers y Pymes</p>
+                                      </div>
+                                      <ul className="space-y-3 mb-6 flex-1">
+                                          <li className="flex items-center gap-2 text-xs text-slate-300"><CheckCircle2 size={14} className="text-slate-500"/> Ficha de Empresa Básica</li>
+                                          <li className="flex items-center gap-2 text-xs text-slate-300"><CheckCircle2 size={14} className="text-slate-500"/> Búsqueda por Ciudad</li>
+                                          <li className="flex items-center gap-2 text-xs text-slate-300"><CheckCircle2 size={14} className="text-slate-500"/> Contacto Directo (Tel/Mail)</li>
+                                          <li className="flex items-center gap-2 text-xs font-bold text-emerald-400"><Zap size={14} /> BONUS: 1 Licencia Pro</li>
+                                      </ul>
+                                      <div id="paypal-button-container-P-1T596709PG339233ENETWSOY" className="mt-auto w-full min-h-[50px]"></div>
+                                  </div>
+
+                                  {/* PRO TIER */}
+                                  <div className="bg-slate-900/80 border border-cyan-500/30 rounded-2xl p-5 md:p-6 flex flex-col relative shadow-[0_0_30px_rgba(6,182,212,0.1)] transform md:-translate-y-2 mt-4 md:mt-0">
+                                      <div className="absolute top-0 right-0 bg-cyan-500 text-black text-[9px] font-bold px-2 py-1 rounded-bl-lg rounded-tr-lg uppercase">
+                                          Recomendado
+                                      </div>
+                                      <div className="mb-4">
+                                          <h3 className="text-sm font-bold text-cyan-400 uppercase tracking-widest">Corporativo PRO</h3>
+                                          <div className="flex items-baseline gap-1 mt-2">
+                                              <span className="text-3xl font-bold text-white">$499</span>
+                                              <span className="text-xs text-slate-500">/ año</span>
+                                          </div>
+                                          <p className="text-[10px] text-slate-500 mt-1">Máxima Visibilidad & Herramientas</p>
+                                      </div>
+                                      <ul className="space-y-3 mb-6 flex-1">
+                                          <li className="flex items-center gap-2 text-xs text-white font-medium"><Star size={14} className="text-yellow-400"/> Posicionamiento TOP</li>
+                                          <li className="flex items-center gap-2 text-xs text-slate-300"><ShieldCheck size={14} className="text-cyan-500"/> Perfil Verificado & Logo</li>
+                                          <li className="flex items-center gap-2 text-xs text-slate-300"><CheckCircle2 size={14} className="text-cyan-500"/> Badges de Especialidad</li>
+                                          <li className="flex items-center gap-2 text-xs text-slate-300"><CheckCircle2 size={14} className="text-cyan-500"/> Link a Website & WhatsApp</li>
+                                          <li className="flex items-center gap-2 text-xs font-bold text-emerald-400"><Zap size={14} /> BONUS: 5 Licencias Pro</li>
+                                      </ul>
+                                      <div id="paypal-button-container-P-40M74619EP649391VNETWU5Q" className="mt-auto w-full min-h-[50px]"></div>
+                                  </div>
+
+                              </div>
                           </div>
                       </div>
                   </div>

@@ -11,7 +11,9 @@ export type HelpTopicKey =
   | 'RES_CABLE' | 'RES_WEIGHT'
   // NEW KEYS
   | 'RES_PATCH' | 'RES_NETWORK' | 'RES_POWER_DIST' 
-  | 'RES_REAR_REJECTION' | 'RES_SUB_SPL' | 'RES_ARRAY_MODE' | 'RES_FINGERPRINT';
+  | 'RES_REAR_REJECTION' | 'RES_SUB_SPL' | 'RES_ARRAY_MODE' | 'RES_FINGERPRINT'
+  // USER REQUESTED KEYS
+  | 'FOH_DETAILS' | 'INFRA_POWER' | 'INFRA_NETWORK';
 
 interface HelpContent {
   title: string;
@@ -126,9 +128,8 @@ export const HELP_DB: Record<HelpTopicKey, HelpContent> = {
   RES_WEIGHT: {
     title: "Peso Total (Total Weight)",
     basic: "El peso total aproximado que colgarás del techo o estructura. Incluye altavoces, bumpers (marcos de metal) y cables gordos.",
-    advanced: "Estimación de carga estática para Rigging. Incluye el peso de las cajas (según modelo), Bumpers (Top Grid) y un estimado de cableado (Socapex 2.5mm² + Speaker Cable pesa aprox 0.5kg/m). No incluye carga dinámica de motores en movimiento. Verifique siempre con un ingeniero estructural.",
+    advanced: "Estimación de carga estática para Rigging. Incluye el peso de las cajas (según modelo), Bumpers (Top Grid) y un estimado de cableado (Socapex/Multicore pesa aprox 0.5kg/m). No incluye carga dinámica de motores en movimiento. Verifique siempre con un ingeniero estructural.",
   },
-  // --- NEW TOPICS ---
   RES_PATCH: {
       title: "Patch & Routing Automático",
       basic: "Lista automática que te dice qué caja conectar a qué amplificador. Organiza tu sistema por zonas (Main L, Main R, Subs, Delays).",
@@ -168,6 +169,29 @@ export const HELP_DB: Record<HelpTopicKey, HelpContent> = {
       basic: "Verifica si tu Line Array está bien curvado. Si abres mucho los ángulos, el sonido se rompe (huecos). Si los cierras mucho, se solapa (interferencia).",
       advanced: "Analiza la progresión de splay angles. Detecta 'Broken Line Source' (Splay > Dispersión nominal de la caja) que causa pérdida de HF. Detecta 'Over-Coupling' que causa filtrado de peine. Busca una progresión logarítmica suave (J-Shape) para cobertura uniforme.",
       proTip: "Mantenga los ángulos superiores cerrados (0-1°) para tiro largo y ábralos progresivamente para tiro corto (downfill)."
+  },
+  
+  // --- NEW USER REQUESTED TOPICS ---
+  
+  FOH_DETAILS: {
+      title: "Control FOH & Drive System",
+      basic: "El cerebro del sistema. Define cómo llega la señal desde la mezcla hasta los amplificadores y qué seguridad (redundancia) tienes si algo falla.",
+      advanced: "DRIVE PROCESSOR: Matriz de gestión (Lake/Galaxy) que realiza EQ/Delay global. Actúa como buffer de seguridad entre consolas invitadas y el PA. MODO OPERATIVO: Define la redundancia. 'Main+Backup' usa dos consolas en espejo. 'Split' separa FOH y Monitores. TRANSPORTE: Fibra Óptica es estándar para >100m e inmune a EMI. CAT6 (Ethernet) está limitado a 100m.",
+      proTip: "En festivales, siempre use una consola 'Master' o Drive Rack para recibir a las consolas invitadas. Nunca conecte una consola invitada directo a los amplificadores."
+  },
+
+  INFRA_POWER: {
+      title: "Electricidad y Factor de Potencia",
+      basic: "La calidad de la energía define la calidad del bajo. Cables delgados o voltajes bajos hacen que el sistema suene 'débil' y los amplificadores se calienten.",
+      advanced: "VOLTAJE: 208V/240V es más eficiente que 120V (requiere la mitad de amperaje). PFC (Power Factor Correction): Amplificadores modernos consumen corriente de forma constante (PF > 0.95), reduciendo picos. CABLE GAUGE: Cables largos añaden resistencia (Ohms). Si la resistencia del cable se acerca a la impedancia del altavoz (4Ω), el Damping Factor cae, perdiendo control del cono (bajo 'bofo').",
+      proTip: "Para Subwoofers a más de 30m, use cable 8 AWG o 4 AWG. El 12 AWG estándar causará pérdida de presión (SPL) notable."
+  },
+
+  INFRA_NETWORK: {
+      title: "Protocolos de Red (Dante/AVB)",
+      basic: "Dante y AVB son idiomas digitales. Ambos llevan audio por cable de red, pero no se entienden entre sí. Elige el que usen tus equipos.",
+      advanced: "PROTOCOLO: Dante (Layer 3) usa IP estándar, es flexible pero requiere configuración de switches. AVB/Milan (Layer 2) reserva ancho de banda por hardware, es determinista y robusto pero requiere switches certificados (Avnu). SAMPLE RATE: 96kHz ofrece menos latencia y mejor calidad, pero consume el doble de ancho de banda que 48kHz.",
+      proTip: "Nunca mezcle tráfico de Audio con tráfico de Iluminación (ArtNet) o Wi-Fi público en la misma VLAN. Use switches separados o VLANs estrictas."
   }
 };
 

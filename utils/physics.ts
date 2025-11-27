@@ -1,4 +1,6 @@
 
+
+
 import { FREQUENCIES, GROUND_ABSORPTION, SAFETY_CONSTANTS, CABLE_RESISTANCE_OHMS_PER_M, AMP_DAMPING_FACTOR, MATERIAL_ABSORPTION, DIGITAL_AUDIO } from '../constants';
 import { LogisticsReport, AppState, AcousticAnalysis, SpeakerModel, DriftAnalysis, ArrayCouplingResult, PatchLine } from '../types';
 
@@ -544,10 +546,12 @@ export const generateLogisticsReport = (
   }
 
   // --- ELECTRICAL CABLE ANALYSIS ---
-  const speakerImpedance = 4; 
-  const cableLength = 30; 
+  const speakerImpedance = 4; // Typical load for 2 boxes in parallel
+  // NEW: Use dynamic cable length
+  const cableLength = state.cableLengthMeters || 25; 
+  
   const resistancePerM = CABLE_RESISTANCE_OHMS_PER_M[state.speakerCableGauge];
-  const totalCableResistance = resistancePerM * cableLength * 2; 
+  const totalCableResistance = resistancePerM * cableLength * 2; // Round trip
   
   const voltageDropPct = (totalCableResistance / (totalCableResistance + speakerImpedance)) * 100;
   
