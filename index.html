@@ -123,9 +123,23 @@
     <div id="root"></div>
     
     <script>
+        // --- CONFIGURACIÓN DE LÍNEAS DE FONDO ---
+        // Ajusta aquí la cantidad de líneas para Móvil y Escritorio
+        const CONFIG_LINEAS = {
+            mobile: {
+                capaPrincipal: 5,    // Magenta (Capa principal)
+                capaSecundaria: 5,   // Cyan (Capa secundaria)
+                capaFondo: 50         // Textura de fondo
+            },
+            desktop: {
+                capaPrincipal: 40,    // Magenta
+                capaSecundaria: 40,   // Cyan
+                capaCentral: 80,      // Torbellino central (Solo Desktop)
+                capaFondo: 40         // Textura de fondo
+            }
+        };
+
         // MOBILE PERFORMANCE OPTIMIZATION
-        // We render a lighter version on mobile (fewer lines, no blur filters) to keep FPS high
-        // while still maintaining the visual identity.
         const container = document.getElementById('canvas-container');
         const ns = "http://www.w3.org/2000/svg";
         const svg = document.createElementNS(ns, "svg");
@@ -140,7 +154,6 @@
         const defs = document.createElementNS(ns, "defs");
 
         // --- FILTRO DE BRILLO (GLOW) - DESKTOP ONLY ---
-        // Blur filters are very expensive on mobile GPUs
         if (!isMobile) {
             const filter = document.createElementNS(ns, "filter");
             filter.setAttribute("id", "glow");
@@ -221,12 +234,11 @@
             svg.appendChild(group);
         }
 
-        // --- CONFIGURACIÓN ADAPTATIVA ---
-        // Reduces line count by ~60% on mobile and removes blur filters
+        // --- GENERACIÓN DE MALLAS ---
         
         // 1. CAPA PRINCIPAL (MAGENTA)
         createMesh({
-            lines: isMobile ? 30 : 80, 
+            lines: isMobile ? CONFIG_LINEAS.mobile.capaPrincipal : CONFIG_LINEAS.desktop.capaPrincipal, 
             gradient: "gradMagenta",
             startX: -600, startY: height + 100,
             endX: width + 500, endY: 400,
@@ -242,7 +254,7 @@
 
         // 2. CAPA SECUNDARIA (CYAN)
         createMesh({
-            lines: isMobile ? 25 : 70, 
+            lines: isMobile ? CONFIG_LINEAS.mobile.capaSecundaria : CONFIG_LINEAS.desktop.capaSecundaria, 
             gradient: "gradCyan",
             startX: 100, startY: -200,
             endX: width/2 + 200, endY: height + 200,
@@ -256,10 +268,10 @@
             glow: true
         });
 
-        // 3. TORBELLINO CENTRAL (PURPLE) - Optional on mobile
+        // 3. TORBELLINO CENTRAL (PURPLE) - Solo Desktop por defecto
         if (!isMobile) {
             createMesh({
-                lines: 50,
+                lines: CONFIG_LINEAS.desktop.capaCentral,
                 gradient: "gradPurple",
                 startX: -300, startY: height * 0.7,
                 endX: width + 300, endY: height * 0.3,
@@ -273,9 +285,9 @@
             });
         }
 
-        // 4. TEXTURA DE FONDO - Reduced on mobile
+        // 4. TEXTURA DE FONDO
         createMesh({
-            lines: isMobile ? 15 : 40,
+            lines: isMobile ? CONFIG_LINEAS.mobile.capaFondo : CONFIG_LINEAS.desktop.capaFondo,
             gradient: "gradPurple",
             startX: width, startY: 0,
             endX: 0, endY: height,
