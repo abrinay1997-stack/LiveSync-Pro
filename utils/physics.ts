@@ -1,8 +1,7 @@
 
 
-
 import { FREQUENCIES, GROUND_ABSORPTION, SAFETY_CONSTANTS, CABLE_RESISTANCE_OHMS_PER_M, AMP_DAMPING_FACTOR, MATERIAL_ABSORPTION, DIGITAL_AUDIO } from '../constants';
-import { LogisticsReport, AppState, AcousticAnalysis, SpeakerModel, DriftAnalysis, ArrayCouplingResult, PatchLine } from '../types';
+import { LogisticsReport, AppState, AcousticAnalysis, SpeakerModel, DriftAnalysis, ArrayCouplingResult, PatchLine, FrequencyPoint, ImpulsePoint } from '../types';
 
 const KELVIN_C = 273.15;
 const GAMMA = 1.4;
@@ -310,6 +309,79 @@ export const generatePatchList = (state: AppState, towers: AppState['towers']): 
     return patch;
 };
 
+// --- SIMULATION HELPERS (NEW) ---
+
+const calculateFrequencyResponse = (
+    dist: number,
+    tempK: number,
+    humidity: number,
+    pressure: number
+): FrequencyPoint[] => {
+    // Frequencies to plot (Log scale approx)
+    const points: FrequencyPoint[] = [];
+    const freqs = [31.5, 63, 125, 250, 500, 1000, 2000, 4000, 8000, 10000, 12000, 16000];
+    
+    // Geometric spreading loss (Inverse Square Law - 6dB per doubling)
+    // Relative to 1m
+    const distanceLoss = 20 * Math.log10(dist);
+
+    freqs.forEach(f => {
+        const alpha = attenuationCoefficient(pressure, tempK, humidity, f);
+        const airLoss = alpha * dist;
+        const totalLoss = distanceLoss + airLoss;
+        
+        points.push({
+            freq: f,
+            mainMag: -totalLoss, // Relative dB
+            airLoss: -airLoss,
+            distanceLoss: -distanceLoss
+        });
+    });
+
+    return points;
+};
+
+const calculateImpulseResponse = (
+    mainDist: number,
+    subDist: number, // Physical distance to sub
+    delayTowerDist: number,
+    speedOfSound: number
+): ImpulsePoint[] => {
+    // Generate a simulated IR trace
+    // Time = Distance / Speed
+    const mainTimeMs = (mainDist / speedOfSound) * 1000;
+    const subTimeMs = (subDist / speedOfSound) * 1000;
+    const delayTimeMs = (delayTowerDist / speedOfSound) * 1000;
+
+    // Create a time window around the Main Arrival
+    const points: ImpulsePoint[] = [];
+    const windowStart = Math.min(mainTimeMs, subTimeMs) - 10;
+    const windowEnd = Math.max(mainTimeMs, subTimeMs, delayTimeMs) + 20;
+    
+    // Helper to generate a Gaussian Pulse
+    const gaussian = (t: number, peakTime: number, width: number) => {
+        return Math.exp(-Math.pow(t - peakTime, 2) / (2 * Math.pow(width, 2)));
+    };
+
+    for (let t = windowStart; t <= windowEnd; t += 0.5) {
+        // Main is usually tighter (HF content)
+        const mainE = gaussian(t, mainTimeMs, 0.5);
+        // Subs are wider (LF content, slower transient)
+        const subE = gaussian(t, subTimeMs, 1.5);
+        // Delay similar to main
+        const delayE = delayTowerDist > 0 ? gaussian(t, delayTimeMs, 0.5) : 0;
+
+        points.push({
+            timeMs: parseFloat(t.toFixed(1)),
+            mainEnergy: parseFloat(mainE.toFixed(3)),
+            subEnergy: parseFloat(subE.toFixed(3)),
+            delayEnergy: parseFloat(delayE.toFixed(3))
+        });
+    }
+    
+    return points;
+};
+
 
 // --- Advanced Acoustic Analysis ---
 
@@ -435,6 +507,34 @@ export const calculateAcousticAnalysis = (
 
   // --- NEW: ARRAY FINGERPRINT ---
   const arrayCoupling = analyzeArrayCoupling(state.splayAngles, state.paBoxCount, paModelData.verticalDispersion);
+  
+  // --- NEW: ADVANCED SIMULATIONS ---
+  // Calculate physics for atm loss
+  const tempK = state.temperature + KELVIN_C;
+  const pressureKPa = 101.325 * Math.pow(1 - 2.25577e-5 * state.altitude, 5.25588);
+  const frequencyResponse = calculateFrequencyResponse(state.targetDistance, tempK, state.humidity, pressureKPa);
+
+  // Calculate Impulse Response
+  // Calculate Slant distances
+  // Reused hs, hr, d from above to avoid block-scoped variable redeclaration error
+  
+  const mainSlant = Math.sqrt(Math.pow(d, 2) + Math.pow(hs - hr, 2));
+  
+  // Sub Slant (Assume Subs on ground at 0.5m height)
+  // Sub physical distance offset is state.subDistance
+  // Effectively the sub is at x = state.subDistance (if positive, it's closer/further? usually offset from stage lip)
+  // Let's assume state.subDistance is the physical distance FROM the main array plane.
+  const subSlant = Math.sqrt(Math.pow(d + state.subDistance, 2) + Math.pow(0.5 - hr, 2));
+
+  // Delay Tower Slant
+  let delaySlant = 0;
+  if (state.towers.length > 0) {
+      const t = state.towers[0];
+      const hM = t.distanceUnit === 'ft' ? t.distance * 0.3048 : t.distance;
+      delaySlant = Math.sqrt(Math.pow(hM, 2) + Math.pow(t.height || 0, 2));
+  }
+
+  const impulseResponse = calculateImpulseResponse(mainSlant, subSlant, delaySlant, speedOfSound);
 
   return {
     maxTheoreticalSPL,
@@ -450,7 +550,9 @@ export const calculateAcousticAnalysis = (
     rt60,
     criticalDistance,
     phaseShiftAtXover,
-    arrayCoupling // New Property
+    arrayCoupling,
+    frequencyResponse, // NEW
+    impulseResponse    // NEW
   };
 };
 

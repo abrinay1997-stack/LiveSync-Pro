@@ -112,6 +112,20 @@ export interface ArrayCouplingResult {
     recommendation: string;
 }
 
+export interface FrequencyPoint {
+    freq: number;
+    mainMag: number; // dB at target
+    airLoss: number; // dB lost to air
+    distanceLoss: number; // dB lost to distance
+}
+
+export interface ImpulsePoint {
+    timeMs: number;
+    mainEnergy: number;
+    subEnergy: number;
+    delayEnergy: number; // For the first delay tower
+}
+
 export interface AcousticAnalysis {
   maxTheoreticalSPL: number;
   maxSubSPL: number;
@@ -141,6 +155,10 @@ export interface AcousticAnalysis {
   
   // New Array Fingerprint
   arrayCoupling: ArrayCouplingResult | null;
+  
+  // NEW: Advanced Smaart-like Data
+  frequencyResponse: FrequencyPoint[];
+  impulseResponse: ImpulsePoint[];
 }
 
 export interface PatchLine {

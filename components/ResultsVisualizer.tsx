@@ -1,9 +1,8 @@
 
-
-import React from 'react';
+import React, { useState } from 'react';
 import { CalculationResult, AppState } from '../types';
-import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts';
-import { FileText, Zap, Anchor, AlignLeft, Waves, Moon, ArrowRight, Speaker, Scale, ShieldAlert, GitMerge, Network, Home, Layers, List } from 'lucide-react';
+import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, AreaChart, Area, ReferenceLine } from 'recharts';
+import { FileText, Zap, Anchor, AlignLeft, Waves, Moon, ArrowRight, Speaker, Scale, ShieldAlert, GitMerge, Network, Home, Layers, List, Activity, Clock } from 'lucide-react';
 import { HelpTrigger, HelpTopicKey } from './HelpSystem';
 import { SubPolarPlot } from './SubPolarPlot';
 
@@ -29,23 +28,24 @@ const MetricCard = ({ label, value, unit, subtext, colorClass = "text-white", he
 );
 
 export const ResultsVisualizer: React.FC<Props> = ({ result, state, onOpenHelp }) => {
-  
+  const [activeAnalysisTab, setActiveAnalysisTab] = useState<'eq' | 'impulse'>('eq');
+
   if (!result) return null;
 
   const { acousticAnalysis, logistics, driftAnalysis } = result;
-  const { arrayCoupling } = acousticAnalysis;
+  const { arrayCoupling, impulseResponse } = acousticAnalysis;
 
-  const eqData = [
-    { name: '500Hz', freq: 500 }, { name: '1kHz', freq: 1000 }, { name: '2kHz', freq: 2000 },
-    { name: '4kHz', freq: 4000 }, { name: '8kHz', freq: 8000 }, { name: '12kHz', freq: 12000 },
-    { name: '16kHz', freq: 16000 },
-  ].map(f => {
-    const point: any = { name: f.name };
-    result.towers.forEach(t => {
-      if (!t.id.includes('Main PA')) point[t.id] = t.atmosphericLoss[f.freq]?.toFixed(1) || 0;
-    });
-    return point;
+  // Prepare Data for EQ Chart (Per Tower)
+  const frequencies = [1000, 2000, 4000, 8000, 12000, 16000];
+  const eqData = frequencies.map(freq => {
+      const point: any = { freq };
+      result.towers.forEach(t => {
+          point[t.id] = t.atmosphericLoss[freq] || 0;
+      });
+      return point;
   });
+
+  const lineColors = ['#06b6d4', '#ec4899', '#8b5cf6', '#f59e0b', '#10b981', '#ef4444'];
 
   return (
     <div className="space-y-8">
@@ -183,54 +183,117 @@ export const ResultsVisualizer: React.FC<Props> = ({ result, state, onOpenHelp }
         </div>
       </div>
 
-      {/* 2. ATMOSPHERIC EQ & COHERENCE CHART */}
+      {/* 2. EQ & IMPULSE VISUALIZATION */}
       <div className="bg-slate-950/40 backdrop-blur-xl rounded-3xl border border-white/10 overflow-hidden shadow-2xl p-8">
           <div className="flex items-center justify-between mb-8 border-b border-white/5 pb-4">
              <div className="flex items-center gap-3">
                 <div className="bg-pink-500/20 p-2 rounded-lg text-pink-400"><Waves size={18}/></div>
                 <div>
-                    <h3 className="text-lg font-bold text-white">EQ Atmosférica y Coherencia</h3>
+                    <h3 className="text-lg font-bold text-white">Compensación Atmosférica</h3>
                     <p className="text-xs text-slate-500 uppercase tracking-wider mt-0.5">
-                         Coherencia Predicha: <span className={acousticAnalysis.predictedCoherence > 0.7 ? "text-emerald-400" : "text-red-400"}>{(acousticAnalysis.predictedCoherence * 100).toFixed(0)}%</span>
+                         Visualización de Pérdida HF por Distancia
                     </p>
                 </div>
              </div>
-             <HelpTrigger topic="RES_EQ" onOpen={onOpenHelp} />
+             
+             {/* Tabs */}
+             <div className="flex bg-black/40 p-1 rounded-lg">
+                <button 
+                    onClick={() => setActiveAnalysisTab('eq')}
+                    className={`px-4 py-1.5 rounded-md text-[10px] font-bold uppercase tracking-wider transition-all ${activeAnalysisTab === 'eq' ? 'bg-pink-500 text-white' : 'text-slate-400 hover:text-white'}`}
+                >
+                    EQ Correction (Per Tower)
+                </button>
+                <button 
+                    onClick={() => setActiveAnalysisTab('impulse')}
+                    className={`px-4 py-1.5 rounded-md text-[10px] font-bold uppercase tracking-wider transition-all ${activeAnalysisTab === 'impulse' ? 'bg-cyan-500 text-white' : 'text-slate-400 hover:text-white'}`}
+                >
+                    Impulse (Time)
+                </button>
+             </div>
           </div>
-          
-          {acousticAnalysis.predictedCoherence < 0.5 && (
-              <div className="mb-4 text-[10px] bg-red-500/10 border border-red-500/20 p-2 rounded text-red-300 text-center">
-                  ADVERTENCIA: Baja coherencia predicha por viento/distancia. No aplique EQ en altas frecuencias.
+
+          {activeAnalysisTab === 'eq' && (
+              <div className="h-96 w-full relative animate-in fade-in duration-300">
+                 <div className="absolute top-2 right-2 text-[10px] text-slate-500 bg-black/50 px-2 py-1 rounded z-10">
+                    Boost necesario para respuesta plana
+                 </div>
+                 <ResponsiveContainer width="100%" height="100%">
+                    <LineChart data={eqData} margin={{ top: 10, right: 30, left: 10, bottom: 20 }}>
+                        <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.05)" vertical={false} />
+                        <XAxis 
+                          dataKey="freq" 
+                          stroke="#94a3b8" 
+                          tick={{fontSize: 12}} 
+                          axisLine={false} 
+                          tickLine={false} 
+                          dy={10} 
+                          type="category" // Use categorical for clean labeling of 1k, 2k, etc
+                          tickFormatter={(val) => val >= 1000 ? `${val/1000}k` : val} 
+                        />
+                        <YAxis 
+                          stroke="#94a3b8" 
+                          tick={{fontSize: 12}} 
+                          axisLine={false} 
+                          tickLine={false} 
+                          dx={-10} 
+                          label={{ value: 'HF Boost Needed (dB)', angle: -90, position: 'insideLeft', style: {fill: '#64748b'} }} 
+                        />
+                        <Tooltip 
+                            contentStyle={{ backgroundColor: '#0f172a', borderColor: '#1e293b', color: '#f1f5f9', borderRadius: '12px', padding: '12px' }}
+                            itemStyle={{ fontSize: '12px', fontWeight: 'bold' }}
+                            cursor={{stroke: 'rgba(255,255,255,0.1)', strokeWidth: 1}}
+                            labelFormatter={(label) => `${label} Hz`}
+                        />
+                        
+                        {result.towers.map((tower, i) => (
+                          <Line 
+                            key={tower.id}
+                            type="monotone" 
+                            dataKey={tower.id} 
+                            name={tower.id} 
+                            stroke={lineColors[i % lineColors.length]} 
+                            strokeWidth={3} 
+                            dot={{ fill: lineColors[i % lineColors.length], r: 4 }}
+                            activeDot={{ r: 6 }}
+                          />
+                        ))}
+                        
+                        <Legend wrapperStyle={{paddingTop: '20px'}} />
+                    </LineChart>
+                 </ResponsiveContainer>
               </div>
           )}
-          
-          <div className="h-96 w-full relative">
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={eqData} margin={{ top: 10, right: 30, left: 0, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.05)" vertical={false} />
-                <XAxis dataKey="name" stroke="#94a3b8" tick={{fontSize: 12}} axisLine={false} tickLine={false} dy={15} />
-                <YAxis stroke="#94a3b8" tick={{fontSize: 12}} axisLine={false} tickLine={false} dx={-10} label={{ value: 'dB', angle: -90, position: 'insideLeft', style: {fill: '#64748b'} }} />
-                <Tooltip 
-                  contentStyle={{ backgroundColor: '#0f172a', borderColor: '#1e293b', color: '#f1f5f9', borderRadius: '12px', padding: '12px' }}
-                  itemStyle={{ color: '#e2e8f0', fontSize: '12px', fontWeight: 'bold' }}
-                  cursor={{stroke: 'rgba(255,255,255,0.1)', strokeWidth: 2}}
-                />
-                <Legend wrapperStyle={{ paddingTop: '20px' }} />
-                {result.towers.filter(t => !t.id.includes('Main PA')).map((t, i) => (
-                  <Line 
-                    key={t.id} 
-                    type="monotone" 
-                    dataKey={t.id} 
-                    name={`${t.id} (${t.slantDistanceMeters.toFixed(0)}m)`}
-                    stroke={`hsl(${300 + (i * 40)}, 80%, 60%)`} 
-                    strokeWidth={3} 
-                    strokeDasharray={acousticAnalysis.predictedCoherence < 0.5 ? "5 5" : ""}
-                    dot={{r: 4, fill: '#0f172a', strokeWidth: 2}} 
-                  />
-                ))}
-              </LineChart>
-            </ResponsiveContainer>
-          </div>
+
+          {activeAnalysisTab === 'impulse' && (
+              <div className="h-96 w-full relative animate-in fade-in duration-300">
+                  <div className="absolute top-2 right-2 text-[10px] text-slate-500 bg-black/50 px-2 py-1 rounded border border-white/5">
+                    Visualización de Arribo Temporal (Simulado)
+                 </div>
+                 <ResponsiveContainer width="100%" height="100%">
+                    <AreaChart data={impulseResponse} margin={{ top: 10, right: 30, left: 0, bottom: 0 }}>
+                        <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.05)" vertical={false} />
+                        <XAxis dataKey="timeMs" stroke="#94a3b8" tick={{fontSize: 12}} axisLine={false} tickLine={false} dy={15} label={{ value: 'Time (ms)', position: 'insideBottom', offset: -5, style: {fill: '#64748b'} }} />
+                        <YAxis stroke="#94a3b8" tick={{fontSize: 0}} axisLine={false} tickLine={false} width={10} />
+                        <Tooltip 
+                             contentStyle={{ backgroundColor: '#0f172a', borderColor: '#1e293b', color: '#f1f5f9', borderRadius: '12px', padding: '12px' }}
+                             labelFormatter={(label) => `${label} ms`}
+                        />
+                        
+                        {/* Main Arrival */}
+                        <Area type="monotone" dataKey="mainEnergy" name="Main PA" stroke="#06b6d4" fill="#06b6d4" fillOpacity={0.6} />
+                        
+                        {/* Sub Arrival */}
+                        <Area type="monotone" dataKey="subEnergy" name="Subwoofers" stroke="#a855f7" fill="#a855f7" fillOpacity={0.6} />
+
+                        {/* Delay Arrival (If exists) */}
+                        <Area type="monotone" dataKey="delayEnergy" name="Delay Tower" stroke="#f59e0b" fill="#f59e0b" fillOpacity={0.6} />
+                        
+                        <Legend />
+                    </AreaChart>
+                 </ResponsiveContainer>
+              </div>
+          )}
       </div>
 
       {/* 2.5 ROOM ACOUSTICS DASHBOARD (New) - Only show if data present */}

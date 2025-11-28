@@ -1,9 +1,3 @@
-
-
-
-
-
-
 import React, { useState, useCallback, useEffect } from 'react';
 import { Activity, Plus, Trash2, Box, Settings, Ruler, AlertTriangle, ChevronDown, ArrowLeft, Calculator, Waves, AudioWaveform, Zap, HelpCircle, LogOut, Speaker, ShieldCheck, CheckSquare, Network, Cuboid, FileDown, ClipboardCopy, CheckCircle2, PenTool, Home, Users, Menu, X, Sliders, Cpu, Cable, LayoutTemplate } from 'lucide-react';
 import { AppState, Tab, DelayTower, CalculationResult } from './types';
@@ -435,9 +429,8 @@ const App: React.FC = () => {
     let dxf = "";
     // Header
     dxf += "0\nSECTION\n2\nHEADER\n9\n$ACADVER\n1\nAC1009\n0\nENDSEC\n";
-    // Tables (Layers)
-    dxf += "0\nSECTION\n2\nTABLES\n0\nTABLE\n2\nLAYER\n70\n6\n";
     
+    // Tables (Layers)
     const layers = [
         {name: "STAGE", color: 3}, // Green
         {name: "PA", color: 4},    // Cyan
@@ -447,6 +440,8 @@ const App: React.FC = () => {
         {name: "TEXT", color: 7}   // White
     ];
 
+    dxf += `0\nSECTION\n2\nTABLES\n0\nTABLE\n2\nLAYER\n70\n${layers.length}\n`;
+
     layers.forEach(l => {
         dxf += `0\nLAYER\n2\n${l.name}\n70\n0\n62\n${l.color}\n6\nCONTINUOUS\n0\n`;
     });
@@ -455,47 +450,96 @@ const App: React.FC = () => {
     // Entities
     dxf += "0\nSECTION\n2\nENTITIES\n";
 
-    // Helper: Draw Box
-    const box = (x: number, y: number, z: number, w: number, h: number, d: number, layer: string) => {
-        const x1 = x - w/2; const x2 = x + w/2;
-        const y1 = y; const y2 = y + h;
-        const z1 = z - d/2; const z2 = z + d/2;
-        
-        // Base
-        dxf += `0\nLINE\n8\n${layer}\n10\n${x1}\n20\n${y1}\n30\n${z1}\n11\n${x2}\n21\n${y1}\n31\n${z1}\n0\n`;
-        dxf += `0\nLINE\n8\n${layer}\n10\n${x2}\n20\n${y1}\n30\n${z1}\n11\n${x2}\n21\n${y1}\n31\n${z2}\n0\n`;
-        dxf += `0\nLINE\n8\n${layer}\n10\n${x2}\n20\n${y1}\n30\n${z2}\n11\n${x1}\n21\n${y1}\n31\n${z2}\n0\n`;
-        dxf += `0\nLINE\n8\n${layer}\n10\n${x1}\n20\n${y1}\n30\n${z2}\n11\n${x1}\n21\n${y1}\n31\n${z1}\n0\n`;
-        // Top
-        dxf += `0\nLINE\n8\n${layer}\n10\n${x1}\n20\n${y2}\n30\n${z1}\n11\n${x2}\n21\n${y2}\n31\n${z1}\n0\n`;
-        dxf += `0\nLINE\n8\n${layer}\n10\n${x2}\n20\n${y2}\n30\n${z1}\n11\n${x2}\n21\n${y2}\n31\n${z2}\n0\n`;
-        dxf += `0\nLINE\n8\n${layer}\n10\n${x2}\n20\n${y2}\n30\n${z2}\n11\n${x1}\n21\n${y2}\n31\n${z2}\n0\n`;
-        dxf += `0\nLINE\n8\n${layer}\n10\n${x1}\n20\n${y2}\n30\n${z2}\n11\n${x1}\n21\n${y2}\n31\n${z1}\n0\n`;
-        // Verticals
-        dxf += `0\nLINE\n8\n${layer}\n10\n${x1}\n20\n${y1}\n30\n${z1}\n11\n${x1}\n21\n${y2}\n31\n${z1}\n0\n`;
-        dxf += `0\nLINE\n8\n${layer}\n10\n${x2}\n20\n${y1}\n30\n${z1}\n11\n${x2}\n21\n${y2}\n31\n${z1}\n0\n`;
-        dxf += `0\nLINE\n8\n${layer}\n10\n${x2}\n20\n${y1}\n30\n${z2}\n11\n${x2}\n21\n${y2}\n31\n${z2}\n0\n`;
-        dxf += `0\nLINE\n8\n${layer}\n10\n${x1}\n20\n${y1}\n30\n${z2}\n11\n${x1}\n21\n${y2}\n31\n${z2}\n0\n`;
+    // Safe number formatting to avoid NaN and Scientific Notation (1e-10) which breaks DXF
+    const v = (num: number | undefined | null): string => {
+        if (num === undefined || num === null || !isFinite(num) || isNaN(num)) return "0.0000";
+        return num.toFixed(4); 
+    };
+
+    // Helper: 3DFACE (Solid Geometry)
+    // COORDINATE MAPPING: App(x, y, z) -> CAD(x, z, y)
+    // App Y is Height -> CAD Z (Elevation)
+    // App Z is Depth -> CAD Y (Plan View North/South)
+    const face = (x1: number, y1: number, z1: number, x2: number, y2: number, z2: number, x3: number, y3: number, z3: number, x4: number, y4: number, z4: number, layer: string) => {
+        dxf += "0\n3DFACE\n";
+        dxf += `8\n${layer}\n`;
+        // Point 1
+        dxf += `10\n${v(x1)}\n20\n${v(z1)}\n30\n${v(y1)}\n`;
+        // Point 2
+        dxf += `11\n${v(x2)}\n21\n${v(z2)}\n31\n${v(y2)}\n`;
+        // Point 3
+        dxf += `12\n${v(x3)}\n22\n${v(z3)}\n32\n${v(y3)}\n`;
+        // Point 4
+        dxf += `13\n${v(x4)}\n23\n${v(z4)}\n33\n${v(y4)}\n`;
+    };
+
+    // Helper: TEXT Entity
+    const text = (x: number, y: number, z: number, h: number, str: string, layer: string) => {
+        dxf += "0\nTEXT\n";
+        dxf += `8\n${layer}\n`;
+        dxf += `10\n${v(x)}\n20\n${v(z)}\n30\n${v(y)}\n`;
+        dxf += `40\n${v(h)}\n`; // Text Height
+        dxf += `1\n${str}\n`;
+    };
+
+    // Helper: Draw Box (Cube) using 6 faces with CORRECT Winding Order (CCW relative to Outward Normal)
+    // App Coordinates: X (Width), Y (Height), Z (Depth)
+    const drawBox = (x: number, y: number, z: number, w: number, h: number, d: number, layer: string) => {
+         const xMin = x - w/2; const xMax = x + w/2;
+         const yMin = y;       const yMax = y + h;
+         const zMin = z - d/2; const zMax = z + d/2;
+
+         // Note on Coordinates for Winding:
+         // We map App(X,Y,Z) to CAD(X,Z,Y). But the winding logic should be consistent with local geometry.
+         // Let's define the faces relative to the Cube center.
+         
+         // 1. Bottom Face (App Y=yMin). Normal points Down (-Y in App).
+         // Winding looking from outside (Bottom) should be CCW.
+         // Sequence: xMin,zMin -> xMax,zMin -> xMax,zMax -> xMin,zMax (Clockwise from Top = CCW from Bottom)
+         face(xMin, yMin, zMin, xMax, yMin, zMin, xMax, yMin, zMax, xMin, yMin, zMax, layer);
+         
+         // 2. Top Face (App Y=yMax). Normal points Up (+Y in App).
+         // Winding looking from Top should be CCW.
+         // Sequence: xMin,zMin -> xMin,zMax -> xMax,zMax -> xMax,zMin
+         face(xMin, yMax, zMin, xMin, yMax, zMax, xMax, yMax, zMax, xMax, yMax, zMin, layer);
+         
+         // 3. Front Face (App Z=zMin). Normal points Forward (-Z).
+         // Sequence: xMin,yMin -> xMin,yMax -> xMax,yMax -> xMax,yMin
+         face(xMin, yMin, zMin, xMin, yMax, zMin, xMax, yMax, zMin, xMax, yMin, zMin, layer);
+         
+         // 4. Back Face (App Z=zMax). Normal points Backward (+Z).
+         // Sequence: xMax,yMin -> xMax,yMax -> xMin,yMax -> xMin,yMin
+         face(xMax, yMin, zMax, xMax, yMax, zMax, xMin, yMax, zMax, xMin, yMin, zMax, layer);
+         
+         // 5. Left Face (App X=xMin). Normal points Left (-X).
+         // Sequence: xMin,yMin,zMax -> xMin,yMax,zMax -> xMin,yMax,zMin -> xMin,yMin,zMin
+         face(xMin, yMin, zMax, xMin, yMax, zMax, xMin, yMax, zMin, xMin, yMin, zMin, layer);
+         
+         // 6. Right Face (App X=xMax). Normal points Right (+X).
+         // Sequence: xMax,yMin,zMin -> xMax,yMax,zMin -> xMax,yMax,zMax -> xMax,yMin,zMax
+         face(xMax, yMin, zMin, xMax, yMax, zMin, xMax, yMax, zMax, xMax, yMin, zMax, layer);
     };
 
     // 1. Stage
-    box(0, 0, -5, state.stageWidth, 1.5, 10, "STAGE");
+    drawBox(0, 0, -5, state.stageWidth, 1.5, 10, "STAGE");
+    text(0, 1.6, -5, 0.5, "STAGE", "TEXT");
 
     // 2. PA
     const boxH = 0.35; 
-    const createArray = (x: number) => {
+    const createArray = (x: number, label: string) => {
         const startY = state.paHeight;
         for(let i=0; i<state.paBoxCount; i++) {
-            box(x, startY - (i*boxH), 0, 1, boxH, 0.5, "PA");
+            drawBox(x, startY - (i*boxH), 0, 1, boxH, 0.5, "PA");
         }
         // Bumper
-        box(x, startY + 0.2, 0, 1, 0.2, 0.8, "PA");
+        drawBox(x, startY + 0.2, 0, 1, 0.2, 0.8, "PA");
+        text(x, startY + 0.6, 0, 0.5, label, "TEXT");
     };
     if (state.mainPASetup === 'stereo') {
-        createArray(-state.stageWidth/2);
-        createArray(state.stageWidth/2);
+        createArray(-state.stageWidth/2, "MAIN L");
+        createArray(state.stageWidth/2, "MAIN R");
     } else {
-        createArray(0);
+        createArray(0, "MAIN MONO");
     }
 
     // 3. Subs
@@ -505,34 +549,56 @@ const App: React.FC = () => {
     const width = state.stageWidth * 0.8;
     const spacing = width / (state.subBoxCount - 1 || 1);
     const startX = -width / 2;
-    for(let i=0; i<state.subBoxCount; i++) {
-        box(startX + (i * spacing), subY, subZ, subSize, subSize, subSize, "SUBS");
+    
+    // Draw Subs
+    if (state.subArrayMode === 'cardioid') {
+        // Stacks of 3
+        const stacks = Math.floor(state.subBoxCount / 3);
+        const stackSpacing = 2.0;
+        const stackStartX = -((stacks - 1) * stackSpacing) / 2;
+        for(let i=0; i<stacks; i++) {
+             const x = stackStartX + (i * stackSpacing);
+             drawBox(x, 0, subZ, subSize, subSize, subSize, "SUBS"); // Bot
+             drawBox(x, subSize, subZ, subSize, subSize, subSize, "SUBS"); // Top
+             drawBox(x, subSize/2, subZ - subSize, subSize, subSize, subSize, "SUBS"); // Rear
+        }
+        text(0, subSize * 2.2, subZ, 0.5, `SUBS (${state.subArrayMode.toUpperCase()})`, "TEXT");
+
+    } else {
+        // Linear / End Fire (simplified line for CAD)
+        for(let i=0; i<state.subBoxCount; i++) {
+            drawBox(startX + (i * spacing), subY, subZ, subSize, subSize, subSize, "SUBS");
+        }
+        text(0, subSize + 0.5, subZ, 0.5, `SUBS (${state.subArrayMode.toUpperCase()})`, "TEXT");
     }
 
     // 4. Towers
     state.towers.forEach(t => {
         const tZ = t.distance;
         const tY = t.height || 0;
-        const h = tY + 5; // Truss height
+        const h = tY + 5; // Truss height relative to ground (assumed)
         
-        const drawTower = (x: number) => {
-            box(x, 0, tZ, 0.5, h, 0.5, "DELAYS"); // Truss
+        const drawTower = (x: number, id: string) => {
+            drawBox(x, 0, tZ, 0.5, h, 0.5, "DELAYS"); // Truss Pillar
             // Boxes
+            const topY = h - 0.5;
             for(let i=0; i<t.boxCount; i++) {
-                box(x, h - (i*0.3), tZ+0.5, 0.6, 0.3, 0.4, "DELAYS");
+                drawBox(x, topY - (i*0.3), tZ+0.5, 0.6, 0.3, 0.4, "DELAYS");
             }
+            text(x, h + 0.5, tZ, 0.5, id, "TEXT");
         };
 
         if (t.count > 1) {
-            drawTower(-t.width/2);
-            drawTower(t.width/2);
+            drawTower(-t.width/2, `${t.id} L`);
+            drawTower(t.width/2, `${t.id} R`);
         } else {
-            drawTower(0);
+            drawTower(0, t.id);
         }
     });
 
     // 5. FOH
-    box(0, 0, state.fohDistance, 4, 1, 2, "FOH");
+    drawBox(0, 0, state.fohDistance, 4, 1, 2, "FOH");
+    text(0, 1.2, state.fohDistance, 0.5, "FOH CONTROL", "TEXT");
 
     dxf += "0\nENDSEC\n0\nEOF\n";
 
@@ -540,7 +606,7 @@ const App: React.FC = () => {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = "LiveSync_Design.dxf";
+    a.download = "LiveSync_Design_3D.dxf";
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
@@ -745,6 +811,33 @@ const App: React.FC = () => {
             body: alignBody,
             headStyles: { fillColor: [16, 185, 129], textColor: 255 }, // Emerald
             theme: 'striped'
+        });
+
+        // --- NEW: EQ CORRECTION TABLE (HF COMPENSATION) ---
+        // As requested by user to bring back detailed EQ data per tower
+        const eqHeaders = [['Torre / Zona', '1 kHz', '2 kHz', '4 kHz', '8 kHz', '12 kHz', '16 kHz']];
+        const eqBody = result.towers.map(t => [
+            t.id,
+            `+${(t.atmosphericLoss[1000] || 0).toFixed(1)}`,
+            `+${(t.atmosphericLoss[2000] || 0).toFixed(1)}`,
+            `+${(t.atmosphericLoss[4000] || 0).toFixed(1)}`,
+            `+${(t.atmosphericLoss[8000] || 0).toFixed(1)}`,
+            `+${(t.atmosphericLoss[12000] || 0).toFixed(1)}`,
+            `+${(t.atmosphericLoss[16000] || 0).toFixed(1)} dB`
+        ]);
+
+        doc.setFontSize(11);
+        doc.setTextColor(236, 72, 153); // Pink color for EQ section
+        doc.text("ESTRATEGIA DE EQ ATMOSFÉRICA (HF COMPENSATION)", 14, (doc as any).lastAutoTable.finalY + 10);
+
+        autoTable(doc, {
+            startY: (doc as any).lastAutoTable.finalY + 12,
+            head: eqHeaders,
+            body: eqBody,
+            headStyles: { fillColor: [236, 72, 153], textColor: 255 }, // Pink header
+            theme: 'grid',
+            styles: { fontSize: 9, halign: 'center' },
+            columnStyles: { 0: { halign: 'left', fontStyle: 'bold' } }
         });
 
         // DRIFT ANALYSIS

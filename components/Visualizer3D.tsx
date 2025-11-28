@@ -1,4 +1,5 @@
 
+
 import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -24,14 +25,15 @@ export const Visualizer3D: React.FC<Props> = ({ state }) => {
     // 1. Init Scene
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0x080112); // Dark background matching app
-    scene.fog = new THREE.FogExp2(0x080112, 0.005); // Atmospheric fog
+    // REDUCED FOG DENSITY: Was 0.005, now 0.002 to prevent "darkness" when zooming out
+    scene.fog = new THREE.FogExp2(0x080112, 0.002); 
     sceneRef.current = scene;
 
     // 2. Camera
     const width = containerRef.current.clientWidth;
     const height = containerRef.current.clientHeight;
     const camera = new THREE.PerspectiveCamera(45, width / height, 0.1, 2000);
-    camera.position.set(0, 20, 60); // Start position
+    camera.position.set(0, 30, 80); // Start position higher and further back
     cameraRef.current = camera;
 
     // 3. Renderer
@@ -39,6 +41,10 @@ export const Visualizer3D: React.FC<Props> = ({ state }) => {
     renderer.setSize(width, height);
     renderer.setPixelRatio(window.devicePixelRatio);
     renderer.shadowMap.enabled = true;
+    
+    // CRITICAL FIX: Prevent browser scaling on mobile when pinching the canvas
+    renderer.domElement.style.touchAction = 'none';
+    
     containerRef.current.appendChild(renderer.domElement);
     rendererRef.current = renderer;
 
@@ -47,6 +53,16 @@ export const Visualizer3D: React.FC<Props> = ({ state }) => {
     controls.enableDamping = true;
     controls.dampingFactor = 0.05;
     controls.maxPolarAngle = Math.PI / 2 - 0.05; // Don't go below ground
+    controls.enableZoom = true;
+    controls.zoomSpeed = 0.5; // Slower, smoother zoom
+    
+    // CRITICAL FIX: Set limits to prevent Infinite Zoom (Singularity errors) AND prevent zooming out into darkness
+    controls.minDistance = 5;
+    controls.maxDistance = 200; // Limit zoom out to keep scene visible within fog
+    
+    // Set target slightly above ground (stage level) for better rotation feel
+    controls.target.set(0, 5, 0);
+
     controls.enabled = false; // DISABLED INITIALLY to prevent scroll trap
     controlsRef.current = controls;
 
@@ -73,7 +89,7 @@ export const Visualizer3D: React.FC<Props> = ({ state }) => {
     // 7. Animation Loop
     const animate = () => {
       reqIdRef.current = requestAnimationFrame(animate);
-      if (controls.enabled) controls.update();
+      if (controls && controls.enabled) controls.update();
       renderer.render(scene, camera);
     };
     animate();
@@ -93,6 +109,11 @@ export const Visualizer3D: React.FC<Props> = ({ state }) => {
     return () => {
       window.removeEventListener('resize', handleResize);
       cancelAnimationFrame(reqIdRef.current);
+      
+      // CRITICAL FIX: Dispose controls to remove event listeners (wheel/touch)
+      // This prevents the "Zoom Error" where old listeners try to access disposed objects
+      if (controls) controls.dispose(); 
+      
       if (containerRef.current && renderer.domElement) {
         containerRef.current.removeChild(renderer.domElement);
       }
@@ -179,16 +200,6 @@ export const Visualizer3D: React.FC<Props> = ({ state }) => {
             currentAngle += splay; // Accumulate angle (very simplified physics)
             
             const mesh = new THREE.Mesh(geoBox, matPA);
-            
-            // Trigonometry for curved position is complex, we will do a simplified cascade
-            // Each box hangs below the previous one and rotates
-            
-            // Simplified: Just stack vertically but rotate. 
-            // For a real visual, we'd calculate the chord.
-            // Let's try a basic arc approximation.
-            
-            // Pivot point is top front of array? No, usually pin point.
-            // We will just move Y down and Z back slightly based on angle.
             
             const yOffset = startY - (i * (boxH + 0.05)); // 0.05 gap
             
@@ -331,7 +342,10 @@ export const Visualizer3D: React.FC<Props> = ({ state }) => {
   }, [state]);
 
   return (
-    <div className="w-full h-[350px] md:h-[500px] bg-black/50 rounded-3xl overflow-hidden border border-white/10 relative group">
+    <div 
+        className="w-full h-[350px] md:h-[500px] bg-black/50 rounded-3xl overflow-hidden border border-white/10 relative group"
+        style={{ touchAction: 'none' }} // Ensure browser doesn't steal touch events for zooming the page
+    >
        <div ref={containerRef} className={`w-full h-full ${isInteracting ? 'cursor-move' : 'cursor-default'}`} />
        
        {/* UI OVERLAYS */}
