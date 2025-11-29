@@ -43,6 +43,25 @@ export const SPEAKER_MODELS: SpeakerBrand = {
   ]
 };
 
+export const MONITOR_MODELS: SpeakerBrand = {
+    "L-Acoustics": [
+        { name: "X15 HiQ", category: "top", type: "point_source_single", spl: 138, weight: 21, verticalDispersion: 40, impedance: 8 },
+        { name: "X12", category: "top", type: "point_source_single", spl: 136, weight: 20, verticalDispersion: 60, impedance: 8 },
+        { name: "Kara II (Side)", category: "top", type: "line_array_medium", spl: 142, weight: 26, verticalDispersion: 10, impedance: 8 }
+    ],
+    "d&b audiotechnik": [
+        { name: "M2", category: "top", type: "point_source_single", spl: 143, weight: 38, verticalDispersion: 45, impedance: 8 },
+        { name: "M4", category: "top", type: "point_source_single", spl: 138, weight: 20, verticalDispersion: 50, impedance: 8 }
+    ],
+    "Meyer Sound": [
+        { name: "MJF-212A", category: "top", type: "point_source_single", spl: 139, weight: 48, verticalDispersion: 50, impedance: 8 },
+        { name: "MJF-210", category: "top", type: "point_source_single", spl: 136, weight: 30, verticalDispersion: 50, impedance: 8 }
+    ],
+    "JBL": [
+        { name: "VTX M22", category: "top", type: "point_source_single", spl: 138, weight: 27, verticalDispersion: 60, impedance: 8 }
+    ]
+};
+
 // HARDWARE CAPABILITIES
 export const DRIVE_PROCESSOR_CAPS: Record<string, { inputs: number, outputs: number }> = {
     'Lake LM44': { inputs: 4, outputs: 4 },

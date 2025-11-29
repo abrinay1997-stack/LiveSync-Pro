@@ -1,11 +1,9 @@
 
 
-
-
 import React, { useState, useCallback, useEffect } from 'react';
-import { Activity, Plus, Trash2, Box, Settings, Ruler, AlertTriangle, ChevronDown, ArrowLeft, Calculator, Waves, AudioWaveform, Zap, HelpCircle, LogOut, Speaker, ShieldCheck, CheckSquare, Network, Cuboid, FileDown, ClipboardCopy, CheckCircle2, PenTool, Home, Users, Menu, X, Sliders, Cpu, Cable, LayoutTemplate, Grid, ScanLine } from 'lucide-react';
-import { AppState, Tab, DelayTower, CalculationResult, Project } from './types';
-import { SPEAKER_MODELS, ACCESS_PINS } from './constants';
+import { Activity, Plus, Trash2, Box, Settings, Ruler, AlertTriangle, ChevronDown, ArrowLeft, Calculator, Waves, AudioWaveform, Zap, HelpCircle, LogOut, Speaker, ShieldCheck, CheckSquare, Network, Cuboid, FileDown, ClipboardCopy, CheckCircle2, PenTool, Home, Users, Menu, X, Sliders, Cpu, Cable, LayoutTemplate, Grid, ScanLine, Mic2, Monitor } from 'lucide-react';
+import { AppState, Tab, DelayTower, CalculationResult, Project, MonitorConfig } from './types';
+import { SPEAKER_MODELS, ACCESS_PINS, MONITOR_MODELS } from './constants';
 import { EnvironmentalControls } from './components/EnvironmentalControls';
 import { ResultsVisualizer } from './components/ResultsVisualizer';
 import { Visualizer3D } from './components/Visualizer3D';
@@ -46,9 +44,16 @@ const DEFAULT_STATE: AppState = {
   crossoverFilterType: 'LR24',
   splayAngles: "", 
   
-  // FILLS (New Default)
+  // FILLS
   frontFill: { enabled: false, model: 'L-Acoustics Kara II', count: 6, spacing: 2 },
   outFill: { enabled: false, model: 'L-Acoustics Kara II', count: 8 },
+
+  // MONITORS (NEW)
+  monitorConfig: {
+      wedges: { enabled: false, model: 'L-Acoustics X15 HiQ', count: 8, mixes: 8 },
+      sidefills: { enabled: false, model: 'L-Acoustics Kara II (Side)', count: 6 },
+      iems: { enabled: false, count: 4, type: 'stereo' }
+  },
 
   targetSPL: 105,
   targetDistance: 30,
@@ -325,6 +330,9 @@ const App: React.FC = () => {
   const updateOutFill = (updates: Partial<AppState['outFill']>) => {
       updateState({ outFill: { ...state.outFill!, ...updates } });
   };
+  const updateMonitors = (updates: Partial<MonitorConfig>) => {
+      updateState({ monitorConfig: { ...state.monitorConfig, ...updates } });
+  };
 
   const resetConfig = () => {
       if(confirm("¿Estás seguro de reiniciar la configuración de ESTE proyecto a los valores por defecto?")) {
@@ -441,6 +449,14 @@ const App: React.FC = () => {
       delayTime: 0, distanceMeters: 0, slantDistanceMeters: 0, splAtTarget: 0, headroomWarning: false, atmosphericLoss: {}, gainTrim: 0
     });
     
+    // Add Outfills to Result Towers to see alignment
+    if (currentState.outFill?.enabled) {
+        // Assume Outfills aligned to PA or slightly delayed
+        // Simplified logic: Outfills cover side, usually closer than FOH but let's assume they are part of alignment check
+        // Outfills don't have explicit distance parameter in UI, usually relative to stage. 
+        // We skip adding them to the main "Delay Table" to avoid confusion, or add as reference 0ms
+    }
+
     const towerMultiplier = getLayoutMultiplier(currentState.stageLayout);
 
     currentState.towers.forEach(t => {
@@ -490,6 +506,7 @@ const App: React.FC = () => {
   }, [activeProject]); 
 
   const handleDownloadDXF = () => {
+    // ... Existing DXF Code ... (Kept exactly same)
     if (!result || !state) return;
     let dxf = "0\nSECTION\n2\nHEADER\n9\n$ACADVER\n1\nAC1009\n0\nENDSEC\n";
     const layers = [{name: "STAGE", color: 3}, {name: "PA", color: 4}, {name: "SUBS", color: 6}, {name: "DELAYS", color: 2}, {name: "FOH", color: 1}, {name: "TEXT", color: 7}];
@@ -592,11 +609,14 @@ const App: React.FC = () => {
         doc.setFontSize(10); 
         doc.text(`Proyecto: ${activeProject.name}`, 14, 22);
         doc.text(`Fecha: ${new Date().toLocaleDateString()}`, 150, 16);
+        doc.setFontSize(8);
+        doc.setTextColor(200, 200, 200);
+        doc.text(`Recinto: ${state.venueType.toUpperCase()} | Capacidad Est: ~${acousticAnalysis.estimatedCapacity} pax`, 14, 30);
 
         const allWarnings = [
              ...acousticAnalysis.structuralWarnings,
              ...(logistics.riggingAnalysis.safetyStatus === 'critical' ? [`RIGGING CRÍTICO: Peso (${logistics.riggingAnalysis.weightPerMainArray}kg) excede límites de seguridad.`] : []),
-             ...(logistics.electricalAnalysis.status === 'critical' ? [`ELÉCTRICO CRÍTICO: Damping Factor muy bajo (${logistics.electricalAnalysis.effectiveDampingFactor}). Revise cableado.`] : []),
+             ...(logistics.electricalAnalysis.status === 'critical' ? [`ELÉCTRICO CRÍTICO: ${logistics.electricalAnalysis.advice}`] : []),
              ...(!logistics.powerAnalysis.phaseBalanced ? [`DESBALANCE DE FASE: Neutro con ${logistics.powerAnalysis.phaseLoad.neutral}A.`] : []),
              ...(logistics.powerAnalysis.groundWarning ? [`PELIGRO: Sistema sin tierra física verificada.`] : []),
              ...(logistics.networkAnalysis.linkStatus === 'Critical' ? [`RED SATURADA: Ancho de banda > 900Mbps.`] : []),
@@ -621,7 +641,8 @@ const App: React.FC = () => {
             ['Cantidad', `${state.paBoxCount} cajas por lado (${state.mainPASetup.toUpperCase()})`],
             ['Layout', state.stageLayout.toUpperCase()],
             ['Altura PA', `${state.paHeight}m`],
-            ['Splay Angles', state.splayAngles || '0° (Linear)']
+            ['Splay Angles', state.splayAngles || '0° (Linear)'],
+            ['Target SPL', `${state.targetSPL}dB (Headroom: ${acousticAnalysis.systemHeadroom.toFixed(1)}dB)`]
         ];
 
         if (state.frontFill?.enabled) sysOverview.push(['Frontfills', `${state.frontFill.count}x ${state.frontFill.model} (Sp: ${state.frontFill.spacing}m)`]);
@@ -713,6 +734,23 @@ const App: React.FC = () => {
             columnStyles: { 0: { halign: 'left', fontStyle: 'bold' } }
         });
         currentY = (doc as any).lastAutoTable.finalY + 10;
+
+        // MONITORS SECTION
+        if (state.monitorConfig.wedges?.enabled || state.monitorConfig.sidefills?.enabled || state.monitorConfig.iems?.enabled) {
+            const monBody = [];
+            if (state.monitorConfig.wedges.enabled) monBody.push(['Wedges', state.monitorConfig.wedges.model, `${state.monitorConfig.wedges.count} units / ${state.monitorConfig.wedges.mixes} mixes`]);
+            if (state.monitorConfig.sidefills.enabled) monBody.push(['Sidefills', state.monitorConfig.sidefills.model, `${state.monitorConfig.sidefills.count} units (L/R)`]);
+            if (state.monitorConfig.iems.enabled) monBody.push(['IEMs', 'Wireless Systems', `${state.monitorConfig.iems.count} packs (${state.monitorConfig.iems.type.toUpperCase()})`]);
+
+            autoTable(doc, {
+                startY: currentY,
+                head: [['MONITOR WORLD & STAGE', 'MODELO', 'CANTIDAD / MIXES']],
+                body: monBody,
+                theme: 'striped',
+                headStyles: { fillColor: [147, 51, 234] } // Purple
+            });
+            currentY = (doc as any).lastAutoTable.finalY + 10;
+        }
 
         autoTable(doc, {
             startY: currentY,
@@ -935,7 +973,7 @@ const App: React.FC = () => {
                          </div>
                        </div>
                        
-                       {/* NEW: FILLS & COVERAGE */}
+                       {/* FILLS & COVERAGE */}
                        <div className="p-4 md:p-6 bg-slate-900/50 border border-orange-500/20 rounded-2xl backdrop-blur-sm">
                          <div className="flex items-center gap-3 mb-6 border-b border-white/5 pb-2">
                             <div className="p-2 bg-orange-500/20 rounded-lg text-orange-400"><ScanLine size={16}/></div>
@@ -984,6 +1022,65 @@ const App: React.FC = () => {
                          <div className="flex flex-wrap items-center gap-2 mt-2"><span className="text-[10px] text-slate-500 font-bold uppercase tracking-wider">Presets Rápidos:</span><button onClick={() => applySplayPreset('Linear')} className="text-[10px] bg-white/5 hover:bg-white/10 border border-white/10 px-2 py-1 rounded text-slate-400 hover:text-white transition-colors">0° (Tiro Largo)</button><button onClick={() => applySplayPreset('J')} className="text-[10px] bg-white/5 hover:bg-white/10 border border-white/10 px-2 py-1 rounded text-slate-400 hover:text-white transition-colors">J-Shape</button><button onClick={() => applySplayPreset('Arc')} className="text-[10px] bg-white/5 hover:bg-white/10 border border-white/10 px-2 py-1 rounded text-slate-400 hover:text-white transition-colors">Arco Constante</button></div>
                        </InputGroup>
                      </div>
+                   </AccordionSection>
+
+                   {/* NEW: STAGE & MONITORS SECTION */}
+                   <AccordionSection id="monitors" title="Monitores y Escenario (Stage World)" subTitle="Wedges, Sidefills e IEMs" icon={<Mic2 size={24} />} isOpen={openSections.includes('monitors')} onToggle={() => toggleSection('monitors')}>
+                       <div className="space-y-6">
+                           
+                           {/* Wedges */}
+                           <div className="flex flex-col md:flex-row gap-4 items-start md:items-end">
+                               <label className="flex items-center gap-3 cursor-pointer min-w-[150px]">
+                                   <div className={`w-5 h-5 rounded border flex items-center justify-center transition-all ${state.monitorConfig.wedges.enabled ? 'bg-purple-500 border-purple-500' : 'bg-transparent border-slate-600'}`}>
+                                       {state.monitorConfig.wedges.enabled && <CheckCircle2 size={14} className="text-black"/>}
+                                   </div>
+                                   <input type="checkbox" checked={state.monitorConfig.wedges.enabled} onChange={e => updateMonitors({ wedges: { ...state.monitorConfig.wedges, enabled: e.target.checked } })} className="hidden" />
+                                   <span className={`text-sm font-bold uppercase ${state.monitorConfig.wedges.enabled ? 'text-white' : 'text-slate-500'}`}>Pisos (Wedges)</span>
+                               </label>
+                               {state.monitorConfig.wedges.enabled && (
+                                   <div className="flex-1 grid grid-cols-1 md:grid-cols-3 gap-4 w-full">
+                                       <div className="md:col-span-1"><InputGroup label="Modelo"><StyledSelect value={state.monitorConfig.wedges.model} onChange={e => updateMonitors({ wedges: { ...state.monitorConfig.wedges, model: e.target.value } })} className="!py-2 !text-xs">{Object.keys(MONITOR_MODELS).map(brand => ( <optgroup label={brand} key={brand} className="bg-slate-900 text-slate-400 font-bold">{MONITOR_MODELS[brand].map(m => (<option key={m.name} value={`${brand} ${m.name}`} className="bg-slate-900 text-slate-200 font-normal">{m.name}</option>))}</optgroup>))}</StyledSelect></InputGroup></div>
+                                       <div className="md:col-span-1"><InputGroup label="Cantidad Total"><StyledInput type="number" value={state.monitorConfig.wedges.count} onChange={e => updateMonitors({ wedges: { ...state.monitorConfig.wedges, count: parseInt(e.target.value) } })} className="!py-2 !text-xs" /></InputGroup></div>
+                                       <div className="md:col-span-1"><InputGroup label="Mezclas"><StyledInput type="number" value={state.monitorConfig.wedges.mixes} onChange={e => updateMonitors({ wedges: { ...state.monitorConfig.wedges, mixes: parseInt(e.target.value) } })} className="!py-2 !text-xs" /></InputGroup></div>
+                                   </div>
+                               )}
+                           </div>
+
+                           {/* Sidefills */}
+                           <div className="flex flex-col md:flex-row gap-4 items-start md:items-end border-t border-white/5 pt-4">
+                               <label className="flex items-center gap-3 cursor-pointer min-w-[150px]">
+                                   <div className={`w-5 h-5 rounded border flex items-center justify-center transition-all ${state.monitorConfig.sidefills.enabled ? 'bg-purple-500 border-purple-500' : 'bg-transparent border-slate-600'}`}>
+                                       {state.monitorConfig.sidefills.enabled && <CheckCircle2 size={14} className="text-black"/>}
+                                   </div>
+                                   <input type="checkbox" checked={state.monitorConfig.sidefills.enabled} onChange={e => updateMonitors({ sidefills: { ...state.monitorConfig.sidefills, enabled: e.target.checked } })} className="hidden" />
+                                   <span className={`text-sm font-bold uppercase ${state.monitorConfig.sidefills.enabled ? 'text-white' : 'text-slate-500'}`}>Sidefills</span>
+                               </label>
+                               {state.monitorConfig.sidefills.enabled && (
+                                   <div className="flex-1 grid grid-cols-1 md:grid-cols-2 gap-4 w-full">
+                                       <div className="md:col-span-1"><InputGroup label="Modelo"><StyledSelect value={state.monitorConfig.sidefills.model} onChange={e => updateMonitors({ sidefills: { ...state.monitorConfig.sidefills, model: e.target.value } })} className="!py-2 !text-xs">{Object.keys(MONITOR_MODELS).map(brand => ( <optgroup label={brand} key={brand} className="bg-slate-900 text-slate-400 font-bold">{MONITOR_MODELS[brand].map(m => (<option key={m.name} value={`${brand} ${m.name}`} className="bg-slate-900 text-slate-200 font-normal">{m.name}</option>))}</optgroup>))}</StyledSelect></InputGroup></div>
+                                       <div className="md:col-span-1"><InputGroup label="Cajas Totales (L+R)"><StyledInput type="number" value={state.monitorConfig.sidefills.count} onChange={e => updateMonitors({ sidefills: { ...state.monitorConfig.sidefills, count: parseInt(e.target.value) } })} className="!py-2 !text-xs" /></InputGroup></div>
+                                   </div>
+                               )}
+                           </div>
+
+                           {/* IEMs */}
+                           <div className="flex flex-col md:flex-row gap-4 items-start md:items-end border-t border-white/5 pt-4">
+                               <label className="flex items-center gap-3 cursor-pointer min-w-[150px]">
+                                   <div className={`w-5 h-5 rounded border flex items-center justify-center transition-all ${state.monitorConfig.iems.enabled ? 'bg-purple-500 border-purple-500' : 'bg-transparent border-slate-600'}`}>
+                                       {state.monitorConfig.iems.enabled && <CheckCircle2 size={14} className="text-black"/>}
+                                   </div>
+                                   <input type="checkbox" checked={state.monitorConfig.iems.enabled} onChange={e => updateMonitors({ iems: { ...state.monitorConfig.iems, enabled: e.target.checked } })} className="hidden" />
+                                   <span className={`text-sm font-bold uppercase ${state.monitorConfig.iems.enabled ? 'text-white' : 'text-slate-500'}`}>IEMs (In-Ears)</span>
+                               </label>
+                               {state.monitorConfig.iems.enabled && (
+                                   <div className="flex-1 grid grid-cols-1 md:grid-cols-2 gap-4 w-full">
+                                       <div className="md:col-span-1"><InputGroup label="Cantidad de Sistemas"><StyledInput type="number" value={state.monitorConfig.iems.count} onChange={e => updateMonitors({ iems: { ...state.monitorConfig.iems, count: parseInt(e.target.value) } })} className="!py-2 !text-xs" /></InputGroup></div>
+                                       <div className="md:col-span-1"><InputGroup label="Tipo"><StyledSelect value={state.monitorConfig.iems.type} onChange={e => updateMonitors({ iems: { ...state.monitorConfig.iems, type: e.target.value as any } })} className="!py-2 !text-xs"><option value="stereo">Stereo</option><option value="mono">Mono</option></StyledSelect></InputGroup></div>
+                                   </div>
+                               )}
+                           </div>
+
+                       </div>
                    </AccordionSection>
 
                    <AccordionSection id="control" title="Control FOH & Drive" subTitle="Especificaciones de Consola y Proceso" icon={<Sliders size={24} />} isOpen={openSections.includes('control')} onToggle={() => toggleSection('control')} onOpenHelp={() => openHelp('FOH_DETAILS')}>

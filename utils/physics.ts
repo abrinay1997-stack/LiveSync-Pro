@@ -1,10 +1,6 @@
 
 
-
-
-
-
-import { FREQUENCIES, GROUND_ABSORPTION, SAFETY_CONSTANTS, CABLE_RESISTANCE_OHMS_PER_M, AMP_DAMPING_FACTOR, MATERIAL_ABSORPTION, DIGITAL_AUDIO, DRIVE_PROCESSOR_CAPS, SNAKE_LIMITS, SPEAKER_MODELS } from '../constants';
+import { FREQUENCIES, GROUND_ABSORPTION, SAFETY_CONSTANTS, CABLE_RESISTANCE_OHMS_PER_M, AMP_DAMPING_FACTOR, MATERIAL_ABSORPTION, DIGITAL_AUDIO, DRIVE_PROCESSOR_CAPS, SNAKE_LIMITS, SPEAKER_MODELS, MONITOR_MODELS } from '../constants';
 import { LogisticsReport, AppState, AcousticAnalysis, SpeakerModel, DriftAnalysis, ArrayCouplingResult, PatchLine, FrequencyPoint, ImpulsePoint, FohValidation } from '../types';
 
 const KELVIN_C = 273.15;
@@ -343,7 +339,22 @@ export const generatePatchList = (state: AppState, towers: AppState['towers']): 
         addAmpLoad('Outfill (Right)', state.outFill.model, state.outFill.count, 2);
     }
 
-    // 4. Delays
+    // 4. Monitors (New)
+    if (state.monitorConfig) {
+        if (state.monitorConfig.wedges?.enabled) {
+            // Treat wedges as individual mixes or pairs
+            const count = state.monitorConfig.wedges.count;
+            // Simplified patch: e.g. 2 wedges per channel or 1 per channel depending on mixes
+            addAmpLoad('Stage Wedges', state.monitorConfig.wedges.model, count, 2);
+        }
+        if (state.monitorConfig.sidefills?.enabled) {
+            addAmpLoad('Sidefill L', state.monitorConfig.sidefills.model, state.monitorConfig.sidefills.count/2, 2);
+            addAmpLoad('Sidefill R', state.monitorConfig.sidefills.model, state.monitorConfig.sidefills.count/2, 2);
+        }
+        // IEMs are usually self-powered/transmitters, so no amp patch needed here, but could list as outputs
+    }
+
+    // 5. Delays
     towers.forEach((t, i) => {
         const totalDelayBoxes = t.boxCount; 
         
@@ -502,6 +513,10 @@ export const calculateAcousticAnalysis = (
               structuralWarnings.push(`ERROR GEOMÉTRICO: Torre "${t.id}" a ${tDist.toFixed(1)}m excede la longitud del recinto (${state.roomDimensions!.length}m).`);
           }
       });
+      // SMART ALERT: OMNI SUBS INDOOR
+      if (state.subArrayMode === 'omni') {
+          structuralWarnings.push("ALERTA ACÚSTICA: Subs OMNIDIRECCIONALES en recinto cerrado causarán acumulación masiva de graves en el escenario y rebotes en pared trasera. Considere CARDIOIDE (CSA).");
+      }
   }
 
   // --- SAFETY WARNINGS (WIND & FOH) ---
@@ -597,6 +612,17 @@ export const calculateAcousticAnalysis = (
 
   const impulseResponse = calculateImpulseResponse(mainSlant, subSlant, delaySlant, speedOfSound);
 
+  // ESTIMATED CAPACITY & COVERAGE
+  // Rough area calculation: (Width * Distance). 
+  // Density: Outdoor Standing ~2.5 ppl/m2. Seated ~1 ppl/m2.
+  const coverageArea = state.stageWidth * state.targetDistance * (state.stageLayout === 'arena_360' ? 4 : 1);
+  const density = state.groundType === 'crowd' || state.venueType === 'outdoor' ? 2.5 : 1.0;
+  const estimatedCapacity = Math.floor(coverageArea * density);
+  
+  // Effective Coverage Depth (where SPL drops by 6dB or hits target)
+  // Simple inverse square law calc
+  const coverageDepth = state.targetDistance; // Assuming target is limit
+
   return {
     maxTheoreticalSPL,
     maxSubSPL,
@@ -611,11 +637,13 @@ export const calculateAcousticAnalysis = (
     rt60,
     criticalDistance,
     phaseShiftAtXover,
-    systemHeadroom, // Added
-    crestFactor,    // Added
+    systemHeadroom,
+    crestFactor,
     arrayCoupling,
     frequencyResponse,
-    impulseResponse
+    impulseResponse,
+    estimatedCapacity, // Added
+    coverageDepth      // Added
   };
 };
 
@@ -658,6 +686,24 @@ export const generateLogisticsReport = (
       fillAmps += Math.ceil(totalOutfills / 4);
   }
 
+  // Monitors Calculation
+  let monAmps = 0;
+  let monWeight = 0;
+  if (state.monitorConfig) {
+      if (state.monitorConfig.wedges?.enabled) {
+          const wModel = Object.values(MONITOR_MODELS).flat().find(m => m.name === state.monitorConfig.wedges.model);
+          const wCount = state.monitorConfig.wedges.count;
+          monWeight += (wModel?.weight || 25) * wCount;
+          monAmps += Math.ceil(wCount / 4); // Approx
+      }
+      if (state.monitorConfig.sidefills?.enabled) {
+          const sModel = Object.values(MONITOR_MODELS).flat().find(m => m.name === state.monitorConfig.sidefills.model);
+          const sCount = state.monitorConfig.sidefills.count;
+          monWeight += (sModel?.weight || 30) * sCount;
+          monAmps += Math.ceil(sCount / 2); // 2 per amp usually
+      }
+  }
+
   // Delay Channels
   const delayChannels = towers.reduce((acc, t) => acc + (t.count * multiplier * 2), 0); 
   const dspChannels = mainChannels + subChannels + fillChannels + delayChannels;
@@ -669,9 +715,9 @@ export const generateLogisticsReport = (
   // Delay Amps
   const delayAmps = towers.reduce((acc, t) => acc + Math.ceil((t.boxCount * t.count * multiplier) / 4), 0);
   
-  const amplifiers = mainAmps + subAmps + fillAmps + delayAmps;
+  const amplifiers = mainAmps + subAmps + fillAmps + delayAmps + monAmps;
   const finalTotalBoxes = totalBoxes + fillBoxes;
-  const finalTotalWeight = rawWeightOfBoxes + fillWeight;
+  const finalTotalWeight = rawWeightOfBoxes + fillWeight + monWeight;
 
   // DISTRIBUTED SIGNAL LOGIC
   const isDistributed = ['arena_360', 'circular', 'thrust', 'traverse'].includes(state.stageLayout);
@@ -762,8 +808,16 @@ export const generateLogisticsReport = (
   const effectiveDampingFactor = speakerImpedance / totalSourceZ;
 
   let electricalStatus: 'excellent' | 'good' | 'poor' | 'critical' = 'excellent';
-  if (effectiveDampingFactor < 20) electricalStatus = 'critical';
-  else if (effectiveDampingFactor < 50) electricalStatus = 'poor';
+  let electricalAdvice = "Sistema eléctrico optimizado.";
+
+  if (effectiveDampingFactor < 20) {
+      electricalStatus = 'critical';
+      electricalAdvice = "CRÍTICO: Damping Factor < 20. Los graves sonarán sin control ('bofos'). Sube a cable 8AWG o acerca los amplificadores a menos de 10-15m.";
+  }
+  else if (effectiveDampingFactor < 50) {
+      electricalStatus = 'poor';
+      electricalAdvice = "PRECAUCIÓN: Damping Factor bajo (<50). Pérdida de definición en transientes. Se recomienda aumentar el calibre a 10AWG.";
+  }
   else if (effectiveDampingFactor < 100) electricalStatus = 'good';
 
   // --- NETWORK ANALYSIS ---
@@ -865,7 +919,8 @@ export const generateLogisticsReport = (
         cableResistance: totalCableResistance,
         voltageDropPct,
         effectiveDampingFactor,
-        status: electricalStatus
+        status: electricalStatus,
+        advice: electricalAdvice // NEW
     },
     networkAnalysis: {
         bandwidthMbps: parseFloat(totalMbps.toFixed(2)),

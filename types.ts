@@ -52,6 +52,25 @@ export interface FohConfig {
   notes: string;
 }
 
+export interface MonitorConfig {
+  wedges: {
+    enabled: boolean;
+    model: string;
+    count: number;
+    mixes: number;
+  };
+  sidefills: {
+    enabled: boolean;
+    model: string;
+    count: number; // Total boxes (L+R)
+  };
+  iems: {
+    enabled: boolean;
+    count: number; // Number of systems/packs
+    type: 'stereo' | 'mono';
+  };
+}
+
 export type StageLayout = 'proscenium' | 'arena_360' | 'circular' | 'thrust' | 'traverse';
 
 export interface AppState {
@@ -101,6 +120,9 @@ export interface AppState {
     model: string;
     count: number; // Per side
   };
+
+  // Monitors (NEW)
+  monitorConfig: MonitorConfig;
 
   // Targets & Calibration
   targetSPL: number;
@@ -184,6 +206,10 @@ export interface AcousticAnalysis {
   systemHeadroom: number;
   crestFactor: number;
 
+  // Coverage & Capacity (NEW)
+  coverageDepth: number; // -6dB point
+  estimatedCapacity: number; // Pax
+
   // New Array Fingerprint
   arrayCoupling: ArrayCouplingResult | null;
   
@@ -241,6 +267,7 @@ export interface LogisticsReport {
     voltageDropPct: number;
     effectiveDampingFactor: number; // The critical "muddy bass" metric
     status: 'excellent' | 'good' | 'poor' | 'critical';
+    advice: string; // Specific recommendation
   };
   networkAnalysis: {
     bandwidthMbps: number;
