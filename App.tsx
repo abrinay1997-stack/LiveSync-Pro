@@ -1,5 +1,3 @@
-
-
 import React, { useState, useCallback, useEffect } from 'react';
 import { Activity, Plus, Trash2, Box, Settings, Ruler, AlertTriangle, ChevronDown, ArrowLeft, Calculator, Waves, AudioWaveform, Zap, HelpCircle, LogOut, Speaker, ShieldCheck, CheckSquare, Network, Cuboid, FileDown, ClipboardCopy, CheckCircle2, PenTool, Home, Users, Menu, X, Sliders, Cpu, Cable, LayoutTemplate, Grid, ScanLine, Mic2, Monitor } from 'lucide-react';
 import { AppState, Tab, DelayTower, CalculationResult, Project, MonitorConfig } from './types';
@@ -79,7 +77,7 @@ const DEFAULT_STATE: AppState = {
   },
 
   towers: [
-    { id: 'Delay 1', distance: 60, distanceUnit: 'm', height: 0, model: 'L-Acoustics Kara II', boxCount: 8, count: 2, width: 10 }
+    { id: 'Delay 1', distance: 20, distanceUnit: 'm', height: 0, model: 'L-Acoustics Kara II', boxCount: 8, count: 2, width: 10 }
   ]
 };
 
@@ -448,7 +446,55 @@ const App: React.FC = () => {
       id: `Main PA (${currentState.stageLayout === 'proscenium' ? (currentState.mainPASetup === 'stereo' ? 'L/R' : 'Mono') : currentState.stageLayout.toUpperCase()})`,
       delayTime: 0, distanceMeters: 0, slantDistanceMeters: 0, splAtTarget: 0, headroomWarning: false, atmosphericLoss: {}, gainTrim: 0
     });
-    
+
+    // --- ADDED: Frontfill Alignment ---
+    if (currentState.frontFill?.enabled) {
+        // Calculate delay for listener at 3m from stage (typical frontfill zone)
+        const listenerDist = 3;
+        // Main PA Path: Hypotenuse from trim height to 3m
+        const mainDx = listenerDist;
+        const mainDy = currentState.paHeight - 1.7; // Ear height
+        const mainPath = Math.sqrt(mainDx*mainDx + mainDy*mainDy);
+        
+        // Frontfill Path: From stage lip (approx 1.5m height, 0.2m depth)
+        const ffDx = listenerDist - 0.2;
+        const ffDy = Math.abs(1.5 - 1.7);
+        const ffPath = Math.sqrt(ffDx*ffDx + ffDy*ffDy);
+        
+        const delayMs = Math.max(0, ((mainPath - ffPath) / physics.speedOfSound) * 1000);
+        
+        // Approx SPL calculation
+        const ffModel = Object.values(SPEAKER_MODELS).flat().find(m => currentState.frontFill.model.includes(m.name));
+        const predictedSpl = (ffModel?.spl || 130) - (20 * Math.log10(listenerDist));
+
+        resultsTowers.push({
+            id: 'Frontfill Zone',
+            delayTime: delayMs + (currentState.precedenceMs || 0), // Apply Haas for localization to Main
+            distanceMeters: listenerDist,
+            slantDistanceMeters: ffPath,
+            splAtTarget: predictedSpl,
+            headroomWarning: false,
+            atmosphericLoss: {}, // Minimal loss at 3m
+            gainTrim: 0
+        });
+    }
+
+    // --- ADDED: Outfill Alignment ---
+    if (currentState.outFill?.enabled) {
+        // Outfills usually cover the side at similar distance to FOH but off-axis
+        // Simplified alignment check (usually 0 or small delay relative to Main)
+        resultsTowers.push({
+            id: 'Outfills (L/R)',
+            delayTime: 0.5 + (currentState.precedenceMs || 0),
+            distanceMeters: 10,
+            slantDistanceMeters: 12,
+            splAtTarget: mainMaxSPL - 3,
+            headroomWarning: false,
+            atmosphericLoss: calculateAtmosphericLoss(12, physics.tempK, currentState.humidity, physics.pressure),
+            gainTrim: -3 // Usually shaded down relative to main
+        });
+    }
+
     // Add Outfills to Result Towers to see alignment
     if (currentState.outFill?.enabled) {
         // Assume Outfills aligned to PA or slightly delayed

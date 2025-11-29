@@ -1,13 +1,10 @@
-
-
-
-
 import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { AppState } from '../types';
-import { MousePointer2, Lock, Unlock } from 'lucide-react';
+import { MousePointer2, Lock, Unlock, Waves, Loader2 } from 'lucide-react';
 import { getLayoutMultiplier } from '../utils/physics';
+import { generateHeatmapTexture } from '../utils/heatmapEngine';
 
 interface Props {
   state: AppState;
@@ -20,7 +17,9 @@ export const Visualizer3D: React.FC<Props> = ({ state }) => {
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
   const controlsRef = useRef<OrbitControls | null>(null);
   const reqIdRef = useRef<number>(0);
-  const [isInteracting, setIsInteracting] = useState(false); 
+  const [isInteracting, setIsInteracting] = useState(false);
+  const [showHeatmap, setShowHeatmap] = useState(false);
+  const [loadingHeatmap, setLoadingHeatmap] = useState(false);
 
   useEffect(() => {
     if (!containerRef.current) return;
@@ -119,6 +118,47 @@ export const Visualizer3D: React.FC<Props> = ({ state }) => {
           return newVal;
       });
   };
+
+  // HEATMAP GENERATION EFFECT
+  useEffect(() => {
+      const scene = sceneRef.current;
+      if (!scene) return;
+
+      // Remove existing heatmap
+      const existingHeatmap = scene.getObjectByName('heatmap_plane');
+      if (existingHeatmap) scene.remove(existingHeatmap);
+
+      if (showHeatmap) {
+          setLoadingHeatmap(true);
+          // Async generation to avoid blocking UI
+          generateHeatmapTexture(state).then(dataUrl => {
+              const textureLoader = new THREE.TextureLoader();
+              textureLoader.load(dataUrl, (texture) => {
+                  texture.minFilter = THREE.LinearFilter;
+                  texture.magFilter = THREE.LinearFilter; 
+                  texture.colorSpace = THREE.SRGBColorSpace; // Correct color rendering
+                  texture.needsUpdate = true;
+
+                  const geometry = new THREE.PlaneGeometry(120, 120);
+                  const material = new THREE.MeshBasicMaterial({ 
+                      map: texture, 
+                      color: 0xffffff, // Ensure white base so map colors show true
+                      transparent: true, 
+                      opacity: 0.8, // Increased opacity for better visibility
+                      side: THREE.DoubleSide,
+                      depthWrite: false 
+                  });
+                  
+                  const plane = new THREE.Mesh(geometry, material);
+                  plane.rotation.x = -Math.PI / 2;
+                  plane.position.y = 0.3; // Raise slightly above grid (y=0) to prevent fighting
+                  plane.name = 'heatmap_plane';
+                  scene.add(plane);
+                  setLoadingHeatmap(false);
+              });
+          });
+      }
+  }, [showHeatmap, state]);
 
   useEffect(() => {
     const scene = sceneRef.current;
@@ -329,6 +369,47 @@ export const Visualizer3D: React.FC<Props> = ({ state }) => {
         createOutfillSide(outfillX, 45);   // Right Outfill
     }
 
+    // --- NEW: MONITORS VISUALIZATION ---
+    if (state.monitorConfig?.wedges?.enabled) {
+        const wGeo = new THREE.BoxGeometry(0.5, 0.3, 0.4); // Small wedge shape
+        const wMat = new THREE.MeshStandardMaterial({ color: 0x333333, roughness: 0.7 }); 
+        const count = state.monitorConfig.wedges.count;
+        
+        // Distribute along stage front
+        const width = stageW - 2;
+        const spacing = width / count;
+        const startX = -width / 2 + (spacing/2);
+        
+        for(let i=0; i<count; i++) {
+            const mesh = new THREE.Mesh(wGeo, wMat);
+            // Place on stage floor (y = 1.5), slightly back from edge
+            mesh.position.set(startX + (i*spacing), 1.5 + 0.15, -0.5); 
+            mesh.rotation.x = -Math.PI / 6; // Angle up towards performer
+            mesh.name = 'dynamic_mesh';
+            scene.add(mesh);
+        }
+    }
+
+    if (state.monitorConfig?.sidefills?.enabled) {
+        const sfGeo = new THREE.BoxGeometry(0.6, 1.2, 0.6); // Stacked boxes
+        const sfMat = new THREE.MeshStandardMaterial({ color: 0x1e1e1e });
+        
+        // Place at stage wings
+        const xPos = (stageW / 2) - 0.5;
+        
+        const left = new THREE.Mesh(sfGeo, sfMat);
+        left.position.set(-xPos, 1.5 + 0.6, -2);
+        left.lookAt(0, 3, -2); // Look at center stage
+        left.name = 'dynamic_mesh';
+        scene.add(left);
+
+        const right = new THREE.Mesh(sfGeo, sfMat);
+        right.position.set(xPos, 1.5 + 0.6, -2);
+        right.lookAt(0, 3, -2);
+        right.name = 'dynamic_mesh';
+        scene.add(right);
+    }
+
     // 5. TOWERS
     state.towers.forEach((t) => {
         const tZ = t.distance;
@@ -434,13 +515,34 @@ export const Visualizer3D: React.FC<Props> = ({ state }) => {
            </div>
        </div>
 
-       <button 
-        onClick={toggleInteraction}
-        className={`absolute bottom-4 right-4 px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all shadow-lg ${isInteracting ? 'bg-cyan-500 text-black hover:bg-cyan-400' : 'bg-white/10 text-white backdrop-blur-md border border-white/20 hover:bg-white/20'}`}
-       >
-          {isInteracting ? <Unlock size={14} /> : <Lock size={14} />}
-          {isInteracting ? 'Desbloquear Scroll' : 'Activar 3D'}
-       </button>
+       {/* CONTROLS BAR */}
+       <div className="absolute bottom-4 right-4 flex gap-2">
+           <button 
+                onClick={() => setShowHeatmap(!showHeatmap)}
+                className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all shadow-lg ${showHeatmap ? 'bg-orange-500 text-black' : 'bg-white/10 text-white backdrop-blur-md border border-white/20 hover:bg-white/20'}`}
+                title="Predicción SPL (Aproximación)"
+           >
+                {loadingHeatmap ? <Loader2 size={14} className="animate-spin" /> : <Waves size={14} />}
+                {showHeatmap ? 'Ocultar Heatmap' : 'Ver Cobertura (Beta)'}
+           </button>
+
+           <button 
+                onClick={toggleInteraction}
+                className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all shadow-lg ${isInteracting ? 'bg-cyan-500 text-black hover:bg-cyan-400' : 'bg-white/10 text-white backdrop-blur-md border border-white/20 hover:bg-white/20'}`}
+           >
+                {isInteracting ? <Unlock size={14} /> : <Lock size={14} />}
+                {isInteracting ? 'Desbloquear Scroll' : 'Activar 3D'}
+           </button>
+       </div>
+
+       {showHeatmap && (
+           <div className="absolute top-4 left-1/2 -translate-x-1/2 flex items-center gap-4 bg-black/60 backdrop-blur-md px-4 py-2 rounded-full border border-white/10 text-[10px] font-bold text-white pointer-events-none">
+               <div className="flex items-center gap-1"><div className="w-2 h-2 rounded-full bg-blue-500"></div> &lt;85dB</div>
+               <div className="flex items-center gap-1"><div className="w-2 h-2 rounded-full bg-green-500"></div> 95dB</div>
+               <div className="flex items-center gap-1"><div className="w-2 h-2 rounded-full bg-yellow-500"></div> 100dB</div>
+               <div className="flex items-center gap-1"><div className="w-2 h-2 rounded-full bg-red-500"></div> 105dB</div>
+           </div>
+       )}
 
        {isInteracting && (
            <div className="absolute bottom-4 left-6 pointer-events-none text-slate-500 text-[10px] font-mono space-y-1 hidden md:block">
