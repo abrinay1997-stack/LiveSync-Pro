@@ -181,10 +181,13 @@ export interface AcousticAnalysis {
   powerAlleySPL: number;
   paRequiredSPLAt1m: number;
   lineArrayTransitionDist: number;
+  
+  // Updated Ground Effect Structure
   groundEffect: {
-    freq: number;
-    depth: number;
+    notches: { freq: number; depth: number }[];
+    reflectionCoeff: number;
   } | null;
+
   splayTotalCoverage: number;
   structuralWarnings: string[]; // Critical safety warnings
   

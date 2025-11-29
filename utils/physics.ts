@@ -158,12 +158,27 @@ export const calculateTemporalDrift = (
 
 // --- Pro Tools: Gain Shading & Polarity ---
 
-export const calculateSubPolarity = (subDistance: number, crossoverFreq: number, speedOfSound: number): boolean => {
+export const calculateSubPolarity = (
+  subDistance: number, 
+  crossoverFreq: number, 
+  speedOfSound: number,
+  filterType: string = 'LR24'
+): boolean => {
   if (subDistance === 0 || crossoverFreq === 0) return false;
+  
   const wavelength = speedOfSound / crossoverFreq;
-  const phaseShift = (subDistance / wavelength) * 360;
-  const normalizedPhase = phaseShift % 360;
-  return normalizedPhase > 135 && normalizedPhase < 225;
+  const physicalPhase = (subDistance / wavelength) * 360;
+  
+  // Incorporate Filter Phase Shift at Crossover Frequency
+  let filterPhase = 0;
+  if (filterType.includes('LR24')) filterPhase = 180; // In-Phase at Xover, but 360 total shift
+  else if (filterType.includes('BW24')) filterPhase = 90; // 90 deg off usually
+  
+  // Total Phase Shift
+  const totalPhase = (physicalPhase + filterPhase) % 360;
+  
+  // If we are closer to 180 than to 0/360, invert.
+  return totalPhase > 90 && totalPhase < 270;
 };
 
 export const calculateGainShading = (
@@ -180,7 +195,7 @@ export const calculateGainShading = (
 
 // --- RT60 & Critical Distance ---
 
-export const calculateRoomAcoustics = (state: AppState) => {
+export const calculateRoomAcoustics = (state: AppState, boxCount: number = 8, splayAngles: string = "") => {
     if (state.venueType !== 'indoor' || !state.roomDimensions) {
         return { rt60: 0, criticalDistance: 0 };
     }
@@ -197,16 +212,75 @@ export const calculateRoomAcoustics = (state: AppState) => {
         (floorArea * MATERIAL_ABSORPTION[floorMaterial])
     ) / (wallArea + ceilingArea + floorArea);
 
-    // Sabine Formula
     const totalSurfaceArea = wallArea + ceilingArea + floorArea;
-    const rt60 = (0.161 * volume) / (totalSurfaceArea * avgAlpha);
+    let rt60 = 0;
+
+    // Use Eyring for high absorption (>0.3), Sabine for live rooms
+    if (avgAlpha > 0.3) {
+        // Eyring Formula
+        rt60 = (0.161 * volume) / (-totalSurfaceArea * Math.log(1 - avgAlpha));
+    } else {
+        // Sabine Formula
+        rt60 = (0.161 * volume) / (totalSurfaceArea * avgAlpha);
+    }
     
+    // Calculate Directivity Q Dynamically
+    const horizontalDispersion = 90; // Typical line array
+    
+    // Estimate total vertical coverage
+    let verticalDispersion = 10; // Default
+    if (splayAngles) {
+        const angles = splayAngles.split(',').map(s => parseFloat(s.trim())).filter(n => !isNaN(n));
+        const totalSplay = angles.reduce((a, b) => a + b, 0);
+        verticalDispersion += totalSplay;
+    } else {
+        // Estimate linear if splay not set
+        verticalDispersion = boxCount * 1.5;
+    }
+    
+    const Q = 36000 / (horizontalDispersion * verticalDispersion); // Approx Sphere area / Coverage area
+
     // Critical Distance (Dc)
-    // Dc = 0.057 * sqrt(V / RT60) * sqrt(Q) -> Q approx 10 for line array
-    const Q = 10; // Directivity factor est. for line array
     const criticalDistance = 0.057 * Math.sqrt(volume / rt60) * Math.sqrt(Q);
 
     return { rt60, criticalDistance };
+};
+
+// --- Improved Ground Effect (Comb Filtering) ---
+export const calculateGroundEffect = (
+    hs: number, // Source Height
+    hr: number, // Receiver Height (typ 1.7m)
+    d: number,  // Distance
+    groundType: string,
+    speedOfSound: number
+) => {
+    const r1 = Math.sqrt(d*d + Math.pow(hs - hr, 2)); // Direct Path
+    const r2 = Math.sqrt(d*d + Math.pow(hs + hr, 2)); // Reflected Path
+    const pathDiff = r2 - r1;
+
+    if (pathDiff <= 0.01) return null; // Too far or same height
+
+    const firstNotchFreq = speedOfSound / (2 * pathDiff);
+    const R = 1 - (GROUND_ABSORPTION[groundType] || 0.5); // Reflection Coefficient
+
+    const notches = [];
+    // Calculate first 3 odd harmonics (1st, 3rd, 5th)
+    for (let n = 1; n <= 5; n += 2) {
+        const freq = firstNotchFreq * n;
+        if (freq > 20000) break;
+
+        const k = (2 * Math.PI * freq) / speedOfSound;
+        const phaseDiff = k * pathDiff;
+        // Interference Magnitude: sqrt(1 + R^2 + 2R*cos(delta))
+        // Since we want the NOTCH (destructive), cos(delta) is -1.
+        // Simplified depth calculation based on ideal cancellation offset by R
+        const magnitude = Math.sqrt(1 + R*R + 2*R*Math.cos(Math.PI)); // Max cancellation
+        const depth = -20 * Math.log10(magnitude); // dB drop
+
+        notches.push({ freq, depth: Math.min(depth, 30) }); // Cap at 30dB for realism
+    }
+
+    return { notches, reflectionCoeff: R };
 };
 
 // --- Array Fingerprint Analysis ---
@@ -480,20 +554,9 @@ export const calculateAcousticAnalysis = (
 
   const hs = state.paHeight; 
   const hr = 1.7; 
-  const d = state.targetDistance;
   
-  const r1 = Math.sqrt(Math.pow(d, 2) + Math.pow(hs - hr, 2)); 
-  const r2 = Math.sqrt(Math.pow(d, 2) + Math.pow(hs + hr, 2)); 
-  const pathDiff = r2 - r1;
-  
-  let groundFreq = 0;
-  let groundDepth = 0;
-
-  if (pathDiff > 0) {
-    groundFreq = speedOfSound / (2 * pathDiff);
-    const reflectionCoeff = 1 - (GROUND_ABSORPTION[state.groundType] || 0.5);
-    groundDepth = -1 * (10 * reflectionCoeff); 
-  }
+  // New Ground Effect Calculation (Array of Notches)
+  const groundEffect = calculateGroundEffect(hs, hr, state.targetDistance, state.groundType, speedOfSound);
 
   let splayTotalCoverage = 0;
   if (state.splayAngles && state.splayAngles.trim().length > 0) {
@@ -586,7 +649,7 @@ export const calculateAcousticAnalysis = (
       };
   }
 
-  const { rt60, criticalDistance } = calculateRoomAcoustics(state);
+  const { rt60, criticalDistance } = calculateRoomAcoustics(state, state.paBoxCount, state.splayAngles);
 
   let phaseShiftAtXover = 0;
   if (state.crossoverFilterType.includes('LR24')) phaseShiftAtXover = 360; 
@@ -600,8 +663,8 @@ export const calculateAcousticAnalysis = (
   const pressureKPa = 101.325 * Math.pow(1 - 2.25577e-5 * state.altitude, 5.25588);
   const frequencyResponse = calculateFrequencyResponse(state.targetDistance, tempK, state.humidity, pressureKPa);
 
-  const mainSlant = Math.sqrt(Math.pow(d, 2) + Math.pow(hs - hr, 2));
-  const subSlant = Math.sqrt(Math.pow(d + state.subDistance, 2) + Math.pow(0.5 - hr, 2));
+  const mainSlant = Math.sqrt(Math.pow(state.targetDistance, 2) + Math.pow(hs - hr, 2));
+  const subSlant = Math.sqrt(Math.pow(state.targetDistance + state.subDistance, 2) + Math.pow(0.5 - hr, 2));
 
   let delaySlant = 0;
   if (state.towers.length > 0) {
@@ -629,7 +692,7 @@ export const calculateAcousticAnalysis = (
     powerAlleySPL,
     paRequiredSPLAt1m,
     lineArrayTransitionDist,
-    groundEffect: groundFreq > 0 ? { freq: groundFreq, depth: groundDepth } : null,
+    groundEffect,
     splayTotalCoverage,
     structuralWarnings,
     predictedCoherence,

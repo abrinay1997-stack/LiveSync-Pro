@@ -1,4 +1,5 @@
 
+
 import React, { useState } from 'react';
 import { CalculationResult, AppState } from '../types';
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, AreaChart, Area, ReferenceLine } from 'recharts';
@@ -33,7 +34,7 @@ export const ResultsVisualizer: React.FC<Props> = ({ result, state, onOpenHelp }
   if (!result) return null;
 
   const { acousticAnalysis, logistics, driftAnalysis } = result;
-  const { arrayCoupling, impulseResponse } = acousticAnalysis;
+  const { arrayCoupling, impulseResponse, groundEffect } = acousticAnalysis;
 
   // Prepare Data for EQ Chart (Per Tower)
   const frequencies = [1000, 2000, 4000, 8000, 12000, 16000];
@@ -303,10 +304,10 @@ export const ResultsVisualizer: React.FC<Props> = ({ result, state, onOpenHelp }
          <div className="bg-slate-950/40 backdrop-blur-xl rounded-3xl border border-white/10 overflow-hidden shadow-2xl p-8">
              <div className="flex items-center gap-3 mb-6 border-b border-white/5 pb-4">
                  <div className="bg-purple-500/20 p-2 rounded-lg text-purple-400"><Home size={18}/></div>
-                 <h3 className="text-lg font-bold text-white">Acústica de Sala (Sabine)</h3>
+                 <h3 className="text-lg font-bold text-white">Acústica de Sala</h3>
              </div>
              <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                 <MetricCard label="RT60 (Reverb Time)" value={acousticAnalysis.rt60.toFixed(2)} unit="s" colorClass="text-purple-400" subtext="@ 1kHz" />
+                 <MetricCard label="RT60 (Reverb Time)" value={acousticAnalysis.rt60.toFixed(2)} unit="s" colorClass="text-purple-400" subtext="Using Eyring Formula" />
                  <MetricCard label="Distancia Crítica (Dc)" value={acousticAnalysis.criticalDistance.toFixed(1)} unit="m" colorClass="text-cyan-400" subtext="50% Direct / 50% Reverb" />
                  <div className="col-span-2 bg-white/5 rounded-xl p-4 border border-white/5">
                      <div className="text-[10px] uppercase text-slate-500 font-bold mb-2">Interpretación</div>
@@ -384,6 +385,28 @@ export const ResultsVisualizer: React.FC<Props> = ({ result, state, onOpenHelp }
                <MetricCard label="Power Alley" value={acousticAnalysis.powerAlleySPL.toFixed(0)} unit="dB" colorClass="text-pink-400" subtext="Center Sum" />
                <MetricCard label="Rechazo Trasero" value={acousticAnalysis.subArrayStats ? acousticAnalysis.subArrayStats.rearRejectionDB : 0} unit="dB" colorClass="text-emerald-400" subtext="Stage Quietness" />
             </div>
+             
+             {/* GROUND EFFECT NOTCHES */}
+             {acousticAnalysis.groundEffect && (
+                 <div className="bg-red-500/5 border border-red-500/20 rounded-xl p-5 mb-6">
+                    <div className="flex justify-between items-center mb-4">
+                        <div className="flex items-center gap-2 text-red-400 font-bold text-xs uppercase tracking-widest">
+                            <Waves size={14}/> Efecto Suelo (Ground Bounce)
+                        </div>
+                        <HelpTrigger topic="RES_GROUND" onOpen={onOpenHelp} />
+                    </div>
+                    <div className="grid grid-cols-3 gap-4">
+                        {acousticAnalysis.groundEffect.notches.map((notch, i) => (
+                            <div key={i} className="text-center">
+                                <div className="text-[10px] text-slate-500 uppercase font-bold mb-1">Corte #{i+1}</div>
+                                <div className="text-lg font-mono font-bold text-white">{notch.freq.toFixed(0)} Hz</div>
+                                <div className="text-xs text-red-400">-{notch.depth.toFixed(1)} dB</div>
+                            </div>
+                        ))}
+                    </div>
+                    <p className="text-[10px] text-slate-500 mt-3 text-center">Frecuencias de cancelación por interferencia con el suelo.</p>
+                 </div>
+             )}
 
             {/* Sub Array Visualization (Polar Plot + Instructions) */}
              <div className="bg-black/30 border border-cyan-500/20 rounded-xl p-5 mb-6 relative overflow-hidden">
