@@ -1,8 +1,11 @@
 
 
 
-import { FREQUENCIES, GROUND_ABSORPTION, SAFETY_CONSTANTS, CABLE_RESISTANCE_OHMS_PER_M, AMP_DAMPING_FACTOR, MATERIAL_ABSORPTION, DIGITAL_AUDIO } from '../constants';
-import { LogisticsReport, AppState, AcousticAnalysis, SpeakerModel, DriftAnalysis, ArrayCouplingResult, PatchLine, FrequencyPoint, ImpulsePoint } from '../types';
+
+
+
+import { FREQUENCIES, GROUND_ABSORPTION, SAFETY_CONSTANTS, CABLE_RESISTANCE_OHMS_PER_M, AMP_DAMPING_FACTOR, MATERIAL_ABSORPTION, DIGITAL_AUDIO, DRIVE_PROCESSOR_CAPS, SNAKE_LIMITS, SPEAKER_MODELS } from '../constants';
+import { LogisticsReport, AppState, AcousticAnalysis, SpeakerModel, DriftAnalysis, ArrayCouplingResult, PatchLine, FrequencyPoint, ImpulsePoint, FohValidation } from '../types';
 
 const KELVIN_C = 273.15;
 const GAMMA = 1.4;
@@ -331,7 +334,16 @@ export const generatePatchList = (state: AppState, towers: AppState['towers']): 
     // 2. Subs
     addAmpLoad('Sub Array', state.subModel, state.subBoxCount, 2); 
 
-    // 3. Delays
+    // 3. Fills (New)
+    if (state.frontFill && state.frontFill.enabled) {
+        addAmpLoad('Frontfill Zone', state.frontFill.model, state.frontFill.count, 4); // usually passive or small
+    }
+    if (state.outFill && state.outFill.enabled) {
+        addAmpLoad('Outfill (Left)', state.outFill.model, state.outFill.count, 2);
+        addAmpLoad('Outfill (Right)', state.outFill.model, state.outFill.count, 2);
+    }
+
+    // 4. Delays
     towers.forEach((t, i) => {
         const totalDelayBoxes = t.boxCount; 
         
@@ -623,10 +635,32 @@ export const generateLogisticsReport = (
   const mainChannels = state.stageLayout === 'proscenium' ? (state.mainPASetup === 'stereo' ? 2 : 1) : multiplier;
   const subChannels = 1; 
   
-  // Delay Channels: Loop through towers and apply multiplier (for zones) * count (towers per zone)
-  const delayChannels = towers.reduce((acc, t) => acc + (t.count * multiplier * 2), 0); // 2 channels per tower? Usually mono but could be stereo interconnect
-  
-  const dspChannels = mainChannels + subChannels + delayChannels;
+  // Fills Calculation
+  let fillChannels = 0;
+  let fillAmps = 0;
+  let fillWeight = 0;
+  let fillBoxes = 0;
+
+  if (state.frontFill && state.frontFill.enabled) {
+      const ffModel = Object.values(SPEAKER_MODELS).flat().find(m => m.name === state.frontFill.model);
+      fillBoxes += state.frontFill.count;
+      fillWeight += (ffModel?.weight || 20) * state.frontFill.count;
+      fillChannels += 1; // Usually 1 mix
+      fillAmps += Math.ceil(state.frontFill.count / 4);
+  }
+
+  if (state.outFill && state.outFill.enabled) {
+      const ofModel = Object.values(SPEAKER_MODELS).flat().find(m => m.name === state.outFill.model);
+      const totalOutfills = state.outFill.count * 2; // L+R
+      fillBoxes += totalOutfills;
+      fillWeight += (ofModel?.weight || 30) * totalOutfills;
+      fillChannels += 2; // Stereo
+      fillAmps += Math.ceil(totalOutfills / 4);
+  }
+
+  // Delay Channels
+  const delayChannels = towers.reduce((acc, t) => acc + (t.count * multiplier * 2), 0); 
+  const dspChannels = mainChannels + subChannels + fillChannels + delayChannels;
 
   // Main Amps
   const mainAmps = Math.ceil((state.paBoxCount * mainChannels) / 4);
@@ -635,29 +669,25 @@ export const generateLogisticsReport = (
   // Delay Amps
   const delayAmps = towers.reduce((acc, t) => acc + Math.ceil((t.boxCount * t.count * multiplier) / 4), 0);
   
-  const amplifiers = mainAmps + subAmps + delayAmps;
+  const amplifiers = mainAmps + subAmps + fillAmps + delayAmps;
+  const finalTotalBoxes = totalBoxes + fillBoxes;
+  const finalTotalWeight = rawWeightOfBoxes + fillWeight;
 
   // DISTRIBUTED SIGNAL LOGIC
-  // If we are in a complex layout (Arena/Traverse/Thrust), we assume Distributed Racks via Fiber/Cat6
-  // instead of running copper to every zone from FOH.
   const isDistributed = ['arena_360', 'circular', 'thrust', 'traverse'].includes(state.stageLayout);
   const fohRunLength = Math.ceil((state.fohDistance + state.stageWidth/2) * 1.2); 
   
   const xlrMainRuns = [];
   if (isDistributed) {
-       // Backbone to central hubs/racks
        xlrMainRuns.push({ count: 2, length: fohRunLength, type: "Fiber Backbone / Redundant Ring" });
-       // Signal distribution to zones
        xlrMainRuns.push({ count: multiplier, length: 50, type: "Zone Interconnects (CAT6/AES)" });
   } else {
-       // Standard copper snake
-       xlrMainRuns.push({ count: mainChannels + subChannels, length: fohRunLength, type: "Main Snake / Drive Lines" });
+       xlrMainRuns.push({ count: mainChannels + subChannels + fillChannels, length: fohRunLength, type: "Main Snake / Drive Lines" });
   }
   
   const xlrInterconnects: any[] = [];
   towers.forEach((t, i) => {
       const cableSlack = t.height ? t.height * 1.5 : 0;
-      // In distributed mode, delay runs are shorter (from local zone rack)
       const baseRun = isDistributed ? 30 : t.distance * 1.1 + 20; 
       const run = Math.ceil(baseRun + cableSlack); 
       xlrInterconnects.push({ count: t.count * multiplier, length: run, type: `Delay Zone ${i+1} (${t.id})` });
@@ -668,21 +698,18 @@ export const generateLogisticsReport = (
   
   const numMainArrays = mainChannels;
   const numDelayArrays = towers.reduce((acc, t) => acc + (t.count * multiplier), 0);
-  const totalArrays = numMainArrays + numDelayArrays;
+  const totalArrays = numMainArrays + numDelayArrays + (state.outFill?.enabled ? 2 : 0); // Outfills also have bumpers usually
   
   const totalBumperWeight = totalArrays * bumperWeight;
   const verticalRuns = (state.paBoxCount * 0.4 * numMainArrays) + towers.reduce((acc, t) => acc + (t.boxCount * 0.3 * t.count * multiplier), 0); 
-  const totalCableWeight = (verticalRuns + (totalBoxes * 2)) * SAFETY_CONSTANTS.CABLE_WEIGHT_PER_M; 
+  const totalCableWeight = (verticalRuns + (finalTotalBoxes * 2)) * SAFETY_CONSTANTS.CABLE_WEIGHT_PER_M; 
   
-  const safeTotalWeight = rawWeightOfBoxes + totalBumperWeight + totalCableWeight;
+  const safeTotalWeight = finalTotalWeight + totalBumperWeight + totalCableWeight;
 
-  // --- RIGGING ANALYSIS (UPDATED DYNAMIC LOAD) ---
-  const DYNAMIC_LOAD_FACTOR = 1.25; // Safety margin for motor movement
-
+  // --- RIGGING ANALYSIS ---
+  const DYNAMIC_LOAD_FACTOR = 1.25; 
   const mainCableWeight = (state.paBoxCount * 0.4) * SAFETY_CONSTANTS.CABLE_WEIGHT_PER_M;
   const singleArrayTotalWeight = mainArraySingleWeight + bumperWeight + mainCableWeight;
-  
-  // Calculate Load Per Point with Dynamic Factor
   const loadPerPoint = (singleArrayTotalWeight * DYNAMIC_LOAD_FACTOR) / state.riggingPointsPerArray;
   
   const capacity = state.riggingCapPerPoint || 1000; 
@@ -714,8 +741,6 @@ export const generateLogisticsReport = (
   
   const maxImbalance = Math.max(Math.abs(currentL1 - currentL2), Math.abs(currentL2 - currentL3), Math.abs(currentL3 - currentL1));
   const neutralCurrent = maxImbalance; 
-
-  const totalAmpsSystem = currentL1 + currentL2 + currentL3;
 
   if (state.powerPhase === 'three') {
       requiredAmps = Math.max(currentL1, currentL2, currentL3); 
@@ -752,9 +777,44 @@ export const generateLogisticsReport = (
   if (totalMbps > 90) linkStatus = '1Gbps Required';
   if (totalMbps > 900) linkStatus = 'Critical';
 
+  // --- FOH AUDIT ---
+  const fohMessages: string[] = [];
+  let fohStatus: 'safe' | 'warning' | 'critical' = 'safe';
+
+  // 1. Matrix Outputs Calculation
+  let matrixOutputsNeeded = 0;
+  if (state.stageLayout === 'proscenium') {
+      matrixOutputsNeeded += state.mainPASetup === 'stereo' ? 2 : 1; 
+  } else {
+      matrixOutputsNeeded += multiplier; 
+  }
+  matrixOutputsNeeded += 1; // Subs
+  matrixOutputsNeeded += towers.length; 
+  if (state.frontFill?.enabled) matrixOutputsNeeded += 1;
+  if (state.outFill?.enabled) matrixOutputsNeeded += 2;
+
+  // 2. Hardware Comparison
+  const processorName = state.fohConfig.driveProcessor || 'Lake LM44';
+  const processorCaps = DRIVE_PROCESSOR_CAPS[processorName] || { inputs: 4, outputs: 4 };
+
+  if (matrixOutputsNeeded > processorCaps.outputs) {
+      fohStatus = 'critical';
+      fohMessages.push(`FOH ALERT: El diseño requiere ${matrixOutputsNeeded} salidas de matriz, pero el ${processorName} solo tiene ${processorCaps.outputs}. Añada unidades o cambie procesador.`);
+  }
+
+  // 3. Snake Length Validation
+  const snakeType = state.fohConfig.snakeType;
+  if (snakeType === 'analog_copper' && state.fohDistance > SNAKE_LIMITS.ANALOG_COPPER_MAX_M) {
+      fohStatus = 'warning';
+      fohMessages.push(`SNAKE ALERT: Manguera analógica de ${state.fohDistance}m causará pérdida severa de HF (filtro paso bajo capacitivo). Use digital o buffer activo.`);
+  } else if (snakeType === 'digital_cat6' && state.fohDistance > SNAKE_LIMITS.DIGITAL_CAT6_MAX_M) {
+      fohStatus = 'critical';
+      fohMessages.push(`DATA ALERT: Manguera CAT6 de ${state.fohDistance}m excede el límite Ethernet (90-100m). Riesgo de pérdida de reloj/audio. Use Fibra.`);
+  }
+
   const crew: string[] = ["1x FOH Engineer", "1x System Engineer (SE)"];
-  if (totalBoxes > 16) crew.push("1x Monitor Engineer");
-  if (totalBoxes > 24 || towers.length > 2) crew.push("1x RF/Comms Tech");
+  if (finalTotalBoxes > 16) crew.push("1x Monitor Engineer");
+  if (finalTotalBoxes > 24 || towers.length > 2) crew.push("1x RF/Comms Tech");
   const totalMotors = totalArrays * 2;
   crew.push("1x Head Rigger");
   if (totalMotors > 4) {
@@ -767,20 +827,20 @@ export const generateLogisticsReport = (
   }
   const paTechs = Math.ceil(totalArrays / 2);
   crew.push(`${Math.max(2, paTechs)}x PA Fly Techs`);
-  const hands = Math.ceil(totalBoxes / 6) + 4; 
+  const hands = Math.ceil(finalTotalBoxes / 6) + 4; 
   crew.push(`${hands}x Stagehands (Load/Unload)`);
   
   const patchList = generatePatchList(state, towers);
 
   return {
     totalWeight: Math.ceil(safeTotalWeight),
-    totalBoxes,
+    totalBoxes: finalTotalBoxes,
     dspChannels,
     amplifiers,
     cabling: {
       xlrMainRuns,
       xlrInterconnects,
-      speakerRuns: totalBoxes
+      speakerRuns: finalTotalBoxes
     },
     crew,
     powerAnalysis: {
@@ -811,6 +871,12 @@ export const generateLogisticsReport = (
         bandwidthMbps: parseFloat(totalMbps.toFixed(2)),
         linkStatus,
         description: `Using ${protocol.toUpperCase()} @ ${sampleRate/1000}kHz/${bitDepth}bit. ${totalMbps > 90 ? 'Requires Gigabit Switches.' : 'Standard 100Mbps OK.'}`
+    },
+    fohValidation: {
+        status: fohStatus,
+        matrixOutputsNeeded,
+        matrixOutputsAvailable: processorCaps.outputs,
+        messages: fohMessages
     },
     powerRequirements: `${(totalWatts / 1000).toFixed(1)}kW @ ${volts}V (${state.powerPhase === 'three' ? '3-Phase' : '1-Phase'})`,
     patchList

@@ -1,5 +1,7 @@
 
 
+
+
 import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -133,6 +135,7 @@ export const Visualizer3D: React.FC<Props> = ({ state }) => {
     const matPA = new THREE.MeshStandardMaterial({ color: 0x06b6d4, roughness: 0.4, metalness: 0.6 });
     const matSub = new THREE.MeshStandardMaterial({ color: 0xa855f7, roughness: 0.5, metalness: 0.4 });
     const matTower = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.2 });
+    const matFill = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.3 }); // Orange for fills
     const matWire = new THREE.LineBasicMaterial({ color: 0x64748b });
     const matFOH = new THREE.MeshLambertMaterial({ color: 0xf44336, transparent: true, opacity: 0.8 });
     const matBumper = new THREE.MeshLambertMaterial({ color: 0x1e293b });
@@ -151,7 +154,6 @@ export const Visualizer3D: React.FC<Props> = ({ state }) => {
         scene.add(meshStage);
     } else if (state.stageLayout === 'thrust') {
         // T-SHAPE STAGE
-        // Main rectangle
         const geoMain = new THREE.BoxGeometry(stageW, stageH, 8);
         const meshMain = new THREE.Mesh(geoMain, matStage);
         meshMain.position.set(0, stageH/2, -4);
@@ -162,18 +164,18 @@ export const Visualizer3D: React.FC<Props> = ({ state }) => {
         const thrustD = 8;
         const geoThrust = new THREE.BoxGeometry(thrustW, stageH, thrustD);
         const meshThrust = new THREE.Mesh(geoThrust, matStage);
-        meshThrust.position.set(0, stageH/2, 4); // Stick out forward
+        meshThrust.position.set(0, stageH/2, 4); 
         meshThrust.name = 'dynamic_mesh';
         scene.add(meshThrust);
     } else if (state.stageLayout === 'traverse') {
-        // RUNWAY STAGE (Long and narrow)
-        const geoStage = new THREE.BoxGeometry(stageW * 2, stageH, 6); // Longer
+        // RUNWAY STAGE
+        const geoStage = new THREE.BoxGeometry(stageW * 2, stageH, 6); 
         const meshStage = new THREE.Mesh(geoStage, matStage);
         meshStage.position.set(0, stageH/2, 0);
         meshStage.name = 'dynamic_mesh';
         scene.add(meshStage);
     } else {
-        // STANDARD PROSCENIUM (Box)
+        // STANDARD PROSCENIUM
         const stageD = 10;
         const geoStage = new THREE.BoxGeometry(stageW, stageH, stageD);
         const meshStage = new THREE.Mesh(geoStage, matStage);
@@ -193,7 +195,7 @@ export const Visualizer3D: React.FC<Props> = ({ state }) => {
       scene.add(line);
     }
 
-    // 3. MAIN PA ARRAYS (Positioning Logic)
+    // 3. MAIN PA ARRAYS
     const boxH = 0.3; 
     const boxW = 1.0; 
     const boxD = 0.5;
@@ -205,7 +207,6 @@ export const Visualizer3D: React.FC<Props> = ({ state }) => {
         let currentAngle = 0;
         const startY = state.paHeight;
 
-        // Bumper
         const bumper = new THREE.Mesh(geoBumper, matBumper);
         bumper.position.set(x, startY + 0.2, z);
         bumper.rotation.y = THREE.MathUtils.degToRad(rotationY);
@@ -217,14 +218,12 @@ export const Visualizer3D: React.FC<Props> = ({ state }) => {
             currentAngle += splay; 
             
             const mesh = new THREE.Mesh(geoBox, matPA);
-            
             const yOffset = startY - (i * (boxH + 0.05)); 
             
             mesh.position.set(x, yOffset, z);
             mesh.rotation.order = 'YXZ';
             mesh.rotation.y = THREE.MathUtils.degToRad(rotationY);
             mesh.rotation.x = THREE.MathUtils.degToRad(currentAngle);
-            
             mesh.name = 'dynamic_mesh';
             scene.add(mesh);
         }
@@ -233,27 +232,21 @@ export const Visualizer3D: React.FC<Props> = ({ state }) => {
     const halfW = stageW / 2;
 
     if (state.stageLayout === 'arena_360' || state.stageLayout === 'circular') {
-        // 4 Arrays: N, S, E, W
         const offset = halfW + 1; 
-        createArray(0, 0, -offset, 0);    // North (Front)
-        createArray(0, 0, offset, 180);   // South (Back)
-        createArray(-offset, 0, 0, -90);  // West (Left)
-        createArray(offset, 0, 0, 90);    // East (Right)
-
+        createArray(0, 0, -offset, 0);    
+        createArray(0, 0, offset, 180);   
+        createArray(-offset, 0, 0, -90);  
+        createArray(offset, 0, 0, 90);    
     } else if (state.stageLayout === 'traverse') {
-        createArray(-2, 0, -halfW, -90); // Facing Left Audience
-        createArray(2, 0, -halfW, 90);  // Facing Right Audience
-        // Mirrored at other end
+        createArray(-2, 0, -halfW, -90); 
+        createArray(2, 0, -halfW, 90);  
         createArray(-2, 0, halfW, -90);
         createArray(2, 0, halfW, 90);
-
     } else if (state.stageLayout === 'thrust') {
-        // L/C/R around the thrust
-        createArray(-halfW, 0, -2, -15); // L slight toe-in
-        createArray(halfW, 0, -2, 15);   // R slight toe-in
-        createArray(0, 0, -4, 0);        // Center (further back)
+        createArray(-halfW, 0, -2, -15); 
+        createArray(halfW, 0, -2, 15);   
+        createArray(0, 0, -4, 0);        
     } else {
-        // PROSCENIUM (Standard)
         if (state.mainPASetup === 'stereo') {
             createArray(-halfW, 0, 0, 0);
             createArray(halfW, 0, 0, 0);
@@ -262,13 +255,12 @@ export const Visualizer3D: React.FC<Props> = ({ state }) => {
         }
     }
 
-    // 4. SUBS (Simplified Visualization)
+    // 4. SUBS
     const subSize = 0.8;
     const geoSub = new THREE.BoxGeometry(subSize, subSize, subSize);
     const subZ = state.subDistance || 0;
     
     if (state.stageLayout === 'arena_360' || state.stageLayout === 'circular') {
-        // Circle of subs
         const radius = (stageW / 2) + 2;
         const count = state.subBoxCount;
         for(let i=0; i<count; i++) {
@@ -278,36 +270,66 @@ export const Visualizer3D: React.FC<Props> = ({ state }) => {
              const mesh = new THREE.Mesh(geoSub, matSub);
              mesh.position.set(x, subSize/2, z);
              mesh.lookAt(0, subSize/2, 0); 
-             mesh.rotation.y += Math.PI; // Face out
+             mesh.rotation.y += Math.PI; 
              mesh.name = 'dynamic_mesh';
              scene.add(mesh);
         }
     } else {
-         if (state.subArrayMode === 'omni') {
-            const width = stageW * 0.8;
-            const spacing = width / (state.subBoxCount - 1 || 1);
-            const startX = -width / 2;
-            for(let i=0; i<state.subBoxCount; i++) {
-                const mesh = new THREE.Mesh(geoSub, matSub);
-                mesh.position.set(startX + (i * spacing), subSize/2, subZ);
-                mesh.name = 'dynamic_mesh';
-                scene.add(mesh);
-            }
-        } else {
-            // Cardioid/Endfire simplified line
-            const width = stageW * 0.8;
-            const spacing = width / (state.subBoxCount - 1 || 1);
-            const startX = -width / 2;
-            for(let i=0; i<state.subBoxCount; i++) {
-                const mesh = new THREE.Mesh(geoSub, matSub);
-                mesh.position.set(startX + (i * spacing), subSize/2, subZ);
-                mesh.name = 'dynamic_mesh';
-                scene.add(mesh);
-            }
+         const width = stageW * 0.8;
+         const spacing = width / (state.subBoxCount - 1 || 1);
+         const startX = -width / 2;
+         for(let i=0; i<state.subBoxCount; i++) {
+             const mesh = new THREE.Mesh(geoSub, matSub);
+             mesh.position.set(startX + (i * spacing), subSize/2, subZ);
+             mesh.name = 'dynamic_mesh';
+             scene.add(mesh);
+         }
+    }
+
+    // --- NEW: FILLS VISUALIZATION ---
+    // FRONTFILLS
+    if (state.frontFill && state.frontFill.enabled) {
+        const ffW = 0.4; const ffH = 0.25; const ffD = 0.3;
+        const geoFF = new THREE.BoxGeometry(ffW, ffH, ffD);
+        const count = state.frontFill.count;
+        const spread = state.frontFill.spacing * (count - 1);
+        const startX = -spread / 2;
+        
+        for(let i=0; i<count; i++) {
+             const mesh = new THREE.Mesh(geoFF, matFill);
+             // Place on edge of stage (height 1.5)
+             mesh.position.set(startX + (i * state.frontFill.spacing), 1.5 + (ffH/2), 0.2); 
+             mesh.name = 'dynamic_mesh';
+             scene.add(mesh);
         }
     }
 
-    // 5. TOWERS (UPDATED: Spatial distribution logic WITH CORRECT MULTIPLIER)
+    // OUTFILLS
+    if (state.outFill && state.outFill.enabled) {
+        // Outfills usually hang slightly outside/behind main PA, angled out 45 deg
+        const boxH = 0.3; 
+        const count = state.outFill.count;
+        const outfillX = (stageW / 2) + 1.5;
+        const outfillY = state.paHeight - 1; 
+        const outfillZ = -1;
+
+        const createOutfillSide = (x: number, angleY: number) => {
+            for(let i=0; i<count; i++) {
+                const mesh = new THREE.Mesh(geoBox, matFill);
+                mesh.position.set(x, outfillY - (i * (boxH + 0.05)), outfillZ);
+                mesh.rotation.order = 'YXZ';
+                mesh.rotation.y = THREE.MathUtils.degToRad(angleY);
+                mesh.rotation.x = THREE.MathUtils.degToRad(5 + i*2); // Progressive tilt
+                mesh.name = 'dynamic_mesh';
+                scene.add(mesh);
+            }
+        };
+
+        createOutfillSide(-outfillX, -45); // Left Outfill
+        createOutfillSide(outfillX, 45);   // Right Outfill
+    }
+
+    // 5. TOWERS
     state.towers.forEach((t) => {
         const tZ = t.distance;
         const tY = t.height || 0;
@@ -323,30 +345,20 @@ export const Visualizer3D: React.FC<Props> = ({ state }) => {
                  const mesh = new THREE.Mesh(geoDelayBox, matTower);
                  const yPos = tY + 5 - (i * 0.45); 
                  mesh.position.set(x, yPos, z); 
-                 
-                 // ORIENTATION LOGIC FIX:
-                 // 1. Reset Rotation
                  mesh.rotation.set(0,0,0);
-                 // 2. Rotate Y to match logical direction
                  mesh.rotation.y = rotationY;
-                 // 3. Tilt Down (X axis local)
                  mesh.rotateX(0.1); 
-
                  mesh.name = 'dynamic_mesh';
                  scene.add(mesh);
             }
         };
 
-        // SPATIAL DISTRIBUTION LOGIC WITH MULTIPLIER
-        // We simulate "multiplier * t.count" towers visually to show full deployment.
         const multiplier = getLayoutMultiplier(state.stageLayout);
 
         if (state.stageLayout === 'arena_360' || state.stageLayout === 'circular') {
             const towersPerZone = t.count; 
             const radius = t.distance;
-            // Total towers = 4 zones * count
             const totalTowers = multiplier * towersPerZone;
-
             for (let i = 0; i < totalTowers; i++) {
                 const angle = (i / totalTowers) * Math.PI * 2;
                 const tx = Math.sin(angle) * radius;
@@ -355,14 +367,11 @@ export const Visualizer3D: React.FC<Props> = ({ state }) => {
                 createTowerVisual(tx, tz, rot);
             }
         } else if (state.stageLayout === 'thrust') {
-            // Thrust multiplier is 3.
             const towersPerZone = t.count;
             const totalTowers = multiplier * towersPerZone;
             const radius = t.distance;
-            
-            const angleSpan = Math.PI * 1.2; // 216 deg
+            const angleSpan = Math.PI * 1.2; 
             const startAngle = -angleSpan/2;
-            
             for(let i=0; i<totalTowers; i++) {
                 const angle = startAngle + ((i / Math.max(1, totalTowers-1)) * angleSpan);
                 const tx = Math.sin(angle) * radius;
@@ -371,24 +380,19 @@ export const Visualizer3D: React.FC<Props> = ({ state }) => {
                 createTowerVisual(tx, Math.abs(tz), rot); 
             }
         } else if (state.stageLayout === 'traverse') {
-             // Linear along sides - Face OUT (Left and Right)
-            const towersPerSide = t.count; // Assuming t.count is per side
+            const towersPerSide = t.count; 
             const sideDist = stageW + 4;
             const zSpan = t.distance * 2; 
             const startZ = -zSpan/2;
-            
             for(let i=0; i<towersPerSide; i++) {
                  const zPos = startZ + ((i / Math.max(1, towersPerSide-1)) * zSpan);
-                 // Left Side (-X) faces Left (-90 deg or -PI/2)
                  createTowerVisual(-sideDist, zPos, -Math.PI/2);
-                 // Right Side (+X) faces Right (+90 deg or +PI/2)
                  createTowerVisual(sideDist, zPos, Math.PI/2);
             }
         } else {
-             // PROSCENIUM STANDARD (Multiplier 1)
             const tXBase = t.width ? t.width / 2 : 10; 
             if (t.count > 1) {
-                createTowerVisual(-tXBase, tZ, 0); // Face Audience (Z+) (Rot 0 is default Z+)
+                createTowerVisual(-tXBase, tZ, 0);
                 createTowerVisual(tXBase, tZ, 0);
             } else {
                 createTowerVisual(0, tZ, 0);

@@ -43,6 +43,22 @@ export const SPEAKER_MODELS: SpeakerBrand = {
   ]
 };
 
+// HARDWARE CAPABILITIES
+export const DRIVE_PROCESSOR_CAPS: Record<string, { inputs: number, outputs: number }> = {
+    'Lake LM44': { inputs: 4, outputs: 4 },
+    'Lake LM26': { inputs: 2, outputs: 6 },
+    'Meyer Galaxy 816': { inputs: 8, outputs: 16 },
+    'Outline Newton': { inputs: 16, outputs: 16 },
+    'DirectAudio.MP': { inputs: 32, outputs: 32 },
+    'Internal Console Matrix': { inputs: 64, outputs: 64 }
+};
+
+export const SNAKE_LIMITS = {
+    ANALOG_COPPER_MAX_M: 100, // HF Loss threshold
+    DIGITAL_CAT6_MAX_M: 90,   // Ethernet standard safety margin
+    DIGITAL_FIBER_MAX_M: 2000 // Multi-mode / Single-mode typical
+};
+
 export const GROUND_ABSORPTION: Record<string, number> = {
   concrete: 0.95,
   wood: 0.85,

@@ -1,5 +1,9 @@
+
+
+
+
 import React, { useState, useCallback, useEffect } from 'react';
-import { Activity, Plus, Trash2, Box, Settings, Ruler, AlertTriangle, ChevronDown, ArrowLeft, Calculator, Waves, AudioWaveform, Zap, HelpCircle, LogOut, Speaker, ShieldCheck, CheckSquare, Network, Cuboid, FileDown, ClipboardCopy, CheckCircle2, PenTool, Home, Users, Menu, X, Sliders, Cpu, Cable, LayoutTemplate, Grid } from 'lucide-react';
+import { Activity, Plus, Trash2, Box, Settings, Ruler, AlertTriangle, ChevronDown, ArrowLeft, Calculator, Waves, AudioWaveform, Zap, HelpCircle, LogOut, Speaker, ShieldCheck, CheckSquare, Network, Cuboid, FileDown, ClipboardCopy, CheckCircle2, PenTool, Home, Users, Menu, X, Sliders, Cpu, Cable, LayoutTemplate, Grid, ScanLine } from 'lucide-react';
 import { AppState, Tab, DelayTower, CalculationResult, Project } from './types';
 import { SPEAKER_MODELS, ACCESS_PINS } from './constants';
 import { EnvironmentalControls } from './components/EnvironmentalControls';
@@ -15,7 +19,7 @@ import autoTable from 'jspdf-autotable';
 
 const DEFAULT_STATE: AppState = {
   temperature: 20,
-  showtimeTemperature: 20, // Sync by default
+  showtimeTemperature: 20, 
   humidity: 50,
   altitude: 0,
   altitudeUnit: 'm',
@@ -23,7 +27,7 @@ const DEFAULT_STATE: AppState = {
   windSpeed: 0,
   windDirection: 0,
   venueType: 'outdoor',
-  stageLayout: 'proscenium', // Default
+  stageLayout: 'proscenium', 
   groundType: 'grass',
   roomDimensions: { length: 30, width: 20, height: 10, wallMaterial: 'concrete', ceilingMaterial: 'metal', floorMaterial: 'concrete' },
   
@@ -32,21 +36,25 @@ const DEFAULT_STATE: AppState = {
   paHeight: 6,
   stageWidth: 12,
   paBoxCount: 12,
-  speakerCableGauge: 10, // Default 10 AWG (Thicker)
-  cableLengthMeters: 20, // Default 20m (Realistic)
-  subModel: 'L-Acoustics KS28', // Default Sub
+  speakerCableGauge: 10, 
+  cableLengthMeters: 20, 
+  subModel: 'L-Acoustics KS28', 
   subBoxCount: 12,
-  subArrayMode: 'omni', // Default
+  subArrayMode: 'omni', 
   subDistance: 0,
   crossoverFreq: 80,
   crossoverFilterType: 'LR24',
   splayAngles: "", 
+  
+  // FILLS (New Default)
+  frontFill: { enabled: false, model: 'L-Acoustics Kara II', count: 6, spacing: 2 },
+  outFill: { enabled: false, model: 'L-Acoustics Kara II', count: 8 },
+
   targetSPL: 105,
   targetDistance: 30,
   fohDistance: 40,
-  precedenceMs: 15, // HAAS DEFAULT
+  precedenceMs: 15, 
   
-  // Infrastructure Defaults
   riggingCapPerPoint: 1000,
   riggingPointsPerArray: 2,
   powerVoltage: 220,
@@ -55,7 +63,6 @@ const DEFAULT_STATE: AppState = {
   ampTopology: 'modern_pfc',
   networkConfig: { protocol: 'dante', sampleRate: 48000, bitDepth: 24, channelCount: 64, redundancy: true },
   
-  // FOH / Control Defaults (NEW)
   fohConfig: {
       consoleModel: 'DiGiCo Quantum 338',
       consoleQuantity: 1,
@@ -70,8 +77,6 @@ const DEFAULT_STATE: AppState = {
     { id: 'Delay 1', distance: 60, distanceUnit: 'm', height: 0, model: 'L-Acoustics Kara II', boxCount: 8, count: 2, width: 10 }
   ]
 };
-
-// --- High-End UI Components ---
 
 const Card = ({ children, className = "" }: { children: React.ReactNode; className?: string }) => (
   <div className={`bg-slate-950/40 backdrop-blur-xl border border-white/10 rounded-3xl shadow-2xl overflow-hidden ${className}`}>
@@ -97,7 +102,6 @@ const AccordionSection: React.FC<{
           : 'bg-slate-950/40 border-white/5 hover:bg-slate-900/60 hover:border-white/20 hover:shadow-2xl'
       } backdrop-blur-xl`}
     >
-      {/* Active Indicator Line */}
       <div className={`absolute left-0 top-0 bottom-0 w-1.5 transition-all duration-500 ${isOpen ? 'bg-cyan-500 shadow-[0_0_15px_#06b6d4]' : 'bg-transparent'}`} />
       
       <div className="px-5 md:px-6 py-5 flex items-center justify-between cursor-pointer" onClick={onToggle}>
@@ -176,14 +180,12 @@ const StyledSelect = (props: React.SelectHTMLAttributes<HTMLSelectElement>) => (
 // --- Main Application ---
 
 const App: React.FC = () => {
-  // AUTH STATE
   const [isAuthenticated, setIsAuthenticated] = useState(() => {
     const token = localStorage.getItem('livesync_auth_token');
     if (!token) return false;
     return ACCESS_PINS.some(pin => pin.toLowerCase() === token.toLowerCase());
   });
 
-  // PROJECT MANAGEMENT STATE
   const [projects, setProjects] = useState<Project[]>(() => {
     const savedProjects = localStorage.getItem('livesync_projects');
     if (savedProjects) {
@@ -191,8 +193,6 @@ const App: React.FC = () => {
             return JSON.parse(savedProjects);
         } catch(e) { console.error("Error loading projects", e); }
     }
-    
-    // MIGRATION: Check for old single-state save
     const oldState = localStorage.getItem('livesync_state');
     if (oldState) {
         try {
@@ -205,18 +205,14 @@ const App: React.FC = () => {
                 lastModified: Date.now(),
                 data: { ...DEFAULT_STATE, ...data }
             };
-            // Clean up old key to finish migration
             localStorage.removeItem('livesync_state');
             return [legacyProject];
         } catch (e) { console.error("Migration failed", e); }
     }
-    
     return [];
   });
 
   const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
-
-  // Derived Active State (The Calculator operates on this)
   const activeProject = projects.find(p => p.id === activeProjectId);
   const state = activeProject ? activeProject.data : DEFAULT_STATE;
 
@@ -229,12 +225,9 @@ const App: React.FC = () => {
   const [generatingPdf, setGeneratingPdf] = useState(false);
   const [showDirectory, setShowDirectory] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  
-  // HELP SYSTEM STATE
   const [helpOpen, setHelpOpen] = useState(false);
   const [activeHelpTopic, setActiveHelpTopic] = useState<HelpTopicKey | null>(null);
 
-  // PERSISTENCE EFFECT
   useEffect(() => {
     localStorage.setItem('livesync_projects', JSON.stringify(projects));
   }, [projects]);
@@ -255,11 +248,9 @@ const App: React.FC = () => {
     setActiveProjectId(null);
     setResult(null);
     setView('input');
-    // Redirect to landing page
     window.location.href = "https://livesynclanding.netlify.app/";
   };
 
-  // --- PROJECT ACTIONS ---
   const handleCreateProject = (name: string, client: string) => {
       const newProject: Project = {
           id: crypto.randomUUID(),
@@ -274,7 +265,6 @@ const App: React.FC = () => {
   };
 
   const handleDeleteProject = (id: string) => {
-      // Direct deletion - Confirmation is handled by UI component (ProjectHub)
       setProjects(prev => prev.filter(p => p.id !== id));
       if (activeProjectId === id) setActiveProjectId(null);
   };
@@ -306,10 +296,8 @@ const App: React.FC = () => {
       setResult(null);
   };
 
-  // STATE UPDATE HANDLER (Updates the ACTIVE project)
   const updateState = (updates: Partial<AppState>) => {
     if (!activeProjectId) return;
-    
     setProjects(prev => prev.map(p => {
         if (p.id === activeProjectId) {
             return {
@@ -322,7 +310,6 @@ const App: React.FC = () => {
     }));
   };
   
-  // Update helpers wrappers
   const updateRoom = (updates: Partial<AppState['roomDimensions']>) => {
       updateState({ roomDimensions: { ...state.roomDimensions!, ...updates } });
   };
@@ -332,8 +319,13 @@ const App: React.FC = () => {
   const updateFoh = (updates: Partial<AppState['fohConfig']>) => {
       updateState({ fohConfig: { ...state.fohConfig!, ...updates } });
   };
+  const updateFrontFill = (updates: Partial<AppState['frontFill']>) => {
+      updateState({ frontFill: { ...state.frontFill!, ...updates } });
+  };
+  const updateOutFill = (updates: Partial<AppState['outFill']>) => {
+      updateState({ outFill: { ...state.outFill!, ...updates } });
+  };
 
-  // --- STANDARD ACTIONS ---
   const resetConfig = () => {
       if(confirm("¿Estás seguro de reiniciar la configuración de ESTE proyecto a los valores por defecto?")) {
           updateState(DEFAULT_STATE);
@@ -352,7 +344,6 @@ const App: React.FC = () => {
   const splayCount = state.splayAngles ? state.splayAngles.split(',').filter(s => s.trim() !== '').length : 0;
   const splayMismatch = state.splayAngles !== "" && splayCount !== (state.paBoxCount - 1) && splayCount !== state.paBoxCount;
 
-  // Auto-Generate Splay Presets
   const applySplayPreset = (type: 'J' | 'Arc' | 'Linear') => {
     let angles: number[] = [];
     const n = state.paBoxCount;
@@ -381,7 +372,6 @@ const App: React.FC = () => {
       }
   };
 
-  // Tower Management
   const addTower = (e: React.MouseEvent) => {
     e.stopPropagation();
     const newTowers = [
@@ -410,9 +400,8 @@ const App: React.FC = () => {
       updateState({ towers: newTowers });
   };
 
-  // Calculation (Same logic, using active state)
   const calculate = useCallback(() => {
-    if (!activeProject) return; // Guard
+    if (!activeProject) return; 
     const currentState = activeProject.data;
 
     const altM = currentState.altitudeUnit === 'ft' ? currentState.altitude * 0.3048 : currentState.altitude;
@@ -500,10 +489,8 @@ const App: React.FC = () => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, [activeProject]); 
 
-  // --- EXPORT HANDLERS (Same as before, simplified reference to state) ---
   const handleDownloadDXF = () => {
     if (!result || !state) return;
-    
     let dxf = "0\nSECTION\n2\nHEADER\n9\n$ACADVER\n1\nAC1009\n0\nENDSEC\n";
     const layers = [{name: "STAGE", color: 3}, {name: "PA", color: 4}, {name: "SUBS", color: 6}, {name: "DELAYS", color: 2}, {name: "FOH", color: 1}, {name: "TEXT", color: 7}];
     dxf += `0\nSECTION\n2\nTABLES\n0\nTABLE\n2\nLAYER\n70\n${layers.length}\n`;
@@ -538,14 +525,12 @@ const App: React.FC = () => {
         for(let i=0; i<4; i++) { const next = (i+1)%4; face(rCorners[i].x, yMin, rCorners[i].z, rCorners[i].x, yMax, rCorners[i].z, rCorners[next].x, yMax, rCorners[next].z, rCorners[next].x, yMin, rCorners[next].z, layer); }
     };
 
-    // Stage
     if (state.stageLayout === 'thrust') { drawBox(0, 0, -5, state.stageWidth, 1.5, 8, "STAGE"); drawBox(0, 0, 4, state.stageWidth * 0.4, 1.5, 8, "STAGE"); } 
     else if (state.stageLayout === 'arena_360' || state.stageLayout === 'circular') { drawBox(0, 0, 0, state.stageWidth, 1.5, state.stageWidth, "STAGE"); } 
     else if (state.stageLayout === 'traverse') { drawBox(0, 0, 0, state.stageWidth * 2, 1.5, 6, "STAGE"); } 
     else { drawBox(0, 0, -5, state.stageWidth, 1.5, 10, "STAGE"); }
     text(0, 1.6, -5, 0.5, `STAGE (${state.stageLayout.toUpperCase()})`, "TEXT");
 
-    // PA
     const boxH = 0.35; 
     const createArray = (x: number, z: number, label: string) => {
         const startY = state.paHeight;
@@ -557,12 +542,10 @@ const App: React.FC = () => {
     else if (state.stageLayout === 'traverse') { createArray(-2, -state.stageWidth/2, "PA SIDE L"); createArray(2, -state.stageWidth/2, "PA SIDE R"); createArray(-2, state.stageWidth/2, "PA SIDE L2"); createArray(2, state.stageWidth/2, "PA SIDE R2"); } 
     else { if (state.mainPASetup === 'stereo') { createArray(-state.stageWidth/2, 0, "MAIN L"); createArray(state.stageWidth/2, 0, "MAIN R"); } else { createArray(0, 0, "MAIN MONO"); } }
 
-    // Subs
     const subSize = 0.8; const subY = 0; const subZ = state.subDistance; const width = state.stageWidth * 0.8; const spacing = width / (state.subBoxCount - 1 || 1); const startX = -width / 2;
     if (state.subArrayMode === 'cardioid') { const stacks = Math.floor(state.subBoxCount / 3); const stackSpacing = 2.0; const stackStartX = -((stacks - 1) * stackSpacing) / 2; for(let i=0; i<stacks; i++) { const x = stackStartX + (i * stackSpacing); drawBox(x, 0, subZ, subSize, subSize, subSize, "SUBS"); drawBox(x, subSize, subZ, subSize, subSize, subSize, "SUBS"); drawBox(x, subSize/2, subZ - subSize, subSize, subSize, subSize, "SUBS"); } text(0, subSize * 2.2, subZ, 0.5, `SUBS (${state.subArrayMode.toUpperCase()})`, "TEXT"); } 
     else { for(let i=0; i<state.subBoxCount; i++) { drawBox(startX + (i * spacing), subY, subZ, subSize, subSize, subSize, "SUBS"); } text(0, subSize + 0.5, subZ, 0.5, `SUBS (${state.subArrayMode.toUpperCase()})`, "TEXT"); }
 
-    // Towers
     state.towers.forEach(t => {
         const tZ = t.distance; const tY = t.height || 0; const h = tY + 5; 
         const drawTower = (x: number, z: number, id: string, rotY: number = 0) => { drawRotatedBox(x, 0, z, 0.5, h, 0.5, rotY, "DELAYS"); const topY = h - 0.5; for(let i=0; i<t.boxCount; i++) { drawRotatedBox(x, topY - (i*0.3), z, 0.6, 0.3, 0.4, rotY, "DELAYS"); } text(x, h + 0.5, z, 0.5, id, "TEXT"); };
@@ -571,7 +554,6 @@ const App: React.FC = () => {
         else if (state.stageLayout === 'traverse') { const towersPerSide = t.count; const sideDist = state.stageWidth + 4; const zSpan = t.distance * 2; const startZ = -zSpan/2; for(let i=0; i<towersPerSide; i++) { const zPos = startZ + ((i / Math.max(1, towersPerSide-1)) * zSpan); drawTower(-sideDist, zPos, `${t.id} L${i+1}`, -Math.PI/2); drawTower(sideDist, zPos, `${t.id} R${i+1}`, Math.PI/2); } } 
         else { if (t.count > 1) { drawTower(-t.width/2, tZ, `${t.id} L`, 0); drawTower(t.width/2, tZ, `${t.id} R`, 0); } else { drawTower(0, tZ, t.id, 0); } }
     });
-
     drawBox(0, 0, state.fohDistance, 4, 1, 2, "FOH"); text(0, 1.2, state.fohDistance, 0.5, "FOH CONTROL", "TEXT");
     dxf += "0\nENDSEC\n0\nEOF\n";
     const blob = new Blob([dxf], { type: 'application/dxf' }); const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = `LiveSync_${activeProject?.name.replace(/\s+/g, '_')}_${state.stageLayout.toUpperCase()}.dxf`; document.body.appendChild(a); a.click(); document.body.removeChild(a); URL.revokeObjectURL(url);
@@ -600,32 +582,200 @@ const App: React.FC = () => {
     try {
         const doc = new jsPDF();
         const { logistics, acousticAnalysis, driftAnalysis } = result;
-        doc.setFillColor(8, 1, 18); doc.rect(0, 0, 210, 25, 'F');
-        doc.setTextColor(6, 182, 212); doc.setFontSize(18); doc.text("LIVESYNC PRO | SYSTEM REPORT", 14, 16);
-        doc.setTextColor(255, 255, 255); doc.setFontSize(10); 
+
+        doc.setFillColor(8, 1, 18); 
+        doc.rect(0, 0, 210, 25, 'F');
+        doc.setTextColor(6, 182, 212); 
+        doc.setFontSize(18); 
+        doc.text("LIVESYNC PRO | SYSTEM REPORT", 14, 16);
+        doc.setTextColor(255, 255, 255); 
+        doc.setFontSize(10); 
         doc.text(`Proyecto: ${activeProject.name}`, 14, 22);
         doc.text(`Fecha: ${new Date().toLocaleDateString()}`, 150, 16);
 
-        const criticalWarnings = [...acousticAnalysis.structuralWarnings, ...(logistics.riggingAnalysis.safetyStatus === 'critical' ? ['PELIGRO DE SOBRECARGA'] : []), ...(logistics.electricalAnalysis.status === 'critical' ? ['PROBLEMA ELÉCTRICO'] : [])];
+        const allWarnings = [
+             ...acousticAnalysis.structuralWarnings,
+             ...(logistics.riggingAnalysis.safetyStatus === 'critical' ? [`RIGGING CRÍTICO: Peso (${logistics.riggingAnalysis.weightPerMainArray}kg) excede límites de seguridad.`] : []),
+             ...(logistics.electricalAnalysis.status === 'critical' ? [`ELÉCTRICO CRÍTICO: Damping Factor muy bajo (${logistics.electricalAnalysis.effectiveDampingFactor}). Revise cableado.`] : []),
+             ...(!logistics.powerAnalysis.phaseBalanced ? [`DESBALANCE DE FASE: Neutro con ${logistics.powerAnalysis.phaseLoad.neutral}A.`] : []),
+             ...(logistics.powerAnalysis.groundWarning ? [`PELIGRO: Sistema sin tierra física verificada.`] : []),
+             ...(logistics.networkAnalysis.linkStatus === 'Critical' ? [`RED SATURADA: Ancho de banda > 900Mbps.`] : []),
+             ...(logistics.fohValidation.status === 'critical' || logistics.fohValidation.status === 'warning' ? logistics.fohValidation.messages : [])
+        ];
+
         let startY = 35;
-        if (criticalWarnings.length > 0) { autoTable(doc, { startY: 35, head: [['ALERTAS']], body: criticalWarnings.map(w => [`• ${w}`]), headStyles: { fillColor: [220, 38, 38] }, theme: 'plain' }); startY = (doc as any).lastAutoTable.finalY + 10; }
+        if (allWarnings.length > 0) {
+            autoTable(doc, {
+                startY: 35,
+                head: [['INFORME DE SEGURIDAD Y ALERTAS']],
+                body: allWarnings.map(w => [`• ${w}`]),
+                headStyles: { fillColor: [220, 38, 38], textColor: 255, fontStyle: 'bold' },
+                bodyStyles: { textColor: [220, 38, 38] },
+                theme: 'grid'
+            });
+            startY = (doc as any).lastAutoTable.finalY + 10;
+        }
 
-        autoTable(doc, { startY: startY, head: [['SISTEMA PRINCIPAL', 'SUBS']], body: [[`${state.paBoxCount}x ${state.paModel}`, `${state.subBoxCount}x ${state.subModel}`]], theme: 'grid', headStyles: { fillColor: [6, 182, 212] } });
-        const firstTableFinalY = (doc as any).lastAutoTable.finalY;
+        const sysOverview = [
+            ['Modelo PA', state.paModel],
+            ['Cantidad', `${state.paBoxCount} cajas por lado (${state.mainPASetup.toUpperCase()})`],
+            ['Layout', state.stageLayout.toUpperCase()],
+            ['Altura PA', `${state.paHeight}m`],
+            ['Splay Angles', state.splayAngles || '0° (Linear)']
+        ];
 
-        autoTable(doc, { startY: firstTableFinalY + 5, head: [['Parámetro', 'Valor']], body: [['Headroom', `${acousticAnalysis.systemHeadroom.toFixed(1)} dB`], ['Fingerprint', `${acousticAnalysis.arrayCoupling?.score || 0}%`]], theme: 'striped', margin: { right: 70 } });
+        if (state.frontFill?.enabled) sysOverview.push(['Frontfills', `${state.frontFill.count}x ${state.frontFill.model} (Sp: ${state.frontFill.spacing}m)`]);
+        if (state.outFill?.enabled) sysOverview.push(['Outfills', `${state.outFill.count * 2}x ${state.outFill.model} (L+R)`]);
 
-        autoTable(doc, { startY: (doc as any).lastAutoTable.finalY + 10, head: [['CONTROL FOH']], body: [[`Consola: ${state.fohConfig.consoleQuantity}x ${state.fohConfig.consoleModel}`], [`Procesador: ${state.fohConfig.driveProcessor}`]], theme: 'striped', headStyles: { fillColor: [168, 85, 247] } });
+        autoTable(doc, { 
+            startY: startY, 
+            head: [['SISTEMA PRINCIPAL', 'CONFIGURACIÓN']], 
+            body: sysOverview, 
+            theme: 'grid', 
+            headStyles: { fillColor: [6, 182, 212] } 
+        });
+        
+        let currentY = (doc as any).lastAutoTable.finalY + 10;
 
-        const alignBody = result.towers.map(t => [t.id, `${t.slantDistanceMeters.toFixed(1)}m`, `${t.delayTime.toFixed(2)}ms`, `${t.splAtTarget.toFixed(1)}dB`, `${t.gainTrim.toFixed(1)}dB`]);
-        autoTable(doc, { startY: (doc as any).lastAutoTable.finalY + 10, head: [['Torre', 'Distancia', 'Delay', 'SPL', 'Trim']], body: alignBody, headStyles: { fillColor: [16, 185, 129] }, theme: 'striped' });
+        doc.setFontSize(12);
+        doc.setTextColor(0, 0, 0);
+        doc.text("DISEÑO DE SUBGRAVES & TOPOLOGÍA", 14, currentY);
+        currentY += 5;
 
-        const eqHeaders = [['Torre', '1k', '2k', '4k', '8k', '12k', '16k']];
-        const eqBody = result.towers.map(t => [t.id, ...[1000, 2000, 4000, 8000, 12000, 16000].map(f => `+${(t.atmosphericLoss[f] || 0).toFixed(1)}`)]);
-        autoTable(doc, { startY: (doc as any).lastAutoTable.finalY + 10, head: eqHeaders, body: eqBody, headStyles: { fillColor: [236, 72, 153] }, theme: 'grid' });
+        const canvas = document.getElementById('sub-polar-canvas') as HTMLCanvasElement;
+        const imgData = canvas ? canvas.toDataURL('image/png') : null;
+        
+        autoTable(doc, {
+            startY: currentY,
+            head: [['PARÁMETRO', 'VALOR', 'DESCRIPCIÓN']],
+            body: [
+                ['Modelo', state.subModel, `${state.subBoxCount} Unidades`],
+                ['Topología / Modo Array', state.subArrayMode.toUpperCase(), acousticAnalysis.subArrayStats?.description || 'Estándar'],
+                ['SPL Máximo', `${acousticAnalysis.maxSubSPL.toFixed(0)} dB`, 'Teórico Half-Space'],
+                ['Power Alley', `${acousticAnalysis.powerAlleySPL.toFixed(0)} dB`, 'Suma en eje central'],
+                ['Rechazo Trasero', `${acousticAnalysis.subArrayStats?.rearRejectionDB || 0} dB`, 'Atenuación en escenario'],
+                ['DSP Phase Shift', `${acousticAnalysis.phaseShiftAtXover}°`, `Filtro: ${state.crossoverFilterType}`],
+                ['Sub Time Align', result.subAlignmentDelay > 0 ? `${result.subAlignmentDelay.toFixed(2)} ms` : '0.00 ms', result.subAlignmentDelay > 0 ? 'Delay necesario' : 'Alineado físicamente'],
+                ['Polaridad', result.subPolarityInvert ? 'INVERTIDA (Ø)' : 'NORMAL', result.subPolarityInvert ? 'Inversión requerida por fase' : '']
+            ],
+            theme: 'striped',
+            headStyles: { fillColor: [168, 85, 247] }, 
+            columnStyles: { 0: { fontStyle: 'bold' } },
+            margin: { right: 70 } 
+        });
 
-        doc.save(`LiveSync_${activeProject.name.replace(/\s+/g, '_')}_Report.pdf`);
-    } catch (e) { console.error(e); alert("Error PDF"); } finally { setGeneratingPdf(false); }
+        if (imgData) {
+            doc.addImage(imgData, 'PNG', 145, currentY, 50, 50);
+            doc.setFontSize(8);
+            doc.text("Patrón Polar @ 63Hz", 155, currentY + 55);
+        }
+
+        currentY = Math.max((doc as any).lastAutoTable.finalY, currentY + 60) + 10;
+
+        autoTable(doc, {
+             startY: currentY,
+             head: [['TORRE / ZONA', 'DISTANCIA', 'DELAY TIME', 'SPL PRED.', 'GAIN TRIM']],
+             body: result.towers.map(t => [
+                 t.id,
+                 `${t.slantDistanceMeters.toFixed(1)}m`,
+                 `${t.delayTime.toFixed(2)}ms`,
+                 `${t.splAtTarget.toFixed(1)}dB`,
+                 t.gainTrim > 0 ? 'MAX' : `${t.gainTrim.toFixed(1)}dB`
+             ]),
+             headStyles: { fillColor: [16, 185, 129] }, 
+             theme: 'grid'
+        });
+        currentY = (doc as any).lastAutoTable.finalY + 10;
+
+        autoTable(doc, {
+            startY: currentY,
+            head: [['ESTRATEGIA DE EQ ATMOSFÉRICA & CORRECCIÓN (ISO 9613)']],
+            body: [], 
+            theme: 'plain',
+            headStyles: { fillColor: [236, 72, 153], textColor: 255, halign: 'center', fontStyle: 'bold' } 
+        });
+
+        autoTable(doc, {
+            startY: (doc as any).lastAutoTable.finalY,
+            head: [['TORRE / ZONA', '1 kHz', '2 kHz', '4 kHz', '8 kHz', '12 kHz', '16 kHz']],
+            body: result.towers.map(t => [
+                t.id,
+                `+${(t.atmosphericLoss[1000] || 0).toFixed(1)}`,
+                `+${(t.atmosphericLoss[2000] || 0).toFixed(1)}`,
+                `+${(t.atmosphericLoss[4000] || 0).toFixed(1)}`,
+                `+${(t.atmosphericLoss[8000] || 0).toFixed(1)}`,
+                `+${(t.atmosphericLoss[12000] || 0).toFixed(1)}`,
+                `+${(t.atmosphericLoss[16000] || 0).toFixed(1)}`
+            ]),
+            theme: 'grid',
+            headStyles: { fillColor: [80, 80, 80] }, 
+            styles: { halign: 'center' },
+            columnStyles: { 0: { halign: 'left', fontStyle: 'bold' } }
+        });
+        currentY = (doc as any).lastAutoTable.finalY + 10;
+
+        autoTable(doc, {
+            startY: currentY,
+            head: [['CONTROL FOH & INFRAESTRUCTURA']],
+            body: [
+                [`Consola: ${state.fohConfig.consoleQuantity}x ${state.fohConfig.consoleModel}`],
+                [`Procesador: ${state.fohConfig.driveProcessor}`],
+                [`Modo: ${state.fohConfig.consoleMode} | Snake: ${state.fohConfig.snakeType}`],
+                [`Infraestructura: ${state.fohConfig.fohInfrastructure}`]
+            ],
+            theme: 'striped',
+            headStyles: { fillColor: [71, 85, 105] }
+        });
+        currentY = (doc as any).lastAutoTable.finalY + 10;
+
+        if (currentY > 200) { doc.addPage(); currentY = 20; }
+        
+        doc.setFontSize(12);
+        doc.text("AUDITORÍA DE INGENIERÍA & LOGÍSTICA", 14, currentY);
+        currentY += 5;
+
+        autoTable(doc, {
+            startY: currentY,
+            head: [['INGENIERÍA ELÉCTRICA', 'VALOR', 'ESTADO']],
+            body: [
+                ['Consumo Total', `${(logistics.powerAnalysis.totalWatts/1000).toFixed(1)} kW`, `${logistics.powerAnalysis.totalAmps}A Total`],
+                ['Generador Req.', logistics.powerAnalysis.generatorRecommend, state.powerPhase.toUpperCase()],
+                ['Balance Fases', `L1:${logistics.powerAnalysis.phaseLoad.l1}A | L2:${logistics.powerAnalysis.phaseLoad.l2}A | L3:${logistics.powerAnalysis.phaseLoad.l3}A`, logistics.powerAnalysis.phaseBalanced ? 'OK' : 'DESBALANCEADO'],
+                ['Voltaje / PFC', `${state.powerVoltage}V`, `PFC: ${logistics.powerAnalysis.powerFactorUsed}`],
+                ['Cableado', `${state.cableLengthMeters}m @ ${state.speakerCableGauge}AWG`, `${logistics.electricalAnalysis.voltageDropPct.toFixed(1)}% Caída`],
+                ['Damping Factor', logistics.electricalAnalysis.effectiveDampingFactor.toFixed(0), logistics.electricalAnalysis.status.toUpperCase()]
+            ],
+            theme: 'grid',
+            headStyles: { fillColor: [245, 158, 11] }, 
+            columnStyles: { 2: { fontStyle: 'bold' } }
+        });
+
+        autoTable(doc, {
+            startY: (doc as any).lastAutoTable.finalY + 5,
+            head: [['RIGGING & RED', 'DETALLES']],
+            body: [
+                ['Peso Total', `${logistics.totalWeight} kg (Incluye cableado y bumpers)`],
+                ['Carga por Punto', `${logistics.riggingAnalysis.loadPerPoint} kg (Factor Dinámico 1.25x)`],
+                ['Seguridad Rigging', `Margen usado: ${logistics.riggingAnalysis.safetyMargin}% (${logistics.riggingAnalysis.safetyStatus.toUpperCase()})`],
+                ['Red Audio', `${state.networkConfig.protocol.toUpperCase()} @ ${state.networkConfig.sampleRate}Hz`],
+                ['Ancho de Banda', `${logistics.networkAnalysis.bandwidthMbps} Mbps (${logistics.networkAnalysis.linkStatus})`]
+            ],
+            theme: 'striped',
+            headStyles: { fillColor: [59, 130, 246] } 
+        });
+
+        doc.addPage();
+        doc.text("LISTA DE PATCH & RUTEO", 14, 20);
+        autoTable(doc, {
+            startY: 25,
+            head: [['ZONA', 'AMPLIFICADOR', 'CANAL', 'DEVICE / CARGA']],
+            body: logistics.patchList.map(p => [p.zone, p.ampId, p.channel, p.device]),
+            theme: 'grid',
+            headStyles: { fillColor: [0, 0, 0] }
+        });
+
+        doc.save(`LiveSync_${activeProject.name.replace(/\s+/g, '_')}_Full_Report.pdf`);
+    } catch (e) { console.error(e); alert("Error generando PDF completo. Revise la consola."); } finally { setGeneratingPdf(false); }
   };
 
   if (!isAuthenticated) return <AccessGate onLogin={handleLoginSuccess} />;
@@ -635,11 +785,9 @@ const App: React.FC = () => {
       <HelpModal isOpen={helpOpen} onClose={() => setHelpOpen(false)} topicKey={activeHelpTopic} />
       {showDirectory && <DirectoryView onClose={() => setShowDirectory(false)} />}
 
-      {/* GLOBAL HEADER - Now visible everywhere */}
       <header className="sticky top-0 z-50 backdrop-blur-2xl bg-slate-950/60 border-b border-white/5 shadow-2xl">
         <div className="max-w-7xl mx-auto px-4 md:px-6 py-4 flex items-center justify-between">
           <div className="flex items-center gap-3 md:gap-4">
-             {/* Show BACK button ONLY if inside a project */}
              {activeProjectId && (
                <button 
                   onClick={handleBackToHub}
@@ -669,7 +817,6 @@ const App: React.FC = () => {
              <button onClick={() => setShowDirectory(true)} className="hidden md:flex items-center gap-2 text-[10px] font-bold uppercase tracking-widest text-slate-400 hover:text-cyan-400 transition-colors border border-transparent hover:border-cyan-500/20 hover:bg-cyan-500/10 px-3 py-2 rounded-lg"><Users size={16} /> Directorio</button>
              <button onClick={() => openHelp('ENV_BASIC')} className="hidden md:flex items-center gap-2 text-[10px] font-bold uppercase tracking-widest text-slate-400 hover:text-cyan-400 transition-colors"><HelpCircle size={16} /> Ayuda</button>
 
-             {/* Contextual Buttons for Calculator */}
              {activeProjectId && view === 'input' && (
                  <button onClick={resetConfig} className="p-2 md:p-2.5 rounded-xl text-slate-400 hover:text-white hover:bg-white/10 transition-all border border-transparent" title="Reiniciar Configuración"><Trash2 size={18} /></button>
              )}
@@ -683,7 +830,6 @@ const App: React.FC = () => {
         </div>
       </header>
 
-      {/* MOBILE MENU */}
       {mobileMenuOpen && (
         <div className="fixed inset-0 z-[45] bg-slate-950/95 backdrop-blur-xl pt-24 px-6 md:hidden flex flex-col gap-6 animate-in slide-in-from-top-10 duration-300">
             <button onClick={() => { handleBackToHub(); setMobileMenuOpen(false); }} className="flex items-center gap-4 text-lg font-bold text-slate-300 p-4 rounded-xl bg-white/5 border border-white/5"><Grid size={20} className="text-slate-400"/> Proyectos</button>
@@ -693,7 +839,6 @@ const App: React.FC = () => {
         </div>
       )}
 
-      {/* MAIN CONTENT AREA */}
       <main className="flex-1 w-full max-w-7xl mx-auto md:px-6 z-10">
           {!activeProjectId ? (
              <ProjectHub 
@@ -714,8 +859,7 @@ const App: React.FC = () => {
                        Proyecto: <span className="text-white font-bold">{activeProject.name}</span>. Define los parámetros acústicos y mecánicos.
                      </p>
                    </div>
-                   {/* ... Keep all existing AccordionSections here ... */}
-                   {/* To save tokens I'm ensuring all the accordions render exactly as before */}
+                   
                    <AccordionSection id="env" title="Entorno y Atmósfera" subTitle="Condiciones climáticas y físicas" icon={<Waves size={24} />} isOpen={openSections.includes('env')} onToggle={() => toggleSection('env')} onOpenHelp={() => openHelp('ENV_BASIC')}>
                      <div>
                         <EnvironmentalControls state={state} onChange={updateState} activeTab={activeTab} setActiveTab={setActiveTab} onOpenHelp={openHelp}/>
@@ -775,6 +919,8 @@ const App: React.FC = () => {
                           <InputGroup label="Altura Array (m)"><StyledInput type="number" step="0.1" value={state.paHeight} onChange={e => updateState({paHeight: parseFloat(e.target.value)})} /></InputGroup>
                           <InputGroup label="Ancho Escenario (m)"><StyledInput type="number" step="0.1" value={state.stageWidth} onChange={e => updateState({stageWidth: parseFloat(e.target.value)})} /></InputGroup>
                        </div>
+                       
+                       {/* SUBWOOFERS */}
                        <div className="p-4 md:p-6 bg-slate-900/50 border border-purple-500/20 rounded-2xl backdrop-blur-sm">
                          <div className="flex items-center gap-3 mb-6 border-b border-white/5 pb-2">
                             <div className="p-2 bg-purple-500/20 rounded-lg text-purple-400"><Speaker size={16}/></div>
@@ -788,6 +934,50 @@ const App: React.FC = () => {
                             <InputGroup label="Cantidad Total Subs"><StyledInput type="number" min="0" max="64" value={state.subBoxCount} onChange={e => updateState({subBoxCount: parseInt(e.target.value) || 0})} /></InputGroup>
                          </div>
                        </div>
+                       
+                       {/* NEW: FILLS & COVERAGE */}
+                       <div className="p-4 md:p-6 bg-slate-900/50 border border-orange-500/20 rounded-2xl backdrop-blur-sm">
+                         <div className="flex items-center gap-3 mb-6 border-b border-white/5 pb-2">
+                            <div className="p-2 bg-orange-500/20 rounded-lg text-orange-400"><ScanLine size={16}/></div>
+                            <h4 className="text-xs font-bold uppercase text-slate-300 tracking-widest">Frontfills & Outfills</h4>
+                         </div>
+                         <div className="space-y-6">
+                            {/* Frontfills */}
+                            <div className="flex flex-col md:flex-row gap-4 items-start md:items-end">
+                                <label className="flex items-center gap-3 cursor-pointer min-w-[150px]">
+                                    <div className={`w-5 h-5 rounded border flex items-center justify-center transition-all ${state.frontFill?.enabled ? 'bg-orange-500 border-orange-500' : 'bg-transparent border-slate-600'}`}>
+                                        {state.frontFill?.enabled && <CheckCircle2 size={14} className="text-black"/>}
+                                    </div>
+                                    <input type="checkbox" checked={state.frontFill?.enabled} onChange={e => updateFrontFill({ enabled: e.target.checked })} className="hidden" />
+                                    <span className={`text-sm font-bold uppercase ${state.frontFill?.enabled ? 'text-white' : 'text-slate-500'}`}>Frontfills</span>
+                                </label>
+                                {state.frontFill?.enabled && (
+                                    <div className="flex-1 grid grid-cols-3 gap-4 w-full">
+                                        <div className="col-span-1"><InputGroup label="Modelo"><StyledSelect value={state.frontFill?.model} onChange={e => updateFrontFill({ model: e.target.value })} className="!py-2 !text-xs">{Object.keys(SPEAKER_MODELS).map(brand => ( <optgroup label={brand} key={brand} className="bg-slate-900 text-slate-400 font-bold">{SPEAKER_MODELS[brand].filter(m => m.category === 'top').map(m => (<option key={m.name} value={`${brand} ${m.name}`} className="bg-slate-900 text-slate-200 font-normal">{m.name}</option>))}</optgroup>))}</StyledSelect></InputGroup></div>
+                                        <div className="col-span-1"><InputGroup label="Cantidad"><StyledInput type="number" value={state.frontFill?.count} onChange={e => updateFrontFill({ count: parseInt(e.target.value) })} className="!py-2 !text-xs" /></InputGroup></div>
+                                        <div className="col-span-1"><InputGroup label="Separación (m)"><StyledInput type="number" step="0.5" value={state.frontFill?.spacing} onChange={e => updateFrontFill({ spacing: parseFloat(e.target.value) })} className="!py-2 !text-xs" /></InputGroup></div>
+                                    </div>
+                                )}
+                            </div>
+                            {/* Outfills */}
+                             <div className="flex flex-col md:flex-row gap-4 items-start md:items-end">
+                                <label className="flex items-center gap-3 cursor-pointer min-w-[150px]">
+                                    <div className={`w-5 h-5 rounded border flex items-center justify-center transition-all ${state.outFill?.enabled ? 'bg-orange-500 border-orange-500' : 'bg-transparent border-slate-600'}`}>
+                                        {state.outFill?.enabled && <CheckCircle2 size={14} className="text-black"/>}
+                                    </div>
+                                    <input type="checkbox" checked={state.outFill?.enabled} onChange={e => updateOutFill({ enabled: e.target.checked })} className="hidden" />
+                                    <span className={`text-sm font-bold uppercase ${state.outFill?.enabled ? 'text-white' : 'text-slate-500'}`}>Outfills / Side PA</span>
+                                </label>
+                                {state.outFill?.enabled && (
+                                    <div className="flex-1 grid grid-cols-2 gap-4 w-full">
+                                        <div className="col-span-1"><InputGroup label="Modelo"><StyledSelect value={state.outFill?.model} onChange={e => updateOutFill({ model: e.target.value })} className="!py-2 !text-xs">{Object.keys(SPEAKER_MODELS).map(brand => ( <optgroup label={brand} key={brand} className="bg-slate-900 text-slate-400 font-bold">{SPEAKER_MODELS[brand].filter(m => m.category === 'top').map(m => (<option key={m.name} value={`${brand} ${m.name}`} className="bg-slate-900 text-slate-200 font-normal">{m.name}</option>))}</optgroup>))}</StyledSelect></InputGroup></div>
+                                        <div className="col-span-1"><InputGroup label="Cajas por Lado"><StyledInput type="number" value={state.outFill?.count} onChange={e => updateOutFill({ count: parseInt(e.target.value) })} className="!py-2 !text-xs" /></InputGroup></div>
+                                    </div>
+                                )}
+                            </div>
+                         </div>
+                       </div>
+
                        <InputGroup label="Ángulos de Separación (Splay)" error={splayMismatch ? `Cajas: ${state.paBoxCount} vs Ángulos: ${splayCount}` : undefined}>
                          <div className="flex justify-between items-center mb-2"><div className="flex items-center gap-2"><span className="hidden md:inline"></span></div><HelpTrigger topic="SYS_SPLAY" onOpen={openHelp} /></div>
                          <StyledInput type="text" value={state.splayAngles} onChange={e => updateState({splayAngles: e.target.value})} placeholder="e.g. 0, 1, 2, 3, 4.5, 6..." className={splayMismatch ? "!border-red-500/50 !focus:border-red-500" : ""} />

@@ -89,6 +89,19 @@ export interface AppState {
   crossoverFilterType: 'LR24' | 'BW24' | 'LR48' | 'BW12'; // New DSP Filter Type
   splayAngles: string;
   
+  // Fills (NEW)
+  frontFill: {
+    enabled: boolean;
+    model: string;
+    count: number;
+    spacing: number;
+  };
+  outFill: {
+    enabled: boolean;
+    model: string;
+    count: number; // Per side
+  };
+
   // Targets & Calibration
   targetSPL: number;
   targetDistance: number;
@@ -187,6 +200,13 @@ export interface PatchLine {
   device: string;
 }
 
+export interface FohValidation {
+  status: 'safe' | 'warning' | 'critical';
+  matrixOutputsNeeded: number;
+  matrixOutputsAvailable: number;
+  messages: string[];
+}
+
 export interface LogisticsReport {
   totalWeight: number;
   totalBoxes: number;
@@ -227,6 +247,7 @@ export interface LogisticsReport {
     linkStatus: '100Mbps OK' | '1Gbps Required' | 'Critical';
     description: string;
   };
+  fohValidation: FohValidation; // NEW
   powerRequirements: string;
   patchList: PatchLine[]; // New: Automated IO List
 }
