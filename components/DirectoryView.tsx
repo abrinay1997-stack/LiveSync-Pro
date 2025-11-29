@@ -1,6 +1,7 @@
 
+
 import React, { useState, useMemo, useEffect } from 'react';
-import { X, Search, Mail, Phone, MapPin, Filter, Briefcase, Wrench, ChevronRight, Store, CheckCircle2, Star, ShieldCheck, Zap, Users } from 'lucide-react';
+import { X, Search, Mail, Phone, MapPin, Filter, Briefcase, Wrench, ChevronRight, Store, CheckCircle2, Star, ShieldCheck, Zap, Users, Globe, MessageCircle } from 'lucide-react';
 import { PROVIDERS_DB } from '../constants';
 import { BusinessModel, Specialty } from '../types';
 
@@ -46,6 +47,11 @@ export const DirectoryView: React.FC<DirectoryViewProps> = ({ onClose }) => {
                                selectedSpecialties.some(s => provider.specialties.includes(s));
 
       return matchesText && matchesModel && matchesSpecialty;
+    }).sort((a, b) => {
+        // Sort PRO users to top
+        if (a.tier === 'pro' && b.tier !== 'pro') return -1;
+        if (a.tier !== 'pro' && b.tier === 'pro') return 1;
+        return 0;
     });
   }, [searchTerm, selectedModels, selectedSpecialties]);
 
@@ -266,20 +272,26 @@ export const DirectoryView: React.FC<DirectoryViewProps> = ({ onClose }) => {
            ) : (
              <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-6">
                 {filteredProviders.map(provider => (
-                   <div key={provider.id} className="bg-slate-900/40 backdrop-blur-xl border border-white/10 hover:border-cyan-500/30 rounded-2xl p-6 transition-all group shadow-lg hover:shadow-[0_0_20px_rgba(6,182,212,0.05)] flex flex-col">
+                   <div key={provider.id} className={`bg-slate-900/40 backdrop-blur-xl border ${provider.tier === 'pro' ? 'border-cyan-500/30 shadow-[0_0_20px_rgba(6,182,212,0.15)]' : 'border-white/10 hover:border-cyan-500/30'} rounded-2xl p-6 transition-all group shadow-lg flex flex-col relative overflow-hidden`}>
                       
+                      {/* PRO BADGE */}
+                      {provider.tier === 'pro' && (
+                          <div className="absolute top-0 right-0">
+                             <div className="bg-gradient-to-bl from-cyan-500 to-blue-600 text-white text-[9px] font-bold px-3 py-1.5 rounded-bl-xl uppercase tracking-wider shadow-lg flex items-center gap-1">
+                                <ShieldCheck size={10} /> Verificado PRO
+                             </div>
+                          </div>
+                      )}
+
                       {/* HEADER */}
-                      <div className="flex justify-between items-start mb-4">
+                      <div className="flex justify-between items-start mb-4 pr-16">
                          <div>
-                            <h3 className="text-lg font-bold text-white group-hover:text-cyan-400 transition-colors">{provider.name}</h3>
+                            <h3 className={`text-lg font-bold ${provider.tier === 'pro' ? 'text-white group-hover:text-cyan-400' : 'text-slate-200 group-hover:text-white'} transition-colors`}>{provider.name}</h3>
                             {provider.location && (
                                <div className="flex items-center gap-1 text-slate-500 text-xs mt-1">
                                   <MapPin size={10} /> {provider.location}
                                </div>
                             )}
-                         </div>
-                         <div className="bg-white/5 p-2 rounded-lg text-slate-400 group-hover:bg-cyan-500/10 group-hover:text-cyan-400 transition-all">
-                            <Briefcase size={18} />
                          </div>
                       </div>
 
@@ -309,19 +321,40 @@ export const DirectoryView: React.FC<DirectoryViewProps> = ({ onClose }) => {
                       </div>
 
                       {/* FOOTER ACTIONS */}
-                      <div className="border-t border-white/5 pt-4 flex gap-3">
-                         <a 
-                           href={`mailto:${provider.email}`} 
-                           className="flex-1 flex items-center justify-center gap-2 bg-white/5 hover:bg-white/10 border border-white/10 hover:border-white/20 py-2.5 rounded-xl text-xs font-bold text-slate-300 transition-all"
-                         >
-                            <Mail size={14} /> Email
-                         </a>
-                         <a 
-                           href={`tel:${provider.phone}`} 
-                           className="flex-1 flex items-center justify-center gap-2 bg-cyan-500/10 hover:bg-cyan-500/20 border border-cyan-500/20 hover:border-cyan-500/30 py-2.5 rounded-xl text-xs font-bold text-cyan-400 transition-all"
-                         >
-                            <Phone size={14} /> Llamar
-                         </a>
+                      <div className="border-t border-white/5 pt-4 flex gap-2 flex-wrap">
+                         {provider.website && (
+                             <a 
+                               href={provider.website} target="_blank" rel="noopener noreferrer"
+                               className="flex-1 flex items-center justify-center gap-2 bg-purple-500/10 hover:bg-purple-500/20 border border-purple-500/20 hover:border-purple-500/30 py-2.5 rounded-xl text-xs font-bold text-purple-400 transition-all"
+                             >
+                                <Globe size={14} /> Web
+                             </a>
+                         )}
+                         {provider.whatsapp && (
+                             <a 
+                               href={`https://wa.me/${provider.whatsapp.replace(/\D/g,'')}`} target="_blank" rel="noopener noreferrer"
+                               className="flex-1 flex items-center justify-center gap-2 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/20 hover:border-emerald-500/30 py-2.5 rounded-xl text-xs font-bold text-emerald-400 transition-all"
+                             >
+                                <MessageCircle size={14} /> Chat
+                             </a>
+                         )}
+                         {/* Fallback buttons if no modern contact methods */}
+                         {!provider.website && !provider.whatsapp && (
+                             <>
+                                <a 
+                                  href={`mailto:${provider.email}`} 
+                                  className="flex-1 flex items-center justify-center gap-2 bg-white/5 hover:bg-white/10 border border-white/10 hover:border-white/20 py-2.5 rounded-xl text-xs font-bold text-slate-300 transition-all"
+                                >
+                                    <Mail size={14} /> Email
+                                </a>
+                                <a 
+                                  href={`tel:${provider.phone}`} 
+                                  className="flex-1 flex items-center justify-center gap-2 bg-cyan-500/10 hover:bg-cyan-500/20 border border-cyan-500/20 hover:border-cyan-500/30 py-2.5 rounded-xl text-xs font-bold text-cyan-400 transition-all"
+                                >
+                                    <Phone size={14} /> Llamar
+                                </a>
+                             </>
+                         )}
                       </div>
 
                    </div>

@@ -1,12 +1,10 @@
 
 
-
-
 import { SpeakerBrand, Provider } from './types';
 
 // SECURITY CONFIG
 // Array of valid passwords (Case insensitive check applied in logic)
-export const ACCESS_PINS = ["avalon", "sonosshop", "musicplanet"]; 
+export const ACCESS_PINS = ["avalon", "musicshoppty", "musicplanet"]; 
 
 export const SPEAKER_MODELS: SpeakerBrand = {
   "L-Acoustics": [
@@ -97,6 +95,19 @@ export const FREQUENCIES = [500, 1000, 2000, 4000, 8000, 12000, 16000];
 
 // --- PROVIDERS DIRECTORY MOCK DB ---
 export const PROVIDERS_DB: Provider[] = [
+  {
+    id: "6",
+    name: "MusicShop PTY",
+    models: ["Venta", "Producción"],
+    specialties: ["Main PA", "Line Array", "FOH", "Electricidad"],
+    email: "ventas@musicshoppty.com",
+    phone: "+507 6242 7698",
+    website: "https://musicshoppty.com",
+    whatsapp: "50762427698", // Clean number for API
+    location: "Panamá, Panamá",
+    description: "Líderes en venta de instrumentos y audio profesional. Organización de eventos corporativos y conciertos. Distribuidores Autorizados.",
+    tier: 'pro'
+  },
   {
     id: "1",
     name: "Pro Digital",

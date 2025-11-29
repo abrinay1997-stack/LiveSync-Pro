@@ -1,11 +1,39 @@
 
 
+
 import { FREQUENCIES, GROUND_ABSORPTION, SAFETY_CONSTANTS, CABLE_RESISTANCE_OHMS_PER_M, AMP_DAMPING_FACTOR, MATERIAL_ABSORPTION, DIGITAL_AUDIO } from '../constants';
 import { LogisticsReport, AppState, AcousticAnalysis, SpeakerModel, DriftAnalysis, ArrayCouplingResult, PatchLine, FrequencyPoint, ImpulsePoint } from '../types';
 
 const KELVIN_C = 273.15;
 const GAMMA = 1.4;
 const R_GAS = 287.05;
+
+// --- Helper: Layout Multiplier ---
+export const getLayoutMultiplier = (layout: string): number => {
+  switch (layout) {
+    case 'arena_360':
+    case 'circular': return 4; // N, S, E, W
+    case 'thrust': return 3; // L, C, R
+    case 'traverse': return 2; // Side A, Side B
+    default: return 1; // Proscenium
+  }
+};
+
+const getZoneLabel = (layout: string, index: number): string => {
+    if (layout === 'arena_360' || layout === 'circular') {
+        const zones = ['North', 'South', 'East', 'West'];
+        return zones[index] || `Zone ${index+1}`;
+    }
+    if (layout === 'thrust') {
+        const zones = ['Left', 'Center', 'Right'];
+        return zones[index] || `Zone ${index+1}`;
+    }
+    if (layout === 'traverse') {
+        const zones = ['Side A', 'Side B'];
+        return zones[index] || `Zone ${index+1}`;
+    }
+    return ''; // Proscenium usually handles itself
+};
 
 // --- Basic Physics ---
 
@@ -255,8 +283,6 @@ export const generatePatchList = (state: AppState, towers: AppState['towers']): 
         const channels = ['A', 'B', 'C', 'D'];
         let currentAmp = ampCounter;
         
-        // Assuming Stereo L/R setup usually separates amps, but we'll sequentially number them
-        // If totalBoxes > 0
         if (totalBoxes <= 0) return;
 
         while (boxCursor <= totalBoxes) {
@@ -284,12 +310,22 @@ export const generatePatchList = (state: AppState, towers: AppState['towers']): 
         if (channelCursor !== 0) ampCounter++; 
     };
 
+    const multiplier = getLayoutMultiplier(state.stageLayout);
+
     // 1. Main PA
-    if (state.mainPASetup === 'stereo') {
-        addAmpLoad('Main PA (Left)', state.paModel, state.paBoxCount, 2); // 2 boxes per channel (4 ohm load)
-        addAmpLoad('Main PA (Right)', state.paModel, state.paBoxCount, 2);
+    if (state.stageLayout === 'proscenium') {
+        if (state.mainPASetup === 'stereo') {
+            addAmpLoad('Main PA (Left)', state.paModel, state.paBoxCount, 2); 
+            addAmpLoad('Main PA (Right)', state.paModel, state.paBoxCount, 2);
+        } else {
+            addAmpLoad('Main PA (Mono)', state.paModel, state.paBoxCount, 2);
+        }
     } else {
-        addAmpLoad('Main PA (Mono)', state.paModel, state.paBoxCount, 2);
+        // Multi-zone layouts
+        for(let i=0; i<multiplier; i++) {
+             const zoneName = `Main PA (${getZoneLabel(state.stageLayout, i)})`;
+             addAmpLoad(zoneName, state.paModel, state.paBoxCount, 2);
+        }
     }
 
     // 2. Subs
@@ -297,19 +333,32 @@ export const generatePatchList = (state: AppState, towers: AppState['towers']): 
 
     // 3. Delays
     towers.forEach((t, i) => {
-        // For towers, handle "count" (Left/Right pairs)
         const totalDelayBoxes = t.boxCount; 
-        // Assume Left Tower
-        addAmpLoad(`Delay ${t.id} (L)`, t.model, totalDelayBoxes, 3); // Delays often driven 3 per ch (2.7 ohm)
-        if (t.count > 1) {
-             addAmpLoad(`Delay ${t.id} (R)`, t.model, totalDelayBoxes, 3);
+        
+        if (state.stageLayout === 'proscenium') {
+             // In Proscenium, t.count is explicit number of towers (e.g., L/R = 2)
+             if (t.count > 1) {
+                  addAmpLoad(`Delay ${t.id} (Left)`, t.model, totalDelayBoxes, 3);
+                  addAmpLoad(`Delay ${t.id} (Right)`, t.model, totalDelayBoxes, 3);
+             } else {
+                  addAmpLoad(`Delay ${t.id} (Mono)`, t.model, totalDelayBoxes, 3);
+             }
+        } else {
+             // For Arena/Thrust/Traverse, we use multiplier * towersPerZone
+             for (let z=0; z < multiplier; z++) {
+                 const zoneLabel = getZoneLabel(state.stageLayout, z);
+                 // We apply t.count per zone
+                 for(let c=0; c < t.count; c++) {
+                     addAmpLoad(`Delay ${t.id} ${zoneLabel} #${c+1}`, t.model, totalDelayBoxes, 3);
+                 }
+             }
         }
     });
 
     return patch;
 };
 
-// --- SIMULATION HELPERS (NEW) ---
+// --- SIMULATION HELPERS ---
 
 const calculateFrequencyResponse = (
     dist: number,
@@ -317,58 +366,45 @@ const calculateFrequencyResponse = (
     humidity: number,
     pressure: number
 ): FrequencyPoint[] => {
-    // Frequencies to plot (Log scale approx)
     const points: FrequencyPoint[] = [];
     const freqs = [31.5, 63, 125, 250, 500, 1000, 2000, 4000, 8000, 10000, 12000, 16000];
-    
-    // Geometric spreading loss (Inverse Square Law - 6dB per doubling)
-    // Relative to 1m
     const distanceLoss = 20 * Math.log10(dist);
 
     freqs.forEach(f => {
         const alpha = attenuationCoefficient(pressure, tempK, humidity, f);
         const airLoss = alpha * dist;
         const totalLoss = distanceLoss + airLoss;
-        
         points.push({
             freq: f,
-            mainMag: -totalLoss, // Relative dB
+            mainMag: -totalLoss, 
             airLoss: -airLoss,
             distanceLoss: -distanceLoss
         });
     });
-
     return points;
 };
 
 const calculateImpulseResponse = (
     mainDist: number,
-    subDist: number, // Physical distance to sub
+    subDist: number, 
     delayTowerDist: number,
     speedOfSound: number
 ): ImpulsePoint[] => {
-    // Generate a simulated IR trace
-    // Time = Distance / Speed
     const mainTimeMs = (mainDist / speedOfSound) * 1000;
     const subTimeMs = (subDist / speedOfSound) * 1000;
     const delayTimeMs = (delayTowerDist / speedOfSound) * 1000;
 
-    // Create a time window around the Main Arrival
     const points: ImpulsePoint[] = [];
     const windowStart = Math.min(mainTimeMs, subTimeMs) - 10;
     const windowEnd = Math.max(mainTimeMs, subTimeMs, delayTimeMs) + 20;
     
-    // Helper to generate a Gaussian Pulse
     const gaussian = (t: number, peakTime: number, width: number) => {
         return Math.exp(-Math.pow(t - peakTime, 2) / (2 * Math.pow(width, 2)));
     };
 
     for (let t = windowStart; t <= windowEnd; t += 0.5) {
-        // Main is usually tighter (HF content)
         const mainE = gaussian(t, mainTimeMs, 0.5);
-        // Subs are wider (LF content, slower transient)
         const subE = gaussian(t, subTimeMs, 1.5);
-        // Delay similar to main
         const delayE = delayTowerDist > 0 ? gaussian(t, delayTimeMs, 0.5) : 0;
 
         points.push({
@@ -378,7 +414,6 @@ const calculateImpulseResponse = (
             delayEnergy: parseFloat(delayE.toFixed(3))
         });
     }
-    
     return points;
 };
 
@@ -399,10 +434,22 @@ export const calculateAcousticAnalysis = (
   const subCouplingGain = state.subBoxCount > 1 ? 20 * Math.log10(state.subBoxCount) : 0;
   const maxSubSPL = subModelData.spl + subCouplingGain;
 
-  const powerAlleySPL = state.mainPASetup === 'stereo' ? (maxTheoreticalSPL - 3) + 6 : maxTheoreticalSPL; 
+  // Power Alley Logic
+  let powerAlleySPL = maxTheoreticalSPL;
+  if (state.mainPASetup === 'stereo' && state.stageLayout === 'proscenium') {
+      powerAlleySPL = (maxTheoreticalSPL - 3) + 6; // +6dB summation on center axis
+  } else if (state.stageLayout === 'arena_360' || state.stageLayout === 'circular') {
+      // In 360, center summation is massive (4 coherent sources at center)
+      // Theoretical +12dB, but practically limited by phase. We warn about it.
+      powerAlleySPL = maxTheoreticalSPL + 12; 
+  }
 
   const distLoss = 20 * Math.log10(state.targetDistance);
   const paRequiredSPLAt1m = state.targetSPL + distLoss;
+
+  // HEADROOM CALCULATION (NEW)
+  const systemHeadroom = maxTheoreticalSPL - paRequiredSPLAt1m;
+  const crestFactor = 18; // Standard Live Music Crest Factor dB (Pink Noise is 6, Live is 12-18)
 
   const arrayHeight = state.paBoxCount * 0.35; 
   const freqRef = 1000; 
@@ -436,7 +483,6 @@ export const calculateAcousticAnalysis = (
 
   const structuralWarnings: string[] = [];
   
-  // --- INDOOR BOUNDARY CHECK ---
   if (state.venueType === 'indoor' && state.roomDimensions) {
       state.towers.forEach(t => {
           const tDist = t.distanceUnit === 'ft' ? t.distance * 0.3048 : t.distance;
@@ -446,7 +492,7 @@ export const calculateAcousticAnalysis = (
       });
   }
 
-  // --- WIND ANALYSIS ---
+  // --- SAFETY WARNINGS (WIND & FOH) ---
   if (state.venueType === 'outdoor') {
       if (state.windSpeed > 10) structuralWarnings.push(`PELIGRO ESTRUCTURAL: Viento de ${(state.windSpeed * 3.6).toFixed(0)} km/h excede límites de operación segura.`);
       if (state.windSpeed > 15) structuralWarnings.push(`CRÍTICO: DETENER SHOW. Viento de ${(state.windSpeed * 3.6).toFixed(0)} km/h requiere bajar el PA inmediatamente.`);
@@ -461,16 +507,34 @@ export const calculateAcousticAnalysis = (
       }
   }
 
+  // --- FOH POSITION & TARGET SPL WARNINGS ---
+  // Min Safe Distance for Line Array Coherence (~1.5x Array Height usually, simplified here)
+  const minSafeFoh = Math.max(15, state.paHeight * 1.2);
+  const maxSafeFoh = 50; // After this HF loss is too high for mixing
+
+  if (state.fohDistance < minSafeFoh) {
+      structuralWarnings.push(`FOH DEMASIADO CERCA: A ${state.fohDistance}m estás debajo del PA. Estás mezclando con demasiado "overhead" y poco sonido directo. Mínimo recomendado: ${minSafeFoh.toFixed(0)}m.`);
+  } else if (state.fohDistance > maxSafeFoh) {
+      structuralWarnings.push(`FOH DEMASIADO LEJOS: A ${state.fohDistance}m la absorción de HF es crítica. Mezclarás excesivamente brillante. Usa Nearfields.`);
+  }
+  
+  if (state.targetSPL > 108) {
+      structuralWarnings.push(`OBJETIVO SPL PELIGROSO: ${state.targetSPL}dB LEQ sostenido causará daño auditivo permanente y fatiga rápida. Estándar seguro: 98-102dB.`);
+  }
+
   if (state.paBoxCount > 16) structuralWarnings.push(`Warning: Longitud de arreglo (${state.paBoxCount} cajas) extrema. Verifique rigging y zonas de compresión.`);
   if (maxTheoreticalSPL < paRequiredSPLAt1m) structuralWarnings.push(`ALERTA HEADROOM: El PA Principal no alcanza el objetivo de ${state.targetSPL}dB a ${state.targetDistance}m.`);
+  
+  // Power Alley Warning for Arena
+  if (state.stageLayout === 'arena_360' || state.stageLayout === 'circular') {
+      structuralWarnings.push("ALERTA ACÚSTICA: 'Power Flower' central. La suma de 4 arreglos en el centro creará un exceso masivo de graves (+12dB) y cancelaciones profundas en las diagonales.");
+  }
 
-  // --- COHERENCE PREDICTION ---
   const criticalDistanceOutdoor = 25; 
   const distanceRatio = Math.min(1, criticalDistanceOutdoor / state.targetDistance);
   const windFactor = Math.max(0, 1 - (state.windSpeed / 20)); 
   const predictedCoherence = parseFloat((distanceRatio * windFactor).toFixed(2));
 
-  // --- SUBWOOFER ARRAY CALCULATOR ---
   let subArrayStats = null;
   const subFreq = 63; 
   const lambda = speedOfSound / subFreq;
@@ -495,38 +559,23 @@ export const calculateAcousticAnalysis = (
       };
   }
 
-  // --- ROOM ACOUSTICS ---
   const { rt60, criticalDistance } = calculateRoomAcoustics(state);
 
-  // --- DSP FILTER PHASE SHIFT ---
   let phaseShiftAtXover = 0;
   if (state.crossoverFilterType.includes('LR24')) phaseShiftAtXover = 360; 
   else if (state.crossoverFilterType.includes('BW24')) phaseShiftAtXover = 180; 
   else if (state.crossoverFilterType.includes('BW12')) phaseShiftAtXover = 90;
   else if (state.crossoverFilterType.includes('LR48')) phaseShiftAtXover = 720;
 
-  // --- NEW: ARRAY FINGERPRINT ---
   const arrayCoupling = analyzeArrayCoupling(state.splayAngles, state.paBoxCount, paModelData.verticalDispersion);
   
-  // --- NEW: ADVANCED SIMULATIONS ---
-  // Calculate physics for atm loss
   const tempK = state.temperature + KELVIN_C;
   const pressureKPa = 101.325 * Math.pow(1 - 2.25577e-5 * state.altitude, 5.25588);
   const frequencyResponse = calculateFrequencyResponse(state.targetDistance, tempK, state.humidity, pressureKPa);
 
-  // Calculate Impulse Response
-  // Calculate Slant distances
-  // Reused hs, hr, d from above to avoid block-scoped variable redeclaration error
-  
   const mainSlant = Math.sqrt(Math.pow(d, 2) + Math.pow(hs - hr, 2));
-  
-  // Sub Slant (Assume Subs on ground at 0.5m height)
-  // Sub physical distance offset is state.subDistance
-  // Effectively the sub is at x = state.subDistance (if positive, it's closer/further? usually offset from stage lip)
-  // Let's assume state.subDistance is the physical distance FROM the main array plane.
   const subSlant = Math.sqrt(Math.pow(d + state.subDistance, 2) + Math.pow(0.5 - hr, 2));
 
-  // Delay Tower Slant
   let delaySlant = 0;
   if (state.towers.length > 0) {
       const t = state.towers[0];
@@ -550,9 +599,11 @@ export const calculateAcousticAnalysis = (
     rt60,
     criticalDistance,
     phaseShiftAtXover,
+    systemHeadroom, // Added
+    crestFactor,    // Added
     arrayCoupling,
-    frequencyResponse, // NEW
-    impulseResponse    // NEW
+    frequencyResponse,
+    impulseResponse
   };
 };
 
@@ -566,43 +617,74 @@ export const generateLogisticsReport = (
   mainArraySingleWeight: number 
 ): LogisticsReport => {
   
-  const mainChannels = state.mainPASetup === 'stereo' ? 2 : 1;
+  // Calculate resources based on Multiplier
+  const multiplier = getLayoutMultiplier(state.stageLayout);
+
+  const mainChannels = state.stageLayout === 'proscenium' ? (state.mainPASetup === 'stereo' ? 2 : 1) : multiplier;
   const subChannels = 1; 
-  const delayChannels = towers.length * 2;
+  
+  // Delay Channels: Loop through towers and apply multiplier (for zones) * count (towers per zone)
+  const delayChannels = towers.reduce((acc, t) => acc + (t.count * multiplier * 2), 0); // 2 channels per tower? Usually mono but could be stereo interconnect
+  
   const dspChannels = mainChannels + subChannels + delayChannels;
 
-  const mainAmps = Math.ceil((state.paBoxCount * (state.mainPASetup === 'stereo' ? 2 : 1)) / 4);
+  // Main Amps
+  const mainAmps = Math.ceil((state.paBoxCount * mainChannels) / 4);
   const subAmps = Math.ceil(state.subBoxCount / 2); 
-  const delayAmps = towers.reduce((acc, t) => acc + Math.ceil((t.boxCount * t.count) / 4), 0);
+  
+  // Delay Amps
+  const delayAmps = towers.reduce((acc, t) => acc + Math.ceil((t.boxCount * t.count * multiplier) / 4), 0);
+  
   const amplifiers = mainAmps + subAmps + delayAmps;
 
+  // DISTRIBUTED SIGNAL LOGIC
+  // If we are in a complex layout (Arena/Traverse/Thrust), we assume Distributed Racks via Fiber/Cat6
+  // instead of running copper to every zone from FOH.
+  const isDistributed = ['arena_360', 'circular', 'thrust', 'traverse'].includes(state.stageLayout);
   const fohRunLength = Math.ceil((state.fohDistance + state.stageWidth/2) * 1.2); 
-  const xlrMainRuns = [{ count: mainChannels + subChannels, length: fohRunLength, type: "Main Snake / Drive Lines" }];
+  
+  const xlrMainRuns = [];
+  if (isDistributed) {
+       // Backbone to central hubs/racks
+       xlrMainRuns.push({ count: 2, length: fohRunLength, type: "Fiber Backbone / Redundant Ring" });
+       // Signal distribution to zones
+       xlrMainRuns.push({ count: multiplier, length: 50, type: "Zone Interconnects (CAT6/AES)" });
+  } else {
+       // Standard copper snake
+       xlrMainRuns.push({ count: mainChannels + subChannels, length: fohRunLength, type: "Main Snake / Drive Lines" });
+  }
   
   const xlrInterconnects: any[] = [];
   towers.forEach((t, i) => {
       const cableSlack = t.height ? t.height * 1.5 : 0;
-      const run = Math.ceil(t.distance * 1.1 + 20 + cableSlack); 
-      xlrInterconnects.push({ count: 2, length: run, type: `Delay Zone ${i+1} (${t.id})` });
+      // In distributed mode, delay runs are shorter (from local zone rack)
+      const baseRun = isDistributed ? 30 : t.distance * 1.1 + 20; 
+      const run = Math.ceil(baseRun + cableSlack); 
+      xlrInterconnects.push({ count: t.count * multiplier, length: run, type: `Delay Zone ${i+1} (${t.id})` });
   });
 
   const isLargeFormat = state.paModel.toLowerCase().includes('k1') || state.paModel.toLowerCase().includes('k2') || state.paModel.toLowerCase().includes('leo') || state.paModel.toLowerCase().includes('gsl');
   const bumperWeight = isLargeFormat ? SAFETY_CONSTANTS.BUMPER_WEIGHT_LARGE : SAFETY_CONSTANTS.BUMPER_WEIGHT_MEDIUM;
   
-  const numMainArrays = state.mainPASetup === 'stereo' ? 2 : 1;
-  const numDelayArrays = towers.reduce((acc, t) => acc + t.count, 0);
+  const numMainArrays = mainChannels;
+  const numDelayArrays = towers.reduce((acc, t) => acc + (t.count * multiplier), 0);
   const totalArrays = numMainArrays + numDelayArrays;
   
   const totalBumperWeight = totalArrays * bumperWeight;
-  const verticalRuns = (state.paBoxCount * 0.4 * numMainArrays) + towers.reduce((acc, t) => acc + (t.boxCount * 0.3 * t.count), 0); 
+  const verticalRuns = (state.paBoxCount * 0.4 * numMainArrays) + towers.reduce((acc, t) => acc + (t.boxCount * 0.3 * t.count * multiplier), 0); 
   const totalCableWeight = (verticalRuns + (totalBoxes * 2)) * SAFETY_CONSTANTS.CABLE_WEIGHT_PER_M; 
   
   const safeTotalWeight = rawWeightOfBoxes + totalBumperWeight + totalCableWeight;
 
-  // --- RIGGING ANALYSIS ---
+  // --- RIGGING ANALYSIS (UPDATED DYNAMIC LOAD) ---
+  const DYNAMIC_LOAD_FACTOR = 1.25; // Safety margin for motor movement
+
   const mainCableWeight = (state.paBoxCount * 0.4) * SAFETY_CONSTANTS.CABLE_WEIGHT_PER_M;
   const singleArrayTotalWeight = mainArraySingleWeight + bumperWeight + mainCableWeight;
-  const loadPerPoint = singleArrayTotalWeight / state.riggingPointsPerArray;
+  
+  // Calculate Load Per Point with Dynamic Factor
+  const loadPerPoint = (singleArrayTotalWeight * DYNAMIC_LOAD_FACTOR) / state.riggingPointsPerArray;
+  
   const capacity = state.riggingCapPerPoint || 1000; 
   const usagePercent = (loadPerPoint / capacity) * 100;
   
@@ -610,18 +692,15 @@ export const generateLogisticsReport = (
   if (usagePercent > 90) safetyStatus = 'critical';
   else if (usagePercent > 75) safetyStatus = 'warning';
 
-  // --- POWER ANALYSIS & PFC ---
+  // --- POWER ANALYSIS ---
   const avgWattsPerAmp = 3500;
   const totalWatts = amplifiers * avgWattsPerAmp;
-  
   const pf = state.ampTopology === 'legacy_ab' ? 0.7 : 0.95;
-  
   const volts = state.powerVoltage || 230;
   
   let requiredAmps = 0;
   let generatorRecommend = "";
   
-  // Phase Balancing
   let l1 = 0, l2 = 0, l3 = 0;
   const ampsPerPhase = Math.floor(amplifiers / 3);
   const remainder = amplifiers % 3;
@@ -647,16 +726,12 @@ export const generateLogisticsReport = (
       l1 = requiredAmps; l2 = 0; l3 = 0;
   }
 
-  // --- ELECTRICAL CABLE ANALYSIS ---
-  const speakerImpedance = 4; // Typical load for 2 boxes in parallel
-  // NEW: Use dynamic cable length
+  // --- ELECTRICAL CABLE ---
+  const speakerImpedance = 4;
   const cableLength = state.cableLengthMeters || 25; 
-  
   const resistancePerM = CABLE_RESISTANCE_OHMS_PER_M[state.speakerCableGauge];
-  const totalCableResistance = resistancePerM * cableLength * 2; // Round trip
-  
+  const totalCableResistance = resistancePerM * cableLength * 2; 
   const voltageDropPct = (totalCableResistance / (totalCableResistance + speakerImpedance)) * 100;
-  
   const ampOutputZ = speakerImpedance / AMP_DAMPING_FACTOR;
   const totalSourceZ = ampOutputZ + totalCableResistance;
   const effectiveDampingFactor = speakerImpedance / totalSourceZ;
@@ -666,12 +741,12 @@ export const generateLogisticsReport = (
   else if (effectiveDampingFactor < 50) electricalStatus = 'poor';
   else if (effectiveDampingFactor < 100) electricalStatus = 'good';
 
-  // --- NETWORK ANALYSIS (Dante/AVB) ---
+  // --- NETWORK ANALYSIS ---
   const { sampleRate, bitDepth, channelCount, protocol } = state.networkConfig || { sampleRate: 48000, bitDepth: 24, channelCount: 64, protocol: 'dante' };
-  const multiplier = protocol === 'dante' ? DIGITAL_AUDIO.DANTE_OVERHEAD : DIGITAL_AUDIO.AVB_OVERHEAD;
+  const protocolMultiplier = protocol === 'dante' ? DIGITAL_AUDIO.DANTE_OVERHEAD : DIGITAL_AUDIO.AVB_OVERHEAD;
   
   const rawMbps = (sampleRate * bitDepth * channelCount) / 1000000;
-  const totalMbps = rawMbps * multiplier;
+  const totalMbps = rawMbps * protocolMultiplier;
   
   let linkStatus: '100Mbps OK' | '1Gbps Required' | 'Critical' = '100Mbps OK';
   if (totalMbps > 90) linkStatus = '1Gbps Required';
@@ -695,7 +770,6 @@ export const generateLogisticsReport = (
   const hands = Math.ceil(totalBoxes / 6) + 4; 
   crew.push(`${hands}x Stagehands (Load/Unload)`);
   
-  // --- NEW: GENERATE PATCH LIST ---
   const patchList = generatePatchList(state, towers);
 
   return {
@@ -722,7 +796,7 @@ export const generateLogisticsReport = (
     },
     riggingAnalysis: {
         weightPerMainArray: Math.ceil(singleArrayTotalWeight),
-        loadPerPoint: Math.ceil(loadPerPoint),
+        loadPerPoint: Math.ceil(loadPerPoint), // Now includes dynamic factor
         capacityPerPoint: capacity,
         safetyStatus,
         safetyMargin: parseFloat(usagePercent.toFixed(1))
@@ -739,6 +813,6 @@ export const generateLogisticsReport = (
         description: `Using ${protocol.toUpperCase()} @ ${sampleRate/1000}kHz/${bitDepth}bit. ${totalMbps > 90 ? 'Requires Gigabit Switches.' : 'Standard 100Mbps OK.'}`
     },
     powerRequirements: `${(totalWatts / 1000).toFixed(1)}kW @ ${volts}V (${state.powerPhase === 'three' ? '3-Phase' : '1-Phase'})`,
-    patchList // New
+    patchList
   };
 };

@@ -1,4 +1,5 @@
 
+
 export interface SpeakerModel {
   name: string;
   category: 'top' | 'sub';
@@ -51,6 +52,8 @@ export interface FohConfig {
   notes: string;
 }
 
+export type StageLayout = 'proscenium' | 'arena_360' | 'circular' | 'thrust' | 'traverse';
+
 export interface AppState {
   // Environmental
   temperature: number;
@@ -64,6 +67,7 @@ export interface AppState {
   
   // Venue
   venueType: 'outdoor' | 'indoor' | 'semi-outdoor';
+  stageLayout: StageLayout; // NEW: Stage Configuration
   groundType: 'grass' | 'concrete' | 'crowd' | 'sand' | 'wood' | 'carpet';
   roomDimensions?: RoomDimensions; // New for RT60
   
@@ -103,6 +107,16 @@ export interface AppState {
 
   // Delay Towers
   towers: DelayTower[];
+}
+
+// --- NEW PROJECT STRUCTURE ---
+export interface Project {
+  id: string;
+  name: string;
+  client?: string;
+  createdAt: number;
+  lastModified: number;
+  data: AppState;
 }
 
 export interface ArrayCouplingResult {
@@ -153,6 +167,10 @@ export interface AcousticAnalysis {
   criticalDistance: number; // Dc point
   phaseShiftAtXover: number; // Degrees
   
+  // Headroom & Dynamics (NEW)
+  systemHeadroom: number;
+  crestFactor: number;
+
   // New Array Fingerprint
   arrayCoupling: ArrayCouplingResult | null;
   
@@ -269,4 +287,7 @@ export interface Provider {
   phone: string;
   location?: string;
   description?: string;
+  website?: string; // New
+  whatsapp?: string; // New
+  tier?: 'standard' | 'pro'; // New
 }

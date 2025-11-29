@@ -191,7 +191,7 @@ export const ResultsVisualizer: React.FC<Props> = ({ result, state, onOpenHelp }
                 <div>
                     <h3 className="text-lg font-bold text-white">Compensación Atmosférica</h3>
                     <p className="text-xs text-slate-500 uppercase tracking-wider mt-0.5">
-                         Visualización de Pérdida HF por Distancia
+                         Visualización de Pérdida HF por Distancia (ISO 9613)
                     </p>
                 </div>
              </div>
@@ -238,12 +238,14 @@ export const ResultsVisualizer: React.FC<Props> = ({ result, state, onOpenHelp }
                           tickLine={false} 
                           dx={-10} 
                           label={{ value: 'HF Boost Needed (dB)', angle: -90, position: 'insideLeft', style: {fill: '#64748b'} }} 
+                          tickFormatter={(value) => `${Number(value).toFixed(0)}`}
                         />
                         <Tooltip 
                             contentStyle={{ backgroundColor: '#0f172a', borderColor: '#1e293b', color: '#f1f5f9', borderRadius: '12px', padding: '12px' }}
                             itemStyle={{ fontSize: '12px', fontWeight: 'bold' }}
                             cursor={{stroke: 'rgba(255,255,255,0.1)', strokeWidth: 1}}
                             labelFormatter={(label) => `${label} Hz`}
+                            formatter={(value: number) => [`+${Number(value).toFixed(1)} dB`]}
                         />
                         
                         {result.towers.map((tower, i) => (

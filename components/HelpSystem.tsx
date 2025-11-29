@@ -64,11 +64,15 @@ export const HELP_DB: Record<HelpTopicKey, HelpContent> = {
     advanced: "Los ángulos determinan la cobertura vertical y la suma entre componentes. Ángulos pequeños (0-1°) crean suma coherente para tiro largo (Long Throw). Ángulos grandes desvinculan las fuentes para tiro corto. Un 'J-Shape' progresivo es estándar para mantener tonalidad consistente.",
     proTip: "Utilice los botones de 'Presets Rápidos' para poblar una configuración inicial estándar si no tiene los datos de predicción exactos."
   },
+  
+  // UPDATED TOPIC
   SYS_TARGETS: {
-    title: "Objetivos (SPL y Distancia)",
-    basic: "¿Qué tan fuerte quieres que suene y hasta dónde? Esto nos ayuda a saber si tu sistema es suficiente o si estás en peligro de romperlo.",
-    advanced: "Usamos la Ley del Cuadrado Inverso (6dB por duplicación de distancia para fuentes puntuales) o la teoría de Fuente Lineal (3dB por duplicación en campo cercano) para estimar la pérdida de nivel. El Headroom es la diferencia entre el SPL máximo del sistema y tu objetivo.",
+    title: "Guía de Objetivos: SPL y Distancias",
+    basic: "REGLAS DE ORO:\n1. Posición FOH: Ubícate a 1.5 veces el ancho del escenario (triángulo equilátero). Mínimo 20m, Máximo 45m.\n2. SPL Objetivo: Corporativo (95dB), Concierto (100-102dB), Festival (105dB+).\n3. Distancias: No te pegues a la pared trasera.",
+    advanced: "DISTANCIAS RECOMENDADAS:\n- PA a FOH: Ideal 30-40m. Si FOH < 20m, escucharás mucho 'overhead' del escenario y no el PA real. Si FOH > 50m, la pérdida de HF será drástica y mezclarás demasiado brillante.\n- PA a Subs: Idealmente 0m (Colgados detrás). Si van al piso, el offset físico crea pasillos de cancelación.\n- PA a Delays: La primera torre va donde la inteligibilidad cae (aprox 50-60m en sistemas grandes).",
+    proTip: "Nunca ubiques el FOH a más de 50m sin monitores de campo cercano (Nearfields) de referencia. El retardo y la absorción de aire te harán tomar malas decisiones de mezcla."
   },
+
   DELAY_THEORY: {
     title: "Teoría de Torres de Delay",
     basic: "Las torres no son solo para 'sonar más fuerte'. Son para recuperar los agudos que el aire se comió y mantener el volumen constante hasta el final del público.",
@@ -171,8 +175,6 @@ export const HELP_DB: Record<HelpTopicKey, HelpContent> = {
       proTip: "Mantenga los ángulos superiores cerrados (0-1°) para tiro largo y ábralos progresivamente para tiro corto (downfill)."
   },
   
-  // --- NEW USER REQUESTED TOPICS ---
-  
   FOH_DETAILS: {
       title: "Control FOH & Drive System",
       basic: "El cerebro del sistema. Define cómo llega la señal desde la mezcla hasta los amplificadores y qué seguridad (redundancia) tienes si algo falla.",
@@ -255,7 +257,7 @@ export const HelpModal = ({
               <div className="flex items-center gap-2 text-emerald-400 font-bold uppercase text-xs tracking-widest">
                  <GraduationCap size={16} /> Concepto Básico
               </div>
-              <p className="text-slate-300 leading-relaxed text-sm bg-emerald-500/5 border border-emerald-500/10 p-4 rounded-2xl">
+              <p className="text-slate-300 leading-relaxed text-sm bg-emerald-500/5 border border-emerald-500/10 p-4 rounded-2xl whitespace-pre-line">
                 {content.basic}
               </p>
            </div>
@@ -265,7 +267,7 @@ export const HelpModal = ({
               <div className="flex items-center gap-2 text-purple-400 font-bold uppercase text-xs tracking-widest">
                  <Zap size={16} /> Ingeniería Avanzada
               </div>
-              <p className="text-slate-400 leading-relaxed text-sm border-l-2 border-purple-500/30 pl-4">
+              <p className="text-slate-400 leading-relaxed text-sm border-l-2 border-purple-500/30 pl-4 whitespace-pre-line">
                 {content.advanced}
               </p>
            </div>
