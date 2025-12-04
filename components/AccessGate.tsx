@@ -1,8 +1,8 @@
 
 
 import React, { useState } from 'react';
-import { Lock, Star, Zap, Activity, ShieldCheck, CheckCircle2, X, Waves, Layout, Cpu, Mic2, Network, FileText, Box, Thermometer, ArrowRight, AlertTriangle, Smartphone, Layers, Scale, ChevronDown, ChevronUp, MousePointer2, Gauge, ThumbsUp, PenTool, Clock, Volume2, List, Home, Plug, GitMerge } from 'lucide-react';
-import { ACCESS_PINS } from '../constants';
+import { Lock, Star, Zap, Activity, ShieldCheck, CheckCircle2, X, Waves, Layout, Cpu, Mic2, Network, FileText, Box, Thermometer, ArrowRight, AlertTriangle, Smartphone, Layers, Scale, ChevronDown, ChevronUp, MousePointer2, Gauge, ThumbsUp, PenTool, Clock, Volume2, List, Home, Plug, GitMerge, CalendarX } from 'lucide-react';
+import { ACCESS_DB } from '../constants';
 
 interface AccessGateProps {
   onLogin: (pinUsed: string) => void;
@@ -10,18 +10,35 @@ interface AccessGateProps {
 
 export const AccessGate: React.FC<AccessGateProps> = ({ onLogin }) => {
   const [pin, setPin] = useState('');
-  const [error, setError] = useState(false);
+  const [errorState, setErrorState] = useState<'invalid' | 'expired' | null>(null);
   const [showLicense, setShowLicense] = useState(false);
   const [activeTab, setActiveTab] = useState<'features' | 'comparison'>('features');
 
   const handleLogin = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    // Check if the entered pin exists in the array of valid pins (case insensitive)
-    if (ACCESS_PINS.some(validPin => validPin.toLowerCase() === pin.toLowerCase())) {
-      onLogin(pin);
+    
+    // Normalize input
+    const inputPin = pin.trim().toLowerCase();
+    
+    // Check if pin exists in keys
+    const expiryDateStr = ACCESS_DB[inputPin];
+
+    if (expiryDateStr) {
+        // Check Expiration
+        const expiryDate = new Date(expiryDateStr);
+        const today = new Date();
+        // Reset time part for fair comparison
+        today.setHours(0,0,0,0);
+        
+        if (today > expiryDate) {
+             setErrorState('expired');
+             setTimeout(() => setErrorState(null), 3000);
+        } else {
+             onLogin(inputPin);
+        }
     } else {
-      setError(true);
-      setTimeout(() => setError(false), 500);
+      setErrorState('invalid');
+      setTimeout(() => setErrorState(null), 1000);
       setPin('');
     }
   };
@@ -72,10 +89,20 @@ export const AccessGate: React.FC<AccessGateProps> = ({ onLogin }) => {
                         value={pin}
                         onChange={(e) => setPin(e.target.value)}
                         placeholder="Introduce tu pin..."
-                        className={`w-full bg-[#1a1a1a] border ${error ? 'border-red-500 shadow-[0_0_10px_rgba(239,68,68,0.2)]' : 'border-[#333] focus:border-cyan-500 focus:shadow-[0_0_10px_rgba(6,182,212,0.1)]'} text-white text-sm rounded px-4 py-3 outline-none transition-all placeholder:text-[#444] ${error ? 'animate-shake' : ''}`}
+                        className={`w-full bg-[#1a1a1a] border ${errorState ? 'border-red-500 shadow-[0_0_10px_rgba(239,68,68,0.2)]' : 'border-[#333] focus:border-cyan-500 focus:shadow-[0_0_10px_rgba(6,182,212,0.1)]'} text-white text-sm rounded px-4 py-3 outline-none transition-all placeholder:text-[#444] ${errorState === 'invalid' ? 'animate-shake' : ''}`}
                         autoFocus
                       />
                     </div>
+                    
+                    {errorState === 'expired' && (
+                        <div className="bg-red-500/10 border border-red-500/20 rounded p-3 flex items-center gap-3 animate-in fade-in slide-in-from-top-2">
+                            <CalendarX className="text-red-500 shrink-0" size={16} />
+                            <div>
+                                <p className="text-red-400 text-xs font-bold uppercase tracking-wide">Suscripción Vencida</p>
+                                <p className="text-red-300/60 text-[10px]">Contacta a soporte para renovar.</p>
+                            </div>
+                        </div>
+                    )}
 
                     <button 
                       type="submit"
@@ -97,7 +124,7 @@ export const AccessGate: React.FC<AccessGateProps> = ({ onLogin }) => {
               </div>
               
               <div className="mt-8 text-[#333] text-[10px] font-mono">
-                v1.0.0 | Build 2025.10
+                v1.1.0 | Build 2025.10
               </div>
             </div>
           ) : (

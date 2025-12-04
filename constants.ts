@@ -3,8 +3,19 @@
 import { SpeakerBrand, Provider } from './types';
 
 // SECURITY CONFIG
-// Array of valid passwords (Case insensitive check applied in logic)
-export const ACCESS_PINS = ["avalon", "musicshoppty", "musicplanet"]; 
+// Format: "PIN_CODE": "YYYY-MM-DD" (Expiration Date)
+// The system will automatically block access after this date.
+export const ACCESS_DB: Record<string, string> = {
+  // ADMIN / PERMANENT
+  "avalon": "2030-12-31", 
+  
+  // PARTNERS
+  "musicshoppty": "2025-12-31", // Partner Deal (1 Year)
+  "musicplanet": "2024-06-01", // Example Expired
+  
+  // CLIENTS
+  "demo_user": "2024-12-30",
+};
 
 export const SPEAKER_MODELS: SpeakerBrand = {
   "L-Acoustics": [
@@ -131,16 +142,42 @@ export const FREQUENCIES = [500, 1000, 2000, 4000, 8000, 12000, 16000];
 // --- PROVIDERS DIRECTORY MOCK DB ---
 export const PROVIDERS_DB: Provider[] = [
   {
+    id: "8",
+    name: "Audio Concept",
+    models: ["Venta", "Producción", "Alquiler", "Servicio Integral"],
+    specialties: ["Main PA", "Line Array", "Sub Array", "FOH", "Rigging", "Infraestructura", "Red y Seguridad", "Electricidad", "Dante/AVB"], 
+    email: "https://docs.google.com/forms/d/e/1FAIpQLSc9DEf3UVq9sj_SBD6Stxvqp2ZF7BTMDfirifsKBjBzdHi75g/viewform",
+    phone: "+507 6411-9673",
+    website: "https://audioconcept.com.pa/",
+    whatsapp: "50764119673", // Clean number for API
+    location: "Panamá, Calle 61, Plaza 61, Locales 12 y 13, Obarrio, Bella Vista.",
+    description: "Empresa líder en el mercado de audio, iluminación y vídeo, tanto profesiónal como de consumo de alta gama, con gran rénombre por su amplia trayectoria y desempeño en el mercado Panameño.",
+    tier: 'pro'
+  }, 
+  {
     id: "6",
     name: "MusicShop PTY",
-    models: ["Venta", "Producción"],
+    models: ["Venta", "Producción", "Alquiler"],
     specialties: ["Main PA", "Line Array", "FOH", "Electricidad"],
     email: "ventas@musicshoppty.com",
     phone: "+507 6242 7698",
     website: "https://musicshoppty.com",
     whatsapp: "50762427698", // Clean number for API
-    location: "Panamá, Panamá",
+    location: "Panamá, El Dorado Mall",
     description: "Líderes en venta de instrumentos y audio profesional. Organización de eventos corporativos y conciertos. Distribuidores Autorizados.",
+    tier: 'pro'
+  },
+  {
+    id: "7",
+    name: "Music Planet",
+    models: ["Venta"],
+    specialties: ["Main PA", "Line Array", "FOH", "Electricidad"],
+    email: "ventas@MusicPlanet.com",
+    phone: "+507 6846-5618",
+    website: "https://www.instagram.com/musicplanet507/?hl=es",
+    whatsapp: "50768465618", // Clean number for API
+    location: "Panamá, Albrook Mall, Pasillo del Elefante, Carrusel Food court, 2do piso.",
+    description: "Empresa de venta de Instrumentos Musicales, Audio Profesional, Luces de Escenarios y Discotecas, Estructuras Truss.",
     tier: 'pro'
   },
   {
@@ -167,7 +204,7 @@ export const PROVIDERS_DB: Provider[] = [
     id: "3",
     name: "Redes & Frecuencias",
     models: ["Servicio Integral"],
-    specialties: ["Red y Seguridad", "Dante/AVB", "FOH"],
+    specialties: ["Red y Seguridad", "Dante/AVB", "FOH"],  
     email: "support@redesyfrecuencias.com",
     phone: "+1 305 555 0101",
     location: "Miami, USA",

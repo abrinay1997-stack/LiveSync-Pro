@@ -1,7 +1,9 @@
+
+
 import React, { useState, useCallback, useEffect } from 'react';
 import { Activity, Plus, Trash2, Box, Settings, Ruler, AlertTriangle, ChevronDown, ArrowLeft, Calculator, Waves, AudioWaveform, Zap, HelpCircle, LogOut, Speaker, ShieldCheck, CheckSquare, Network, Cuboid, FileDown, ClipboardCopy, CheckCircle2, PenTool, Home, Users, Menu, X, Sliders, Cpu, Cable, LayoutTemplate, Grid, ScanLine, Mic2, Monitor } from 'lucide-react';
 import { AppState, Tab, DelayTower, CalculationResult, Project, MonitorConfig } from './types';
-import { SPEAKER_MODELS, ACCESS_PINS, MONITOR_MODELS } from './constants';
+import { SPEAKER_MODELS, ACCESS_DB, MONITOR_MODELS } from './constants';
 import { EnvironmentalControls } from './components/EnvironmentalControls';
 import { ResultsVisualizer } from './components/ResultsVisualizer';
 import { Visualizer3D } from './components/Visualizer3D';
@@ -186,7 +188,21 @@ const App: React.FC = () => {
   const [isAuthenticated, setIsAuthenticated] = useState(() => {
     const token = localStorage.getItem('livesync_auth_token');
     if (!token) return false;
-    return ACCESS_PINS.some(pin => pin.toLowerCase() === token.toLowerCase());
+    
+    // Validate token exists and hasn't expired
+    const expiryDateStr = ACCESS_DB[token];
+    if (!expiryDateStr) return false;
+    
+    const expiryDate = new Date(expiryDateStr);
+    const today = new Date();
+    today.setHours(0,0,0,0);
+    
+    if (today > expiryDate) {
+        localStorage.removeItem('livesync_auth_token'); // Clear expired
+        return false;
+    }
+    
+    return true;
   });
 
   const [projects, setProjects] = useState<Project[]>(() => {
