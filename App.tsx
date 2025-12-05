@@ -1,5 +1,4 @@
 
-
 import React, { useState, useCallback, useEffect } from 'react';
 import { Activity, Plus, Trash2, Box, Settings, Ruler, AlertTriangle, ChevronDown, ArrowLeft, Calculator, Waves, AudioWaveform, Zap, HelpCircle, LogOut, Speaker, ShieldCheck, CheckSquare, Network, Cuboid, FileDown, ClipboardCopy, CheckCircle2, PenTool, Home, Users, Menu, X, Sliders, Cpu, Cable, LayoutTemplate, Grid, ScanLine, Mic2, Monitor } from 'lucide-react';
 import { AppState, Tab, DelayTower, CalculationResult, Project, MonitorConfig } from './types';
@@ -12,6 +11,7 @@ import { HelpModal, HelpTrigger, HelpTopicKey } from './components/HelpSystem';
 import { AccessGate } from './components/AccessGate';
 import { DirectoryView } from './components/DirectoryView';
 import { ProjectHub } from './components/ProjectHub';
+import { LandingPage } from './components/LandingPage';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 
@@ -185,13 +185,13 @@ const StyledSelect = (props: React.SelectHTMLAttributes<HTMLSelectElement>) => (
 // --- Main Application ---
 
 const App: React.FC = () => {
-  const [isAuthenticated, setIsAuthenticated] = useState(() => {
+  const [viewMode, setViewMode] = useState<'landing' | 'login' | 'app'>(() => {
     const token = localStorage.getItem('livesync_auth_token');
-    if (!token) return false;
+    if (!token) return 'landing';
     
     // Validate token exists and hasn't expired
     const expiryDateStr = ACCESS_DB[token];
-    if (!expiryDateStr) return false;
+    if (!expiryDateStr) return 'landing';
     
     const expiryDate = new Date(expiryDateStr);
     const today = new Date();
@@ -199,10 +199,10 @@ const App: React.FC = () => {
     
     if (today > expiryDate) {
         localStorage.removeItem('livesync_auth_token'); // Clear expired
-        return false;
+        return 'landing';
     }
     
-    return true;
+    return 'app';
   });
 
   const [projects, setProjects] = useState<Project[]>(() => {
@@ -258,16 +258,15 @@ const App: React.FC = () => {
 
   const handleLoginSuccess = (pinUsed: string) => {
     localStorage.setItem('livesync_auth_token', pinUsed);
-    setIsAuthenticated(true);
+    setViewMode('app');
   };
 
   const handleLogout = () => {
     localStorage.removeItem('livesync_auth_token');
-    setIsAuthenticated(false);
     setActiveProjectId(null);
     setResult(null);
     setView('input');
-    window.location.href = "https://livesynclanding.netlify.app/";
+    setViewMode('landing');
   };
 
   const handleCreateProject = (name: string, client: string) => {
@@ -878,7 +877,13 @@ const App: React.FC = () => {
     } catch (e) { console.error(e); alert("Error generando PDF completo. Revise la consola."); } finally { setGeneratingPdf(false); }
   };
 
-  if (!isAuthenticated) return <AccessGate onLogin={handleLoginSuccess} />;
+  if (viewMode === 'landing') {
+      return <LandingPage onLoginClick={() => setViewMode('login')} />;
+  }
+
+  if (viewMode === 'login') {
+      return <AccessGate onLogin={handleLoginSuccess} onBack={() => setViewMode('landing')} />;
+  }
 
   return (
     <div className="min-h-screen pb-20 selection:bg-cyan-500/30 selection:text-white flex flex-col">

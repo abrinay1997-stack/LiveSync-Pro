@@ -1,14 +1,14 @@
 
-
 import React, { useState } from 'react';
 import { Lock, Star, Zap, Activity, ShieldCheck, CheckCircle2, X, Waves, Layout, Cpu, Mic2, Network, FileText, Box, Thermometer, ArrowRight, AlertTriangle, Smartphone, Layers, Scale, ChevronDown, ChevronUp, MousePointer2, Gauge, ThumbsUp, PenTool, Clock, Volume2, List, Home, Plug, GitMerge, CalendarX } from 'lucide-react';
 import { ACCESS_DB } from '../constants';
 
 interface AccessGateProps {
   onLogin: (pinUsed: string) => void;
+  onBack: () => void;
 }
 
-export const AccessGate: React.FC<AccessGateProps> = ({ onLogin }) => {
+export const AccessGate: React.FC<AccessGateProps> = ({ onLogin, onBack }) => {
   const [pin, setPin] = useState('');
   const [errorState, setErrorState] = useState<'invalid' | 'expired' | null>(null);
   const [showLicense, setShowLicense] = useState(false);
@@ -49,13 +49,13 @@ export const AccessGate: React.FC<AccessGateProps> = ({ onLogin }) => {
     <div className="fixed inset-0 z-[100] overflow-y-auto bg-[#050505] bg-opacity-95">
       
       {/* HOME BUTTON */}
-      <a 
-        href="https://livesynclanding.netlify.app/"
+      <button 
+        onClick={onBack}
         className="fixed top-4 left-4 z-[110] p-2.5 bg-white/5 hover:bg-cyan-500/10 border border-white/10 hover:border-cyan-500/30 rounded-xl text-slate-400 hover:text-cyan-400 transition-all backdrop-blur-md group"
         title="Volver a Inicio"
       >
         <Home size={20} className="group-hover:scale-110 transition-transform" />
-      </a>
+      </button>
 
       <div className="flex min-h-full items-center justify-center p-4">
         
