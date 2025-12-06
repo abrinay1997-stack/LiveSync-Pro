@@ -1,6 +1,5 @@
-
 import React, { useState, useCallback, useEffect } from 'react';
-import { Activity, Plus, Trash2, Box, Settings, Ruler, AlertTriangle, ChevronDown, ArrowLeft, Calculator, Waves, AudioWaveform, Zap, HelpCircle, LogOut, Speaker, ShieldCheck, CheckSquare, Network, Cuboid, FileDown, ClipboardCopy, CheckCircle2, PenTool, Home, Users, Menu, X, Sliders, Cpu, Cable, LayoutTemplate, Grid, ScanLine, Mic2, Monitor } from 'lucide-react';
+import { Activity, Plus, Trash2, Box, Settings, Ruler, AlertTriangle, ChevronDown, ArrowLeft, Calculator, Waves, AudioWaveform, Zap, HelpCircle, LogOut, Speaker, ShieldCheck, CheckSquare, Network, Cuboid, FileDown, ClipboardCopy, CheckCircle2, PenTool, Home, Users, Menu, X, Sliders, Cpu, Cable, LayoutTemplate, Grid, ScanLine, Mic2, Monitor, Lock, RefreshCw, Mail } from 'lucide-react';
 import { AppState, Tab, DelayTower, CalculationResult, Project, MonitorConfig } from './types';
 import { SPEAKER_MODELS, ACCESS_DB, MONITOR_MODELS } from './constants';
 import { EnvironmentalControls } from './components/EnvironmentalControls';
@@ -14,6 +13,7 @@ import { ProjectHub } from './components/ProjectHub';
 import { LandingPage } from './components/LandingPage';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
+import { supabase } from './lib/supabaseClient';
 
 const DEFAULT_STATE: AppState = {
   temperature: 20,
@@ -185,25 +185,94 @@ const StyledSelect = (props: React.SelectHTMLAttributes<HTMLSelectElement>) => (
 // --- Main Application ---
 
 const App: React.FC = () => {
-  const [viewMode, setViewMode] = useState<'landing' | 'login' | 'app'>(() => {
+  // Auth State: 'landing' -> 'login' -> 'checking' -> 'locked' | 'app'
+  const [viewMode, setViewMode] = useState<'landing' | 'login' | 'checking' | 'locked' | 'app'>('landing');
+  const [currentUser, setCurrentUser] = useState<any>(null);
+
+  const checkSubscription = async (userId: string, email: string) => {
+      setViewMode('checking');
+      try {
+          // 1. Try to get profile
+          let { data: profile, error } = await supabase
+              .from('profiles')
+              .select('*')
+              .eq('id', userId)
+              .single();
+
+          // 2. If profile doesn't exist, create it (default to expired)
+          if (!profile) {
+              const { data: newProfile, error: insertError } = await supabase
+                  .from('profiles')
+                  .insert([
+                      { 
+                          id: userId, 
+                          email: email,
+                          subscription_status: 'expired'
+                      }
+                  ])
+                  .select()
+                  .single();
+              
+              if (insertError) throw insertError;
+              profile = newProfile;
+          }
+
+          // 3. Check status
+          if (profile.subscription_status === 'active' || profile.subscription_status === 'partner') {
+              // Valid Subscription
+              setViewMode('app');
+          } else {
+              // Expired / Inactive
+              setViewMode('locked');
+          }
+          setCurrentUser({ ...currentUser, ...profile });
+
+      } catch (err) {
+          console.error("Profile check failed:", err);
+          setViewMode('locked'); // Fail safe to locked
+      }
+  };
+
+  // Auth Initialization
+  useEffect(() => {
+    // 1. Check legacy token (PIN)
     const token = localStorage.getItem('livesync_auth_token');
-    if (!token) return 'landing';
-    
-    // Validate token exists and hasn't expired
-    const expiryDateStr = ACCESS_DB[token];
-    if (!expiryDateStr) return 'landing';
-    
-    const expiryDate = new Date(expiryDateStr);
-    const today = new Date();
-    today.setHours(0,0,0,0);
-    
-    if (today > expiryDate) {
-        localStorage.removeItem('livesync_auth_token'); // Clear expired
-        return 'landing';
+    if (token) {
+        const expiryDateStr = ACCESS_DB[token];
+        const expiryDate = expiryDateStr ? new Date(expiryDateStr) : null;
+        const today = new Date();
+        today.setHours(0,0,0,0);
+        
+        if (expiryDate && today <= expiryDate) {
+            setViewMode('app');
+            return;
+        } else {
+            localStorage.removeItem('livesync_auth_token'); // Expired
+        }
     }
-    
-    return 'app';
-  });
+
+    // 2. Check Supabase Session
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      if (session) {
+        checkSubscription(session.user.id, session.user.email || '');
+      } else {
+        // If not checking legacy and no session, stay at landing
+        if (!token) setViewMode('landing');
+      }
+    });
+
+    // 3. Listen for Auth Changes (Login/Logout)
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (session) {
+        checkSubscription(session.user.id, session.user.email || '');
+      } else if (!localStorage.getItem('livesync_auth_token')) {
+        // Only redirect to landing if not using PIN
+        setViewMode('landing');
+      }
+    });
+
+    return () => subscription.unsubscribe();
+  }, []);
 
   const [projects, setProjects] = useState<Project[]>(() => {
     const savedProjects = localStorage.getItem('livesync_projects');
@@ -261,8 +330,13 @@ const App: React.FC = () => {
     setViewMode('app');
   };
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    // Legacy logout
     localStorage.removeItem('livesync_auth_token');
+    
+    // Supabase logout
+    await supabase.auth.signOut();
+
     setActiveProjectId(null);
     setResult(null);
     setView('input');
@@ -496,7 +570,7 @@ const App: React.FC = () => {
 
     // --- ADDED: Outfill Alignment ---
     if (currentState.outFill?.enabled) {
-        // Outfills usually cover the side at similar distance to FOH but off-axis
+        // Outfills usually hang slightly outside/behind main PA, angled out 45 deg
         // Simplified alignment check (usually 0 or small delay relative to Main)
         resultsTowers.push({
             id: 'Outfills (L/R)',
@@ -508,14 +582,6 @@ const App: React.FC = () => {
             atmosphericLoss: calculateAtmosphericLoss(12, physics.tempK, currentState.humidity, physics.pressure),
             gainTrim: -3 // Usually shaded down relative to main
         });
-    }
-
-    // Add Outfills to Result Towers to see alignment
-    if (currentState.outFill?.enabled) {
-        // Assume Outfills aligned to PA or slightly delayed
-        // Simplified logic: Outfills cover side, usually closer than FOH but let's assume they are part of alignment check
-        // Outfills don't have explicit distance parameter in UI, usually relative to stage. 
-        // We skip adding them to the main "Delay Table" to avoid confusion, or add as reference 0ms
     }
 
     const towerMultiplier = getLayoutMultiplier(currentState.stageLayout);
@@ -877,6 +943,8 @@ const App: React.FC = () => {
     } catch (e) { console.error(e); alert("Error generando PDF completo. Revise la consola."); } finally { setGeneratingPdf(false); }
   };
 
+  // --- RENDER MODES ---
+
   if (viewMode === 'landing') {
       return <LandingPage onLoginClick={() => setViewMode('login')} />;
   }
@@ -885,6 +953,70 @@ const App: React.FC = () => {
       return <AccessGate onLogin={handleLoginSuccess} onBack={() => setViewMode('landing')} />;
   }
 
+  if (viewMode === 'checking') {
+      return (
+          <div className="min-h-screen flex items-center justify-center bg-slate-950">
+              <div className="text-center">
+                  <div className="w-12 h-12 border-4 border-cyan-500/30 border-t-cyan-500 rounded-full animate-spin mx-auto mb-4"></div>
+                  <p className="text-slate-400 text-sm animate-pulse">Verificando Licencia...</p>
+              </div>
+          </div>
+      );
+  }
+
+  if (viewMode === 'locked') {
+      return (
+          <div className="min-h-screen flex flex-col items-center justify-center bg-slate-950 p-6 relative overflow-hidden">
+              {/* Background Glow */}
+              <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[500px] h-[500px] bg-red-900/10 rounded-full blur-[100px] pointer-events-none"></div>
+              
+              <div className="relative z-10 w-full max-w-md bg-slate-900 border border-white/10 rounded-2xl p-8 shadow-2xl animate-in zoom-in-95 duration-300">
+                  <div className="flex flex-col items-center text-center">
+                      <div className="w-20 h-20 bg-red-500/10 rounded-full flex items-center justify-center mb-6 border border-red-500/20">
+                          <Lock size={40} className="text-red-500" />
+                      </div>
+                      <h2 className="text-2xl font-bold text-white mb-2">Suscripción Inactiva</h2>
+                      <p className="text-slate-400 text-sm mb-6 leading-relaxed">
+                          Hola <strong>{currentUser?.full_name || 'Usuario'}</strong>,<br/>
+                          Tu cuenta está registrada pero no tienes una licencia activa en este momento.
+                      </p>
+
+                      <div className="bg-black/30 w-full p-4 rounded-xl border border-white/5 mb-6 text-left">
+                          <p className="text-[10px] text-slate-500 uppercase font-bold mb-1">ID DE USUARIO (PARA SOPORTE)</p>
+                          <div className="flex items-center justify-between gap-2">
+                              <code className="text-xs text-cyan-400 font-mono truncate">{currentUser?.id}</code>
+                              <button onClick={() => navigator.clipboard.writeText(currentUser?.id)} className="text-slate-500 hover:text-white"><ClipboardCopy size={14}/></button>
+                          </div>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-3 w-full">
+                          <button 
+                              onClick={() => {
+                                  // Re-check logic
+                                  window.location.reload();
+                              }}
+                              className="py-3 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-white font-bold text-xs flex items-center justify-center gap-2 transition-all"
+                          >
+                              <RefreshCw size={14}/> Verificar Pago
+                          </button>
+                          <a 
+                              href="mailto:support@livesync.pro?subject=Activación de Cuenta"
+                              className="py-3 rounded-xl bg-cyan-500/10 hover:bg-cyan-500/20 border border-cyan-500/20 text-cyan-400 font-bold text-xs flex items-center justify-center gap-2 transition-all"
+                          >
+                              <Mail size={14}/> Contactar Soporte
+                          </a>
+                      </div>
+
+                      <button onClick={handleLogout} className="mt-6 text-xs text-slate-500 hover:text-red-400 flex items-center gap-2 transition-colors">
+                          <LogOut size={12}/> Cerrar Sesión
+                      </button>
+                  </div>
+              </div>
+          </div>
+      );
+  }
+
+  // --- APP VIEW ---
   return (
     <div className="min-h-screen pb-20 selection:bg-cyan-500/30 selection:text-white flex flex-col">
       <HelpModal isOpen={helpOpen} onClose={() => setHelpOpen(false)} topicKey={activeHelpTopic} />

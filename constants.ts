@@ -10,7 +10,7 @@ export const ACCESS_DB: Record<string, string> = {
   "avalon": "2030-12-31", 
   
   // PARTNERS
-  "musicshoppty": "2025-12-31", // Partner Deal (1 Year)
+  "musicshoppty": "2025-12-06", // Partner Deal (1 Year)
   "musicplanet": "2024-06-01", // Example Expired
   
   // CLIENTS
