@@ -1,5 +1,5 @@
-import React, { useState, useCallback, useEffect } from 'react';
-import { Activity, Plus, Trash2, Box, Settings, Ruler, AlertTriangle, ChevronDown, ArrowLeft, Calculator, Waves, AudioWaveform, Zap, HelpCircle, LogOut, Speaker, ShieldCheck, CheckSquare, Network, Cuboid, FileDown, ClipboardCopy, CheckCircle2, PenTool, Home, Users, Menu, X, Sliders, Cpu, Cable, LayoutTemplate, Grid, ScanLine, Mic2, Monitor, Lock, RefreshCw, Mail } from 'lucide-react';
+import React, { useState, useCallback, useEffect, useRef } from 'react';
+import { Activity, Plus, Trash2, Box, Settings, Ruler, AlertTriangle, ChevronDown, ArrowLeft, Calculator, Waves, AudioWaveform, Zap, HelpCircle, LogOut, Speaker, ShieldCheck, CheckSquare, Network, Cuboid, FileDown, ClipboardCopy, CheckCircle2, PenTool, Home, Users, Menu, X, Sliders, Cpu, Cable, LayoutTemplate, Grid, ScanLine, Mic2, Monitor, Lock, RefreshCw, Mail, Cloud, CloudOff } from 'lucide-react';
 import { AppState, Tab, DelayTower, CalculationResult, Project, MonitorConfig } from './types';
 import { SPEAKER_MODELS, ACCESS_DB, MONITOR_MODELS } from './constants';
 import { EnvironmentalControls } from './components/EnvironmentalControls';
@@ -188,117 +188,10 @@ const App: React.FC = () => {
   // Auth State: 'landing' -> 'login' -> 'checking' -> 'locked' | 'app'
   const [viewMode, setViewMode] = useState<'landing' | 'login' | 'checking' | 'locked' | 'app'>('landing');
   const [currentUser, setCurrentUser] = useState<any>(null);
-
-  const checkSubscription = async (userId: string, email: string) => {
-      setViewMode('checking');
-      try {
-          // 1. Try to get profile
-          let { data: profile, error } = await supabase
-              .from('profiles')
-              .select('*')
-              .eq('id', userId)
-              .single();
-
-          // 2. If profile doesn't exist, create it (default to expired)
-          if (!profile) {
-              const { data: newProfile, error: insertError } = await supabase
-                  .from('profiles')
-                  .insert([
-                      { 
-                          id: userId, 
-                          email: email,
-                          subscription_status: 'expired'
-                      }
-                  ])
-                  .select()
-                  .single();
-              
-              if (insertError) throw insertError;
-              profile = newProfile;
-          }
-
-          // 3. Check status
-          if (profile.subscription_status === 'active' || profile.subscription_status === 'partner') {
-              // Valid Subscription
-              setViewMode('app');
-          } else {
-              // Expired / Inactive
-              setViewMode('locked');
-          }
-          setCurrentUser({ ...currentUser, ...profile });
-
-      } catch (err) {
-          console.error("Profile check failed:", err);
-          setViewMode('locked'); // Fail safe to locked
-      }
-  };
-
-  // Auth Initialization
-  useEffect(() => {
-    // 1. Check legacy token (PIN)
-    const token = localStorage.getItem('livesync_auth_token');
-    if (token) {
-        const expiryDateStr = ACCESS_DB[token];
-        const expiryDate = expiryDateStr ? new Date(expiryDateStr) : null;
-        const today = new Date();
-        today.setHours(0,0,0,0);
-        
-        if (expiryDate && today <= expiryDate) {
-            setViewMode('app');
-            return;
-        } else {
-            localStorage.removeItem('livesync_auth_token'); // Expired
-        }
-    }
-
-    // 2. Check Supabase Session
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      if (session) {
-        checkSubscription(session.user.id, session.user.email || '');
-      } else {
-        // If not checking legacy and no session, stay at landing
-        if (!token) setViewMode('landing');
-      }
-    });
-
-    // 3. Listen for Auth Changes (Login/Logout)
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (session) {
-        checkSubscription(session.user.id, session.user.email || '');
-      } else if (!localStorage.getItem('livesync_auth_token')) {
-        // Only redirect to landing if not using PIN
-        setViewMode('landing');
-      }
-    });
-
-    return () => subscription.unsubscribe();
-  }, []);
-
-  const [projects, setProjects] = useState<Project[]>(() => {
-    const savedProjects = localStorage.getItem('livesync_projects');
-    if (savedProjects) {
-        try {
-            return JSON.parse(savedProjects);
-        } catch(e) { console.error("Error loading projects", e); }
-    }
-    const oldState = localStorage.getItem('livesync_state');
-    if (oldState) {
-        try {
-            const data = JSON.parse(oldState);
-            const legacyProject: Project = {
-                id: crypto.randomUUID(),
-                name: "Legacy Project (Migrated)",
-                client: "Imported",
-                createdAt: Date.now(),
-                lastModified: Date.now(),
-                data: { ...DEFAULT_STATE, ...data }
-            };
-            localStorage.removeItem('livesync_state');
-            return [legacyProject];
-        } catch (e) { console.error("Migration failed", e); }
-    }
-    return [];
-  });
+  
+  // Projects Data
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [isLoadingProjects, setIsLoadingProjects] = useState(false);
 
   const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
   const activeProject = projects.find(p => p.id === activeProjectId);
@@ -316,9 +209,144 @@ const App: React.FC = () => {
   const [helpOpen, setHelpOpen] = useState(false);
   const [activeHelpTopic, setActiveHelpTopic] = useState<HelpTopicKey | null>(null);
 
+  // Debounce Ref for Autosave
+  const saveTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+
+  // --- CLOUD SYNC FUNCTIONS ---
+
+  const fetchCloudProjects = async (userId: string) => {
+      setIsLoadingProjects(true);
+      try {
+          const { data, error } = await supabase
+              .from('projects')
+              .select('*')
+              .order('updated_at', { ascending: false });
+          
+          if (error) throw error;
+
+          if (data) {
+              const mappedProjects: Project[] = data.map(p => ({
+                  id: p.id,
+                  name: p.name,
+                  client: p.data._meta_client || '', // Trick to store client inside JSONB
+                  createdAt: new Date(p.created_at).getTime(),
+                  lastModified: new Date(p.updated_at).getTime(),
+                  data: p.data
+              }));
+              setProjects(mappedProjects);
+          }
+      } catch (err) {
+          console.error("Error fetching cloud projects:", err);
+      } finally {
+          setIsLoadingProjects(false);
+      }
+  };
+
+  const saveProjectToCloud = async (project: Project, userId: string) => {
+      // Inject client into data payload to persist it
+      const payloadData = { ...project.data, _meta_client: project.client };
+      
+      const { error } = await supabase
+          .from('projects')
+          .upsert({
+              id: project.id,
+              user_id: userId,
+              name: project.name,
+              data: payloadData,
+              updated_at: new Date().toISOString()
+          });
+      
+      if (error) console.error("Cloud Auto-Save Error:", error);
+  };
+
+  // --- AUTH & INITIALIZATION ---
+
+  const checkSubscription = async (userId: string, email: string) => {
+      setViewMode('checking');
+      try {
+          let { data: profile, error } = await supabase
+              .from('profiles')
+              .select('*')
+              .eq('id', userId)
+              .single();
+
+          if (!profile) {
+              const { data: newProfile, error: insertError } = await supabase
+                  .from('profiles')
+                  .insert([{ id: userId, email: email, subscription_status: 'expired' }])
+                  .select().single();
+              if (insertError) throw insertError;
+              profile = newProfile;
+          }
+
+          if (profile.subscription_status === 'active' || profile.subscription_status === 'partner') {
+              setCurrentUser({ ...currentUser, ...profile });
+              setViewMode('app');
+              fetchCloudProjects(userId); // Fetch Cloud Data
+          } else {
+              setCurrentUser({ ...currentUser, ...profile });
+              setViewMode('locked');
+          }
+
+      } catch (err) {
+          console.error("Profile check failed:", err);
+          setViewMode('locked'); 
+      }
+  };
+
+  // Load Local Projects (Legacy Support)
+  const loadLocalProjects = () => {
+      const saved = localStorage.getItem('livesync_projects');
+      if (saved) {
+          try { setProjects(JSON.parse(saved)); } catch(e) {}
+      }
+  };
+
   useEffect(() => {
-    localStorage.setItem('livesync_projects', JSON.stringify(projects));
-  }, [projects]);
+    // 1. Legacy PIN Check
+    const token = localStorage.getItem('livesync_auth_token');
+    if (token) {
+        const expiryDateStr = ACCESS_DB[token];
+        const expiryDate = expiryDateStr ? new Date(expiryDateStr) : null;
+        const today = new Date(); today.setHours(0,0,0,0);
+        
+        if (expiryDate && today <= expiryDate) {
+            setViewMode('app');
+            loadLocalProjects(); // Load Local for PIN users
+            return;
+        } else {
+            localStorage.removeItem('livesync_auth_token');
+        }
+    }
+
+    // 2. Supabase Session Check
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      if (session) {
+        checkSubscription(session.user.id, session.user.email || '');
+      } else {
+        if (!token) setViewMode('landing');
+      }
+    });
+
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (session) {
+        checkSubscription(session.user.id, session.user.email || '');
+      } else if (!localStorage.getItem('livesync_auth_token')) {
+        setViewMode('landing');
+      }
+    });
+
+    return () => subscription.unsubscribe();
+  }, []);
+
+  // Sync LocalStorage (Only if NO cloud user)
+  useEffect(() => {
+    if (!currentUser) {
+        localStorage.setItem('livesync_projects', JSON.stringify(projects));
+    }
+  }, [projects, currentUser]);
+
+  // --- PROJECT ACTIONS ---
 
   const openHelp = (topic: HelpTopicKey) => {
     setActiveHelpTopic(topic);
@@ -327,23 +355,21 @@ const App: React.FC = () => {
 
   const handleLoginSuccess = (pinUsed: string) => {
     localStorage.setItem('livesync_auth_token', pinUsed);
+    loadLocalProjects();
     setViewMode('app');
   };
 
   const handleLogout = async () => {
-    // Legacy logout
     localStorage.removeItem('livesync_auth_token');
-    
-    // Supabase logout
     await supabase.auth.signOut();
-
+    setCurrentUser(null);
     setActiveProjectId(null);
     setResult(null);
     setView('input');
     setViewMode('landing');
   };
 
-  const handleCreateProject = (name: string, client: string) => {
+  const handleCreateProject = async (name: string, client: string) => {
       const newProject: Project = {
           id: crypto.randomUUID(),
           name,
@@ -352,28 +378,60 @@ const App: React.FC = () => {
           lastModified: Date.now(),
           data: DEFAULT_STATE
       };
+
       setProjects(prev => [newProject, ...prev]);
       setActiveProjectId(newProject.id);
+
+      if (currentUser) {
+          // Cloud Create
+          const payloadData = { ...newProject.data, _meta_client: client };
+          const { error } = await supabase.from('projects').insert({
+              id: newProject.id,
+              user_id: currentUser.id,
+              name: newProject.name,
+              data: payloadData
+          });
+          if (error) console.error("Cloud Create Error", error);
+      }
   };
 
-  const handleDeleteProject = (id: string) => {
+  const handleDeleteProject = async (id: string) => {
       setProjects(prev => prev.filter(p => p.id !== id));
       if (activeProjectId === id) setActiveProjectId(null);
+
+      if (currentUser) {
+          // Cloud Delete
+          await supabase.from('projects').delete().eq('id', id);
+      }
   };
 
-  const handleDuplicateProject = (project: Project) => {
+  const handleDuplicateProject = async (project: Project) => {
+      const newId = crypto.randomUUID();
       const newProject: Project = {
           ...project,
-          id: crypto.randomUUID(),
+          id: newId,
           name: `${project.name} (Copia)`,
           createdAt: Date.now(),
           lastModified: Date.now()
       };
       setProjects(prev => [newProject, ...prev]);
+
+      if (currentUser) {
+          const payloadData = { ...newProject.data, _meta_client: newProject.client };
+          await supabase.from('projects').insert({
+              id: newId,
+              user_id: currentUser.id,
+              name: newProject.name,
+              data: payloadData
+          });
+      }
   };
 
-  const handleRenameProject = (id: string, newName: string) => {
+  const handleRenameProject = async (id: string, newName: string) => {
        setProjects(prev => prev.map(p => p.id === id ? { ...p, name: newName, lastModified: Date.now() } : p));
+       if (currentUser) {
+           await supabase.from('projects').update({ name: newName, updated_at: new Date().toISOString() }).eq('id', id);
+       }
   };
 
   const handleOpenProject = (id: string) => {
@@ -388,15 +446,28 @@ const App: React.FC = () => {
       setResult(null);
   };
 
+  // --- STATE UPDATE & AUTOSAVE ---
+
   const updateState = (updates: Partial<AppState>) => {
     if (!activeProjectId) return;
+    
     setProjects(prev => prev.map(p => {
         if (p.id === activeProjectId) {
-            return {
+            const updatedProject = {
                 ...p,
                 lastModified: Date.now(),
                 data: { ...p.data, ...updates }
             };
+            
+            // Cloud Auto-Save (Debounced)
+            if (currentUser) {
+                if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current);
+                saveTimeoutRef.current = setTimeout(() => {
+                    saveProjectToCloud(updatedProject, currentUser.id);
+                }, 1500); // 1.5s delay to batch edits
+            }
+            
+            return updatedProject;
         }
         return p;
     }));
@@ -1043,6 +1114,7 @@ const App: React.FC = () => {
               {activeProjectId ? (
                 <p className="text-[8px] md:text-[9px] text-slate-400 font-bold tracking-[0.2em] md:tracking-[0.3em] uppercase mt-1 flex items-center gap-2">
                    <span className="text-cyan-500">•</span> {activeProject?.name}
+                   {currentUser && <span className="ml-2 px-1.5 py-0.5 rounded-full bg-cyan-500/10 text-cyan-400 border border-cyan-500/20 text-[8px] flex items-center gap-1"><Cloud size={8}/> CLOUD</span>}
                 </p>
               ) : (
                 <p className="text-[8px] md:text-[9px] text-slate-400 font-bold tracking-[0.2em] uppercase mt-1">Project Hub</p>
@@ -1088,6 +1160,16 @@ const App: React.FC = () => {
             />
           ) : (
             <div className="py-8 md:py-12">
+               {/* Cloud Sync Indicator */}
+               {currentUser && (
+                   <div className="flex justify-end mb-4 px-4 md:px-0">
+                       <div className="flex items-center gap-2 text-[10px] text-slate-500 bg-white/5 px-3 py-1 rounded-full">
+                           <Cloud size={12} className="text-cyan-500"/>
+                           Auto-Guardado en Nube Activo
+                       </div>
+                   </div>
+               )}
+
                {view === 'input' && (
                  <div className="animate-in fade-in slide-in-from-bottom-4 duration-700 px-4 md:px-0">
                    <div className="text-center mb-12 md:mb-16">
