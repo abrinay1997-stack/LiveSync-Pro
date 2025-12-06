@@ -1,5 +1,6 @@
+
 import React, { useState, useCallback, useEffect, useRef } from 'react';
-import { Activity, Plus, Trash2, Box, Settings, Ruler, AlertTriangle, ChevronDown, ArrowLeft, Calculator, Waves, AudioWaveform, Zap, HelpCircle, LogOut, Speaker, ShieldCheck, CheckSquare, Network, Cuboid, FileDown, ClipboardCopy, CheckCircle2, PenTool, Home, Users, Menu, X, Sliders, Cpu, Cable, LayoutTemplate, Grid, ScanLine, Mic2, Monitor, Lock, RefreshCw, Mail, Cloud, CloudOff } from 'lucide-react';
+import { Activity, Plus, Trash2, Box, Settings, Ruler, AlertTriangle, ChevronDown, ArrowLeft, Calculator, Waves, AudioWaveform, Zap, HelpCircle, LogOut, Speaker, ShieldCheck, CheckSquare, Network, Cuboid, FileDown, ClipboardCopy, CheckCircle2, PenTool, Home, Users, Menu, X, Sliders, Cpu, Cable, LayoutTemplate, Grid, ScanLine, Mic2, Monitor, Lock, RefreshCw, Mail, Cloud } from 'lucide-react';
 import { AppState, Tab, DelayTower, CalculationResult, Project, MonitorConfig } from './types';
 import { SPEAKER_MODELS, ACCESS_DB, MONITOR_MODELS } from './constants';
 import { EnvironmentalControls } from './components/EnvironmentalControls';
@@ -82,12 +83,6 @@ const DEFAULT_STATE: AppState = {
     { id: 'Delay 1', distance: 20, distanceUnit: 'm', height: 0, model: 'L-Acoustics Kara II', boxCount: 8, count: 2, width: 10 }
   ]
 };
-
-const Card = ({ children, className = "" }: { children: React.ReactNode; className?: string }) => (
-  <div className={`bg-slate-950/40 backdrop-blur-xl border border-white/10 rounded-3xl shadow-2xl overflow-hidden ${className}`}>
-    {children}
-  </div>
-);
 
 const AccordionSection: React.FC<{
   id: string;
@@ -703,9 +698,107 @@ const App: React.FC = () => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, [activeProject]); 
 
+  const handleCopyReport = async () => {
+    if (!result) return;
+    
+    let text = `LIVESYNC PRO REPORT - ${activeProject?.name || 'Project'}\n`;
+    text += `Temp: ${state.temperature}°C | Hum: ${state.humidity}% | Wind: ${state.windSpeed}m/s\n\n`;
+    
+    text += "--- ALIGNMENT ---\n";
+    result.towers.forEach(t => {
+       text += `${t.id}: ${t.delayTime.toFixed(2)}ms | ${t.gainTrim.toFixed(1)}dB\n`;
+    });
+    
+    text += "\n--- LOGISTICS ---\n";
+    text += `Total Weight: ${result.logistics.totalWeight}kg\n`;
+    text += `Power: ${result.logistics.powerRequirements}\n`;
+    
+    try {
+        await navigator.clipboard.writeText(text);
+        setCopied(true);
+        setTimeout(() => setCopied(false), 2000);
+    } catch (err) {
+        console.error('Failed to copy', err);
+    }
+  };
+
+  const handleDownloadPDF = () => {
+    if (!result || !activeProject) return;
+    setGeneratingPdf(true);
+    
+    try {
+        const doc = new jsPDF();
+        
+        // Header
+        doc.setFontSize(20);
+        doc.text("LIVESYNC PRO - ENGINEERING REPORT", 14, 20);
+        
+        doc.setFontSize(12);
+        doc.text(`Project: ${activeProject.name}`, 14, 30);
+        doc.text(`Client: ${activeProject.client || 'N/A'}`, 14, 36);
+        doc.text(`Date: ${new Date().toLocaleDateString()}`, 14, 42);
+        
+        // Environment
+        doc.setFontSize(14);
+        doc.text("Environment Conditions", 14, 55);
+        doc.setFontSize(10);
+        doc.text(`Temperature: ${state.temperature}°C (Show: ${state.showtimeTemperature}°C)`, 14, 62);
+        doc.text(`Humidity: ${state.humidity}%`, 80, 62);
+        doc.text(`Wind: ${state.windSpeed}m/s @ ${state.windDirection}°`, 140, 62);
+        
+        // Alignment Table
+        doc.setFontSize(14);
+        doc.text("System Alignment", 14, 75);
+        
+        const tableData = result.towers.map(t => [
+            t.id,
+            `${t.delayTime.toFixed(2)} ms`,
+            `${t.distanceMeters.toFixed(1)} m`,
+            `${t.splAtTarget.toFixed(1)} dB`,
+            `${t.gainTrim.toFixed(1)} dB`
+        ]);
+        
+        autoTable(doc, {
+            startY: 80,
+            head: [['Zone / Tower', 'Delay Time', 'Distance', 'Pred. SPL', 'Gain Trim']],
+            body: tableData,
+            theme: 'grid',
+            headStyles: { fillColor: [6, 182, 212] } // Cyan-500
+        });
+        
+        let finalY = (doc as any).lastAutoTable.finalY + 15;
+        
+        // Logistics
+        doc.setFontSize(14);
+        doc.text("Logistics & Power", 14, finalY);
+        doc.setFontSize(10);
+        doc.text(`Total Weight: ${result.logistics.totalWeight} kg`, 14, finalY + 8);
+        doc.text(`Total Boxes: ${result.logistics.totalBoxes}`, 80, finalY + 8);
+        doc.text(`Power Req: ${result.logistics.powerRequirements}`, 14, finalY + 14);
+        doc.text(`Generator: ${result.logistics.powerAnalysis.generatorRecommend}`, 14, finalY + 20);
+
+        // Subwoofer Info
+        finalY += 30;
+        doc.setFontSize(14);
+        doc.text("Subwoofer Array", 14, finalY);
+        doc.setFontSize(10);
+        doc.text(`Mode: ${state.subArrayMode.toUpperCase()}`, 14, finalY + 8);
+        if (result.acousticAnalysis.subArrayStats) {
+             doc.text(`Spacing: ${result.acousticAnalysis.subArrayStats.requiredSpacing.toFixed(2)} m`, 80, finalY + 8);
+             doc.text(`Elec. Delay: ${result.acousticAnalysis.subArrayStats.requiredDelay.toFixed(2)} ms`, 140, finalY + 8);
+        }
+        
+        doc.save(`LiveSync_Report_${activeProject.name.replace(/\s+/g, '_')}.pdf`);
+    } catch (e) {
+        console.error("PDF Error", e);
+        alert("Error generating PDF");
+    } finally {
+        setGeneratingPdf(false);
+    }
+  };
+
   const handleDownloadDXF = () => {
-    // ... Existing DXF Code ... (Kept exactly same)
-    if (!result || !state) return;
+    if (!result || !state || !activeProject) return;
     let dxf = "0\nSECTION\n2\nHEADER\n9\n$ACADVER\n1\nAC1009\n0\nENDSEC\n";
     const layers = [{name: "STAGE", color: 3}, {name: "PA", color: 4}, {name: "SUBS", color: 6}, {name: "DELAYS", color: 2}, {name: "FOH", color: 1}, {name: "TEXT", color: 7}];
     dxf += `0\nSECTION\n2\nTABLES\n0\nTABLE\n2\nLAYER\n70\n${layers.length}\n`;
@@ -772,246 +865,6 @@ const App: React.FC = () => {
     drawBox(0, 0, state.fohDistance, 4, 1, 2, "FOH"); text(0, 1.2, state.fohDistance, 0.5, "FOH CONTROL", "TEXT");
     dxf += "0\nENDSEC\n0\nEOF\n";
     const blob = new Blob([dxf], { type: 'application/dxf' }); const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = `LiveSync_${activeProject?.name.replace(/\s+/g, '_')}_${state.stageLayout.toUpperCase()}.dxf`; document.body.appendChild(a); a.click(); document.body.removeChild(a); URL.revokeObjectURL(url);
-  };
-
-  const handleCopyReport = () => {
-    if (!result) return;
-    const { logistics, driftAnalysis } = result;
-    let text = `LIVESYNC PRO - REPORTE TÉCNICO\n`;
-    text += `Proyecto: ${activeProject?.name}\n`;
-    text += `Cliente: ${activeProject?.client || 'N/A'}\n`;
-    text += `Layout: ${state.stageLayout.toUpperCase()}\n`;
-    text += `------------------------------------------------\n\n`;
-    text += `1. CONDICIONES ATMOSFÉRICAS\nTemp: ${state.temperature}°C | Humedad: ${state.humidity}%\n`;
-    if (driftAnalysis) text += `DRIFT SHOW: ${state.showtimeTemperature}°C (Delta: ${driftAnalysis.deltaSpeed.toFixed(1)} m/s)\n`;
-    text += `\n2. SISTEMA PRINCIPAL (PA)\nModelo: ${state.paModel} (${state.mainPASetup.toUpperCase()})\nCantidad: ${state.paBoxCount} cajas por array\nSubwoofers: ${state.subBoxCount}x ${state.subModel} (${state.subArrayMode.toUpperCase()})\n\n`;
-    text += `3. CONTROL & FOH\nConsola: ${state.fohConfig.consoleQuantity}x ${state.fohConfig.consoleModel}\n\n`;
-    text += `4. ALINEACIÓN\n`; result.towers.forEach(t => { text += `[${t.id}] ${t.distanceMeters.toFixed(1)}m | Delay: ${t.delayTime.toFixed(2)}ms\n`; });
-    text += `\n5. LOGÍSTICA\nPeso Total: ${logistics.totalWeight} kg\nPotencia: ${logistics.powerRequirements}\nGenerador: ${logistics.powerAnalysis.generatorRecommend}\n`;
-    navigator.clipboard.writeText(text); setCopied(true); setTimeout(() => setCopied(false), 2000);
-  };
-
-  const handleDownloadPDF = async () => {
-    if (!result || !activeProject) return;
-    setGeneratingPdf(true);
-    try {
-        const doc = new jsPDF();
-        const { logistics, acousticAnalysis, driftAnalysis } = result;
-
-        doc.setFillColor(8, 1, 18); 
-        doc.rect(0, 0, 210, 25, 'F');
-        doc.setTextColor(6, 182, 212); 
-        doc.setFontSize(18); 
-        doc.text("LIVESYNC PRO | SYSTEM REPORT", 14, 16);
-        doc.setTextColor(255, 255, 255); 
-        doc.setFontSize(10); 
-        doc.text(`Proyecto: ${activeProject.name}`, 14, 22);
-        doc.text(`Fecha: ${new Date().toLocaleDateString()}`, 150, 16);
-        doc.setFontSize(8);
-        doc.setTextColor(200, 200, 200);
-        doc.text(`Recinto: ${state.venueType.toUpperCase()} | Capacidad Est: ~${acousticAnalysis.estimatedCapacity} pax`, 14, 30);
-
-        const allWarnings = [
-             ...acousticAnalysis.structuralWarnings,
-             ...(logistics.riggingAnalysis.safetyStatus === 'critical' ? [`RIGGING CRÍTICO: Peso (${logistics.riggingAnalysis.weightPerMainArray}kg) excede límites de seguridad.`] : []),
-             ...(logistics.electricalAnalysis.status === 'critical' ? [`ELÉCTRICO CRÍTICO: ${logistics.electricalAnalysis.advice}`] : []),
-             ...(!logistics.powerAnalysis.phaseBalanced ? [`DESBALANCE DE FASE: Neutro con ${logistics.powerAnalysis.phaseLoad.neutral}A.`] : []),
-             ...(logistics.powerAnalysis.groundWarning ? [`PELIGRO: Sistema sin tierra física verificada.`] : []),
-             ...(logistics.networkAnalysis.linkStatus === 'Critical' ? [`RED SATURADA: Ancho de banda > 900Mbps.`] : []),
-             ...(logistics.fohValidation.status === 'critical' || logistics.fohValidation.status === 'warning' ? logistics.fohValidation.messages : [])
-        ];
-
-        let startY = 35;
-        if (allWarnings.length > 0) {
-            autoTable(doc, {
-                startY: 35,
-                head: [['INFORME DE SEGURIDAD Y ALERTAS']],
-                body: allWarnings.map(w => [`• ${w}`]),
-                headStyles: { fillColor: [220, 38, 38], textColor: 255, fontStyle: 'bold' },
-                bodyStyles: { textColor: [220, 38, 38] },
-                theme: 'grid'
-            });
-            startY = (doc as any).lastAutoTable.finalY + 10;
-        }
-
-        const sysOverview = [
-            ['Modelo PA', state.paModel],
-            ['Cantidad', `${state.paBoxCount} cajas por lado (${state.mainPASetup.toUpperCase()})`],
-            ['Layout', state.stageLayout.toUpperCase()],
-            ['Altura PA', `${state.paHeight}m`],
-            ['Splay Angles', state.splayAngles || '0° (Linear)'],
-            ['Target SPL', `${state.targetSPL}dB (Headroom: ${acousticAnalysis.systemHeadroom.toFixed(1)}dB)`]
-        ];
-
-        if (state.frontFill?.enabled) sysOverview.push(['Frontfills', `${state.frontFill.count}x ${state.frontFill.model} (Sp: ${state.frontFill.spacing}m)`]);
-        if (state.outFill?.enabled) sysOverview.push(['Outfills', `${state.outFill.count * 2}x ${state.outFill.model} (L+R)`]);
-
-        autoTable(doc, { 
-            startY: startY, 
-            head: [['SISTEMA PRINCIPAL', 'CONFIGURACIÓN']], 
-            body: sysOverview, 
-            theme: 'grid', 
-            headStyles: { fillColor: [6, 182, 212] } 
-        });
-        
-        let currentY = (doc as any).lastAutoTable.finalY + 10;
-
-        doc.setFontSize(12);
-        doc.setTextColor(0, 0, 0);
-        doc.text("DISEÑO DE SUBGRAVES & TOPOLOGÍA", 14, currentY);
-        currentY += 5;
-
-        const canvas = document.getElementById('sub-polar-canvas') as HTMLCanvasElement;
-        const imgData = canvas ? canvas.toDataURL('image/png') : null;
-        
-        autoTable(doc, {
-            startY: currentY,
-            head: [['PARÁMETRO', 'VALOR', 'DESCRIPCIÓN']],
-            body: [
-                ['Modelo', state.subModel, `${state.subBoxCount} Unidades`],
-                ['Topología / Modo Array', state.subArrayMode.toUpperCase(), acousticAnalysis.subArrayStats?.description || 'Estándar'],
-                ['SPL Máximo', `${acousticAnalysis.maxSubSPL.toFixed(0)} dB`, 'Teórico Half-Space'],
-                ['Power Alley', `${acousticAnalysis.powerAlleySPL.toFixed(0)} dB`, 'Suma en eje central'],
-                ['Rechazo Trasero', `${acousticAnalysis.subArrayStats?.rearRejectionDB || 0} dB`, 'Atenuación en escenario'],
-                ['DSP Phase Shift', `${acousticAnalysis.phaseShiftAtXover}°`, `Filtro: ${state.crossoverFilterType}`],
-                ['Sub Time Align', result.subAlignmentDelay > 0 ? `${result.subAlignmentDelay.toFixed(2)} ms` : '0.00 ms', result.subAlignmentDelay > 0 ? 'Delay necesario' : 'Alineado físicamente'],
-                ['Polaridad', result.subPolarityInvert ? 'INVERTIDA (Ø)' : 'NORMAL', result.subPolarityInvert ? 'Inversión requerida por fase' : '']
-            ],
-            theme: 'striped',
-            headStyles: { fillColor: [168, 85, 247] }, 
-            columnStyles: { 0: { fontStyle: 'bold' } },
-            margin: { right: 70 } 
-        });
-
-        if (imgData) {
-            doc.addImage(imgData, 'PNG', 145, currentY, 50, 50);
-            doc.setFontSize(8);
-            doc.text("Patrón Polar @ 63Hz", 155, currentY + 55);
-        }
-
-        currentY = Math.max((doc as any).lastAutoTable.finalY, currentY + 60) + 10;
-
-        autoTable(doc, {
-             startY: currentY,
-             head: [['TORRE / ZONA', 'DISTANCIA', 'DELAY TIME', 'SPL PRED.', 'GAIN TRIM']],
-             body: result.towers.map(t => [
-                 t.id,
-                 `${t.slantDistanceMeters.toFixed(1)}m`,
-                 `${t.delayTime.toFixed(2)}ms`,
-                 `${t.splAtTarget.toFixed(1)}dB`,
-                 t.gainTrim > 0 ? 'MAX' : `${t.gainTrim.toFixed(1)}dB`
-             ]),
-             headStyles: { fillColor: [16, 185, 129] }, 
-             theme: 'grid'
-        });
-        currentY = (doc as any).lastAutoTable.finalY + 10;
-
-        autoTable(doc, {
-            startY: currentY,
-            head: [['ESTRATEGIA DE EQ ATMOSFÉRICA & CORRECCIÓN (ISO 9613)']],
-            body: [], 
-            theme: 'plain',
-            headStyles: { fillColor: [236, 72, 153], textColor: 255, halign: 'center', fontStyle: 'bold' } 
-        });
-
-        autoTable(doc, {
-            startY: (doc as any).lastAutoTable.finalY,
-            head: [['TORRE / ZONA', '1 kHz', '2 kHz', '4 kHz', '8 kHz', '12 kHz', '16 kHz']],
-            body: result.towers.map(t => [
-                t.id,
-                `+${(t.atmosphericLoss[1000] || 0).toFixed(1)}`,
-                `+${(t.atmosphericLoss[2000] || 0).toFixed(1)}`,
-                `+${(t.atmosphericLoss[4000] || 0).toFixed(1)}`,
-                `+${(t.atmosphericLoss[8000] || 0).toFixed(1)}`,
-                `+${(t.atmosphericLoss[12000] || 0).toFixed(1)}`,
-                `+${(t.atmosphericLoss[16000] || 0).toFixed(1)}`
-            ]),
-            theme: 'grid',
-            headStyles: { fillColor: [80, 80, 80] }, 
-            styles: { halign: 'center' },
-            columnStyles: { 0: { halign: 'left', fontStyle: 'bold' } }
-        });
-        currentY = (doc as any).lastAutoTable.finalY + 10;
-
-        // MONITORS SECTION
-        if (state.monitorConfig.wedges?.enabled || state.monitorConfig.sidefills?.enabled || state.monitorConfig.iems?.enabled) {
-            const monBody = [];
-            if (state.monitorConfig.wedges.enabled) monBody.push(['Wedges', state.monitorConfig.wedges.model, `${state.monitorConfig.wedges.count} units / ${state.monitorConfig.wedges.mixes} mixes`]);
-            if (state.monitorConfig.sidefills.enabled) monBody.push(['Sidefills', state.monitorConfig.sidefills.model, `${state.monitorConfig.sidefills.count} units (L/R)`]);
-            if (state.monitorConfig.iems.enabled) monBody.push(['IEMs', 'Wireless Systems', `${state.monitorConfig.iems.count} packs (${state.monitorConfig.iems.type.toUpperCase()})`]);
-
-            autoTable(doc, {
-                startY: currentY,
-                head: [['MONITOR WORLD & STAGE', 'MODELO', 'CANTIDAD / MIXES']],
-                body: monBody,
-                theme: 'striped',
-                headStyles: { fillColor: [147, 51, 234] } // Purple
-            });
-            currentY = (doc as any).lastAutoTable.finalY + 10;
-        }
-
-        autoTable(doc, {
-            startY: currentY,
-            head: [['CONTROL FOH & INFRAESTRUCTURA']],
-            body: [
-                [`Consola: ${state.fohConfig.consoleQuantity}x ${state.fohConfig.consoleModel}`],
-                [`Procesador: ${state.fohConfig.driveProcessor}`],
-                [`Modo: ${state.fohConfig.consoleMode} | Snake: ${state.fohConfig.snakeType}`],
-                [`Infraestructura: ${state.fohConfig.fohInfrastructure}`]
-            ],
-            theme: 'striped',
-            headStyles: { fillColor: [71, 85, 105] }
-        });
-        currentY = (doc as any).lastAutoTable.finalY + 10;
-
-        if (currentY > 200) { doc.addPage(); currentY = 20; }
-        
-        doc.setFontSize(12);
-        doc.text("AUDITORÍA DE INGENIERÍA & LOGÍSTICA", 14, currentY);
-        currentY += 5;
-
-        autoTable(doc, {
-            startY: currentY,
-            head: [['INGENIERÍA ELÉCTRICA', 'VALOR', 'ESTADO']],
-            body: [
-                ['Consumo Total', `${(logistics.powerAnalysis.totalWatts/1000).toFixed(1)} kW`, `${logistics.powerAnalysis.totalAmps}A Total`],
-                ['Generador Req.', logistics.powerAnalysis.generatorRecommend, state.powerPhase.toUpperCase()],
-                ['Balance Fases', `L1:${logistics.powerAnalysis.phaseLoad.l1}A | L2:${logistics.powerAnalysis.phaseLoad.l2}A | L3:${logistics.powerAnalysis.phaseLoad.l3}A`, logistics.powerAnalysis.phaseBalanced ? 'OK' : 'DESBALANCEADO'],
-                ['Voltaje / PFC', `${state.powerVoltage}V`, `PFC: ${logistics.powerAnalysis.powerFactorUsed}`],
-                ['Cableado', `${state.cableLengthMeters}m @ ${state.speakerCableGauge}AWG`, `${logistics.electricalAnalysis.voltageDropPct.toFixed(1)}% Caída`],
-                ['Damping Factor', logistics.electricalAnalysis.effectiveDampingFactor.toFixed(0), logistics.electricalAnalysis.status.toUpperCase()]
-            ],
-            theme: 'grid',
-            headStyles: { fillColor: [245, 158, 11] }, 
-            columnStyles: { 2: { fontStyle: 'bold' } }
-        });
-
-        autoTable(doc, {
-            startY: (doc as any).lastAutoTable.finalY + 5,
-            head: [['RIGGING & RED', 'DETALLES']],
-            body: [
-                ['Peso Total', `${logistics.totalWeight} kg (Incluye cableado y bumpers)`],
-                ['Carga por Punto', `${logistics.riggingAnalysis.loadPerPoint} kg (Factor Dinámico 1.25x)`],
-                ['Seguridad Rigging', `Margen usado: ${logistics.riggingAnalysis.safetyMargin}% (${logistics.riggingAnalysis.safetyStatus.toUpperCase()})`],
-                ['Red Audio', `${state.networkConfig.protocol.toUpperCase()} @ ${state.networkConfig.sampleRate}Hz`],
-                ['Ancho de Banda', `${logistics.networkAnalysis.bandwidthMbps} Mbps (${logistics.networkAnalysis.linkStatus})`]
-            ],
-            theme: 'striped',
-            headStyles: { fillColor: [59, 130, 246] } 
-        });
-
-        doc.addPage();
-        doc.text("LISTA DE PATCH & RUTEO", 14, 20);
-        autoTable(doc, {
-            startY: 25,
-            head: [['ZONA', 'AMPLIFICADOR', 'CANAL', 'DEVICE / CARGA']],
-            body: logistics.patchList.map(p => [p.zone, p.ampId, p.channel, p.device]),
-            theme: 'grid',
-            headStyles: { fillColor: [0, 0, 0] }
-        });
-
-        doc.save(`LiveSync_${activeProject.name.replace(/\s+/g, '_')}_Full_Report.pdf`);
-    } catch (e) { console.error(e); alert("Error generando PDF completo. Revise la consola."); } finally { setGeneratingPdf(false); }
   };
 
   // --- RENDER MODES ---
@@ -1157,6 +1010,8 @@ const App: React.FC = () => {
                 onDeleteProject={handleDeleteProject}
                 onRenameProject={handleRenameProject}
                 onDuplicateProject={handleDuplicateProject}
+                isLoading={isLoadingProjects}
+                onRefresh={() => currentUser && fetchCloudProjects(currentUser.id)}
             />
           ) : (
             <div className="py-8 md:py-12">

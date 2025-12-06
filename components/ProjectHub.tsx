@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Project, AppState } from '../types';
-import { FolderOpen, Plus, Trash2, Calendar, MapPin, Speaker, Mic2, Search, Edit2, Copy, MoreVertical, Layout, Box, AlertTriangle } from 'lucide-react';
+import { FolderOpen, Plus, Trash2, Calendar, MapPin, Speaker, Mic2, Search, Edit2, Copy, MoreVertical, Layout, Box, AlertTriangle, RefreshCw, Loader2 } from 'lucide-react';
 
 interface ProjectHubProps {
   projects: Project[];
@@ -9,6 +9,8 @@ interface ProjectHubProps {
   onDeleteProject: (id: string) => void;
   onRenameProject: (id: string, newName: string) => void;
   onDuplicateProject: (project: Project) => void;
+  isLoading?: boolean;
+  onRefresh?: () => void;
 }
 
 export const ProjectHub: React.FC<ProjectHubProps> = ({ 
@@ -17,7 +19,9 @@ export const ProjectHub: React.FC<ProjectHubProps> = ({
   onCreateProject, 
   onDeleteProject,
   onRenameProject,
-  onDuplicateProject
+  onDuplicateProject,
+  isLoading = false,
+  onRefresh
 }) => {
   const [searchTerm, setSearchTerm] = useState('');
   const [isCreating, setIsCreating] = useState(false);
@@ -100,6 +104,18 @@ export const ProjectHub: React.FC<ProjectHubProps> = ({
                   className="w-full bg-slate-900/50 border border-white/10 rounded-xl pl-10 pr-4 py-3 text-sm focus:border-cyan-500/50 outline-none text-white transition-all"
                 />
              </div>
+             
+             {onRefresh && (
+                 <button 
+                    onClick={onRefresh}
+                    disabled={isLoading}
+                    className="bg-white/5 hover:bg-white/10 border border-white/10 text-slate-300 p-3 rounded-xl transition-all"
+                    title="Sincronizar Nube"
+                 >
+                    <RefreshCw size={18} className={isLoading ? 'animate-spin' : ''} />
+                 </button>
+             )}
+
              <button 
                 onClick={() => setIsCreating(true)}
                 className="bg-cyan-500 hover:bg-cyan-400 text-black font-bold px-6 py-3 rounded-xl flex items-center gap-2 transition-all shadow-lg shadow-cyan-500/20 hover:shadow-cyan-500/40"
@@ -209,7 +225,12 @@ export const ProjectHub: React.FC<ProjectHubProps> = ({
        )}
 
        {/* PROJECTS GRID */}
-       {projects.length === 0 ? (
+       {isLoading && projects.length === 0 ? (
+           <div className="flex flex-col items-center justify-center py-20 text-slate-500">
+               <Loader2 size={40} className="animate-spin mb-4 text-cyan-500" />
+               <p>Sincronizando con la nube...</p>
+           </div>
+       ) : projects.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-20 border-2 border-dashed border-white/5 rounded-3xl bg-white/[0.02]">
              <FolderOpen size={64} className="text-slate-700 mb-4" />
              <h3 className="text-xl font-bold text-slate-400 mb-2">No tienes proyectos aún</h3>
