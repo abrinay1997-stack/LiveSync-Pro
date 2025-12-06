@@ -1,5 +1,5 @@
 import React, { useState, useCallback, useEffect, useRef } from 'react';
-import { Activity, Plus, Trash2, Box, Settings, Ruler, AlertTriangle, ChevronDown, ArrowLeft, Calculator, Waves, AudioWaveform, Zap, HelpCircle, LogOut, Speaker, ShieldCheck, CheckSquare, Network, Cuboid, FileDown, ClipboardCopy, CheckCircle2, PenTool, Home, Users, Menu, X, Sliders, Cpu, Cable, LayoutTemplate, Grid, ScanLine, Mic2, Monitor, Lock, RefreshCw, Mail, Cloud } from 'lucide-react';
+import { Activity, Plus, Trash2, Box, Settings, Ruler, AlertTriangle, ChevronDown, ArrowLeft, Calculator, Waves, AudioWaveform, Zap, HelpCircle, LogOut, Speaker, ShieldCheck, CheckSquare, Network, Cuboid, FileDown, ClipboardCopy, CheckCircle2, PenTool, Home, Users, Menu, X, Sliders, Cpu, Cable, LayoutTemplate, Grid, ScanLine, Mic2, Monitor, Lock, RefreshCw, Mail, Cloud, Database } from 'lucide-react';
 import { AppState, Tab, DelayTower, CalculationResult, Project, MonitorConfig } from './types';
 import { SPEAKER_MODELS, ACCESS_DB, MONITOR_MODELS } from './constants';
 import { EnvironmentalControls } from './components/EnvironmentalControls';
@@ -240,28 +240,44 @@ const App: React.FC = () => {
       setIsLoadingProjects(true);
       
       // 1. Push all current local projects to cloud (Fixes the "Bad Key" data loss issue)
-      // We use map to create an array of promises. We assume 'projects' state contains the latest local data.
       try {
-          const pushPromises = projects.map(p => {
+          // We map promises to catch individual errors
+          const pushPromises = projects.map(async (p) => {
               const payloadData = { ...p.data, _meta_client: p.client };
-              return supabase.from('projects').upsert({
+              
+              const { error } = await supabase.from('projects').upsert({
                   id: p.id,
                   user_id: currentUser.id,
                   name: p.name,
                   data: payloadData,
                   updated_at: new Date(p.lastModified).toISOString()
               });
+
+              if (error) throw error;
+              return true;
           });
 
-          if (pushPromises.length > 0) {
-              await Promise.all(pushPromises);
+          // Wait for all pushes. If any fail, the catch block triggers.
+          await Promise.all(pushPromises);
+
+          // 2. ONLY if Push succeeds, Fetch latest from cloud
+          await fetchCloudProjects(currentUser.id);
+          
+      } catch (err: any) {
+          console.error("Manual Sync Failed:", err);
+          let msg = "Error al sincronizar con la nube.";
+          
+          // Helper for RLS errors
+          if (err.message && err.message.includes('policy')) {
+              msg = "Error de Permisos (RLS). \nPor favor verifica que la tabla 'projects' tenga la política 'ALL' habilitada en Supabase.";
+          } else if (err.code === '42501') {
+              msg = "Permiso Denegado (RLS). \nLa base de datos rechazó la escritura. Revisa las Policies en Supabase.";
+          } else if (err.code === '23503') {
+              msg = "Error de Usuario (Foreign Key). \nEl ID de usuario no coincide en la base de datos.";
           }
 
-          // 2. Fetch latest from cloud to ensure sync
-          await fetchCloudProjects(currentUser.id);
-      } catch (err) {
-          console.error("Manual Sync Failed:", err);
-          alert("Error al sincronizar con la nube.");
+          alert(msg);
+          // CRITICAL: Do NOT fetch cloud projects here, to preserve local data
       } finally {
           setIsLoadingProjects(false);
       }
@@ -416,7 +432,11 @@ const App: React.FC = () => {
               name: newProject.name,
               data: payloadData
           });
-          if (error) console.error("Cloud Create Error", error);
+          
+          if (error) {
+              console.error("Cloud Create Error", error);
+              alert("Error al guardar en la nube: " + (error.message || "Error desconocido"));
+          }
       }
   };
 
@@ -1518,6 +1538,22 @@ const App: React.FC = () => {
             </div>
           )}
       </main>
+
+      {/* DEBUG FOOTER - Shows User Connection Status */}
+      {currentUser && (
+          <footer className="fixed bottom-0 left-0 w-full bg-black/80 backdrop-blur-md border-t border-white/10 px-4 py-2 text-[9px] text-slate-500 flex justify-between items-center z-[100] font-mono">
+              <div className="flex items-center gap-2">
+                  <div className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></div>
+                  <span>CONNECTED AS: <span className="text-white font-bold">{currentUser.email}</span></span>
+              </div>
+              <div className="flex items-center gap-4">
+                  <span title="Supabase User UUID">UID: {currentUser.id.substring(0,8)}...</span>
+                  <span className="text-cyan-500 font-bold border-l border-white/10 pl-4 flex items-center gap-1">
+                      <Database size={10} /> CLOUD SYNC ACTIVE
+                  </span>
+              </div>
+          </footer>
+      )}
     </div>
   );
 };
