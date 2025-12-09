@@ -300,6 +300,13 @@ const App: React.FC = () => {
                       <button onClick={handleLogout} className="mt-6 text-xs text-slate-500 hover:text-red-400 flex items-center gap-2 transition-colors">
                           <LogOut size={12}/> Cerrar Sesión
                       </button>
+                      
+                      {/* DEBUG FOOTER */}
+                      <div className="mt-8 pt-4 border-t border-white/5 w-full text-[9px] text-slate-600 font-mono text-center">
+                          DEBUG: Status: {currentUser?.subscription_status} | Role: {currentUser?.role} | Team: {currentUser?.team_id || 'null'}
+                          {/* Hack to show extended error info if present */}
+                          {(currentUser as any)._debug_error && <div className="text-red-900 mt-1">Err: {(currentUser as any)._debug_error}</div>}
+                      </div>
                   </div>
               </div>
           </div>

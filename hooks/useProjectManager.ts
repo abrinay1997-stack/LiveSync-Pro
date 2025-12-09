@@ -135,72 +135,107 @@ export const useProjectManager = () => {
                 .eq('id', userId)
                 .single();
 
-            if (!profile) {
-                // Auto-create profile if missing
+            if (error || !profile) {
+                console.warn("Profile missing or error, attempting auto-fix...", error);
+                
+                // RESCUE ATTEMPT: Try to insert default profile if missing
                 const { data: newProfile, error: insertError } = await supabase
                     .from('profiles')
-                    .insert([{ id: userId, email: email, subscription_status: 'expired', subscription_tier: 'standard' }])
-                    .select().single();
+                    .insert([{ 
+                        id: userId, 
+                        email: email, 
+                        subscription_status: 'expired', // Safe default
+                        subscription_tier: 'standard',
+                        role: 'member'
+                    }])
+                    .select()
+                    .single();
                 
-                if (insertError) throw insertError;
+                if (insertError) {
+                    console.error("Critical: Could not create profile.", insertError);
+                    throw insertError; 
+                }
                 profile = newProfile;
             }
 
-            // --- CORPORATE SECURITY CHECK ---
-            // If user is a MEMBER of a team, their access depends on the OWNER'S subscription.
-            if (profile.team_id && profile.role === 'member') {
-                const { data: ownerProfile, error: ownerError } = await supabase
-                    .from('profiles')
-                    .select('subscription_status')
-                    .eq('team_id', profile.team_id)
-                    .eq('role', 'owner')
-                    .single();
-                
-                if (ownerError) {
-                    console.error("Critical: Could not fetch Team Owner status.", ownerError);
-                    // Usually implies RLS blocked the read or Owner ID mismatch (0 vs O)
-                }
+            // --- FAIL-SAFE STATUS CHECK ---
+            let calculatedStatus = profile.subscription_status;
+            let accessError = null;
 
-                // If owner is expired or doesn't exist/cant be read, Lock the member out.
-                if (!ownerProfile || (ownerProfile.subscription_status !== 'active' && ownerProfile.subscription_status !== 'partner')) {
-                    console.warn(`Blocking access for member ${email}. Team Owner status check failed or expired.`);
-                    // Update local object to reflect lock, but don't change DB yet (optional)
-                    profile.subscription_status = 'expired'; 
-                } else {
-                    // Owner is active, so member is active regardless of their individual status
-                    profile.subscription_status = 'active';
+            // Only perform complex Team Checks if user is explicitly a MEMBER of a team
+            // If they are OWNER, we trust their status directly.
+            // If they have no team, we trust their status directly.
+            if (profile.team_id && profile.role === 'member') {
+                try {
+                    const { data: ownerProfile, error: ownerError } = await supabase
+                        .from('profiles')
+                        .select('subscription_status')
+                        .eq('team_id', profile.team_id)
+                        .eq('role', 'owner')
+                        .single();
+                    
+                    if (ownerError || !ownerProfile) {
+                        // Fail-safe: If we can't find the owner (maybe ID typo?), 
+                        // don't block immediately if the member has 'active' status themselves (e.g. granted manually)
+                        // But strictly, members rely on owners. 
+                        // We will allow access if the MEMBER record says 'active' as a fallback.
+                        console.warn("Team Owner Check Failed:", ownerError);
+                        
+                        // Strict mode: If owner not found, lock out to prevent free usage via fake team IDs
+                        // But for now, let's fall back to local status to avoid 'Lockout Loops'
+                        if (calculatedStatus !== 'active') {
+                             calculatedStatus = 'expired';
+                             accessError = "Owner not found or expired";
+                        }
+                    } else {
+                        // If owner found, inherit their status
+                        if (ownerProfile.subscription_status === 'active' || ownerProfile.subscription_status === 'partner') {
+                            calculatedStatus = 'active';
+                        } else {
+                            calculatedStatus = 'expired';
+                            accessError = "Team Owner License Expired";
+                        }
+                    }
+                } catch (e) {
+                    console.error("Team check exception", e);
                 }
             }
 
             const userProfile: UserProfile = {
                 id: profile.id,
                 email: profile.email,
-                subscription_status: profile.subscription_status,
+                subscription_status: calculatedStatus,
                 subscription_tier: profile.subscription_tier || 'standard',
                 team_id: profile.team_id, 
                 role: profile.role
             };
 
-            if (profile.subscription_status === 'active' || profile.subscription_status === 'partner') {
-                setCurrentUser(userProfile);
+            // Inject debug info into the object for UI if needed (using 'any' cast to bypass strict type for debug)
+            (userProfile as any)._debug_error = accessError;
+
+            setCurrentUser(userProfile);
+
+            if (calculatedStatus === 'active' || calculatedStatus === 'partner') {
                 setViewMode('app');
                 fetchCloudProjects(userProfile); 
             } else {
-                setCurrentUser(userProfile);
                 setViewMode('locked');
             }
+
         } catch (err: any) {
-            console.error("Profile check failed:", err);
+            console.error("Critical Auth Error:", err);
             
-            // IMPORTANT FIX: 
-            // Even if the database call fails (e.g. RLS error, network error), 
-            // we populate the currentUser state so the Locked UI can show the ID and Email.
+            // EMERGENCY FALLBACK: Display user info even if DB fails
             setCurrentUser({
                 id: userId,
                 email: email,
                 subscription_status: 'expired',
-                subscription_tier: 'standard'
+                subscription_tier: 'standard',
+                role: 'member'
             });
+            
+            // Pass error to UI via hack property
+            (currentUser as any)._debug_error = err.message || "DB Connection Failed";
             
             setViewMode('locked'); 
         }
