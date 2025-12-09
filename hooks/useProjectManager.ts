@@ -84,6 +84,7 @@ export const useProjectManager = () => {
     
     // Auto-save ref
     const saveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const isCheckingRef = useRef(false); // Prevent double checking
 
     // Derived State
     const activeProject = projects.find(p => p.id === activeProjectId);
@@ -101,6 +102,7 @@ export const useProjectManager = () => {
     const fetchCloudProjects = async (user: UserProfile) => {
         try {
             // Note: RLS on Supabase handles security.
+            // Policies ensure users only see their own projects or their team's projects.
             const { data, error } = await supabase
                 .from('projects')
                 .select('*')
@@ -126,47 +128,66 @@ export const useProjectManager = () => {
     };
 
     const checkSubscription = async (userId: string, email: string) => {
+        // Prevent re-entry if already running
+        if (isCheckingRef.current) return;
+        isCheckingRef.current = true;
+        
         setViewMode('checking');
+
         try {
-            // Explicitly select fields including subscription_tier
-            let { data: profile, error } = await supabase
+            // 1. Create a timeout promise to prevent infinite hanging
+            const timeoutPromise = new Promise<{ timeout: true }>((resolve) => {
+                setTimeout(() => resolve({ timeout: true }), 3000); // 3 seconds max strict
+            });
+
+            // 2. The actual DB request
+            const dbPromise = supabase
                 .from('profiles')
                 .select('id, email, subscription_status, team_id, role, subscription_tier')
                 .eq('id', userId)
                 .single();
 
-            if (error || !profile) {
-                console.warn("Profile missing or error, attempting auto-fix...", error);
-                
-                // RESCUE ATTEMPT: Try to insert default profile if missing
-                const { data: newProfile, error: insertError } = await supabase
-                    .from('profiles')
-                    .insert([{ 
-                        id: userId, 
-                        email: email, 
-                        subscription_status: 'expired', // Safe default
-                        subscription_tier: 'standard',
-                        role: 'member'
-                    }])
-                    .select()
-                    .single();
-                
-                if (insertError) {
-                    console.error("Critical: Could not create profile.", insertError);
-                    throw insertError; 
-                }
-                profile = newProfile;
+            // 3. Race them
+            const result: any = await Promise.race([dbPromise, timeoutPromise]);
+
+            let profile: any = null;
+            let accessError = null;
+
+            if (result.timeout) {
+                console.warn("DB Timeout: Using fallback profile");
+                accessError = "Connection Timeout";
+                // Fallback profile so user isn't stuck
+                profile = { 
+                    id: userId, 
+                    email: email, 
+                    subscription_status: 'expired', // Fail-safe to expired
+                    subscription_tier: 'standard', 
+                    role: 'member' 
+                };
+            } else if (result.error || !result.data) {
+                console.warn("Profile missing/error, using fallback:", result.error);
+                accessError = result.error?.message || "Profile not found";
+                // Don't try to insert here to avoid complexity/loops. Just assume expired.
+                profile = { 
+                    id: userId, 
+                    email: email, 
+                    subscription_status: 'expired', 
+                    subscription_tier: 'standard', 
+                    role: 'member' 
+                };
+            } else {
+                profile = result.data;
             }
 
             // --- FAIL-SAFE STATUS CHECK ---
             let calculatedStatus = profile.subscription_status;
-            let accessError = null;
 
-            // Only perform complex Team Checks if user is explicitly a MEMBER of a team
-            // If they are OWNER, we trust their status directly.
-            // If they have no team, we trust their status directly.
+            // TEAM LOGIC CHECK
+            // Logic: If I am the OWNER, I trust my own status.
+            // If I am a MEMBER, I check my owner's status.
             if (profile.team_id && profile.role === 'member') {
                 try {
+                    // Safe Check: Don't let member status override checking owner
                     const { data: ownerProfile, error: ownerError } = await supabase
                         .from('profiles')
                         .select('subscription_status')
@@ -175,25 +196,20 @@ export const useProjectManager = () => {
                         .single();
                     
                     if (ownerError || !ownerProfile) {
-                        // Fail-safe: If we can't find the owner (maybe ID typo?), 
-                        // don't block immediately if the member has 'active' status themselves (e.g. granted manually)
-                        // But strictly, members rely on owners. 
-                        // We will allow access if the MEMBER record says 'active' as a fallback.
-                        console.warn("Team Owner Check Failed:", ownerError);
-                        
-                        // Strict mode: If owner not found, lock out to prevent free usage via fake team IDs
-                        // But for now, let's fall back to local status to avoid 'Lockout Loops'
+                        // If owner not found, we cannot validate the team license.
+                        // However, to prevent lockouts due to DB errors, if the member has 'active' 
+                        // in their own row (set by join logic), we allow it.
                         if (calculatedStatus !== 'active') {
                              calculatedStatus = 'expired';
-                             accessError = "Owner not found or expired";
+                             accessError = "Team Owner Data Missing";
                         }
                     } else {
-                        // If owner found, inherit their status
+                        // Inherit owner status definitively
                         if (ownerProfile.subscription_status === 'active' || ownerProfile.subscription_status === 'partner') {
                             calculatedStatus = 'active';
                         } else {
                             calculatedStatus = 'expired';
-                            accessError = "Team Owner License Expired";
+                            accessError = "Owner License Expired";
                         }
                     }
                 } catch (e) {
@@ -210,7 +226,7 @@ export const useProjectManager = () => {
                 role: profile.role
             };
 
-            // Inject debug info into the object for UI if needed (using 'any' cast to bypass strict type for debug)
+            // Debug info for UI
             (userProfile as any)._debug_error = accessError;
 
             setCurrentUser(userProfile);
@@ -224,8 +240,7 @@ export const useProjectManager = () => {
 
         } catch (err: any) {
             console.error("Critical Auth Error:", err);
-            
-            // EMERGENCY FALLBACK: Display user info even if DB fails
+            // ULTIMATE FALLBACK
             setCurrentUser({
                 id: userId,
                 email: email,
@@ -233,11 +248,9 @@ export const useProjectManager = () => {
                 subscription_tier: 'standard',
                 role: 'member'
             });
-            
-            // Pass error to UI via hack property
-            (currentUser as any)._debug_error = err.message || "DB Connection Failed";
-            
             setViewMode('locked'); 
+        } finally {
+            isCheckingRef.current = false;
         }
     };
 
@@ -273,6 +286,8 @@ export const useProjectManager = () => {
 
         const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
             if (session) {
+                // Ensure we don't trigger checkSubscription if we are already in app/locked state with same user
+                // But for simplicity/robustness, we let checkSubscription handle re-entry protection
                 checkSubscription(session.user.id, session.user.email || '');
             } else if (!localStorage.getItem('livesync_auth_token')) {
                 setViewMode('landing');
@@ -298,11 +313,20 @@ export const useProjectManager = () => {
     };
 
     const logout = async () => {
+        // 1. Clear Local Auth
         localStorage.removeItem('livesync_auth_token');
+        
+        // 2. Clear Supabase Auth
         await supabase.auth.signOut();
+        
+        // 3. CRITICAL: Clear all application state to prevent caching leaks
         setCurrentUser(null);
+        setProjects([]); // Ensure next user starts clean
         setActiveProjectId(null);
+        
+        // 4. Reset UI
         setViewMode('landing');
+        isCheckingRef.current = false;
     };
 
     const saveProjectToCloud = async (project: Project, userId: string) => {
@@ -463,6 +487,8 @@ export const useProjectManager = () => {
             }
 
             alert("¡Te has unido al equipo exitosamente!");
+            // Reset checking ref to allow re-check
+            isCheckingRef.current = false;
             checkSubscription(currentUser.id, currentUser.email);
         } catch (e: any) {
             console.error("Join Team Error", e);
@@ -511,7 +537,7 @@ export const useProjectManager = () => {
             // 2. CLEAR PROJECTS from memory to avoid caching issues
             setProjects([]);
             
-            // 3. Re-fetch fresh projects based on new (null) team_id
+            // 3. Re-fetch fresh projects based on new (null) team_id (which usually means just local/own projects)
             await fetchCloudProjects(updatedUser);
             
         } catch (e: any) {
