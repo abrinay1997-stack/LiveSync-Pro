@@ -1,9 +1,5 @@
 
-
-
-
-
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Project, AppState, UserProfile } from '../types';
 import { FolderOpen, Plus, Trash2, Calendar, MapPin, Speaker, Mic2, Search, Edit2, Copy, MoreVertical, Layout, Box, AlertTriangle, RefreshCw, Loader2, Users, Crown, LogOut, Lock, Star, ShieldCheck } from 'lucide-react';
 
@@ -57,6 +53,54 @@ export const ProjectHub: React.FC<ProjectHubProps> = ({
     p.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
     p.client?.toLowerCase().includes(searchTerm.toLowerCase())
   ).sort((a, b) => b.lastModified - a.lastModified);
+
+  // PayPal Integration for Upgrade Modal
+  useEffect(() => {
+    if (showUpgradeModal) {
+        const scriptId = 'paypal-sdk-script';
+        const containerId = 'paypal-button-container-upgrade-corporate';
+        
+        const renderButton = () => {
+            const container = document.getElementById(containerId);
+            if (container && (window as any).paypal) {
+                container.innerHTML = '';
+                (window as any).paypal.Buttons({
+                    style: {
+                        shape: 'rect',
+                        color: 'gold',
+                        layout: 'vertical',
+                        label: 'subscribe'
+                    },
+                    createSubscription: function(data: any, actions: any) {
+                        return actions.subscription.create({
+                            plan_id: 'P-40M74619EP649391VNETWU5Q' // Corporate PRO Plan ID ($499/yr)
+                        });
+                    },
+                    onApprove: function(data: any, actions: any) {
+                        alert('Suscripción Corporativa Exitosa: ' + data.subscriptionID);
+                        setShowUpgradeModal(false);
+                        // Ideally trigger a user profile refresh here
+                        if(onRefresh) onRefresh();
+                    }
+                }).render(`#${containerId}`);
+            }
+        };
+
+        if (!document.getElementById(scriptId)) {
+            const script = document.createElement('script');
+            script.id = scriptId;
+            script.src = "https://www.paypal.com/sdk/js?client-id=AcIjfVo6DT8GJ5m1KR2yD_GUrrWdNR5oIkWHgBcY1Id1e6b16vy2hgbClB4nu_NMKUPoYxUsOYOmyRw_&vault=true&intent=subscription";
+            script.setAttribute('data-sdk-integration-source', 'button-factory');
+            script.async = true;
+            script.onload = () => {
+                setTimeout(renderButton, 500); 
+            };
+            document.body.appendChild(script);
+        } else {
+            setTimeout(renderButton, 500);
+        }
+    }
+  }, [showUpgradeModal, onRefresh]);
 
   const handleCreate = (e: React.FormEvent) => {
     e.preventDefault();
@@ -266,17 +310,15 @@ export const ProjectHub: React.FC<ProjectHubProps> = ({
                      </div>
 
                      <div className="w-full flex flex-col gap-3">
-                         <a 
-                            href="https://www.paypal.com/ncp/payment/9G8MHZR4DJ5AA" // Example Corporate Link
-                            target="_blank"
-                            rel="noreferrer"
-                            className="w-full py-4 rounded-xl bg-gradient-to-r from-cyan-600 to-cyan-500 hover:from-cyan-500 hover:to-cyan-400 text-white font-bold text-sm uppercase tracking-wider transition-all shadow-lg hover:shadow-cyan-500/25 flex items-center justify-center gap-2"
-                         >
-                             <Star size={16} className="text-yellow-400 fill-yellow-400"/> Actualizar a PRO ($499)
-                         </a>
+                         <div className="text-xs text-center text-cyan-400 font-bold uppercase tracking-widest mb-1 flex items-center justify-center gap-2">
+                             <Star size={12} className="fill-cyan-400"/> Suscripción Anual ($499)
+                         </div>
+                         {/* PayPal Container - Button rendered by useEffect */}
+                         <div id="paypal-button-container-upgrade-corporate" className="w-full min-h-[50px] relative z-10"></div>
+                         
                          <button 
                             onClick={() => setShowUpgradeModal(false)}
-                            className="text-slate-500 hover:text-white text-xs font-bold uppercase tracking-widest py-2"
+                            className="text-slate-500 hover:text-white text-xs font-bold uppercase tracking-widest py-2 mt-2"
                          >
                              Quizás después
                          </button>
