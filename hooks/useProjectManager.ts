@@ -160,14 +160,19 @@ export const useProjectManager = () => {
                 profile = { 
                     id: userId, 
                     email: email, 
-                    subscription_status: 'expired', // Fail-safe to expired
+                    subscription_status: 'expired', 
                     subscription_tier: 'standard', 
                     role: 'member' 
                 };
             } else if (result.error || !result.data) {
                 console.warn("Profile missing/error, using fallback:", result.error);
                 accessError = result.error?.message || "Profile not found";
-                // Don't try to insert here to avoid complexity/loops. Just assume expired.
+                
+                // Handle Infinite Recursion specifically
+                if (accessError.includes("infinite recursion")) {
+                    accessError = "System Maintenance: Database Policy Update Required.";
+                }
+
                 profile = { 
                     id: userId, 
                     email: email, 
@@ -197,11 +202,10 @@ export const useProjectManager = () => {
                     
                     if (ownerError || !ownerProfile) {
                         // If owner not found, we cannot validate the team license.
-                        // However, to prevent lockouts due to DB errors, if the member has 'active' 
-                        // in their own row (set by join logic), we allow it.
                         if (calculatedStatus !== 'active') {
                              calculatedStatus = 'expired';
-                             accessError = "Team Owner Data Missing";
+                             // Only set error if not already set (preserve critical DB errors)
+                             if (!accessError) accessError = "Team Owner Data Missing";
                         }
                     } else {
                         // Inherit owner status definitively
@@ -209,7 +213,7 @@ export const useProjectManager = () => {
                             calculatedStatus = 'active';
                         } else {
                             calculatedStatus = 'expired';
-                            accessError = "Owner License Expired";
+                            if (!accessError) accessError = "Owner License Expired";
                         }
                     }
                 } catch (e) {
