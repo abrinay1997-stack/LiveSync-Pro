@@ -149,15 +149,21 @@ export const useProjectManager = () => {
             // --- CORPORATE SECURITY CHECK ---
             // If user is a MEMBER of a team, their access depends on the OWNER'S subscription.
             if (profile.team_id && profile.role === 'member') {
-                const { data: ownerProfile } = await supabase
+                const { data: ownerProfile, error: ownerError } = await supabase
                     .from('profiles')
                     .select('subscription_status')
                     .eq('team_id', profile.team_id)
                     .eq('role', 'owner')
                     .single();
                 
-                // If owner is expired or doesn't exist, Lock the member out.
+                if (ownerError) {
+                    console.error("Critical: Could not fetch Team Owner status.", ownerError);
+                    // Usually implies RLS blocked the read or Owner ID mismatch (0 vs O)
+                }
+
+                // If owner is expired or doesn't exist/cant be read, Lock the member out.
                 if (!ownerProfile || (ownerProfile.subscription_status !== 'active' && ownerProfile.subscription_status !== 'partner')) {
+                    console.warn(`Blocking access for member ${email}. Team Owner status check failed or expired.`);
                     // Update local object to reflect lock, but don't change DB yet (optional)
                     profile.subscription_status = 'expired'; 
                 } else {
@@ -397,11 +403,10 @@ export const useProjectManager = () => {
     const joinTeam = async (teamCode: string) => {
         if (!currentUser) return;
         try {
-            // Use Database Function (RPC) for atomic check (Race Condition Proof)
-            // Or use direct client check if RPC is not set up, but RPC is recommended.
-            // Here we assume RPC 'join_team_secure' exists as per instructions.
-            
-            const { error } = await supabase.rpc('join_team_secure', { team_code: teamCode });
+            // Trim whitespace to prevent copy-paste errors
+            const cleanCode = teamCode.trim();
+
+            const { error } = await supabase.rpc('join_team_secure', { team_code: cleanCode });
             
             if (error) {
                 // Friendly error mapping
@@ -422,8 +427,8 @@ export const useProjectManager = () => {
     const createTeam = async () => {
         if (!currentUser) return;
         try {
-            // Generate a simple 6-char code
-            const teamCode = Math.random().toString(36).substring(2, 8).toUpperCase();
+            // Generate a secure numeric code (6 digits) to avoid 0/O ambiguity
+            const teamCode = Math.floor(100000 + Math.random() * 900000).toString();
             
             const { error } = await supabase
                 .from('profiles')
