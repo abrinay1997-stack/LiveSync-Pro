@@ -189,8 +189,19 @@ export const useProjectManager = () => {
                 setCurrentUser(userProfile);
                 setViewMode('locked');
             }
-        } catch (err) {
+        } catch (err: any) {
             console.error("Profile check failed:", err);
+            
+            // IMPORTANT FIX: 
+            // Even if the database call fails (e.g. RLS error, network error), 
+            // we populate the currentUser state so the Locked UI can show the ID and Email.
+            setCurrentUser({
+                id: userId,
+                email: email,
+                subscription_status: 'expired',
+                subscription_tier: 'standard'
+            });
+            
             setViewMode('locked'); 
         }
     };

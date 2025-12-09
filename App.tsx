@@ -216,7 +216,7 @@ const App: React.FC = () => {
   }
 
   if (viewMode === 'login') {
-      return <AccessGate onLogin={actions.loginWithPin} onBack={() => setViewMode('landing')} />;
+      return <AccessGate onLogin={actions.loginWithPin} onBack={() => setViewMode('landing')} onJoinTeam={actions.joinTeam} />;
   }
 
   if (viewMode === 'checking') {
@@ -250,7 +250,7 @@ const App: React.FC = () => {
                       <div className="bg-black/30 w-full p-4 rounded-xl border border-white/5 mb-6 text-left">
                           <p className="text-[10px] text-slate-500 uppercase font-bold mb-1">ID DE USUARIO (PARA SOPORTE)</p>
                           <div className="flex items-center justify-between gap-2">
-                              <code className="text-xs text-cyan-400 font-mono truncate">{currentUser?.id}</code>
+                              <code className="text-xs text-cyan-400 font-mono truncate">{currentUser?.id || 'ID no disponible'}</code>
                               <button onClick={() => navigator.clipboard.writeText(currentUser?.id || '')} className="text-slate-500 hover:text-white"><ClipboardCopy size={14}/></button>
                           </div>
                       </div>
