@@ -100,10 +100,7 @@ export const useProjectManager = () => {
 
     const fetchCloudProjects = async (user: UserProfile) => {
         try {
-            // Note: RLS on Supabase should handle the security.
-            // If team_id exists, RLS should allow seeing team projects.
-            // If not, RLS should only show user_id match.
-            
+            // Note: RLS on Supabase handles security.
             const { data, error } = await supabase
                 .from('projects')
                 .select('*')
@@ -149,11 +146,31 @@ export const useProjectManager = () => {
                 profile = newProfile;
             }
 
+            // --- CORPORATE SECURITY CHECK ---
+            // If user is a MEMBER of a team, their access depends on the OWNER'S subscription.
+            if (profile.team_id && profile.role === 'member') {
+                const { data: ownerProfile } = await supabase
+                    .from('profiles')
+                    .select('subscription_status')
+                    .eq('team_id', profile.team_id)
+                    .eq('role', 'owner')
+                    .single();
+                
+                // If owner is expired or doesn't exist, Lock the member out.
+                if (!ownerProfile || (ownerProfile.subscription_status !== 'active' && ownerProfile.subscription_status !== 'partner')) {
+                    // Update local object to reflect lock, but don't change DB yet (optional)
+                    profile.subscription_status = 'expired'; 
+                } else {
+                    // Owner is active, so member is active regardless of their individual status
+                    profile.subscription_status = 'active';
+                }
+            }
+
             const userProfile: UserProfile = {
                 id: profile.id,
                 email: profile.email,
                 subscription_status: profile.subscription_status,
-                subscription_tier: profile.subscription_tier || 'standard', // Fetch tier or default to standard
+                subscription_tier: profile.subscription_tier || 'standard',
                 team_id: profile.team_id, 
                 role: profile.role
             };
@@ -380,17 +397,25 @@ export const useProjectManager = () => {
     const joinTeam = async (teamCode: string) => {
         if (!currentUser) return;
         try {
-            const { error } = await supabase
-                .from('profiles')
-                .update({ team_id: teamCode, role: 'member' })
-                .eq('id', currentUser.id);
+            // Use Database Function (RPC) for atomic check (Race Condition Proof)
+            // Or use direct client check if RPC is not set up, but RPC is recommended.
+            // Here we assume RPC 'join_team_secure' exists as per instructions.
             
-            if (error) throw error;
+            const { error } = await supabase.rpc('join_team_secure', { team_code: teamCode });
+            
+            if (error) {
+                // Friendly error mapping
+                if (error.message.includes("lleno")) throw new Error("El equipo ha alcanzado el límite máximo de 5 miembros.");
+                if (error.message.includes("vencido")) throw new Error("La licencia del dueño del equipo ha expirado.");
+                if (error.message.includes("no existe")) throw new Error("Código de equipo inválido.");
+                throw error;
+            }
+
             alert("¡Te has unido al equipo exitosamente!");
             checkSubscription(currentUser.id, currentUser.email);
         } catch (e: any) {
             console.error("Join Team Error", e);
-            alert("Error al unirse al equipo: " + e.message);
+            alert(e.message);
         }
     };
 
