@@ -1,4 +1,4 @@
-
+  // --- Libro de Ciencias. Aquí viven las fórmulas puras (ISO 9613 para absorción de aire, Ley de Ohm, velocidad del sonido, efecto Haas). ---
 
 import { FREQUENCIES, GROUND_ABSORPTION, SAFETY_CONSTANTS, CABLE_RESISTANCE_OHMS_PER_M, AMP_DAMPING_FACTOR, MATERIAL_ABSORPTION, DIGITAL_AUDIO, DRIVE_PROCESSOR_CAPS, SNAKE_LIMITS, SPEAKER_MODELS, MONITOR_MODELS } from '../constants';
 import { LogisticsReport, AppState, AcousticAnalysis, SpeakerModel, DriftAnalysis, ArrayCouplingResult, PatchLine, FrequencyPoint, ImpulsePoint, FohValidation } from '../types';

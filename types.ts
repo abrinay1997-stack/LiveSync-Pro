@@ -152,6 +152,16 @@ export interface Project {
   createdAt: number;
   lastModified: number;
   data: AppState;
+  team_id?: string; // New: Supports Corporate/Team projects
+}
+
+export interface UserProfile {
+  id: string;
+  email: string;
+  subscription_status: 'active' | 'expired' | 'partner' | 'trial';
+  subscription_tier?: 'standard' | 'corporate'; // New: Defines feature set level
+  team_id?: string | null; // New: Links user to a corporate team
+  role?: 'owner' | 'member' | 'admin'; // New: Permissions
 }
 
 export interface ArrayCouplingResult {

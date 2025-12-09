@@ -1,0 +1,137 @@
+  // --- Este archivo toma las fórmulas de physics.ts y las aplica a tus datos (cuántas cajas hay, qué modelos son, etc.). Orquesta la simulación completa. Si quieres cambiar cómo se calcula el reporte final o agregar una nueva sección de análisis, este es el lugar. ---
+
+import { AppState, CalculationResult, SpeakerModel } from '../types';
+import { SPEAKER_MODELS } from '../constants';
+import { 
+  calculatePhysics, 
+  calculateSubPolarity, 
+  calculateGainShading, 
+  calculateAtmosphericLoss, 
+  getLayoutMultiplier, 
+  calculateAcousticAnalysis, 
+  generateLogisticsReport, 
+  calculateTemporalDrift 
+} from './physics';
+
+export const runSystemSimulation = (currentState: AppState): CalculationResult => {
+    const altM = currentState.altitudeUnit === 'ft' ? currentState.altitude * 0.3048 : currentState.altitude;
+    const physics = calculatePhysics(currentState.temperature, currentState.humidity, altM, currentState.windSpeed, currentState.windDirection);
+    const resultsTowers: CalculationResult['towers'] = [];
+    let rawBoxWeight = 0;
+    let totalBoxes = 0;
+
+    const paModelData = Object.values(SPEAKER_MODELS).flat().find(m => currentState.paModel.includes(m.name)) || { name: "Unknown", category: 'top', type: "point_source_single", spl: 140, weight: 50, verticalDispersion: 10 };
+    const subModelData = Object.values(SPEAKER_MODELS).flat().find(m => currentState.subModel.includes(m.name)) || { name: "Unknown", category: 'sub', type: "subwoofer", spl: 135, weight: 60, verticalDispersion: 0 };
+
+    let mainArraysCount = 1;
+    if (currentState.stageLayout === 'proscenium') {
+        mainArraysCount = currentState.mainPASetup === 'stereo' ? 2 : 1;
+    } else {
+        mainArraysCount = getLayoutMultiplier(currentState.stageLayout);
+    }
+    
+    const mainSingleArrayWeight = (paModelData.weight * currentState.paBoxCount);
+    const mainTotalWeight = mainSingleArrayWeight * mainArraysCount;
+    rawBoxWeight += mainTotalWeight;
+    totalBoxes += (currentState.paBoxCount * mainArraysCount);
+
+    const subWeight = (subModelData.weight * currentState.subBoxCount);
+    rawBoxWeight += subWeight;
+    totalBoxes += currentState.subBoxCount;
+
+    const physicalDelay = currentState.subDistance > 0 ? (currentState.subDistance / physics.speedOfSound) * 1000 : 0;
+    const subAlignmentDelay = physicalDelay;
+    
+    const subPolarityInvert = calculateSubPolarity(currentState.subDistance, currentState.crossoverFreq, physics.speedOfSound, currentState.crossoverFilterType);
+
+    const mainMaxSPL = paModelData.spl + (20 * Math.log10(currentState.paBoxCount));
+
+    resultsTowers.push({
+      id: `Main PA (${currentState.stageLayout === 'proscenium' ? (currentState.mainPASetup === 'stereo' ? 'L/R' : 'Mono') : currentState.stageLayout.toUpperCase()})`,
+      delayTime: 0, distanceMeters: 0, slantDistanceMeters: 0, splAtTarget: 0, headroomWarning: false, atmosphericLoss: {}, gainTrim: 0
+    });
+
+    if (currentState.frontFill?.enabled) {
+        const listenerDist = 3;
+        const mainDx = listenerDist;
+        const mainDy = currentState.paHeight - 1.7; 
+        const mainPath = Math.sqrt(mainDx*mainDx + mainDy*mainDy);
+        
+        const ffDx = listenerDist - 0.2;
+        const ffDy = Math.abs(1.5 - 1.7);
+        const ffPath = Math.sqrt(ffDx*ffDx + ffDy*ffDy);
+        
+        const delayMs = Math.max(0, ((mainPath - ffPath) / physics.speedOfSound) * 1000);
+        
+        const ffModel = Object.values(SPEAKER_MODELS).flat().find(m => currentState.frontFill.model.includes(m.name));
+        const predictedSpl = (ffModel?.spl || 130) - (20 * Math.log10(listenerDist));
+
+        resultsTowers.push({
+            id: 'Frontfill Zone',
+            delayTime: delayMs + (currentState.precedenceMs || 0), 
+            distanceMeters: listenerDist,
+            slantDistanceMeters: ffPath,
+            splAtTarget: predictedSpl,
+            headroomWarning: false,
+            atmosphericLoss: {}, 
+            gainTrim: 0
+        });
+    }
+
+    if (currentState.outFill?.enabled) {
+        resultsTowers.push({
+            id: 'Outfills (L/R)',
+            delayTime: 0.5 + (currentState.precedenceMs || 0),
+            distanceMeters: 10,
+            slantDistanceMeters: 12,
+            splAtTarget: mainMaxSPL - 3,
+            headroomWarning: false,
+            atmosphericLoss: calculateAtmosphericLoss(12, physics.tempK, currentState.humidity, physics.pressure),
+            gainTrim: -3 
+        });
+    }
+
+    const towerMultiplier = getLayoutMultiplier(currentState.stageLayout);
+
+    currentState.towers.forEach(t => {
+      const horizontalDistM = t.distanceUnit === 'ft' ? t.distance * 0.3048 : t.distance;
+      const heightM = t.height || 0;
+      
+      const slantDistM = Math.sqrt(Math.pow(horizontalDistM, 2) + Math.pow(heightM, 2));
+      const baseDelay = (slantDistM / physics.speedOfSound) * 1000;
+      const delayTime = baseDelay + currentState.precedenceMs;
+
+      const refDist = 1; 
+      const splDrop = 20 * Math.log10(slantDistM / refDist);
+      const towerModel = Object.values(SPEAKER_MODELS).flat().find(m => t.model.includes(m.name));
+      const maxOutput = (towerModel?.spl || 130) + (20 * Math.log10(t.boxCount)); 
+      const predictedSplAtTarget = maxOutput - splDrop; 
+      
+      const effectiveCount = t.count * towerMultiplier;
+
+      const towerWeight = (towerModel?.weight || 30) * t.boxCount * effectiveCount;
+      rawBoxWeight += towerWeight;
+      totalBoxes += (t.boxCount * effectiveCount);
+      
+      const gainTrim = calculateGainShading(mainMaxSPL, maxOutput, slantDistM);
+      const loss = calculateAtmosphericLoss(slantDistM, physics.tempK, currentState.humidity, physics.pressure);
+
+      resultsTowers.push({
+        id: t.id, delayTime: delayTime, distanceMeters: horizontalDistM, slantDistanceMeters: slantDistM, splAtTarget: predictedSplAtTarget, headroomWarning: predictedSplAtTarget < currentState.targetSPL, atmosphericLoss: loss, gainTrim
+      });
+    });
+    const acousticAnalysis = calculateAcousticAnalysis(currentState, physics.speedOfSound, currentState.paBoxCount, paModelData, subModelData);
+    const logistics = generateLogisticsReport(currentState, currentState.towers, rawBoxWeight, totalBoxes, mainSingleArrayWeight);
+    const driftAnalysis = calculateTemporalDrift(physics, currentState, currentState.towers);
+
+    return { 
+        soundSpeed: physics.speedOfSound, 
+        localTemp: physics.localTemp, 
+        subAlignmentDelay, 
+        subPolarityInvert, 
+        towers: resultsTowers, 
+        acousticAnalysis, 
+        logistics, 
+        driftAnalysis 
+    };
+};

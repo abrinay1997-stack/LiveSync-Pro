@@ -1,195 +1,37 @@
-import React, { useState, useCallback, useEffect, useRef } from 'react';
-import { Activity, Plus, Trash2, Box, Settings, Ruler, AlertTriangle, ChevronDown, ArrowLeft, Calculator, Waves, AudioWaveform, Zap, HelpCircle, LogOut, Speaker, ShieldCheck, CheckSquare, Network, Cuboid, FileDown, ClipboardCopy, CheckCircle2, PenTool, Home, Users, Menu, X, Sliders, Cpu, Cable, LayoutTemplate, Grid, ScanLine, Mic2, Monitor, Lock, RefreshCw, Mail, Cloud, Database } from 'lucide-react';
-import { AppState, Tab, DelayTower, CalculationResult, Project, MonitorConfig } from './types';
-import { SPEAKER_MODELS, ACCESS_DB, MONITOR_MODELS } from './constants';
+
+import React, { useState, useCallback, useEffect } from 'react';
+import { Activity, Plus, Trash2, Box, Settings, Ruler, ArrowLeft, Calculator, Waves, AudioWaveform, Zap, HelpCircle, LogOut, Speaker, ShieldCheck, CheckSquare, Network, Cuboid, FileDown, ClipboardCopy, CheckCircle2, PenTool, Home, Users, Menu, X, Sliders, Cpu, Cable, LayoutTemplate, Grid, ScanLine, Mic2, Lock, RefreshCw, Mail, Cloud, Database } from 'lucide-react';
+import { AppState, Tab, DelayTower, CalculationResult, MonitorConfig } from './types';
+import { SPEAKER_MODELS, MONITOR_MODELS } from './constants';
 import { EnvironmentalControls } from './components/EnvironmentalControls';
 import { ResultsVisualizer } from './components/ResultsVisualizer';
 import { Visualizer3D } from './components/Visualizer3D';
-import { calculatePhysics, calculateAtmosphericLoss, calculateAcousticAnalysis, generateLogisticsReport, calculateTemporalDrift, calculateGainShading, calculateSubPolarity, getLayoutMultiplier } from './utils/physics';
+import { generateSystemReportPDF } from './utils/pdfGenerator';
+import { generateSystemDXF } from './utils/dxfGenerator';
+import { runSystemSimulation } from './utils/systemEngine';
 import { HelpModal, HelpTrigger, HelpTopicKey } from './components/HelpSystem';
 import { AccessGate } from './components/AccessGate';
 import { DirectoryView } from './components/DirectoryView';
 import { ProjectHub } from './components/ProjectHub';
 import { LandingPage } from './components/LandingPage';
-import jsPDF from 'jspdf';
-import autoTable from 'jspdf-autotable';
-import { supabase } from './lib/supabaseClient';
-
-const DEFAULT_STATE: AppState = {
-  temperature: 20,
-  showtimeTemperature: 20, 
-  humidity: 50,
-  altitude: 0,
-  altitudeUnit: 'm',
-  tempAtAltitude: false,
-  windSpeed: 0,
-  windDirection: 0,
-  venueType: 'outdoor',
-  stageLayout: 'proscenium', 
-  groundType: 'grass',
-  roomDimensions: { length: 30, width: 20, height: 10, wallMaterial: 'concrete', ceilingMaterial: 'metal', floorMaterial: 'concrete' },
-  
-  mainPASetup: 'stereo',
-  paModel: 'L-Acoustics K2',
-  paHeight: 6,
-  stageWidth: 12,
-  paBoxCount: 12,
-  speakerCableGauge: 10, 
-  cableLengthMeters: 20, 
-  subModel: 'L-Acoustics KS28', 
-  subBoxCount: 12,
-  subArrayMode: 'omni', 
-  subDistance: 0,
-  crossoverFreq: 80,
-  crossoverFilterType: 'LR24',
-  splayAngles: "", 
-  
-  // FILLS
-  frontFill: { enabled: false, model: 'L-Acoustics Kara II', count: 6, spacing: 2 },
-  outFill: { enabled: false, model: 'L-Acoustics Kara II', count: 8 },
-
-  // MONITORS (NEW)
-  monitorConfig: {
-      wedges: { enabled: false, model: 'L-Acoustics X15 HiQ', count: 8, mixes: 8 },
-      sidefills: { enabled: false, model: 'L-Acoustics Kara II (Side)', count: 6 },
-      iems: { enabled: false, count: 4, type: 'stereo' }
-  },
-
-  targetSPL: 105,
-  targetDistance: 30,
-  fohDistance: 40,
-  precedenceMs: 15, 
-  
-  riggingCapPerPoint: 1000,
-  riggingPointsPerArray: 2,
-  powerVoltage: 220,
-  powerPhase: 'three',
-  powerGroundCheck: false,
-  ampTopology: 'modern_pfc',
-  networkConfig: { protocol: 'dante', sampleRate: 48000, bitDepth: 24, channelCount: 64, redundancy: true },
-  
-  fohConfig: {
-      consoleModel: 'DiGiCo Quantum 338',
-      consoleQuantity: 1,
-      consoleMode: 'Main Only',
-      driveProcessor: 'Lake LM44',
-      snakeType: 'digital_fiber',
-      fohInfrastructure: 'Riser 4m x 3m (Techada)',
-      notes: ''
-  },
-
-  towers: [
-    { id: 'Delay 1', distance: 20, distanceUnit: 'm', height: 0, model: 'L-Acoustics Kara II', boxCount: 8, count: 2, width: 10 }
-  ]
-};
-
-const AccordionSection: React.FC<{
-  id: string;
-  title: string;
-  isOpen: boolean;
-  onToggle: () => void;
-  children: React.ReactNode;
-  icon?: React.ReactNode;
-  subTitle?: string;
-  onOpenHelp?: () => void;
-}> = ({ id, title, isOpen, onToggle, children, icon, subTitle, onOpenHelp }) => (
-  <div className={`group mb-6 transition-all duration-500 ease-out ${isOpen ? 'opacity-100' : 'opacity-90 hover:opacity-100'}`}>
-    <div 
-      className={`w-full relative overflow-hidden rounded-3xl border transition-all duration-500 ${
-        isOpen 
-          ? 'bg-slate-900/50 border-cyan-500/30 shadow-[0_0_40px_rgba(6,182,212,0.15)]' 
-          : 'bg-slate-950/40 border-white/5 hover:bg-slate-900/60 hover:border-white/20 hover:shadow-2xl'
-      } backdrop-blur-xl`}
-    >
-      <div className={`absolute left-0 top-0 bottom-0 w-1.5 transition-all duration-500 ${isOpen ? 'bg-cyan-500 shadow-[0_0_15px_#06b6d4]' : 'bg-transparent'}`} />
-      
-      <div className="px-5 md:px-6 py-5 flex items-center justify-between cursor-pointer" onClick={onToggle}>
-        <div className="flex items-center gap-4 md:gap-5 z-10 overflow-hidden">
-          <div className={`p-3 rounded-2xl transition-all duration-500 shrink-0 ${isOpen ? 'bg-cyan-500/20 text-cyan-300 shadow-[0_0_20px_rgba(6,182,212,0.2)]' : 'bg-white/5 text-slate-500 group-hover:text-slate-300'}`}>
-            {icon}
-          </div>
-          <div className="text-left min-w-0">
-            <h3 className={`text-base md:text-xl font-bold tracking-tight transition-colors duration-300 truncate ${isOpen ? 'text-white' : 'text-slate-400 group-hover:text-white'}`}>
-              {title}
-            </h3>
-            {subTitle && <p className="text-[9px] md:text-[10px] text-slate-500 font-medium tracking-widest uppercase mt-0.5 truncate">{subTitle}</p>}
-          </div>
-          {onOpenHelp && (
-             <button 
-               onClick={(e) => { e.stopPropagation(); onOpenHelp(); }}
-               className="ml-2 p-2 text-slate-500 hover:text-cyan-400 hover:bg-cyan-500/10 rounded-full transition-all shrink-0"
-               title="Ver Ayuda"
-             >
-                <HelpCircle size={18} />
-             </button>
-          )}
-        </div>
-        <div className={`transform transition-transform duration-500 shrink-0 ml-2 ${isOpen ? 'rotate-180 text-cyan-400 drop-shadow-[0_0_10px_rgba(6,182,212,0.5)]' : 'text-slate-600'}`}>
-          <ChevronDown size={20} />
-        </div>
-      </div>
-    </div>
-    
-    <div className={`grid transition-[grid-template-rows] duration-500 ease-[cubic-bezier(0.4,0,0.2,1)] ${isOpen ? 'grid-rows-[1fr] mt-4' : 'grid-rows-[0fr]'}`}>
-      <div className="overflow-hidden">
-        <div className="p-5 md:p-8 bg-slate-950/40 border border-white/10 rounded-3xl backdrop-blur-xl shadow-2xl">
-          {children}
-        </div>
-      </div>
-    </div>
-  </div>
-);
-
-const InputGroup = ({ label, icon, children, error }: { label: string, icon?: React.ReactNode, children?: React.ReactNode, error?: string }) => (
-  <div className="relative group">
-    <label className="flex items-center gap-2 text-[10px] uppercase tracking-widest font-bold text-slate-500 mb-2.5 group-focus-within:text-cyan-400 transition-colors duration-300">
-      {icon && <span className="text-slate-600 group-focus-within:text-cyan-500 transition-colors">{icon}</span>}
-      {label}
-    </label>
-    {children}
-    {error && <div className="absolute -bottom-6 left-0 text-[10px] text-red-400 flex items-center gap-1 bg-red-500/10 px-2 py-0.5 rounded-full border border-red-500/20"><AlertTriangle size={10}/> {error}</div>}
-  </div>
-);
-
-const StyledInput = (props: React.InputHTMLAttributes<HTMLInputElement>) => (
-  <input 
-    {...props}
-    className={`w-full bg-black/20 border border-white/10 text-slate-200 text-base md:text-sm rounded-xl px-4 py-3.5 outline-none transition-all duration-300 
-      focus:bg-slate-900/60 focus:border-cyan-500/50 focus:shadow-[0_0_20px_rgba(6,182,212,0.1)] 
-      placeholder:text-slate-700 hover:border-white/20 hover:bg-black/30 ${props.className}`}
-  />
-);
-
-const StyledSelect = (props: React.SelectHTMLAttributes<HTMLSelectElement>) => (
-  <div className="relative">
-    <select 
-      {...props}
-      className={`w-full appearance-none bg-black/20 border border-white/10 text-slate-200 text-base md:text-sm rounded-xl px-4 py-3.5 outline-none transition-all duration-300 
-        focus:bg-slate-900/60 focus:border-cyan-500/50 focus:shadow-[0_0_20px_rgba(6,182,212,0.1)] 
-        hover:border-white/20 hover:bg-black/30 cursor-pointer ${props.className}`}
-    >
-      {props.children}
-    </select>
-    <div className="absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none text-slate-500">
-      <ChevronDown size={16} />
-    </div>
-  </div>
-);
+import { useProjectManager } from './hooks/useProjectManager';
+import { AccordionSection, InputGroup, StyledInput, StyledSelect } from './components/UILib';
 
 // --- Main Application ---
 
 const App: React.FC = () => {
-  // Auth State: 'landing' -> 'login' -> 'checking' -> 'locked' | 'app'
-  const [viewMode, setViewMode] = useState<'landing' | 'login' | 'checking' | 'locked' | 'app'>('landing');
-  const [currentUser, setCurrentUser] = useState<any>(null);
-  
-  // Projects Data
-  const [projects, setProjects] = useState<Project[]>([]);
-  const [isLoadingProjects, setIsLoadingProjects] = useState(false);
-
-  const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
-  const activeProject = projects.find(p => p.id === activeProjectId);
-  const state = activeProject ? activeProject.data : DEFAULT_STATE;
+  // Use Custom Hook for all Logic
+  const { 
+      projects, 
+      activeProject, 
+      activeProjectId, 
+      state, 
+      currentUser, 
+      viewMode, 
+      isLoadingProjects,
+      actions,
+      setViewMode 
+  } = useProjectManager();
 
   const [activeTab, setActiveTab] = useState<Tab>(Tab.BASIC);
   const [result, setResult] = useState<CalculationResult | null>(null);
@@ -203,343 +45,34 @@ const App: React.FC = () => {
   const [helpOpen, setHelpOpen] = useState(false);
   const [activeHelpTopic, setActiveHelpTopic] = useState<HelpTopicKey | null>(null);
 
-  // Debounce Ref for Autosave
-  const saveTimeoutRef = useRef<NodeJS.Timeout | null>(null);
-
-  // --- CLOUD SYNC FUNCTIONS ---
-
-  const fetchCloudProjects = async (userId: string) => {
-      // Don't set loading true here if called from manual sync (it handles it)
-      // This is for background or init fetch
-      try {
-          const { data, error } = await supabase
-              .from('projects')
-              .select('*')
-              .order('updated_at', { ascending: false });
-          
-          if (error) throw error;
-
-          if (data) {
-              const mappedProjects: Project[] = data.map(p => ({
-                  id: p.id,
-                  name: p.name,
-                  client: p.data._meta_client || '', // Trick to store client inside JSONB
-                  createdAt: new Date(p.created_at).getTime(),
-                  lastModified: new Date(p.updated_at).getTime(),
-                  data: p.data
-              }));
-              setProjects(mappedProjects);
-          }
-      } catch (err) {
-          console.error("Error fetching cloud projects:", err);
-      }
-  };
-
-  const handleManualSync = async () => {
-      if (!currentUser) return;
-      setIsLoadingProjects(true);
-      
-      // 1. Push all current local projects to cloud (Fixes the "Bad Key" data loss issue)
-      try {
-          // We map promises to catch individual errors
-          const pushPromises = projects.map(async (p) => {
-              const payloadData = { ...p.data, _meta_client: p.client };
-              
-              const { error } = await supabase.from('projects').upsert({
-                  id: p.id,
-                  user_id: currentUser.id,
-                  name: p.name,
-                  data: payloadData,
-                  updated_at: new Date(p.lastModified).toISOString()
-              });
-
-              if (error) throw error;
-              return true;
-          });
-
-          // Wait for all pushes. If any fail, the catch block triggers.
-          await Promise.all(pushPromises);
-
-          // 2. ONLY if Push succeeds, Fetch latest from cloud
-          await fetchCloudProjects(currentUser.id);
-          
-      } catch (err: any) {
-          console.error("Manual Sync Failed:", err);
-          let msg = "Error al sincronizar con la nube.";
-          
-          // Helper for RLS errors
-          if (err.message && err.message.includes('policy')) {
-              msg = "Error de Permisos (RLS). \nPor favor verifica que la tabla 'projects' tenga la política 'ALL' habilitada en Supabase.";
-          } else if (err.code === '42501') {
-              msg = "Permiso Denegado (RLS). \nLa base de datos rechazó la escritura. Revisa las Policies en Supabase.";
-          } else if (err.code === '23503') {
-              msg = "Error de Usuario (Foreign Key). \nEl ID de usuario no coincide en la base de datos.";
-          }
-
-          alert(msg);
-          // CRITICAL: Do NOT fetch cloud projects here, to preserve local data
-      } finally {
-          setIsLoadingProjects(false);
-      }
-  };
-
-  const saveProjectToCloud = async (project: Project, userId: string) => {
-      // Inject client into data payload to persist it
-      const payloadData = { ...project.data, _meta_client: project.client };
-      
-      const { error } = await supabase
-          .from('projects')
-          .upsert({
-              id: project.id,
-              user_id: userId,
-              name: project.name,
-              data: payloadData,
-              updated_at: new Date().toISOString()
-          });
-      
-      if (error) console.error("Cloud Auto-Save Error:", error);
-  };
-
-  // --- AUTH & INITIALIZATION ---
-
-  const checkSubscription = async (userId: string, email: string) => {
-      setViewMode('checking');
-      try {
-          let { data: profile, error } = await supabase
-              .from('profiles')
-              .select('*')
-              .eq('id', userId)
-              .single();
-
-          if (!profile) {
-              const { data: newProfile, error: insertError } = await supabase
-                  .from('profiles')
-                  .insert([{ id: userId, email: email, subscription_status: 'expired' }])
-                  .select().single();
-              if (insertError) throw insertError;
-              profile = newProfile;
-          }
-
-          if (profile.subscription_status === 'active' || profile.subscription_status === 'partner') {
-              setCurrentUser({ ...currentUser, ...profile });
-              setViewMode('app');
-              fetchCloudProjects(userId); // Fetch Cloud Data
-          } else {
-              setCurrentUser({ ...currentUser, ...profile });
-              setViewMode('locked');
-          }
-
-      } catch (err) {
-          console.error("Profile check failed:", err);
-          setViewMode('locked'); 
-      }
-  };
-
-  // Load Local Projects (Legacy Support)
-  const loadLocalProjects = () => {
-      const saved = localStorage.getItem('livesync_projects');
-      if (saved) {
-          try { setProjects(JSON.parse(saved)); } catch(e) {}
-      }
-  };
-
-  useEffect(() => {
-    // 1. Legacy PIN Check
-    const token = localStorage.getItem('livesync_auth_token');
-    if (token) {
-        const expiryDateStr = ACCESS_DB[token];
-        const expiryDate = expiryDateStr ? new Date(expiryDateStr) : null;
-        const today = new Date(); today.setHours(0,0,0,0);
-        
-        if (expiryDate && today <= expiryDate) {
-            setViewMode('app');
-            loadLocalProjects(); // Load Local for PIN users
-            return;
-        } else {
-            localStorage.removeItem('livesync_auth_token');
-        }
-    }
-
-    // 2. Supabase Session Check
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      if (session) {
-        checkSubscription(session.user.id, session.user.email || '');
-      } else {
-        if (!token) setViewMode('landing');
-      }
-    });
-
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (session) {
-        checkSubscription(session.user.id, session.user.email || '');
-      } else if (!localStorage.getItem('livesync_auth_token')) {
-        setViewMode('landing');
-      }
-    });
-
-    return () => subscription.unsubscribe();
-  }, []);
-
-  // Sync LocalStorage (Only if NO cloud user)
-  useEffect(() => {
-    if (!currentUser) {
-        localStorage.setItem('livesync_projects', JSON.stringify(projects));
-    }
-  }, [projects, currentUser]);
-
-  // --- PROJECT ACTIONS ---
-
-  const openHelp = (topic: HelpTopicKey) => {
-    setActiveHelpTopic(topic);
-    setHelpOpen(true);
-  };
-
-  const handleLoginSuccess = (pinUsed: string) => {
-    localStorage.setItem('livesync_auth_token', pinUsed);
-    loadLocalProjects();
-    setViewMode('app');
-  };
-
-  const handleLogout = async () => {
-    localStorage.removeItem('livesync_auth_token');
-    await supabase.auth.signOut();
-    setCurrentUser(null);
-    setActiveProjectId(null);
-    setResult(null);
-    setView('input');
-    setViewMode('landing');
-  };
-
-  const handleCreateProject = async (name: string, client: string) => {
-      const newProject: Project = {
-          id: crypto.randomUUID(),
-          name,
-          client,
-          createdAt: Date.now(),
-          lastModified: Date.now(),
-          data: DEFAULT_STATE
-      };
-
-      setProjects(prev => [newProject, ...prev]);
-      setActiveProjectId(newProject.id);
-
-      if (currentUser) {
-          // Cloud Create
-          const payloadData = { ...newProject.data, _meta_client: client };
-          const { error } = await supabase.from('projects').insert({
-              id: newProject.id,
-              user_id: currentUser.id,
-              name: newProject.name,
-              data: payloadData
-          });
-          
-          if (error) {
-              console.error("Cloud Create Error", error);
-              alert("Error al guardar en la nube: " + (error.message || "Error desconocido"));
-          }
-      }
-  };
-
-  const handleDeleteProject = async (id: string) => {
-      setProjects(prev => prev.filter(p => p.id !== id));
-      if (activeProjectId === id) setActiveProjectId(null);
-
-      if (currentUser) {
-          // Cloud Delete
-          await supabase.from('projects').delete().eq('id', id);
-      }
-  };
-
-  const handleDuplicateProject = async (project: Project) => {
-      const newId = crypto.randomUUID();
-      const newProject: Project = {
-          ...project,
-          id: newId,
-          name: `${project.name} (Copia)`,
-          createdAt: Date.now(),
-          lastModified: Date.now()
-      };
-      setProjects(prev => [newProject, ...prev]);
-
-      if (currentUser) {
-          const payloadData = { ...newProject.data, _meta_client: newProject.client };
-          await supabase.from('projects').insert({
-              id: newId,
-              user_id: currentUser.id,
-              name: newProject.name,
-              data: payloadData
-          });
-      }
-  };
-
-  const handleRenameProject = async (id: string, newName: string) => {
-       setProjects(prev => prev.map(p => p.id === id ? { ...p, name: newName, lastModified: Date.now() } : p));
-       if (currentUser) {
-           await supabase.from('projects').update({ name: newName, updated_at: new Date().toISOString() }).eq('id', id);
-       }
-  };
+  // --- UI Helpers ---
 
   const handleOpenProject = (id: string) => {
-      setActiveProjectId(id);
+      actions.openProject(id);
       setView('input');
       setResult(null);
       window.scrollTo(0, 0);
   };
 
   const handleBackToHub = () => {
-      setActiveProjectId(null);
+      actions.closeProject();
       setResult(null);
   };
 
-  // --- STATE UPDATE & AUTOSAVE ---
+  const handleLogout = () => {
+      actions.logout();
+      setResult(null);
+      setView('input');
+  };
 
-  const updateState = (updates: Partial<AppState>) => {
-    if (!activeProjectId) return;
-    
-    setProjects(prev => prev.map(p => {
-        if (p.id === activeProjectId) {
-            const updatedProject = {
-                ...p,
-                lastModified: Date.now(),
-                data: { ...p.data, ...updates }
-            };
-            
-            // Cloud Auto-Save (Debounced)
-            if (currentUser) {
-                if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current);
-                saveTimeoutRef.current = setTimeout(() => {
-                    saveProjectToCloud(updatedProject, currentUser.id);
-                }, 1500); // 1.5s delay to batch edits
-            }
-            
-            return updatedProject;
-        }
-        return p;
-    }));
-  };
-  
-  const updateRoom = (updates: Partial<AppState['roomDimensions']>) => {
-      updateState({ roomDimensions: { ...state.roomDimensions!, ...updates } });
-  };
-  const updateNetwork = (updates: Partial<AppState['networkConfig']>) => {
-      updateState({ networkConfig: { ...state.networkConfig!, ...updates } });
-  };
-  const updateFoh = (updates: Partial<AppState['fohConfig']>) => {
-      updateState({ fohConfig: { ...state.fohConfig!, ...updates } });
-  };
-  const updateFrontFill = (updates: Partial<AppState['frontFill']>) => {
-      updateState({ frontFill: { ...state.frontFill!, ...updates } });
-  };
-  const updateOutFill = (updates: Partial<AppState['outFill']>) => {
-      updateState({ outFill: { ...state.outFill!, ...updates } });
-  };
-  const updateMonitors = (updates: Partial<MonitorConfig>) => {
-      updateState({ monitorConfig: { ...state.monitorConfig, ...updates } });
+  const openHelp = (topic: HelpTopicKey) => {
+    setActiveHelpTopic(topic);
+    setHelpOpen(true);
   };
 
   const resetConfig = () => {
       if(confirm("¿Estás seguro de reiniciar la configuración de ESTE proyecto a los valores por defecto?")) {
-          updateState(DEFAULT_STATE);
+          actions.resetProject();
       }
   }
 
@@ -552,6 +85,15 @@ const App: React.FC = () => {
     });
   };
 
+  // State update wrappers
+  const updateRoom = (updates: Partial<AppState['roomDimensions']>) => actions.updateProjectData({ roomDimensions: { ...state.roomDimensions!, ...updates } });
+  const updateNetwork = (updates: Partial<AppState['networkConfig']>) => actions.updateProjectData({ networkConfig: { ...state.networkConfig!, ...updates } });
+  const updateFoh = (updates: Partial<AppState['fohConfig']>) => actions.updateProjectData({ fohConfig: { ...state.fohConfig!, ...updates } });
+  const updateFrontFill = (updates: Partial<AppState['frontFill']>) => actions.updateProjectData({ frontFill: { ...state.frontFill!, ...updates } });
+  const updateOutFill = (updates: Partial<AppState['outFill']>) => actions.updateProjectData({ outFill: { ...state.outFill!, ...updates } });
+  const updateMonitors = (updates: Partial<MonitorConfig>) => actions.updateProjectData({ monitorConfig: { ...state.monitorConfig, ...updates } });
+
+  // Specialized State Updaters
   const splayCount = state.splayAngles ? state.splayAngles.split(',').filter(s => s.trim() !== '').length : 0;
   const splayMismatch = state.splayAngles !== "" && splayCount !== (state.paBoxCount - 1) && splayCount !== state.paBoxCount;
 
@@ -570,16 +112,16 @@ const App: React.FC = () => {
          else angles.push(8);
        }
     }
-    updateState({ splayAngles: angles.join(', ') });
+    actions.updateProjectData({ splayAngles: angles.join(', ') });
   };
 
   const applyTargetPreset = (type: 'corp' | 'concert' | 'festival') => {
       if (type === 'corp') {
-          updateState({ targetSPL: 95, fohDistance: 25, precedenceMs: 5 });
+          actions.updateProjectData({ targetSPL: 95, fohDistance: 25, precedenceMs: 5 });
       } else if (type === 'concert') {
-          updateState({ targetSPL: 102, fohDistance: 35, precedenceMs: 12 });
+          actions.updateProjectData({ targetSPL: 102, fohDistance: 35, precedenceMs: 12 });
       } else if (type === 'festival') {
-          updateState({ targetSPL: 105, fohDistance: 50, precedenceMs: 15 });
+          actions.updateProjectData({ targetSPL: 105, fohDistance: 50, precedenceMs: 15 });
       }
   };
 
@@ -598,151 +140,28 @@ const App: React.FC = () => {
           width: 8
         }
     ];
-    updateState({ towers: newTowers });
+    actions.updateProjectData({ towers: newTowers });
   };
 
   const removeTower = (index: number) => {
-    updateState({ towers: state.towers.filter((_, i) => i !== index) });
+    actions.updateProjectData({ towers: state.towers.filter((_, i) => i !== index) });
   };
 
   const updateTower = (index: number, updates: Partial<DelayTower>) => {
       const newTowers = [...state.towers];
       newTowers[index] = { ...newTowers[index], ...updates };
-      updateState({ towers: newTowers });
+      actions.updateProjectData({ towers: newTowers });
   };
 
+  // --- CALCULATION ENGINE ---
   const calculate = useCallback(() => {
     if (!activeProject) return; 
-    const currentState = activeProject.data;
-
-    const altM = currentState.altitudeUnit === 'ft' ? currentState.altitude * 0.3048 : currentState.altitude;
-    const physics = calculatePhysics(currentState.temperature, currentState.humidity, altM, currentState.windSpeed, currentState.windDirection);
-    const resultsTowers: CalculationResult['towers'] = [];
-    let rawBoxWeight = 0;
-    let totalBoxes = 0;
-
-    const paModelData = Object.values(SPEAKER_MODELS).flat().find(m => currentState.paModel.includes(m.name)) || { name: "Unknown", category: 'top', type: "point_source_single", spl: 140, weight: 50, verticalDispersion: 10 };
-    const subModelData = Object.values(SPEAKER_MODELS).flat().find(m => currentState.subModel.includes(m.name)) || { name: "Unknown", category: 'sub', type: "subwoofer", spl: 135, weight: 60, verticalDispersion: 0 };
-
-    let mainArraysCount = 1;
-    if (currentState.stageLayout === 'proscenium') {
-        mainArraysCount = currentState.mainPASetup === 'stereo' ? 2 : 1;
-    } else {
-        mainArraysCount = getLayoutMultiplier(currentState.stageLayout);
-    }
     
-    const mainSingleArrayWeight = (paModelData.weight * currentState.paBoxCount);
-    const mainTotalWeight = mainSingleArrayWeight * mainArraysCount;
-    rawBoxWeight += mainTotalWeight;
-    totalBoxes += (currentState.paBoxCount * mainArraysCount);
+    // The "Brain" is now decoupled from the UI layer.
+    // We simply ask the engine to process the current state.
+    const calculatedResults = runSystemSimulation(activeProject.data);
 
-    const subWeight = (subModelData.weight * currentState.subBoxCount);
-    rawBoxWeight += subWeight;
-    totalBoxes += currentState.subBoxCount;
-
-    const physicalDelay = currentState.subDistance > 0 ? (currentState.subDistance / physics.speedOfSound) * 1000 : 0;
-    const subAlignmentDelay = physicalDelay;
-    
-    const subPolarityInvert = calculateSubPolarity(currentState.subDistance, currentState.crossoverFreq, physics.speedOfSound);
-
-    const mainMaxSPL = paModelData.spl + (20 * Math.log10(currentState.paBoxCount));
-
-    resultsTowers.push({
-      id: `Main PA (${currentState.stageLayout === 'proscenium' ? (currentState.mainPASetup === 'stereo' ? 'L/R' : 'Mono') : currentState.stageLayout.toUpperCase()})`,
-      delayTime: 0, distanceMeters: 0, slantDistanceMeters: 0, splAtTarget: 0, headroomWarning: false, atmosphericLoss: {}, gainTrim: 0
-    });
-
-    // --- ADDED: Frontfill Alignment ---
-    if (currentState.frontFill?.enabled) {
-        // Calculate delay for listener at 3m from stage (typical frontfill zone)
-        const listenerDist = 3;
-        // Main PA Path: Hypotenuse from trim height to 3m
-        const mainDx = listenerDist;
-        const mainDy = currentState.paHeight - 1.7; // Ear height
-        const mainPath = Math.sqrt(mainDx*mainDx + mainDy*mainDy);
-        
-        // Frontfill Path: From stage lip (approx 1.5m height, 0.2m depth)
-        const ffDx = listenerDist - 0.2;
-        const ffDy = Math.abs(1.5 - 1.7);
-        const ffPath = Math.sqrt(ffDx*ffDx + ffDy*ffDy);
-        
-        const delayMs = Math.max(0, ((mainPath - ffPath) / physics.speedOfSound) * 1000);
-        
-        // Approx SPL calculation
-        const ffModel = Object.values(SPEAKER_MODELS).flat().find(m => currentState.frontFill.model.includes(m.name));
-        const predictedSpl = (ffModel?.spl || 130) - (20 * Math.log10(listenerDist));
-
-        resultsTowers.push({
-            id: 'Frontfill Zone',
-            delayTime: delayMs + (currentState.precedenceMs || 0), // Apply Haas for localization to Main
-            distanceMeters: listenerDist,
-            slantDistanceMeters: ffPath,
-            splAtTarget: predictedSpl,
-            headroomWarning: false,
-            atmosphericLoss: {}, // Minimal loss at 3m
-            gainTrim: 0
-        });
-    }
-
-    // --- ADDED: Outfill Alignment ---
-    if (currentState.outFill?.enabled) {
-        // Outfills usually hang slightly outside/behind main PA, angled out 45 deg
-        // Simplified alignment check (usually 0 or small delay relative to Main)
-        resultsTowers.push({
-            id: 'Outfills (L/R)',
-            delayTime: 0.5 + (currentState.precedenceMs || 0),
-            distanceMeters: 10,
-            slantDistanceMeters: 12,
-            splAtTarget: mainMaxSPL - 3,
-            headroomWarning: false,
-            atmosphericLoss: calculateAtmosphericLoss(12, physics.tempK, currentState.humidity, physics.pressure),
-            gainTrim: -3 // Usually shaded down relative to main
-        });
-    }
-
-    const towerMultiplier = getLayoutMultiplier(currentState.stageLayout);
-
-    currentState.towers.forEach(t => {
-      const horizontalDistM = t.distanceUnit === 'ft' ? t.distance * 0.3048 : t.distance;
-      const heightM = t.height || 0;
-      
-      const slantDistM = Math.sqrt(Math.pow(horizontalDistM, 2) + Math.pow(heightM, 2));
-      const baseDelay = (slantDistM / physics.speedOfSound) * 1000;
-      const delayTime = baseDelay + currentState.precedenceMs;
-
-      const refDist = 1; 
-      const splDrop = 20 * Math.log10(slantDistM / refDist);
-      const towerModel = Object.values(SPEAKER_MODELS).flat().find(m => t.model.includes(m.name));
-      const maxOutput = (towerModel?.spl || 130) + (20 * Math.log10(t.boxCount)); 
-      const predictedSplAtTarget = maxOutput - splDrop; 
-      
-      const effectiveCount = t.count * towerMultiplier;
-
-      const towerWeight = (towerModel?.weight || 30) * t.boxCount * effectiveCount;
-      rawBoxWeight += towerWeight;
-      totalBoxes += (t.boxCount * effectiveCount);
-      
-      const gainTrim = calculateGainShading(mainMaxSPL, maxOutput, slantDistM);
-      const loss = calculateAtmosphericLoss(slantDistM, physics.tempK, currentState.humidity, physics.pressure);
-
-      resultsTowers.push({
-        id: t.id, delayTime: delayTime, distanceMeters: horizontalDistM, slantDistanceMeters: slantDistM, splAtTarget: predictedSplAtTarget, headroomWarning: predictedSplAtTarget < currentState.targetSPL, atmosphericLoss: loss, gainTrim
-      });
-    });
-    const acousticAnalysis = calculateAcousticAnalysis(currentState, physics.speedOfSound, currentState.paBoxCount, paModelData, subModelData);
-    const logistics = generateLogisticsReport(currentState, currentState.towers, rawBoxWeight, totalBoxes, mainSingleArrayWeight);
-    const driftAnalysis = calculateTemporalDrift(physics, currentState, currentState.towers);
-
-    setResult({ 
-        soundSpeed: physics.speedOfSound, 
-        localTemp: physics.localTemp, 
-        subAlignmentDelay, 
-        subPolarityInvert, 
-        towers: resultsTowers, 
-        acousticAnalysis, 
-        logistics, 
-        driftAnalysis 
-    });
+    setResult(calculatedResults);
     setView('results');
     setShow3D(false); 
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -776,294 +195,18 @@ const App: React.FC = () => {
     if (!result || !activeProject) return;
     setGeneratingPdf(true);
     try {
-        const doc = new jsPDF();
-        const { logistics, acousticAnalysis, driftAnalysis } = result;
-
-        doc.setFillColor(8, 1, 18); 
-        doc.rect(0, 0, 210, 25, 'F');
-        doc.setTextColor(6, 182, 212); 
-        doc.setFontSize(18); 
-        doc.text("LIVESYNC PRO | SYSTEM REPORT", 14, 16);
-        doc.setTextColor(255, 255, 255); 
-        doc.setFontSize(10); 
-        doc.text(`Proyecto: ${activeProject.name}`, 14, 22);
-        doc.text(`Fecha: ${new Date().toLocaleDateString()}`, 150, 16);
-        doc.setFontSize(8);
-        doc.setTextColor(200, 200, 200);
-        doc.text(`Recinto: ${state.venueType.toUpperCase()} | Capacidad Est: ~${acousticAnalysis.estimatedCapacity} pax`, 14, 30);
-
-        const allWarnings = [
-             ...acousticAnalysis.structuralWarnings,
-             ...(logistics.riggingAnalysis.safetyStatus === 'critical' ? [`RIGGING CRÍTICO: Peso (${logistics.riggingAnalysis.weightPerMainArray}kg) excede límites de seguridad.`] : []),
-             ...(logistics.electricalAnalysis.status === 'critical' ? [`ELÉCTRICO CRÍTICO: ${logistics.electricalAnalysis.advice}`] : []),
-             ...(!logistics.powerAnalysis.phaseBalanced ? [`DESBALANCE DE FASE: Neutro con ${logistics.powerAnalysis.phaseLoad.neutral}A.`] : []),
-             ...(logistics.powerAnalysis.groundWarning ? [`PELIGRO: Sistema sin tierra física verificada.`] : []),
-             ...(logistics.networkAnalysis.linkStatus === 'Critical' ? [`RED SATURADA: Ancho de banda > 900Mbps.`] : []),
-             ...(logistics.fohValidation.status === 'critical' || logistics.fohValidation.status === 'warning' ? logistics.fohValidation.messages : [])
-        ];
-
-        let startY = 35;
-        if (allWarnings.length > 0) {
-            autoTable(doc, {
-                startY: 35,
-                head: [['INFORME DE SEGURIDAD Y ALERTAS']],
-                body: allWarnings.map(w => [`• ${w}`]),
-                headStyles: { fillColor: [220, 38, 38], textColor: 255, fontStyle: 'bold' },
-                bodyStyles: { textColor: [220, 38, 38] },
-                theme: 'grid'
-            });
-            startY = (doc as any).lastAutoTable.finalY + 10;
-        }
-
-        const sysOverview = [
-            ['Modelo PA', state.paModel],
-            ['Cantidad', `${state.paBoxCount} cajas por lado (${state.mainPASetup.toUpperCase()})`],
-            ['Layout', state.stageLayout.toUpperCase()],
-            ['Altura PA', `${state.paHeight}m`],
-            ['Splay Angles', state.splayAngles || '0° (Linear)'],
-            ['Target SPL', `${state.targetSPL}dB (Headroom: ${acousticAnalysis.systemHeadroom.toFixed(1)}dB)`]
-        ];
-
-        if (state.frontFill?.enabled) sysOverview.push(['Frontfills', `${state.frontFill.count}x ${state.frontFill.model} (Sp: ${state.frontFill.spacing}m)`]);
-        if (state.outFill?.enabled) sysOverview.push(['Outfills', `${state.outFill.count * 2}x ${state.outFill.model} (L+R)`]);
-
-        autoTable(doc, { 
-            startY: startY, 
-            head: [['SISTEMA PRINCIPAL', 'CONFIGURACIÓN']], 
-            body: sysOverview, 
-            theme: 'grid', 
-            headStyles: { fillColor: [6, 182, 212] } 
-        });
-        
-        let currentY = (doc as any).lastAutoTable.finalY + 10;
-
-        doc.setFontSize(12);
-        doc.setTextColor(0, 0, 0);
-        doc.text("DISEÑO DE SUBGRAVES & TOPOLOGÍA", 14, currentY);
-        currentY += 5;
-
-        const canvas = document.getElementById('sub-polar-canvas') as HTMLCanvasElement;
-        const imgData = canvas ? canvas.toDataURL('image/png') : null;
-        
-        autoTable(doc, {
-            startY: currentY,
-            head: [['PARÁMETRO', 'VALOR', 'DESCRIPCIÓN']],
-            body: [
-                ['Modelo', state.subModel, `${state.subBoxCount} Unidades`],
-                ['Topología / Modo Array', state.subArrayMode.toUpperCase(), acousticAnalysis.subArrayStats?.description || 'Estándar'],
-                ['SPL Máximo', `${acousticAnalysis.maxSubSPL.toFixed(0)} dB`, 'Teórico Half-Space'],
-                ['Power Alley', `${acousticAnalysis.powerAlleySPL.toFixed(0)} dB`, 'Suma en eje central'],
-                ['Rechazo Trasero', `${acousticAnalysis.subArrayStats?.rearRejectionDB || 0} dB`, 'Atenuación en escenario'],
-                ['DSP Phase Shift', `${acousticAnalysis.phaseShiftAtXover}°`, `Filtro: ${state.crossoverFilterType}`],
-                ['Sub Time Align', result.subAlignmentDelay > 0 ? `${result.subAlignmentDelay.toFixed(2)} ms` : '0.00 ms', result.subAlignmentDelay > 0 ? 'Delay necesario' : 'Alineado físicamente'],
-                ['Polaridad', result.subPolarityInvert ? 'INVERTIDA (Ø)' : 'NORMAL', result.subPolarityInvert ? 'Inversión requerida por fase' : '']
-            ],
-            theme: 'striped',
-            headStyles: { fillColor: [168, 85, 247] }, 
-            columnStyles: { 0: { fontStyle: 'bold' } },
-            margin: { right: 70 } 
-        });
-
-        if (imgData) {
-            doc.addImage(imgData, 'PNG', 145, currentY, 50, 50);
-            doc.setFontSize(8);
-            doc.text("Patrón Polar @ 63Hz", 155, currentY + 55);
-        }
-
-        currentY = Math.max((doc as any).lastAutoTable.finalY, currentY + 60) + 10;
-
-        autoTable(doc, {
-             startY: currentY,
-             head: [['TORRE / ZONA', 'DISTANCIA', 'DELAY TIME', 'SPL PRED.', 'GAIN TRIM']],
-             body: result.towers.map(t => [
-                 t.id,
-                 `${t.slantDistanceMeters.toFixed(1)}m`,
-                 `${t.delayTime.toFixed(2)}ms`,
-                 `${t.splAtTarget.toFixed(1)}dB`,
-                 t.gainTrim > 0 ? 'MAX' : `${t.gainTrim.toFixed(1)}dB`
-             ]),
-             headStyles: { fillColor: [16, 185, 129] }, 
-             theme: 'grid'
-        });
-        currentY = (doc as any).lastAutoTable.finalY + 10;
-
-        autoTable(doc, {
-            startY: currentY,
-            head: [['ESTRATEGIA DE EQ ATMOSFÉRICA & CORRECCIÓN (ISO 9613)']],
-            body: [], 
-            theme: 'plain',
-            headStyles: { fillColor: [236, 72, 153], textColor: 255, halign: 'center', fontStyle: 'bold' } 
-        });
-
-        autoTable(doc, {
-            startY: (doc as any).lastAutoTable.finalY,
-            head: [['TORRE / ZONA', '1 kHz', '2 kHz', '4 kHz', '8 kHz', '12 kHz', '16 kHz']],
-            body: result.towers.map(t => [
-                t.id,
-                `+${(t.atmosphericLoss[1000] || 0).toFixed(1)}`,
-                `+${(t.atmosphericLoss[2000] || 0).toFixed(1)}`,
-                `+${(t.atmosphericLoss[4000] || 0).toFixed(1)}`,
-                `+${(t.atmosphericLoss[8000] || 0).toFixed(1)}`,
-                `+${(t.atmosphericLoss[12000] || 0).toFixed(1)}`,
-                `+${(t.atmosphericLoss[16000] || 0).toFixed(1)}`
-            ]),
-            theme: 'grid',
-            headStyles: { fillColor: [80, 80, 80] }, 
-            styles: { halign: 'center' },
-            columnStyles: { 0: { halign: 'left', fontStyle: 'bold' } }
-        });
-        currentY = (doc as any).lastAutoTable.finalY + 10;
-
-        // MONITORS SECTION
-        if (state.monitorConfig.wedges?.enabled || state.monitorConfig.sidefills?.enabled || state.monitorConfig.iems?.enabled) {
-            const monBody = [];
-            if (state.monitorConfig.wedges.enabled) monBody.push(['Wedges', state.monitorConfig.wedges.model, `${state.monitorConfig.wedges.count} units / ${state.monitorConfig.wedges.mixes} mixes`]);
-            if (state.monitorConfig.sidefills.enabled) monBody.push(['Sidefills', state.monitorConfig.sidefills.model, `${state.monitorConfig.sidefills.count} units (L/R)`]);
-            if (state.monitorConfig.iems.enabled) monBody.push(['IEMs', 'Wireless Systems', `${state.monitorConfig.iems.count} packs (${state.monitorConfig.iems.type.toUpperCase()})`]);
-
-            autoTable(doc, {
-                startY: currentY,
-                head: [['MONITOR WORLD & STAGE', 'MODELO', 'CANTIDAD / MIXES']],
-                body: monBody,
-                theme: 'striped',
-                headStyles: { fillColor: [147, 51, 234] } // Purple
-            });
-            currentY = (doc as any).lastAutoTable.finalY + 10;
-        }
-
-        autoTable(doc, {
-            startY: currentY,
-            head: [['CONTROL FOH & INFRAESTRUCTURA']],
-            body: [
-                [`Consola: ${state.fohConfig.consoleQuantity}x ${state.fohConfig.consoleModel}`],
-                [`Procesador: ${state.fohConfig.driveProcessor}`],
-                [`Modo: ${state.fohConfig.consoleMode} | Snake: ${state.fohConfig.snakeType}`],
-                [`Infraestructura: ${state.fohConfig.fohInfrastructure}`]
-            ],
-            theme: 'striped',
-            headStyles: { fillColor: [71, 85, 105] }
-        });
-        currentY = (doc as any).lastAutoTable.finalY + 10;
-
-        if (currentY > 200) { doc.addPage(); currentY = 20; }
-        
-        doc.setFontSize(12);
-        doc.text("AUDITORÍA DE INGENIERÍA & LOGÍSTICA", 14, currentY);
-        currentY += 5;
-
-        autoTable(doc, {
-            startY: currentY,
-            head: [['INGENIERÍA ELÉCTRICA', 'VALOR', 'ESTADO']],
-            body: [
-                ['Consumo Total', `${(logistics.powerAnalysis.totalWatts/1000).toFixed(1)} kW`, `${logistics.powerAnalysis.totalAmps}A Total`],
-                ['Generador Req.', logistics.powerAnalysis.generatorRecommend, state.powerPhase.toUpperCase()],
-                ['Balance Fases', `L1:${logistics.powerAnalysis.phaseLoad.l1}A | L2:${logistics.powerAnalysis.phaseLoad.l2}A | L3:${logistics.powerAnalysis.phaseLoad.l3}A`, logistics.powerAnalysis.phaseBalanced ? 'OK' : 'DESBALANCEADO'],
-                ['Voltaje / PFC', `${state.powerVoltage}V`, `PFC: ${logistics.powerAnalysis.powerFactorUsed}`],
-                ['Cableado', `${state.cableLengthMeters}m @ ${state.speakerCableGauge}AWG`, `${logistics.electricalAnalysis.voltageDropPct.toFixed(1)}% Caída`],
-                ['Damping Factor', logistics.electricalAnalysis.effectiveDampingFactor.toFixed(0), logistics.electricalAnalysis.status.toUpperCase()]
-            ],
-            theme: 'grid',
-            headStyles: { fillColor: [245, 158, 11] }, 
-            columnStyles: { 2: { fontStyle: 'bold' } }
-        });
-
-        autoTable(doc, {
-            startY: (doc as any).lastAutoTable.finalY + 5,
-            head: [['RIGGING & RED', 'DETALLES']],
-            body: [
-                ['Peso Total', `${logistics.totalWeight} kg (Incluye cableado y bumpers)`],
-                ['Carga por Punto', `${logistics.riggingAnalysis.loadPerPoint} kg (Factor Dinámico 1.25x)`],
-                ['Seguridad Rigging', `Margen usado: ${logistics.riggingAnalysis.safetyMargin}% (${logistics.riggingAnalysis.safetyStatus.toUpperCase()})`],
-                ['Red Audio', `${state.networkConfig.protocol.toUpperCase()} @ ${state.networkConfig.sampleRate}Hz`],
-                ['Ancho de Banda', `${logistics.networkAnalysis.bandwidthMbps} Mbps (${logistics.networkAnalysis.linkStatus})`]
-            ],
-            theme: 'striped',
-            headStyles: { fillColor: [59, 130, 246] } 
-        });
-
-        doc.addPage();
-        doc.text("LISTA DE PATCH & RUTEO", 14, 20);
-        autoTable(doc, {
-            startY: 25,
-            head: [['ZONA', 'AMPLIFICADOR', 'CANAL', 'DEVICE / CARGA']],
-            body: logistics.patchList.map(p => [p.zone, p.ampId, p.channel, p.device]),
-            theme: 'grid',
-            headStyles: { fillColor: [0, 0, 0] }
-        });
-
-        doc.save(`LiveSync_${activeProject.name.replace(/\s+/g, '_')}_Full_Report.pdf`);
-    } catch (e) { console.error(e); alert("Error generando PDF completo. Revise la consola."); } finally { setGeneratingPdf(false); }
+        await generateSystemReportPDF(state, activeProject, result);
+    } catch (e) {
+        console.error(e);
+        alert("Error generando PDF completo. Revise la consola.");
+    } finally {
+        setGeneratingPdf(false);
+    }
   };
 
   const handleDownloadDXF = () => {
-    // ... Existing DXF Code ... (Kept exactly same)
     if (!result || !state || !activeProject) return;
-    let dxf = "0\nSECTION\n2\nHEADER\n9\n$ACADVER\n1\nAC1009\n0\nENDSEC\n";
-    const layers = [{name: "STAGE", color: 3}, {name: "PA", color: 4}, {name: "SUBS", color: 6}, {name: "DELAYS", color: 2}, {name: "FOH", color: 1}, {name: "TEXT", color: 7}];
-    dxf += `0\nSECTION\n2\nTABLES\n0\nTABLE\n2\nLAYER\n70\n${layers.length}\n`;
-    layers.forEach(l => { dxf += `0\nLAYER\n2\n${l.name}\n70\n0\n62\n${l.color}\n6\nCONTINUOUS\n0\n`; });
-    dxf += "0\nENDTAB\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n";
-    
-    const v = (num: number | undefined | null): string => { if (num === undefined || num === null || !isFinite(num) || isNaN(num)) return "0.0000"; return num.toFixed(4); };
-    const face = (x1: number, y1: number, z1: number, x2: number, y2: number, z2: number, x3: number, y3: number, z3: number, x4: number, y4: number, z4: number, layer: string) => {
-        dxf += `0\n3DFACE\n8\n${layer}\n10\n${v(x1)}\n20\n${v(z1)}\n30\n${v(y1)}\n11\n${v(x2)}\n21\n${v(z2)}\n31\n${v(y2)}\n12\n${v(x3)}\n22\n${v(z3)}\n32\n${v(y3)}\n13\n${v(x4)}\n23\n${v(z4)}\n33\n${v(y4)}\n`;
-    };
-    const text = (x: number, y: number, z: number, h: number, str: string, layer: string) => {
-        dxf += `0\nTEXT\n8\n${layer}\n10\n${v(x)}\n20\n${v(z)}\n30\n${v(y)}\n40\n${v(h)}\n1\n${str}\n`;
-    };
-    const drawBox = (x: number, y: number, z: number, w: number, h: number, d: number, layer: string) => {
-         const xMin = x - w/2; const xMax = x + w/2; const yMin = y; const yMax = y + h; const zMin = z - d/2; const zMax = z + d/2;
-         face(xMin, yMin, zMin, xMax, yMin, zMin, xMax, yMin, zMax, xMin, yMin, zMax, layer);
-         face(xMin, yMax, zMin, xMin, yMax, zMax, xMax, yMax, zMax, xMax, yMax, zMin, layer);
-         face(xMin, yMin, zMin, xMin, yMax, zMin, xMax, yMax, zMin, xMax, yMin, zMin, layer);
-         face(xMax, yMin, zMax, xMax, yMax, zMax, xMin, yMax, zMax, xMin, yMin, zMax, layer);
-         face(xMin, yMin, zMax, xMin, yMax, zMax, xMin, yMax, zMin, xMin, yMin, zMin, layer);
-         face(xMax, yMin, zMin, xMax, yMax, zMin, xMax, yMax, zMax, xMax, yMin, zMax, layer);
-    };
-    const rotatePoint = (x: number, z: number, angleRad: number): {x: number, z: number} => {
-        const cos = Math.cos(angleRad); const sin = Math.sin(angleRad); return { x: x * cos - z * sin, z: x * sin + z * cos };
-    };
-    const drawRotatedBox = (centerX: number, y: number, centerZ: number, w: number, h: number, d: number, rotationY: number, layer: string) => {
-        const corners = [{x: -w/2, z: -d/2}, {x: w/2, z: -d/2}, {x: w/2, z: d/2}, {x: -w/2, z: d/2}];
-        const rCorners = corners.map(p => { const rot = rotatePoint(p.x, p.z, rotationY); return { x: rot.x + centerX, z: rot.z + centerZ }; });
-        const yMin = y; const yMax = y + h;
-        face(rCorners[0].x, yMin, rCorners[0].z, rCorners[1].x, yMin, rCorners[1].z, rCorners[2].x, yMin, rCorners[2].z, rCorners[3].x, yMin, rCorners[3].z, layer);
-        face(rCorners[0].x, yMax, rCorners[0].z, rCorners[3].x, yMax, rCorners[3].z, rCorners[2].x, yMax, rCorners[2].z, rCorners[1].x, yMax, rCorners[1].z, layer);
-        for(let i=0; i<4; i++) { const next = (i+1)%4; face(rCorners[i].x, yMin, rCorners[i].z, rCorners[i].x, yMax, rCorners[i].z, rCorners[next].x, yMax, rCorners[next].z, rCorners[next].x, yMin, rCorners[next].z, layer); }
-    };
-
-    if (state.stageLayout === 'thrust') { drawBox(0, 0, -5, state.stageWidth, 1.5, 8, "STAGE"); drawBox(0, 0, 4, state.stageWidth * 0.4, 1.5, 8, "STAGE"); } 
-    else if (state.stageLayout === 'arena_360' || state.stageLayout === 'circular') { drawBox(0, 0, 0, state.stageWidth, 1.5, state.stageWidth, "STAGE"); } 
-    else if (state.stageLayout === 'traverse') { drawBox(0, 0, 0, state.stageWidth * 2, 1.5, 6, "STAGE"); } 
-    else { drawBox(0, 0, -5, state.stageWidth, 1.5, 10, "STAGE"); }
-    text(0, 1.6, -5, 0.5, `STAGE (${state.stageLayout.toUpperCase()})`, "TEXT");
-
-    const boxH = 0.35; 
-    const createArray = (x: number, z: number, label: string) => {
-        const startY = state.paHeight;
-        for(let i=0; i<state.paBoxCount; i++) { drawBox(x, startY - (i*boxH), z, 1, boxH, 0.5, "PA"); }
-        drawBox(x, startY + 0.2, z, 1, 0.2, 0.8, "PA"); text(x, startY + 0.6, z, 0.5, label, "TEXT");
-    };
-    if (state.stageLayout === 'arena_360' || state.stageLayout === 'circular') { const off = state.stageWidth/2 + 1; createArray(0, -off, "PA NORTH"); createArray(0, off, "PA SOUTH"); createArray(-off, 0, "PA WEST"); createArray(off, 0, "PA EAST"); } 
-    else if (state.stageLayout === 'thrust') { createArray(-state.stageWidth/2, -2, "PA LEFT"); createArray(state.stageWidth/2, -2, "PA RIGHT"); createArray(0, -4, "PA CENTER"); } 
-    else if (state.stageLayout === 'traverse') { createArray(-2, -state.stageWidth/2, "PA SIDE L"); createArray(2, -state.stageWidth/2, "PA SIDE R"); createArray(-2, state.stageWidth/2, "PA SIDE L2"); createArray(2, state.stageWidth/2, "PA SIDE R2"); } 
-    else { if (state.mainPASetup === 'stereo') { createArray(-state.stageWidth/2, 0, "MAIN L"); createArray(state.stageWidth/2, 0, "MAIN R"); } else { createArray(0, 0, "MAIN MONO"); } }
-
-    const subSize = 0.8; const subY = 0; const subZ = state.subDistance; const width = state.stageWidth * 0.8; const spacing = width / (state.subBoxCount - 1 || 1); const startX = -width / 2;
-    if (state.subArrayMode === 'cardioid') { const stacks = Math.floor(state.subBoxCount / 3); const stackSpacing = 2.0; const stackStartX = -((stacks - 1) * stackSpacing) / 2; for(let i=0; i<stacks; i++) { const x = stackStartX + (i * stackSpacing); drawBox(x, 0, subZ, subSize, subSize, subSize, "SUBS"); drawBox(x, subSize, subZ, subSize, subSize, subSize, "SUBS"); drawBox(x, subSize/2, subZ - subSize, subSize, subSize, subSize, "SUBS"); } text(0, subSize * 2.2, subZ, 0.5, `SUBS (${state.subArrayMode.toUpperCase()})`, "TEXT"); } 
-    else { for(let i=0; i<state.subBoxCount; i++) { drawBox(startX + (i * spacing), subY, subZ, subSize, subSize, subSize, "SUBS"); } text(0, subSize + 0.5, subZ, 0.5, `SUBS (${state.subArrayMode.toUpperCase()})`, "TEXT"); }
-
-    state.towers.forEach(t => {
-        const tZ = t.distance; const tY = t.height || 0; const h = tY + 5; 
-        const drawTower = (x: number, z: number, id: string, rotY: number = 0) => { drawRotatedBox(x, 0, z, 0.5, h, 0.5, rotY, "DELAYS"); const topY = h - 0.5; for(let i=0; i<t.boxCount; i++) { drawRotatedBox(x, topY - (i*0.3), z, 0.6, 0.3, 0.4, rotY, "DELAYS"); } text(x, h + 0.5, z, 0.5, id, "TEXT"); };
-        if (state.stageLayout === 'arena_360' || state.stageLayout === 'circular') { const zones = 4; const towersPerZone = t.count; const radius = t.distance; const totalTowers = zones * towersPerZone; for (let i = 0; i < totalTowers; i++) { const angle = (i / totalTowers) * Math.PI * 2; const tx = Math.sin(angle) * radius; const tz = Math.cos(angle) * radius; const rot = Math.atan2(tx, tz); drawTower(tx, tz, `${t.id} #${i+1}`, rot); } } 
-        else if (state.stageLayout === 'thrust') { const zones = 3; const towersPerZone = t.count; const totalTowers = zones * towersPerZone; const radius = t.distance; const angleSpan = Math.PI * 1.2; const startAngle = -angleSpan/2; for(let i=0; i<totalTowers; i++) { const angle = startAngle + ((i / Math.max(1, totalTowers-1)) * angleSpan); const tx = Math.sin(angle) * radius; const tz = Math.cos(angle) * radius; const rot = Math.atan2(tx, tz); drawTower(tx, Math.abs(tz), `${t.id} #${i+1}`, rot); } } 
-        else if (state.stageLayout === 'traverse') { const towersPerSide = t.count; const sideDist = state.stageWidth + 4; const zSpan = t.distance * 2; const startZ = -zSpan/2; for(let i=0; i<towersPerSide; i++) { const zPos = startZ + ((i / Math.max(1, towersPerSide-1)) * zSpan); drawTower(-sideDist, zPos, `${t.id} L${i+1}`, -Math.PI/2); drawTower(sideDist, zPos, `${t.id} R${i+1}`, Math.PI/2); } } 
-        else { if (t.count > 1) { drawTower(-t.width/2, tZ, `${t.id} L`, 0); drawTower(t.width/2, tZ, `${t.id} R`, 0); } else { drawTower(0, tZ, t.id, 0); } }
-    });
-    drawBox(0, 0, state.fohDistance, 4, 1, 2, "FOH"); text(0, 1.2, state.fohDistance, 0.5, "FOH CONTROL", "TEXT");
-    dxf += "0\nENDSEC\n0\nEOF\n";
-    const blob = new Blob([dxf], { type: 'application/dxf' }); const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = `LiveSync_${activeProject?.name.replace(/\s+/g, '_')}_${state.stageLayout.toUpperCase()}.dxf`; document.body.appendChild(a); a.click(); document.body.removeChild(a); URL.revokeObjectURL(url);
+    generateSystemDXF(state, activeProject.name);
   };
 
   // --- RENDER MODES ---
@@ -1073,7 +216,7 @@ const App: React.FC = () => {
   }
 
   if (viewMode === 'login') {
-      return <AccessGate onLogin={handleLoginSuccess} onBack={() => setViewMode('landing')} />;
+      return <AccessGate onLogin={actions.loginWithPin} onBack={() => setViewMode('landing')} />;
   }
 
   if (viewMode === 'checking') {
@@ -1100,7 +243,7 @@ const App: React.FC = () => {
                       </div>
                       <h2 className="text-2xl font-bold text-white mb-2">Suscripción Inactiva</h2>
                       <p className="text-slate-400 text-sm mb-6 leading-relaxed">
-                          Hola <strong>{currentUser?.full_name || 'Usuario'}</strong>,<br/>
+                          Hola <strong>{currentUser?.email || 'Usuario'}</strong>,<br/>
                           Tu cuenta está registrada pero no tienes una licencia activa en este momento.
                       </p>
 
@@ -1108,7 +251,31 @@ const App: React.FC = () => {
                           <p className="text-[10px] text-slate-500 uppercase font-bold mb-1">ID DE USUARIO (PARA SOPORTE)</p>
                           <div className="flex items-center justify-between gap-2">
                               <code className="text-xs text-cyan-400 font-mono truncate">{currentUser?.id}</code>
-                              <button onClick={() => navigator.clipboard.writeText(currentUser?.id)} className="text-slate-500 hover:text-white"><ClipboardCopy size={14}/></button>
+                              <button onClick={() => navigator.clipboard.writeText(currentUser?.id || '')} className="text-slate-500 hover:text-white"><ClipboardCopy size={14}/></button>
+                          </div>
+                      </div>
+
+                      {/* NEW: JOIN TEAM OPTION */}
+                      <div className="bg-slate-800/50 p-4 rounded-xl border border-white/10 w-full mb-6 text-left">
+                          <p className="text-[10px] text-cyan-400 uppercase font-bold mb-2 flex items-center gap-1"><Users size={12}/> Tengo un Código de Equipo</p>
+                          <div className="flex gap-2">
+                              <input 
+                                type="text" 
+                                placeholder="Ingresar Código" 
+                                className="bg-black/40 border border-white/10 rounded-lg px-3 py-2 text-xs text-white w-full outline-none focus:border-cyan-500"
+                                onKeyDown={(e) => {
+                                    if(e.key === 'Enter') actions.joinTeam((e.target as HTMLInputElement).value);
+                                }}
+                              />
+                              <button 
+                                onClick={(e) => {
+                                    const input = e.currentTarget.previousElementSibling as HTMLInputElement;
+                                    actions.joinTeam(input.value);
+                                }}
+                                className="bg-cyan-500 hover:bg-cyan-400 text-black px-3 py-2 rounded-lg font-bold text-xs transition-colors"
+                              >
+                                  Unirse
+                              </button>
                           </div>
                       </div>
 
@@ -1167,6 +334,7 @@ const App: React.FC = () => {
                 <p className="text-[8px] md:text-[9px] text-slate-400 font-bold tracking-[0.2em] md:tracking-[0.3em] uppercase mt-1 flex items-center gap-2">
                    <span className="text-cyan-500">•</span> {activeProject?.name}
                    {currentUser && <span className="ml-2 px-1.5 py-0.5 rounded-full bg-cyan-500/10 text-cyan-400 border border-cyan-500/20 text-[8px] flex items-center gap-1"><Cloud size={8}/> CLOUD</span>}
+                   {currentUser?.team_id && <span className="ml-1 px-1.5 py-0.5 rounded-full bg-purple-500/10 text-purple-400 border border-purple-500/20 text-[8px] flex items-center gap-1"><Users size={8}/> TEAM</span>}
                 </p>
               ) : (
                 <p className="text-[8px] md:text-[9px] text-slate-400 font-bold tracking-[0.2em] uppercase mt-1">Project Hub</p>
@@ -1205,12 +373,16 @@ const App: React.FC = () => {
              <ProjectHub 
                 projects={projects}
                 onOpenProject={handleOpenProject}
-                onCreateProject={handleCreateProject}
-                onDeleteProject={handleDeleteProject}
-                onRenameProject={handleRenameProject}
-                onDuplicateProject={handleDuplicateProject}
+                onCreateProject={actions.createProject}
+                onDeleteProject={actions.deleteProject}
+                onRenameProject={actions.renameProject}
+                onDuplicateProject={actions.duplicateProject}
                 isLoading={isLoadingProjects}
-                onRefresh={handleManualSync}
+                onRefresh={actions.manualSync}
+                currentUser={currentUser}
+                onCreateTeam={actions.createTeam}
+                onLeaveTeam={actions.leaveTeam}
+                onJoinTeam={actions.joinTeam}
             />
           ) : (
             <div className="py-8 md:py-12">
@@ -1219,7 +391,7 @@ const App: React.FC = () => {
                    <div className="flex justify-end mb-4 px-4 md:px-0">
                        <div className="flex items-center gap-2 text-[10px] text-slate-500 bg-white/5 px-3 py-1 rounded-full">
                            <Cloud size={12} className="text-cyan-500"/>
-                           Auto-Guardado en Nube Activo
+                           {currentUser.team_id ? `Team Sync: ${currentUser.team_id}` : 'Auto-Guardado Personal'}
                        </div>
                    </div>
                )}
@@ -1235,13 +407,13 @@ const App: React.FC = () => {
                    
                    <AccordionSection id="env" title="Entorno y Atmósfera" subTitle="Condiciones climáticas y físicas" icon={<Waves size={24} />} isOpen={openSections.includes('env')} onToggle={() => toggleSection('env')} onOpenHelp={() => openHelp('ENV_BASIC')}>
                      <div>
-                        <EnvironmentalControls state={state} onChange={updateState} activeTab={activeTab} setActiveTab={setActiveTab} onOpenHelp={openHelp}/>
+                        <EnvironmentalControls state={state} onChange={actions.updateProjectData} activeTab={activeTab} setActiveTab={setActiveTab} onOpenHelp={openHelp}/>
                         {activeTab === Tab.VENUE && (
                            <div className="mt-8 border-t border-white/5 pt-6 animate-in fade-in">
                                <div className="flex items-center gap-2 text-cyan-400 font-bold uppercase text-xs tracking-widest mb-4"><LayoutTemplate size={14}/> Layout del Escenario</div>
                                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                                    <InputGroup label="Tipo de Escenario">
-                                       <StyledSelect value={state.stageLayout} onChange={(e) => updateState({ stageLayout: e.target.value as any })}>
+                                       <StyledSelect value={state.stageLayout} onChange={(e) => actions.updateProjectData({ stageLayout: e.target.value as any })}>
                                            <option value="proscenium" className="bg-slate-900 text-slate-200">Proscenium (Estándar Frontal)</option>
                                            <option value="arena_360" className="bg-slate-900 text-slate-200">Arena 360° (N/S/E/W)</option>
                                            <option value="circular" className="bg-slate-900 text-slate-200">Teatro Circular / In-the-Round</option>
@@ -1276,21 +448,21 @@ const App: React.FC = () => {
                       <div className="space-y-8 md:space-y-10">
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-6 md:gap-10">
                           <InputGroup label="Configuración" icon={<Settings size={14}/>}>
-                            <StyledSelect value={state.mainPASetup} onChange={(e) => updateState({ mainPASetup: e.target.value as any })}>
+                            <StyledSelect value={state.mainPASetup} onChange={(e) => actions.updateProjectData({ mainPASetup: e.target.value as any })}>
                               <option value="stereo" className="bg-slate-900 text-slate-200">Stereo (L/R Arrays)</option>
                               <option value="mono" className="bg-slate-900 text-slate-200">Mono / Center Array</option>
                             </StyledSelect>
                           </InputGroup>
                           <InputGroup label="Modelo Main (Top)" icon={<Box size={14}/>}>
-                            <StyledSelect value={state.paModel} onChange={(e) => updateState({ paModel: e.target.value })}>
+                            <StyledSelect value={state.paModel} onChange={(e) => actions.updateProjectData({ paModel: e.target.value })}>
                              {Object.keys(SPEAKER_MODELS).map(brand => ( <optgroup label={brand} key={brand} className="bg-slate-900 text-slate-400 font-bold">{SPEAKER_MODELS[brand].filter(m => m.category === 'top').map(m => (<option key={m.name} value={`${brand} ${m.name}`} className="bg-slate-900 text-slate-200 font-normal">{m.name}</option>))}</optgroup>))}
                            </StyledSelect>
                           </InputGroup>
                         </div>
                         <div className="grid grid-cols-1 md:grid-cols-3 gap-6 md:gap-8">
-                          <InputGroup label="Cajas Main por Lado"><StyledInput type="number" min="1" max="24" value={state.paBoxCount} onChange={e => updateState({paBoxCount: parseInt(e.target.value) || 0})} /></InputGroup>
-                          <InputGroup label="Altura Array (m)"><StyledInput type="number" step="0.1" value={state.paHeight} onChange={e => updateState({paHeight: parseFloat(e.target.value)})} /></InputGroup>
-                          <InputGroup label="Ancho Escenario (m)"><StyledInput type="number" step="0.1" value={state.stageWidth} onChange={e => updateState({stageWidth: parseFloat(e.target.value)})} /></InputGroup>
+                          <InputGroup label="Cajas Main por Lado"><StyledInput type="number" min="1" max="24" value={state.paBoxCount} onChange={e => actions.updateProjectData({paBoxCount: parseInt(e.target.value) || 0})} /></InputGroup>
+                          <InputGroup label="Altura Array (m)"><StyledInput type="number" step="0.1" value={state.paHeight} onChange={e => actions.updateProjectData({paHeight: parseFloat(e.target.value)})} /></InputGroup>
+                          <InputGroup label="Ancho Escenario (m)"><StyledInput type="number" step="0.1" value={state.stageWidth} onChange={e => actions.updateProjectData({stageWidth: parseFloat(e.target.value)})} /></InputGroup>
                        </div>
                        
                        {/* SUBWOOFERS */}
@@ -1301,10 +473,10 @@ const App: React.FC = () => {
                          </div>
                          <div className="grid grid-cols-1 md:grid-cols-3 gap-6 md:gap-8">
                             <div className="md:col-span-1">
-                              <InputGroup label="Modelo de Subwoofer"><StyledSelect value={state.subModel} onChange={(e) => updateState({ subModel: e.target.value })}>{Object.keys(SPEAKER_MODELS).map(brand => ( <optgroup label={brand} key={brand} className="bg-slate-900 text-slate-400 font-bold">{SPEAKER_MODELS[brand].filter(m => m.category === 'sub').map(m => (<option key={m.name} value={`${brand} ${m.name}`} className="bg-slate-900 text-slate-200 font-normal">{m.name}</option>))}</optgroup>))}</StyledSelect></InputGroup>
+                              <InputGroup label="Modelo de Subwoofer"><StyledSelect value={state.subModel} onChange={(e) => actions.updateProjectData({ subModel: e.target.value })}>{Object.keys(SPEAKER_MODELS).map(brand => ( <optgroup label={brand} key={brand} className="bg-slate-900 text-slate-400 font-bold">{SPEAKER_MODELS[brand].filter(m => m.category === 'sub').map(m => (<option key={m.name} value={`${brand} ${m.name}`} className="bg-slate-900 text-slate-200 font-normal">{m.name}</option>))}</optgroup>))}</StyledSelect></InputGroup>
                             </div>
-                            <InputGroup label="Topología / Modo"><StyledSelect value={state.subArrayMode} onChange={(e) => updateState({ subArrayMode: e.target.value as any })}><option value="omni" className="bg-slate-900 text-slate-200">Omnidireccional (Estándar)</option><option value="cardioid" className="bg-slate-900 text-slate-200">Cardioide Invertido (CSA)</option><option value="end-fire" className="bg-slate-900 text-slate-200">End-Fire Line</option></StyledSelect></InputGroup>
-                            <InputGroup label="Cantidad Total Subs"><StyledInput type="number" min="0" max="64" value={state.subBoxCount} onChange={e => updateState({subBoxCount: parseInt(e.target.value) || 0})} /></InputGroup>
+                            <InputGroup label="Topología / Modo"><StyledSelect value={state.subArrayMode} onChange={(e) => actions.updateProjectData({ subArrayMode: e.target.value as any })}><option value="omni" className="bg-slate-900 text-slate-200">Omnidireccional (Estándar)</option><option value="cardioid" className="bg-slate-900 text-slate-200">Cardioide Invertido (CSA)</option><option value="end-fire" className="bg-slate-900 text-slate-200">End-Fire Line</option></StyledSelect></InputGroup>
+                            <InputGroup label="Cantidad Total Subs"><StyledInput type="number" min="0" max="64" value={state.subBoxCount} onChange={e => actions.updateProjectData({subBoxCount: parseInt(e.target.value) || 0})} /></InputGroup>
                          </div>
                        </div>
                        
@@ -1353,7 +525,7 @@ const App: React.FC = () => {
 
                        <InputGroup label="Ángulos de Separación (Splay)" error={splayMismatch ? `Cajas: ${state.paBoxCount} vs Ángulos: ${splayCount}` : undefined}>
                          <div className="flex justify-between items-center mb-2"><div className="flex items-center gap-2"><span className="hidden md:inline"></span></div><HelpTrigger topic="SYS_SPLAY" onOpen={openHelp} /></div>
-                         <StyledInput type="text" value={state.splayAngles} onChange={e => updateState({splayAngles: e.target.value})} placeholder="e.g. 0, 1, 2, 3, 4.5, 6..." className={splayMismatch ? "!border-red-500/50 !focus:border-red-500" : ""} />
+                         <StyledInput type="text" value={state.splayAngles} onChange={e => actions.updateProjectData({splayAngles: e.target.value})} placeholder="e.g. 0, 1, 2, 3, 4.5, 6..." className={splayMismatch ? "!border-red-500/50 !focus:border-red-500" : ""} />
                          <div className="flex flex-wrap items-center gap-2 mt-2"><span className="text-[10px] text-slate-500 font-bold uppercase tracking-wider">Presets Rápidos:</span><button onClick={() => applySplayPreset('Linear')} className="text-[10px] bg-white/5 hover:bg-white/10 border border-white/10 px-2 py-1 rounded text-slate-400 hover:text-white transition-colors">0° (Tiro Largo)</button><button onClick={() => applySplayPreset('J')} className="text-[10px] bg-white/5 hover:bg-white/10 border border-white/10 px-2 py-1 rounded text-slate-400 hover:text-white transition-colors">J-Shape</button><button onClick={() => applySplayPreset('Arc')} className="text-[10px] bg-white/5 hover:bg-white/10 border border-white/10 px-2 py-1 rounded text-slate-400 hover:text-white transition-colors">Arco Constante</button></div>
                        </InputGroup>
                      </div>
@@ -1441,15 +613,15 @@ const App: React.FC = () => {
                           <div className="grid grid-cols-3 gap-2"><button onClick={() => applyTargetPreset('corp')} className="bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-200 text-xs font-bold py-2 px-3 rounded-lg transition-all border border-transparent hover:border-cyan-500/40">Corporativo<span className="block text-[9px] font-normal text-cyan-400 mt-0.5">95dB @ 25m</span></button><button onClick={() => applyTargetPreset('concert')} className="bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-200 text-xs font-bold py-2 px-3 rounded-lg transition-all border border-transparent hover:border-cyan-500/40">Concierto<span className="block text-[9px] font-normal text-cyan-400 mt-0.5">102dB @ 35m</span></button><button onClick={() => applyTargetPreset('festival')} className="bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-200 text-xs font-bold py-2 px-3 rounded-lg transition-all border border-transparent hover:border-cyan-500/40">Festival<span className="block text-[9px] font-normal text-cyan-400 mt-0.5">105dB @ 50m</span></button></div>
                        </div>
                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 md:gap-8">
-                          <InputGroup label="Offset Físico Subs (m)" icon={<ArrowLeft size={14}/>}><StyledInput type="number" step="0.1" value={state.subDistance} onChange={e => updateState({subDistance: parseFloat(e.target.value)})} /><div className="text-[10px] text-slate-500 mt-1">Distancia física entre Mains y Subs (e.g., Subs delante del escenario).</div></InputGroup>
+                          <InputGroup label="Offset Físico Subs (m)" icon={<ArrowLeft size={14}/>}><StyledInput type="number" step="0.1" value={state.subDistance} onChange={e => actions.updateProjectData({subDistance: parseFloat(e.target.value)})} /><div className="text-[10px] text-slate-500 mt-1">Distancia física entre Mains y Subs (e.g., Subs delante del escenario).</div></InputGroup>
                           <div className="grid grid-cols-2 gap-4">
-                              <InputGroup label="Frec. Crossover (Hz)"><StyledInput type="number" value={state.crossoverFreq} onChange={e => updateState({crossoverFreq: parseFloat(e.target.value)})} /></InputGroup>
-                              <InputGroup label="Tipo Filtro DSP"><StyledSelect value={state.crossoverFilterType} onChange={e => updateState({crossoverFilterType: e.target.value as any})}><option value="LR24" className="bg-slate-900 text-slate-200">L-R 24dB/oct (Std)</option><option value="BW24" className="bg-slate-900 text-slate-200">Butterworth 24dB</option><option value="BW12" className="bg-slate-900 text-slate-200">Butterworth 12dB</option></StyledSelect></InputGroup>
+                              <InputGroup label="Frec. Crossover (Hz)"><StyledInput type="number" value={state.crossoverFreq} onChange={e => actions.updateProjectData({crossoverFreq: parseFloat(e.target.value)})} /></InputGroup>
+                              <InputGroup label="Tipo Filtro DSP"><StyledSelect value={state.crossoverFilterType} onChange={e => actions.updateProjectData({crossoverFilterType: e.target.value as any})}><option value="LR24" className="bg-slate-900 text-slate-200">L-R 24dB/oct (Std)</option><option value="BW24" className="bg-slate-900 text-slate-200">Butterworth 24dB</option><option value="BW12" className="bg-slate-900 text-slate-200">Butterworth 12dB</option></StyledSelect></InputGroup>
                           </div>
                        </div>
                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 md:gap-8">
-                          <InputGroup label="SPL Objetivo (dB A-Weighted)"><StyledInput type="number" value={state.targetSPL} onChange={e => updateState({targetSPL: parseFloat(e.target.value)})} /><div className="text-[10px] text-slate-500 mt-1">Nivel promedio deseado (LEQ) en la consola.</div></InputGroup>
-                          <InputGroup label="Distancia FOH (m)"><StyledInput type="number" value={state.fohDistance} onChange={e => updateState({fohDistance: parseFloat(e.target.value)})} /><div className="text-[10px] text-slate-500 mt-1 flex items-center gap-1">Recomendado: 1.5x Ancho Escenario (Aprox 30-40m).</div></InputGroup>
+                          <InputGroup label="SPL Objetivo (dB A-Weighted)"><StyledInput type="number" value={state.targetSPL} onChange={e => actions.updateProjectData({targetSPL: parseFloat(e.target.value)})} /><div className="text-[10px] text-slate-500 mt-1">Nivel promedio deseado (LEQ) en la consola.</div></InputGroup>
+                          <InputGroup label="Distancia FOH (m)"><StyledInput type="number" value={state.fohDistance} onChange={e => actions.updateProjectData({fohDistance: parseFloat(e.target.value)})} /><div className="text-[10px] text-slate-500 mt-1 flex items-center gap-1">Recomendado: 1.5x Ancho Escenario (Aprox 30-40m).</div></InputGroup>
                        </div>
                      </div>
                    </AccordionSection>
@@ -1477,15 +649,15 @@ const App: React.FC = () => {
                            <div className="bg-slate-900/50 rounded-2xl p-4 md:p-6 border border-yellow-500/20">
                                 <div className="flex items-center justify-between mb-6 border-b border-white/5 pb-3"><div className="flex items-center gap-3"><div className="p-2 bg-yellow-500/20 rounded-lg text-yellow-400"><Zap size={18}/></div><div><h4 className="text-sm font-bold uppercase text-white tracking-widest">Energía y Factor de Potencia</h4></div></div><HelpTrigger topic="INFRA_POWER" onOpen={openHelp} /></div>
                                 <div className="grid grid-cols-1 md:grid-cols-3 gap-6 md:gap-8">
-                                    <InputGroup label="Voltaje de Amplificación (V)"><StyledSelect value={state.powerVoltage} onChange={(e) => updateState({ powerVoltage: parseInt(e.target.value) })}><optgroup label="US / Japan" className="bg-slate-900 text-slate-400"><option value="110" className="bg-slate-900 text-slate-200">110V (Residencial)</option><option value="120" className="bg-slate-900 text-slate-200">120V (Std US)</option><option value="208" className="bg-slate-900 text-slate-200">208V (Pro Audio 3P)</option></optgroup><optgroup label="Europa / LatAm" className="bg-slate-900 text-slate-400"><option value="220" className="bg-slate-900 text-slate-200">220V</option><option value="230" className="bg-slate-900 text-slate-200">230V (Std EU)</option><option value="240" className="bg-slate-900 text-slate-200">240V (UK/AU)</option></optgroup></StyledSelect></InputGroup>
-                                    <InputGroup label="Fases"><StyledSelect value={state.powerPhase} onChange={(e) => updateState({ powerPhase: e.target.value as any })}><option value="single" className="bg-slate-900 text-slate-200">Monofásica (Single Phase)</option><option value="three" className="bg-slate-900 text-slate-200">Trifásica (3-Phase)</option></StyledSelect></InputGroup>
-                                    <InputGroup label="Topología Amp (PFC)"><StyledSelect value={state.ampTopology} onChange={(e) => updateState({ ampTopology: e.target.value as any })}><option value="modern_pfc" className="bg-slate-900 text-slate-200">Modern Class D (PFC 0.95)</option><option value="legacy_ab" className="bg-slate-900 text-slate-200">Legacy Class AB (PFC 0.7)</option></StyledSelect></InputGroup>
+                                    <InputGroup label="Voltaje de Amplificación (V)"><StyledSelect value={state.powerVoltage} onChange={(e) => actions.updateProjectData({ powerVoltage: parseInt(e.target.value) })}><optgroup label="US / Japan" className="bg-slate-900 text-slate-400"><option value="110" className="bg-slate-900 text-slate-200">110V (Residencial)</option><option value="120" className="bg-slate-900 text-slate-200">120V (Std US)</option><option value="208" className="bg-slate-900 text-slate-200">208V (Pro Audio 3P)</option></optgroup><optgroup label="Europa / LatAm" className="bg-slate-900 text-slate-400"><option value="220" className="bg-slate-900 text-slate-200">220V</option><option value="230" className="bg-slate-900 text-slate-200">230V (Std EU)</option><option value="240" className="bg-slate-900 text-slate-200">240V (UK/AU)</option></optgroup></StyledSelect></InputGroup>
+                                    <InputGroup label="Fases"><StyledSelect value={state.powerPhase} onChange={(e) => actions.updateProjectData({ powerPhase: e.target.value as any })}><option value="single" className="bg-slate-900 text-slate-200">Monofásica (Single Phase)</option><option value="three" className="bg-slate-900 text-slate-200">Trifásica (3-Phase)</option></StyledSelect></InputGroup>
+                                    <InputGroup label="Topología Amp (PFC)"><StyledSelect value={state.ampTopology} onChange={(e) => actions.updateProjectData({ ampTopology: e.target.value as any })}><option value="modern_pfc" className="bg-slate-900 text-slate-200">Modern Class D (PFC 0.95)</option><option value="legacy_ab" className="bg-slate-900 text-slate-200">Legacy Class AB (PFC 0.7)</option></StyledSelect></InputGroup>
                                 </div>
                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mt-6 pt-6 border-t border-white/5">
-                                    <InputGroup label="Calibre Cable Altavoz (Gauge)"><StyledSelect value={state.speakerCableGauge} onChange={(e) => updateState({ speakerCableGauge: parseInt(e.target.value) as any })}><option value="16" className="bg-slate-900 text-slate-200">16 AWG (1.31mm²) - Muy fino</option><option value="14" className="bg-slate-900 text-slate-200">14 AWG (2.08mm²) - Estándar Corto</option><option value="12" className="bg-slate-900 text-slate-200">12 AWG (3.31mm²) - Estándar Pro</option><option value="10" className="bg-slate-900 text-slate-200">10 AWG (5.26mm²) - Heavy Duty</option><option value="8" className="bg-slate-900 text-slate-200">8 AWG (8.36mm²) - Subs / High Power</option><option value="4" className="bg-slate-900 text-slate-200">4 AWG (21.2mm²) - Feeder / Extreme</option></StyledSelect></InputGroup>
-                                    <InputGroup label={`Longitud Cable a Cajas: ${state.cableLengthMeters || 20}m`}><input type="range" min="5" max="100" step="5" value={state.cableLengthMeters || 20} onChange={(e) => updateState({ cableLengthMeters: parseInt(e.target.value) })} className="w-full h-2 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-yellow-400 mt-3" /><div className="flex justify-between text-[10px] text-slate-500 mt-1"><span>5m (Rack Volado)</span><span>100m (Torres Lejanas)</span></div></InputGroup>
+                                    <InputGroup label="Calibre Cable Altavoz (Gauge)"><StyledSelect value={state.speakerCableGauge} onChange={(e) => actions.updateProjectData({ speakerCableGauge: parseInt(e.target.value) as any })}><option value="16" className="bg-slate-900 text-slate-200">16 AWG (1.31mm²) - Muy fino</option><option value="14" className="bg-slate-900 text-slate-200">14 AWG (2.08mm²) - Estándar Corto</option><option value="12" className="bg-slate-900 text-slate-200">12 AWG (3.31mm²) - Estándar Pro</option><option value="10" className="bg-slate-900 text-slate-200">10 AWG (5.26mm²) - Heavy Duty</option><option value="8" className="bg-slate-900 text-slate-200">8 AWG (8.36mm²) - Subs / High Power</option><option value="4" className="bg-slate-900 text-slate-200">4 AWG (21.2mm²) - Feeder / Extreme</option></StyledSelect></InputGroup>
+                                    <InputGroup label={`Longitud Cable a Cajas: ${state.cableLengthMeters || 20}m`}><input type="range" min="5" max="100" step="5" value={state.cableLengthMeters || 20} onChange={(e) => actions.updateProjectData({ cableLengthMeters: parseInt(e.target.value) })} className="w-full h-2 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-yellow-400 mt-3" /><div className="flex justify-between text-[10px] text-slate-500 mt-1"><span>5m (Rack Volado)</span><span>100m (Torres Lejanas)</span></div></InputGroup>
                                 </div>
-                                <div className="mt-4 pt-4 border-t border-white/5"><label className={`flex items-center gap-3 cursor-pointer border p-3 rounded-xl w-full transition-all ${state.powerGroundCheck ? 'bg-emerald-500/10 border-emerald-500/30' : 'bg-red-500/10 border-red-500/30'}`}><div className={`w-5 h-5 rounded border flex items-center justify-center ${state.powerGroundCheck ? 'bg-emerald-500 border-emerald-500 text-black' : 'border-red-400'}`}>{state.powerGroundCheck && <CheckSquare size={14}/>}</div><input type="checkbox" checked={state.powerGroundCheck} onChange={(e) => updateState({ powerGroundCheck: e.target.checked })} className="hidden" /><span className={`text-xs font-bold uppercase ${state.powerGroundCheck ? 'text-emerald-400' : 'text-red-400'}`}>Tierra Física Verificada</span></label></div>
+                                <div className="mt-4 pt-4 border-t border-white/5"><label className={`flex items-center gap-3 cursor-pointer border p-3 rounded-xl w-full transition-all ${state.powerGroundCheck ? 'bg-emerald-500/10 border-emerald-500/30' : 'bg-red-500/10 border-red-500/30'}`}><div className={`w-5 h-5 rounded border flex items-center justify-center ${state.powerGroundCheck ? 'bg-emerald-500 border-emerald-500 text-black' : 'border-red-400'}`}>{state.powerGroundCheck && <CheckSquare size={14}/>}</div><input type="checkbox" checked={state.powerGroundCheck} onChange={(e) => actions.updateProjectData({ powerGroundCheck: e.target.checked })} className="hidden" /><span className={`text-xs font-bold uppercase ${state.powerGroundCheck ? 'text-emerald-400' : 'text-red-400'}`}>Tierra Física Verificada</span></label></div>
                            </div>
                             <div className="bg-slate-900/50 rounded-2xl p-4 md:p-6 border border-cyan-500/20">
                                 <div className="flex items-center justify-between mb-6 border-b border-white/5 pb-3"><div className="flex items-center gap-3"><div className="p-2 bg-cyan-500/20 rounded-lg text-cyan-400"><Network size={18}/></div><div><h4 className="text-sm font-bold uppercase text-white tracking-widest">Red Digital Audio</h4><p className="text-[10px] text-slate-500">Ancho de banda para Dante / AVB</p></div></div><HelpTrigger topic="INFRA_NETWORK" onOpen={openHelp} /></div>
@@ -1498,7 +670,7 @@ const App: React.FC = () => {
                            </div>
                            <div className="bg-slate-900/50 rounded-2xl p-4 md:p-6 border border-red-500/20">
                                 <div className="flex items-center gap-3 mb-6 border-b border-white/5 pb-3"><div className="p-2 bg-red-500/20 rounded-lg text-red-400"><Activity size={18}/></div><div><h4 className="text-sm font-bold uppercase text-white tracking-widest">Rigging y Carga</h4><p className="text-[10px] text-slate-500">Límites estructurales del recinto</p></div></div>
-                                <div className="grid grid-cols-1 md:grid-cols-2 gap-6 md:gap-8"><InputGroup label="Capacidad Máx. por Punto (SWL)"><div className="relative"><StyledInput type="number" value={state.riggingCapPerPoint} onChange={(e) => updateState({ riggingCapPerPoint: parseFloat(e.target.value) })} /><span className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-500 text-xs font-bold">kg</span></div><div className="text-[10px] text-slate-500 mt-1">Dato provisto por el Venue/Rigger.</div></InputGroup><InputGroup label="Motores por Array (Main)"><div className="flex gap-4 mt-1">{[1, 2].map(num => (<button key={num} onClick={() => updateState({ riggingPointsPerArray: num as 1|2 })} className={`flex-1 py-3 rounded-xl border text-xs font-bold transition-all ${state.riggingPointsPerArray === num ? 'bg-cyan-500 text-white border-cyan-500' : 'bg-black/20 border-white/10 text-slate-500 hover:bg-white/5'}`}>{num} Motor{num > 1 ? 'es' : ''}</button>))}</div></InputGroup></div>
+                                <div className="grid grid-cols-1 md:grid-cols-2 gap-6 md:gap-8"><InputGroup label="Capacidad Máx. por Punto (SWL)"><div className="relative"><StyledInput type="number" value={state.riggingCapPerPoint} onChange={(e) => actions.updateProjectData({ riggingCapPerPoint: parseFloat(e.target.value) })} /><span className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-500 text-xs font-bold">kg</span></div><div className="text-[10px] text-slate-500 mt-1">Dato provisto por el Venue/Rigger.</div></InputGroup><InputGroup label="Motores por Array (Main)"><div className="flex gap-4 mt-1">{[1, 2].map(num => (<button key={num} onClick={() => actions.updateProjectData({ riggingPointsPerArray: num as 1|2 })} className={`flex-1 py-3 rounded-xl border text-xs font-bold transition-all ${state.riggingPointsPerArray === num ? 'bg-cyan-500 text-white border-cyan-500' : 'bg-black/20 border-white/10 text-slate-500 hover:bg-white/5'}`}>{num} Motor{num > 1 ? 'es' : ''}</button>))}</div></InputGroup></div>
                            </div>
                        </div>
                    </AccordionSection>

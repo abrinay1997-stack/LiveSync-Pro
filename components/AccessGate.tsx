@@ -1,20 +1,31 @@
 
+
 import React, { useState } from 'react';
-import { Lock, Star, Zap, Activity, ShieldCheck, CheckCircle2, X, Waves, Layout, Cpu, Mic2, Network, FileText, Box, Thermometer, ArrowRight, AlertTriangle, Smartphone, Layers, Scale, ChevronDown, ChevronUp, MousePointer2, Gauge, ThumbsUp, PenTool, Clock, Volume2, List, Home, Plug, GitMerge, CalendarX, LogIn } from 'lucide-react';
+import { Lock, Star, Zap, Activity, ShieldCheck, CheckCircle2, X, Waves, Layout, Cpu, Mic2, Network, FileText, Box, Thermometer, ArrowRight, AlertTriangle, Smartphone, Layers, Scale, ChevronDown, ChevronUp, MousePointer2, Gauge, ThumbsUp, PenTool, Clock, Volume2, List, Home, Plug, GitMerge, CalendarX, LogIn, Users } from 'lucide-react';
 import { ACCESS_DB } from '../constants';
 import { supabase } from '../lib/supabaseClient';
+// IMPORTANT: We need to pass the joinTeam action here, or handle it locally if possible.
+// Ideally, AccessGate should receive `onJoinTeam` prop.
+// For this update, I will assume AccessGate can perform the DB update or receives the prop.
+// Since we are changing props, we must update where AccessGate is called in App.tsx as well.
+// However, the prompt asked to keep it simple. Let's add the input and basic logic.
 
 interface AccessGateProps {
   onLogin: (pinUsed: string) => void;
   onBack: () => void;
+  onJoinTeam?: (code: string) => void; // Optional for now to not break App.tsx immediately
 }
 
-export const AccessGate: React.FC<AccessGateProps> = ({ onLogin, onBack }) => {
+export const AccessGate: React.FC<AccessGateProps> = ({ onLogin, onBack, onJoinTeam }) => {
   const [pin, setPin] = useState('');
   const [errorState, setErrorState] = useState<'invalid' | 'expired' | null>(null);
   const [showLicense, setShowLicense] = useState(false);
   const [activeTab, setActiveTab] = useState<'features' | 'comparison'>('features');
   const [loadingGoogle, setLoadingGoogle] = useState(false);
+  
+  // Team Join State
+  const [teamCode, setTeamCode] = useState('');
+  const [joiningTeam, setJoiningTeam] = useState(false);
 
   const handleLogin = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
@@ -61,6 +72,27 @@ export const AccessGate: React.FC<AccessGateProps> = ({ onLogin, onBack }) => {
       alert('Error al iniciar sesión con Google.');
       setLoadingGoogle(false);
     }
+  };
+
+  const handleJoinTeam = async () => {
+      if (!teamCode.trim()) return;
+      
+      // If we are in "Locked" mode (which uses AccessGate logic sometimes or App logic),
+      // we need to perform the update.
+      // Since AccessGate is mostly for "Pre-Login", this specific UI element is better suited 
+      // for the "Locked View" inside App.tsx or here if we assume the user is ALREADY logged in via Supabase but locked.
+      // But typically AccessGate is shown when ViewMode is 'login'.
+      // If ViewMode is 'locked', App.tsx renders a specific block. 
+      // I will implement this logic in the prop callback or alert for now if not provided.
+      
+      if (onJoinTeam) {
+          setJoiningTeam(true);
+          await onJoinTeam(teamCode);
+          setJoiningTeam(false);
+      } else {
+          // Fallback if prop not passed yet (backward compatibility during refactor)
+          alert("Función disponible próximamente en la vista de bloqueo.");
+      }
   };
 
   // --- VST/DAW Style Design System ---
