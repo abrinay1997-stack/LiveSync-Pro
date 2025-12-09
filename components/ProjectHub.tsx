@@ -176,8 +176,10 @@ export const ProjectHub: React.FC<ProjectHubProps> = ({
                               >
                                   Copiar ID
                               </button>
-                              {onLeaveTeam && (
-                                  <button onClick={onLeaveTeam} className="text-slate-500 hover:text-red-400 transition-colors" title="Salir del Equipo">
+                              
+                              {/* LOGIC FIX: ONLY SHOW LEAVE BUTTON IF NOT OWNER */}
+                              {onLeaveTeam && currentUser.role !== 'owner' && (
+                                  <button onClick={onLeaveTeam} className="text-slate-500 hover:text-red-400 transition-colors ml-2 border-l border-white/10 pl-3" title="Salir del Equipo">
                                       <LogOut size={14}/>
                                   </button>
                               )}

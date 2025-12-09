@@ -1,8 +1,4 @@
 
-
-
-
-
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { supabase } from '../lib/supabaseClient';
 import { AppState, Project, UserProfile } from '../types';
@@ -273,7 +269,7 @@ export const useProjectManager = () => {
             const { error } = await supabase.from('projects').insert({
                 id: newProject.id,
                 user_id: currentUser.id,
-                team_id: currentUser.team_id, // Save to team
+                team_id: currentUser.team_id || null, // EXPLICITLY set team_id to current user's team or null
                 name: newProject.name,
                 data: payloadData
             });
@@ -315,7 +311,7 @@ export const useProjectManager = () => {
             await supabase.from('projects').insert({
                 id: newId,
                 user_id: currentUser.id,
-                team_id: currentUser.team_id, // Inherit team
+                team_id: currentUser.team_id || null, // Inherit team or null
                 name: newProject.name,
                 data: payloadData
             });
@@ -432,9 +428,16 @@ export const useProjectManager = () => {
             
             if (error) throw error;
             
-            setCurrentUser(prev => prev ? { ...prev, team_id: null, role: 'member' } : null);
-            // Refresh projects (will hide team projects)
-            fetchCloudProjects({ ...currentUser, team_id: null });
+            // 1. Update Profile in Memory
+            const updatedUser = { ...currentUser, team_id: null, role: 'member' } as UserProfile;
+            setCurrentUser(updatedUser);
+            
+            // 2. CLEAR PROJECTS from memory to avoid caching issues
+            setProjects([]);
+            
+            // 3. Re-fetch fresh projects based on new (null) team_id
+            await fetchCloudProjects(updatedUser);
+            
         } catch (e: any) {
             console.error("Leave Team Error", e);
             alert("Error al salir del equipo: " + e.message);
