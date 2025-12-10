@@ -5,7 +5,6 @@ import { AppState, Project, UserProfile } from '../types';
 
 const DEFAULT_STATE: AppState = {
   temperature: 20,
-// ... (rest of the file remains unchanged, just removing the import line)
   showtimeTemperature: 20, 
   humidity: 50,
   altitude: 0,
@@ -85,6 +84,7 @@ export const useProjectManager = () => {
     // Auto-save ref
     const saveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const isCheckingRef = useRef(false); // Prevent double checking
+    const isLoggingOutRef = useRef(false); // Flag to prevent saving during logout
 
     // Derived State
     const activeProject = projects.find(p => p.id === activeProjectId);
@@ -93,6 +93,9 @@ export const useProjectManager = () => {
     // --- HELPERS ---
 
     const loadLocalProjects = () => {
+        // SECURITY FIX: Do not load local projects if we are in a transition or logging out
+        if (isLoggingOutRef.current) return;
+        
         const saved = localStorage.getItem('livesync_projects');
         if (saved) {
             try { setProjects(JSON.parse(saved)); } catch(e) { console.error("Local load error", e); }
@@ -101,8 +104,11 @@ export const useProjectManager = () => {
 
     const fetchCloudProjects = async (user: UserProfile) => {
         try {
+            // SECURITY FIX: Clear any local state artifacts before fetching cloud data
+            // This ensures a user doesn't see "ghost" projects from the previous session
+            setProjects([]); 
+            
             // Note: RLS on Supabase handles security.
-            // Policies ensure users only see their own projects or their team's projects.
             const { data, error } = await supabase
                 .from('projects')
                 .select('*')
@@ -117,10 +123,13 @@ export const useProjectManager = () => {
                     client: p.data._meta_client || '', 
                     createdAt: new Date(p.created_at).getTime(),
                     lastModified: new Date(p.updated_at).getTime(),
-                    team_id: p.team_id, // Important: Map team ID
+                    team_id: p.team_id, 
                     data: p.data
                 }));
                 setProjects(mappedProjects);
+                
+                // Cleanup local storage to prevent confusion
+                localStorage.removeItem('livesync_projects');
             }
         } catch (err) {
             console.error("Error fetching cloud projects:", err);
@@ -128,26 +137,23 @@ export const useProjectManager = () => {
     };
 
     const checkSubscription = async (userId: string, email: string) => {
-        // Prevent re-entry if already running
         if (isCheckingRef.current) return;
         isCheckingRef.current = true;
+        isLoggingOutRef.current = false; // Reset logout flag
         
         setViewMode('checking');
 
         try {
-            // 1. Create a timeout promise to prevent infinite hanging
             const timeoutPromise = new Promise<{ timeout: true }>((resolve) => {
-                setTimeout(() => resolve({ timeout: true }), 3000); // 3 seconds max strict
+                setTimeout(() => resolve({ timeout: true }), 3000); 
             });
 
-            // 2. The actual DB request
             const dbPromise = supabase
                 .from('profiles')
                 .select('id, email, subscription_status, team_id, role, subscription_tier')
                 .eq('id', userId)
                 .single();
 
-            // 3. Race them
             const result: any = await Promise.race([dbPromise, timeoutPromise]);
 
             let profile: any = null;
@@ -156,43 +162,23 @@ export const useProjectManager = () => {
             if (result.timeout) {
                 console.warn("DB Timeout: Using fallback profile");
                 accessError = "Connection Timeout";
-                // Fallback profile so user isn't stuck
-                profile = { 
-                    id: userId, 
-                    email: email, 
-                    subscription_status: 'expired', 
-                    subscription_tier: 'standard', 
-                    role: 'member' 
-                };
+                profile = { id: userId, email: email, subscription_status: 'expired', subscription_tier: 'standard', role: 'member' };
             } else if (result.error || !result.data) {
                 console.warn("Profile missing/error, using fallback:", result.error);
                 accessError = result.error?.message || "Profile not found";
-                
-                // Handle Infinite Recursion specifically
                 if (accessError.includes("infinite recursion")) {
                     accessError = "System Maintenance: Database Policy Update Required.";
                 }
-
-                profile = { 
-                    id: userId, 
-                    email: email, 
-                    subscription_status: 'expired', 
-                    subscription_tier: 'standard', 
-                    role: 'member' 
-                };
+                profile = { id: userId, email: email, subscription_status: 'expired', subscription_tier: 'standard', role: 'member' };
             } else {
                 profile = result.data;
             }
 
-            // --- FAIL-SAFE STATUS CHECK ---
             let calculatedStatus = profile.subscription_status;
 
             // TEAM LOGIC CHECK
-            // Logic: If I am the OWNER, I trust my own status.
-            // If I am a MEMBER, I check my owner's status.
             if (profile.team_id && profile.role === 'member') {
                 try {
-                    // Safe Check: Don't let member status override checking owner
                     const { data: ownerProfile, error: ownerError } = await supabase
                         .from('profiles')
                         .select('subscription_status')
@@ -201,14 +187,11 @@ export const useProjectManager = () => {
                         .single();
                     
                     if (ownerError || !ownerProfile) {
-                        // If owner not found, we cannot validate the team license.
                         if (calculatedStatus !== 'active') {
                              calculatedStatus = 'expired';
-                             // Only set error if not already set (preserve critical DB errors)
                              if (!accessError) accessError = "Team Owner Data Missing";
                         }
                     } else {
-                        // Inherit owner status definitively
                         if (ownerProfile.subscription_status === 'active' || ownerProfile.subscription_status === 'partner') {
                             calculatedStatus = 'active';
                         } else {
@@ -230,9 +213,7 @@ export const useProjectManager = () => {
                 role: profile.role
             };
 
-            // Debug info for UI
             (userProfile as any)._debug_error = accessError;
-
             setCurrentUser(userProfile);
 
             if (calculatedStatus === 'active' || calculatedStatus === 'partner') {
@@ -244,14 +225,7 @@ export const useProjectManager = () => {
 
         } catch (err: any) {
             console.error("Critical Auth Error:", err);
-            // ULTIMATE FALLBACK
-            setCurrentUser({
-                id: userId,
-                email: email,
-                subscription_status: 'expired',
-                subscription_tier: 'standard',
-                role: 'member'
-            });
+            setCurrentUser({ id: userId, email: email, subscription_status: 'expired', subscription_tier: 'standard', role: 'member' });
             setViewMode('locked'); 
         } finally {
             isCheckingRef.current = false;
@@ -260,20 +234,14 @@ export const useProjectManager = () => {
 
     // --- EFFECTS ---
 
-    // 1. Init Auth
     useEffect(() => {
         const token = localStorage.getItem('livesync_auth_token');
         
-        // Legacy PIN Logic (REMOVED CHECK FOR CONSTANTS, JUST LOAD LOCAL IF TOKEN EXISTS FOR OFFLINE)
-        // If we want to strictly enforce DB check every time, we should skip this optimization
-        // But for offline PWA support, we trust the token if present until online check fails?
-        // Let's keep it simple: If token exists, we treat it as valid temporarily, but Supabase async check will override.
         if (token) {
             setViewMode('app');
             loadLocalProjects(); 
         }
 
-        // Supabase Logic
         supabase.auth.getSession().then(({ data: { session } }) => {
             if (session) {
                 checkSubscription(session.user.id, session.user.email || '');
@@ -284,8 +252,6 @@ export const useProjectManager = () => {
 
         const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
             if (session) {
-                // Ensure we don't trigger checkSubscription if we are already in app/locked state with same user
-                // But for simplicity/robustness, we let checkSubscription handle re-entry protection
                 checkSubscription(session.user.id, session.user.email || '');
             } else if (!localStorage.getItem('livesync_auth_token')) {
                 setViewMode('landing');
@@ -295,9 +261,11 @@ export const useProjectManager = () => {
         return () => subscription.unsubscribe();
     }, []);
 
-    // 2. Local Persistence (only if NOT cloud user)
+    // 2. Local Persistence (Prevent Saving Cloud Data to LocalStorage)
     useEffect(() => {
-        if (!currentUser) {
+        // SECURITY FIX: Only save to localStorage if user is NOT logged in (Offline Mode)
+        // AND we are not in the process of logging out.
+        if (!currentUser && !isLoggingOutRef.current) {
             localStorage.setItem('livesync_projects', JSON.stringify(projects));
         }
     }, [projects, currentUser]);
@@ -311,20 +279,28 @@ export const useProjectManager = () => {
     };
 
     const logout = async () => {
-        // 1. Clear Local Auth
+        isLoggingOutRef.current = true; // Set flag to prevent auto-save effects
+        
+        // 1. Clear Local Auth & Data
         localStorage.removeItem('livesync_auth_token');
+        localStorage.removeItem('livesync_projects'); // CRITICAL: Wipe local projects
         
         // 2. Clear Supabase Auth
         await supabase.auth.signOut();
         
-        // 3. CRITICAL: Clear all application state to prevent caching leaks
+        // 3. Reset State
         setCurrentUser(null);
-        setProjects([]); // Ensure next user starts clean
+        setProjects([]); 
         setActiveProjectId(null);
         
         // 4. Reset UI
         setViewMode('landing');
         isCheckingRef.current = false;
+        
+        // Small delay to allow state to settle before allowing updates again
+        setTimeout(() => {
+            isLoggingOutRef.current = false;
+        }, 1000);
     };
 
     const saveProjectToCloud = async (project: Project, userId: string) => {
@@ -332,7 +308,7 @@ export const useProjectManager = () => {
         const { error } = await supabase.from('projects').upsert({
             id: project.id,
             user_id: userId,
-            team_id: project.team_id, // Persist Team ID
+            team_id: project.team_id, 
             name: project.name,
             data: payloadData,
             updated_at: new Date().toISOString()
@@ -348,7 +324,6 @@ export const useProjectManager = () => {
             createdAt: Date.now(),
             lastModified: Date.now(),
             data: DEFAULT_STATE,
-            // CORPORATE FEATURE: Inherit Team ID if user belongs to one
             team_id: currentUser?.team_id || undefined
         };
 
@@ -360,7 +335,7 @@ export const useProjectManager = () => {
             const { error } = await supabase.from('projects').insert({
                 id: newProject.id,
                 user_id: currentUser.id,
-                team_id: currentUser.team_id || null, // EXPLICITLY set team_id to current user's team or null
+                team_id: currentUser.team_id || null, 
                 name: newProject.name,
                 data: payloadData
             });
@@ -402,7 +377,7 @@ export const useProjectManager = () => {
             await supabase.from('projects').insert({
                 id: newId,
                 user_id: currentUser.id,
-                team_id: currentUser.team_id || null, // Inherit team or null
+                team_id: currentUser.team_id || null, 
                 name: newProject.name,
                 data: payloadData
             });
@@ -420,7 +395,6 @@ export const useProjectManager = () => {
                     data: { ...p.data, ...updates }
                 };
                 
-                // Debounced Cloud Save
                 if (currentUser) {
                     if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current);
                     saveTimeoutRef.current = setTimeout(() => {
@@ -437,7 +411,6 @@ export const useProjectManager = () => {
         if (!currentUser) return;
         setIsLoadingProjects(true);
         try {
-            // Push local changes first
             const pushPromises = projects.map(async (p) => {
                 const payloadData = { ...p.data, _meta_client: p.client };
                 const { error } = await supabase.from('projects').upsert({
@@ -452,8 +425,6 @@ export const useProjectManager = () => {
                 return true;
             });
             await Promise.all(pushPromises);
-
-            // Then fetch updates
             await fetchCloudProjects(currentUser);
         } catch (err: any) {
             console.error("Manual Sync Failed:", err);
@@ -466,18 +437,13 @@ export const useProjectManager = () => {
         }
     };
 
-    // --- CORPORATE TEAM FEATURES ---
-
     const joinTeam = async (teamCode: string) => {
         if (!currentUser) return;
         try {
-            // Trim whitespace to prevent copy-paste errors
             const cleanCode = teamCode.trim();
-
             const { error } = await supabase.rpc('join_team_secure', { team_code: cleanCode });
             
             if (error) {
-                // Friendly error mapping
                 if (error.message.includes("lleno")) throw new Error("El equipo ha alcanzado el límite máximo de 5 miembros.");
                 if (error.message.includes("vencido")) throw new Error("La licencia del dueño del equipo ha expirado.");
                 if (error.message.includes("no existe")) throw new Error("Código de equipo inválido.");
@@ -485,7 +451,6 @@ export const useProjectManager = () => {
             }
 
             alert("¡Te has unido al equipo exitosamente!");
-            // Reset checking ref to allow re-check
             isCheckingRef.current = false;
             checkSubscription(currentUser.id, currentUser.email);
         } catch (e: any) {
@@ -497,17 +462,13 @@ export const useProjectManager = () => {
     const createTeam = async () => {
         if (!currentUser) return;
         try {
-            // Generate a secure numeric code (6 digits) to avoid 0/O ambiguity
             const teamCode = Math.floor(100000 + Math.random() * 900000).toString();
-            
             const { error } = await supabase
                 .from('profiles')
                 .update({ team_id: teamCode, role: 'owner' })
                 .eq('id', currentUser.id);
             
             if (error) throw error;
-            
-            // Update local state immediately
             setCurrentUser(prev => prev ? { ...prev, team_id: teamCode, role: 'owner' } : null);
             alert(`Equipo creado. Código: ${teamCode}`);
         } catch (e: any) {
@@ -527,17 +488,10 @@ export const useProjectManager = () => {
                 .eq('id', currentUser.id);
             
             if (error) throw error;
-            
-            // 1. Update Profile in Memory
             const updatedUser = { ...currentUser, team_id: null, role: 'member' } as UserProfile;
             setCurrentUser(updatedUser);
-            
-            // 2. CLEAR PROJECTS from memory to avoid caching issues
             setProjects([]);
-            
-            // 3. Re-fetch fresh projects based on new (null) team_id (which usually means just local/own projects)
             await fetchCloudProjects(updatedUser);
-            
         } catch (e: any) {
             console.error("Leave Team Error", e);
             alert("Error al salir del equipo: " + e.message);
@@ -545,7 +499,6 @@ export const useProjectManager = () => {
     };
 
     return {
-        // State
         viewMode,
         setViewMode,
         currentUser,
@@ -554,8 +507,6 @@ export const useProjectManager = () => {
         activeProjectId,
         state,
         isLoadingProjects,
-        
-        // Actions
         actions: {
             loginWithPin,
             logout,
