@@ -518,9 +518,9 @@ const App: React.FC = () => {
                                 </label>
                                 {state.frontFill?.enabled && (
                                     <div className="flex-1 grid grid-cols-3 gap-4 w-full">
-                                        <div className="col-span-1"><InputGroup label="Modelo"><StyledSelect value={state.frontFill?.model} onChange={e => updateFrontFill({ model: e.target.value })} className="!py-2 !text-xs">{Object.keys(SPEAKER_MODELS).map(brand => ( <optgroup label={brand} key={brand} className="bg-slate-900 text-slate-400 font-bold">{SPEAKER_MODELS[brand].filter(m => m.category === 'top').map(m => (<option key={m.name} value={`${brand} ${m.name}`} className="bg-slate-900 text-slate-200 font-normal">{m.name}</option>))}</optgroup>))}</StyledSelect></InputGroup></div>
-                                        <div className="col-span-1"><InputGroup label="Cantidad"><StyledInput type="number" value={state.frontFill?.count} onChange={e => updateFrontFill({ count: parseInt(e.target.value) })} className="!py-2 !text-xs" /></InputGroup></div>
-                                        <div className="col-span-1"><InputGroup label="Separación (m)"><StyledInput type="number" step="0.5" value={state.frontFill?.spacing} onChange={e => updateFrontFill({ spacing: parseFloat(e.target.value) })} className="!py-2 !text-xs" /></InputGroup></div>
+                                        <div className="col-span-3"><InputGroup label="Modelo"><StyledSelect value={state.frontFill?.model} onChange={e => updateFrontFill({ model: e.target.value })} className="!py-2 !text-xs">{Object.keys(SPEAKER_MODELS).map(brand => ( <optgroup label={brand} key={brand} className="bg-slate-900 text-slate-400 font-bold">{SPEAKER_MODELS[brand].filter(m => m.category === 'top').map(m => (<option key={m.name} value={`${brand} ${m.name}`} className="bg-slate-900 text-slate-200 font-normal">{m.name}</option>))}</optgroup>))}</StyledSelect></InputGroup></div>
+                                        <div className="col-span-3"><InputGroup label="Cantidad"><StyledInput type="number" value={state.frontFill?.count} onChange={e => updateFrontFill({ count: parseInt(e.target.value) })} className="!py-2 !text-xs" /></InputGroup></div>
+                                        <div className="col-span-3"><InputGroup label="Separación (m)"><StyledInput type="number" step="0.5" value={state.frontFill?.spacing} onChange={e => updateFrontFill({ spacing: parseFloat(e.target.value) })} className="!py-2 !text-xs" /></InputGroup></div>
                                     </div>
                                 )}
                             </div>
@@ -535,8 +535,8 @@ const App: React.FC = () => {
                                 </label>
                                 {state.outFill?.enabled && (
                                     <div className="flex-1 grid grid-cols-2 gap-4 w-full">
-                                        <div className="col-span-1"><InputGroup label="Modelo"><StyledSelect value={state.outFill?.model} onChange={e => updateOutFill({ model: e.target.value })} className="!py-2 !text-xs">{Object.keys(SPEAKER_MODELS).map(brand => ( <optgroup label={brand} key={brand} className="bg-slate-900 text-slate-400 font-bold">{SPEAKER_MODELS[brand].filter(m => m.category === 'top').map(m => (<option key={m.name} value={`${brand} ${m.name}`} className="bg-slate-900 text-slate-200 font-normal">{m.name}</option>))}</optgroup>))}</StyledSelect></InputGroup></div>
-                                        <div className="col-span-1"><InputGroup label="Cajas por Lado"><StyledInput type="number" value={state.outFill?.count} onChange={e => updateOutFill({ count: parseInt(e.target.value) })} className="!py-2 !text-xs" /></InputGroup></div>
+                                        <div className="col-span-3"><InputGroup label="Modelo"><StyledSelect value={state.outFill?.model} onChange={e => updateOutFill({ model: e.target.value })} className="!py-2 !text-xs">{Object.keys(SPEAKER_MODELS).map(brand => ( <optgroup label={brand} key={brand} className="bg-slate-900 text-slate-400 font-bold">{SPEAKER_MODELS[brand].filter(m => m.category === 'top').map(m => (<option key={m.name} value={`${brand} ${m.name}`} className="bg-slate-900 text-slate-200 font-normal">{m.name}</option>))}</optgroup>))}</StyledSelect></InputGroup></div>
+                                        <div className="col-span-3"><InputGroup label="Cajas por Lado"><StyledInput type="number" value={state.outFill?.count} onChange={e => updateOutFill({ count: parseInt(e.target.value) })} className="!py-2 !text-xs" /></InputGroup></div>
                                     </div>
                                 )}
                             </div>
