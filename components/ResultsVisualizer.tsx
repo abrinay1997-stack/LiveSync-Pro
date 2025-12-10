@@ -236,7 +236,7 @@ export const ResultsVisualizer: React.FC<Props> = ({ result, state, onOpenHelp }
                           <div className={`h-full ${acousticAnalysis.offAxisColoration ? 'bg-red-500' : 'bg-emerald-500'}`} style={{ width: `${Math.min(100, (acousticAnalysis.verticalCoveragePenalty / 12) * 100)}%` }}></div>
                       </div>
                       <p className="text-[10px] text-slate-500 mt-2 italic">
-                          Pérdida de HF por estar fuera del eje vertical del arreglo. Si es >6dB, el FOH está mal ubicado.
+                          Pérdida de HF por estar fuera del eje vertical del arreglo. Si es &gt;6dB, el FOH está mal ubicado.
                       </p>
                   </div>
 
