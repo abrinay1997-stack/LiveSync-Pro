@@ -1,6 +1,6 @@
 
 import React from 'react';
-import { ChevronDown, HelpCircle, AlertTriangle } from 'lucide-react';
+import { ChevronDown, HelpCircle, AlertTriangle, Plus, Minus } from 'lucide-react';
 import { HelpTrigger } from './HelpSystem';
 
 export const Card = ({ children, className = "" }: { children: React.ReactNode; className?: string }) => (
@@ -77,14 +77,58 @@ export const InputGroup = ({ label, icon, children, error }: { label: string, ic
   </div>
 );
 
-export const StyledInput = (props: React.InputHTMLAttributes<HTMLInputElement>) => (
-  <input 
-    {...props}
-    className={`w-full bg-black/20 border border-white/10 text-slate-200 text-base md:text-sm rounded-xl px-4 py-3.5 outline-none transition-all duration-300 
-      focus:bg-slate-900/60 focus:border-cyan-500/50 focus:shadow-[0_0_20px_rgba(6,182,212,0.1)] 
-      placeholder:text-slate-700 hover:border-white/20 hover:bg-black/30 ${props.className}`}
-  />
-);
+// Enhanced Input with Steppers for Numbers
+export const StyledInput = (props: React.InputHTMLAttributes<HTMLInputElement>) => {
+  const isNumber = props.type === 'number';
+  
+  const handleStep = (direction: 1 | -1) => {
+    if (!props.onChange) return;
+    const currentVal = parseFloat(props.value as string) || 0;
+    const step = props.step ? parseFloat(props.step as string) : 1;
+    const newVal = currentVal + (step * direction);
+    
+    // Create a synthetic event to pass to onChange
+    const event = {
+      target: { value: newVal.toString() }
+    } as React.ChangeEvent<HTMLInputElement>;
+    
+    props.onChange(event);
+  };
+
+  return (
+    <div className="relative flex items-center">
+      {isNumber && (
+        <button 
+          type="button"
+          onClick={() => handleStep(-1)}
+          className="absolute left-1 z-10 w-8 h-8 flex items-center justify-center text-slate-500 hover:text-white hover:bg-white/10 rounded-lg transition-colors"
+          tabIndex={-1}
+        >
+          <Minus size={14} />
+        </button>
+      )}
+      
+      <input 
+        {...props}
+        className={`w-full bg-black/20 border border-white/10 text-slate-200 text-base md:text-sm rounded-xl px-4 py-3.5 outline-none transition-all duration-300 
+          focus:bg-slate-900/60 focus:border-cyan-500/50 focus:shadow-[0_0_20px_rgba(6,182,212,0.1)] 
+          placeholder:text-slate-700 hover:border-white/20 hover:bg-black/30 
+          ${isNumber ? 'text-center px-10 font-mono font-bold' : ''} ${props.className}`}
+      />
+
+      {isNumber && (
+        <button 
+          type="button"
+          onClick={() => handleStep(1)}
+          className="absolute right-1 z-10 w-8 h-8 flex items-center justify-center text-slate-500 hover:text-white hover:bg-white/10 rounded-lg transition-colors"
+          tabIndex={-1}
+        >
+          <Plus size={14} />
+        </button>
+      )}
+    </div>
+  );
+};
 
 export const StyledSelect = (props: React.SelectHTMLAttributes<HTMLSelectElement>) => (
   <div className="relative">

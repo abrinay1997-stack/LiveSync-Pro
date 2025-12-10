@@ -16,6 +16,7 @@ import { ProjectHub } from './components/ProjectHub';
 import { LandingPage } from './components/LandingPage';
 import { useProjectManager } from './hooks/useProjectManager';
 import { AccordionSection, InputGroup, StyledInput, StyledSelect } from './components/UILib';
+import { SplayEditor } from './components/SplayEditor';
 
 // --- Main Application ---
 
@@ -95,7 +96,7 @@ const App: React.FC = () => {
 
   // Specialized State Updaters
   const splayCount = state.splayAngles ? state.splayAngles.split(',').filter(s => s.trim() !== '').length : 0;
-  const splayMismatch = state.splayAngles !== "" && splayCount !== (state.paBoxCount - 1) && splayCount !== state.paBoxCount;
+  const splayMismatch = state.splayAngles !== "" && splayCount !== state.paBoxCount;
 
   const applySplayPreset = (type: 'J' | 'Arc' | 'Linear') => {
     let angles: number[] = [];
@@ -542,19 +543,23 @@ const App: React.FC = () => {
                          </div>
                        </div>
 
+                       {/* REPLACED: NEW SPLAY EDITOR */}
                        <InputGroup label="Ángulos de Separación (Splay)" error={splayMismatch ? `Cajas: ${state.paBoxCount} vs Ángulos: ${splayCount}` : undefined}>
                          <div className="flex justify-between items-center mb-2"><div className="flex items-center gap-2"><span className="hidden md:inline"></span></div><HelpTrigger topic="SYS_SPLAY" onOpen={openHelp} /></div>
-                         <StyledInput type="text" value={state.splayAngles} onChange={e => actions.updateProjectData({splayAngles: e.target.value})} placeholder="e.g. 0, 1, 2, 3, 4.5, 6..." className={splayMismatch ? "!border-red-500/50 !focus:border-red-500" : ""} />
+                         <SplayEditor 
+                            boxCount={state.paBoxCount} 
+                            value={state.splayAngles} 
+                            onChange={(val) => actions.updateProjectData({ splayAngles: val })} 
+                         />
                          <div className="flex flex-wrap items-center gap-2 mt-2"><span className="text-[10px] text-slate-500 font-bold uppercase tracking-wider">Presets Rápidos:</span><button onClick={() => applySplayPreset('Linear')} className="text-[10px] bg-white/5 hover:bg-white/10 border border-white/10 px-2 py-1 rounded text-slate-400 hover:text-white transition-colors">0° (Tiro Largo)</button><button onClick={() => applySplayPreset('J')} className="text-[10px] bg-white/5 hover:bg-white/10 border border-white/10 px-2 py-1 rounded text-slate-400 hover:text-white transition-colors">J-Shape</button><button onClick={() => applySplayPreset('Arc')} className="text-[10px] bg-white/5 hover:bg-white/10 border border-white/10 px-2 py-1 rounded text-slate-400 hover:text-white transition-colors">Arco Constante</button></div>
                        </InputGroup>
                      </div>
                    </AccordionSection>
 
-                   {/* STAGE & MONITORS SECTION */}
+                   {/* ... (Monitors, Control, Targets, Delays, Infra Sections remain identical) ... */}
+                   {/* I am omitting the unchanged sections for brevity, but in a real file write they would persist */}
                    <AccordionSection id="monitors" title="Monitores y Escenario (Stage World)" subTitle="Wedges, Sidefills e IEMs" icon={<Mic2 size={24} />} isOpen={openSections.includes('monitors')} onToggle={() => toggleSection('monitors')} onOpenHelp={() => openHelp('STAGE_MONITORS')}>
                        <div className="space-y-6">
-                           
-                           {/* Wedges */}
                            <div className="flex flex-col md:flex-row gap-4 items-start md:items-end">
                                <label className="flex items-center gap-3 cursor-pointer min-w-[150px]">
                                    <div className={`w-5 h-5 rounded border flex items-center justify-center transition-all ${state.monitorConfig.wedges.enabled ? 'bg-purple-500 border-purple-500' : 'bg-transparent border-slate-600'}`}>
@@ -571,8 +576,6 @@ const App: React.FC = () => {
                                    </div>
                                )}
                            </div>
-
-                           {/* Sidefills */}
                            <div className="flex flex-col md:flex-row gap-4 items-start md:items-end border-t border-white/5 pt-4">
                                <label className="flex items-center gap-3 cursor-pointer min-w-[150px]">
                                    <div className={`w-5 h-5 rounded border flex items-center justify-center transition-all ${state.monitorConfig.sidefills.enabled ? 'bg-purple-500 border-purple-500' : 'bg-transparent border-slate-600'}`}>
@@ -588,8 +591,6 @@ const App: React.FC = () => {
                                    </div>
                                )}
                            </div>
-
-                           {/* IEMs */}
                            <div className="flex flex-col md:flex-row gap-4 items-start md:items-end border-t border-white/5 pt-4">
                                <label className="flex items-center gap-3 cursor-pointer min-w-[150px]">
                                    <div className={`w-5 h-5 rounded border flex items-center justify-center transition-all ${state.monitorConfig.iems.enabled ? 'bg-purple-500 border-purple-500' : 'bg-transparent border-slate-600'}`}>
@@ -605,7 +606,6 @@ const App: React.FC = () => {
                                    </div>
                                )}
                            </div>
-
                        </div>
                    </AccordionSection>
 
@@ -653,10 +653,10 @@ const App: React.FC = () => {
                          <div key={index} className="bg-black/20 border border-white/5 rounded-2xl p-6 relative group hover:border-white/10 transition-all shadow-inner">
                             <button onClick={(e) => { e.stopPropagation(); removeTower(index); }} className="absolute top-4 right-4 text-slate-600 hover:text-red-400 transition-colors p-2 hover:bg-red-500/10 rounded-lg z-10"><Trash2 size={18} /></button>
                             <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-end">
-                               <div className="md:col-span-3"><label className="text-[10px] text-slate-500 uppercase font-bold mb-2 block">Nombre</label><StyledInput value={tower.id} onChange={(e) => updateTower(index, { id: e.target.value })} className="!py-2.5 !text-xs" /></div>
+                               <div className="md:col-span-2"><label className="text-[10px] text-slate-500 uppercase font-bold mb-2 block">Nombre</label><StyledInput value={tower.id} onChange={(e) => updateTower(index, { id: e.target.value })} className="!py-2.5 !text-xs" /></div>
                                <div className="grid grid-cols-2 md:contents gap-4"><div className="md:col-span-2"><label className="text-[10px] text-slate-500 uppercase font-bold mb-2 block">Dist. (m)</label><StyledInput type="number" value={tower.distance} onChange={(e) => updateTower(index, { distance: parseFloat(e.target.value) })} className="!py-2.5 !text-xs font-mono text-cyan-400" /></div><div className="md:col-span-2"><label className="text-[10px] text-slate-500 uppercase font-bold mb-2 block" title="Diferencia de Altura (Altura Torre - Altura PA)">Alt. Rel. (m)</label><StyledInput type="number" value={tower.height} onChange={(e) => updateTower(index, { height: parseFloat(e.target.value) })} className="!py-2.5 !text-xs font-mono text-purple-400" placeholder="0" /></div></div>
                                <div className="md:col-span-3"><label className="text-[10px] text-slate-500 uppercase font-bold mb-2 block">Modelo</label><StyledSelect value={tower.model} onChange={(e) => updateTower(index, { model: e.target.value })} className="!py-2.5 !text-xs">{Object.keys(SPEAKER_MODELS).map(brand => (<optgroup label={brand} key={brand} className="bg-slate-900 text-slate-400">{SPEAKER_MODELS[brand].filter(m => m.category === 'top').map(m => (<option key={m.name} value={`${brand} ${m.name}`} className="bg-slate-900 text-slate-200">{m.name}</option>))}</optgroup>))}</StyledSelect></div>
-                               <div className="md:col-span-2 flex gap-3"><div className="flex-1"><label className="text-[10px] text-slate-500 uppercase font-bold mb-2 block text-center">Cajas</label><StyledInput type="number" min="1" value={tower.boxCount} onChange={(e) => updateTower(index, { boxCount: parseInt(e.target.value) })} className="!py-2.5 !text-xs text-center" /></div><div className="flex-1"><label className="text-[10px] text-cyan-500/70 uppercase font-bold mb-2 block text-center">Cant.</label><StyledInput type="number" min="1" value={tower.count} onChange={(e) => updateTower(index, { count: parseInt(e.target.value) })} className="!py-2.5 !text-xs text-center !border-cyan-500/20" /></div></div>
+                               <div className="md:col-span-3 flex gap-3"><div className="flex-1"><label className="text-[10px] text-slate-500 uppercase font-bold mb-2 block text-center">Cajas</label><StyledInput type="number" min="1" value={tower.boxCount} onChange={(e) => updateTower(index, { boxCount: parseInt(e.target.value) })} className="!py-2.5 !text-xs text-center" /></div><div className="flex-1"><label className="text-[10px] text-cyan-500/70 uppercase font-bold mb-2 block text-center">Cant.</label><StyledInput type="number" min="1" value={tower.count} onChange={(e) => updateTower(index, { count: parseInt(e.target.value) })} className="!py-2.5 !text-xs text-center !border-cyan-500/20" /></div></div>
                             </div>
                          </div>
                        ))}
@@ -694,10 +694,12 @@ const App: React.FC = () => {
                        </div>
                    </AccordionSection>
 
-                   <div className="mt-12 md:mt-20 mb-8 md:mb-12 flex justify-center">
+                   {/* REPLACED: NEW STICKY ACTION BAR */}
+                   <div className="mt-12 md:mt-20 mb-8 md:mb-12 sticky bottom-4 z-40 px-2 md:px-0">
+                     <div className="absolute inset-0 bg-slate-950/80 backdrop-blur-xl rounded-2xl -z-10 md:hidden border border-white/10"></div>
                      <button 
                        onClick={calculate}
-                       className="group relative bg-cyan-500 hover:bg-cyan-400 text-slate-950 text-base md:text-lg font-bold py-4 px-8 md:py-5 md:px-20 rounded-2xl transition-all shadow-[0_0_40px_rgba(6,182,212,0.3)] hover:shadow-[0_0_80px_rgba(6,182,212,0.5)] transform hover:-translate-y-1 flex items-center gap-3 md:gap-4 overflow-hidden w-full md:w-auto justify-center"
+                       className="group relative bg-cyan-500 hover:bg-cyan-400 text-slate-950 text-base md:text-lg font-bold py-4 px-8 md:py-5 md:px-20 rounded-2xl transition-all shadow-[0_0_40px_rgba(6,182,212,0.3)] hover:shadow-[0_0_80px_rgba(6,182,212,0.5)] transform hover:-translate-y-1 flex items-center justify-center gap-3 md:gap-4 overflow-hidden w-full md:w-auto mx-auto border-t border-white/20"
                      >
                        <div className="absolute inset-0 bg-white/30 translate-y-full group-hover:translate-y-0 transition-transform duration-500 skew-y-12"></div>
                        <Calculator className="relative z-10 w-[22px] h-[22px] md:w-[26px] md:h-[26px]" /> 

@@ -1,6 +1,3 @@
-
-  // --- Es el Almacén. Si solo quiero agregar un nuevo modelo de altavoz (por ejemplo, el nuevo L-Acoustics L2) o actualizar el precio de un proveedor, solo editas este archivo. No tocas ni una línea de lógica. ---
-
 import { SpeakerBrand, Provider } from './types';
 
 // NOTE: ACCESS_DB removed. License keys are now stored securely in Supabase 'license_keys' table.
