@@ -218,7 +218,12 @@ const App: React.FC = () => {
   // --- RENDER MODES ---
 
   if (viewMode === 'landing') {
-      return <LandingPage onLoginClick={() => setViewMode('login')} />;
+      return (
+        <>
+            {showDirectory && <DirectoryView onClose={() => setShowDirectory(false)} />}
+            <LandingPage onLoginClick={() => setViewMode('login')} onOpenDirectory={() => setShowDirectory(true)} />
+        </>
+      );
   }
 
   if (viewMode === 'login') {
@@ -479,7 +484,6 @@ const App: React.FC = () => {
                           <InputGroup label="Ancho Escenario (m)"><StyledInput type="number" step="0.1" value={state.stageWidth} onChange={e => actions.updateProjectData({stageWidth: parseFloat(e.target.value)})} /></InputGroup>
                        </div>
                        
-                       {/* SUBWOOFER, FILLS & MONITOR SECTIONS ... (Kept as is) ... */}
                        {/* SUBWOOFERS */}
                        <div className="p-4 md:p-6 bg-slate-900/50 border border-purple-500/20 rounded-2xl backdrop-blur-sm">
                          <div className="flex items-center gap-3 mb-6 border-b border-white/5 pb-2">
@@ -546,7 +550,7 @@ const App: React.FC = () => {
                      </div>
                    </AccordionSection>
 
-                   {/* NEW: STAGE & MONITORS SECTION */}
+                   {/* STAGE & MONITORS SECTION */}
                    <AccordionSection id="monitors" title="Monitores y Escenario (Stage World)" subTitle="Wedges, Sidefills e IEMs" icon={<Mic2 size={24} />} isOpen={openSections.includes('monitors')} onToggle={() => toggleSection('monitors')} onOpenHelp={() => openHelp('STAGE_MONITORS')}>
                        <div className="space-y-6">
                            
@@ -558,7 +562,7 @@ const App: React.FC = () => {
                                    </div>
                                    <input type="checkbox" checked={state.monitorConfig.wedges.enabled} onChange={e => updateMonitors({ wedges: { ...state.monitorConfig.wedges, enabled: e.target.checked } })} className="hidden" />
                                    <span className={`text-sm font-bold uppercase ${state.monitorConfig.wedges.enabled ? 'text-white' : 'text-slate-500'}`}>Pisos (Wedges)</span>
-                               </label>
+                                </label>
                                {state.monitorConfig.wedges.enabled && (
                                    <div className="flex-1 grid grid-cols-1 md:grid-cols-3 gap-4 w-full">
                                        <div className="md:col-span-1"><InputGroup label="Modelo"><StyledSelect value={state.monitorConfig.wedges.model} onChange={e => updateMonitors({ wedges: { ...state.monitorConfig.wedges, model: e.target.value } })} className="!py-2 !text-xs">{Object.keys(MONITOR_MODELS).map(brand => ( <optgroup label={brand} key={brand} className="bg-slate-900 text-slate-400 font-bold">{MONITOR_MODELS[brand].map(m => (<option key={m.name} value={`${brand} ${m.name}`} className="bg-slate-900 text-slate-200 font-normal">{m.name}</option>))}</optgroup>))}</StyledSelect></InputGroup></div>
@@ -614,7 +618,7 @@ const App: React.FC = () => {
                                <InputGroup label="Drive Processor" icon={<Cpu size={14} />}><StyledSelect value={state.fohConfig?.driveProcessor} onChange={(e) => updateFoh({ driveProcessor: e.target.value })}><option value="Lake LM44" className="bg-slate-900 text-slate-200">Lake LM44/26</option><option value="Meyer Galaxy 816" className="bg-slate-900 text-slate-200">Meyer Galaxy 816</option><option value="Outline Newton" className="bg-slate-900 text-slate-200">Outline Newton</option><option value="DirectAudio.MP" className="bg-slate-900 text-slate-200">Prodigy.MP</option><option value="Internal Console Matrix" className="bg-slate-900 text-slate-200">Internal Matrix (Consola)</option></StyledSelect></InputGroup>
                            </div>
                            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                               <InputGroup label="Modo de Operación" icon={<LayoutTemplate size={14} />}><StyledSelect value={state.fohConfig?.consoleMode} onChange={(e) => updateFoh({ consoleMode: e.target.value as any })}><option value="Main Only" className="bg-slate-900 text-slate-200">Main Only (Solo FOH)</option><option value="Main + Backup" className="bg-slate-900 text-slate-200">Main + Backup (Redundante)</option><option value="FOH + Monitors" className="bg-slate-900 text-slate-200">FOH + Monitores (Separados)</option><option value="Split (A/B)" className="bg-slate-900 text-slate-200">Split A/B (Festivales)</option><option value="Broadcast Feed" className="bg-slate-900 text-slate-200">Broadcast Feed</option></StyledSelect></InputGroup>
+                               <InputGroup label="Modo de Operación" icon={<LayoutTemplate size={14} />}><StyledSelect value={state.fohConfig?.consoleMode} onChange={(e) => updateFoh({ consoleMode: e.target.value as any })}><option value="Main Only" className="bg-slate-900 text-slate-200">Main Only (Solo FOH)</option><option value="Main + Backup" className="bg-slate-900 text-slate-200">Main + Backup (Redundante)</option><option value="FOH + Monitors" className="bg-slate-900 text-slate-200">FOH + Monitores (Separados)</option><option value="Split (A/B" className="bg-slate-900 text-slate-200">Split A/B (Festivales)</option><option value="Broadcast Feed" className="bg-slate-900 text-slate-200">Broadcast Feed</option></StyledSelect></InputGroup>
                                <InputGroup label="Transporte / Snake" icon={<Cable size={14} />}><StyledSelect value={state.fohConfig?.snakeType} onChange={(e) => updateFoh({ snakeType: e.target.value as any })}><option value="digital_fiber" className="bg-slate-900 text-slate-200">Fibra Óptica (Optocore/Redundante)</option><option value="digital_cat6" className="bg-slate-900 text-slate-200">Digital CAT6 (Dante/AES50)</option><option value="analog_copper" className="bg-slate-900 text-slate-200">Analógico (Cobre Multipin)</option><option value="mixed" className="bg-slate-900 text-slate-200">Híbrido (Digital + Analog Backup)</option></StyledSelect></InputGroup>
                            </div>
                            <InputGroup label="Infraestructura FOH"><StyledInput type="text" value={state.fohConfig?.fohInfrastructure} onChange={(e) => updateFoh({ fohInfrastructure: e.target.value })} placeholder="Ej: Riser 4x3m, Carpa 4x4, EasyUp..." /></InputGroup>

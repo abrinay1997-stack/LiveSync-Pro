@@ -1,7 +1,6 @@
 
-
 import React, { useState, useMemo, useEffect } from 'react';
-import { X, Search, Mail, Phone, MapPin, Filter, Briefcase, Wrench, ChevronRight, Store, CheckCircle2, Star, ShieldCheck, Zap, Users, Globe, MessageCircle } from 'lucide-react';
+import { X, Search, Mail, Phone, MapPin, Filter, Briefcase, Wrench, ChevronRight, Store, CheckCircle2, Star, ShieldCheck, Zap, Users, Globe, MessageCircle, Check } from 'lucide-react';
 import { PROVIDERS_DB } from '../constants';
 import { BusinessModel, Specialty } from '../types';
 
@@ -16,7 +15,14 @@ export const DirectoryView: React.FC<DirectoryViewProps> = ({ onClose }) => {
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedModels, setSelectedModels] = useState<BusinessModel[]>([]);
   const [selectedSpecialties, setSelectedSpecialties] = useState<Specialty[]>([]);
+  const [selectedCities, setSelectedCities] = useState<string[]>([]);
   const [showPricing, setShowPricing] = useState(false);
+
+  // Extract unique cities from DB
+  const cities = useMemo(() => {
+    const allCities = PROVIDERS_DB.map(p => p.location ? p.location.split(',')[0].trim() : '').filter(c => c);
+    return Array.from(new Set(allCities)).sort();
+  }, []);
 
   // Toggle Filters
   const toggleModel = (model: BusinessModel) => {
@@ -31,29 +37,41 @@ export const DirectoryView: React.FC<DirectoryViewProps> = ({ onClose }) => {
     );
   };
 
+  const toggleCity = (city: string) => {
+    setSelectedCities(prev => 
+      prev.includes(city) ? prev.filter(c => c !== city) : [...prev, city]
+    );
+  };
+
   // Filter Logic
   const filteredProviders = useMemo(() => {
     return PROVIDERS_DB.filter(provider => {
-      // Text Search
-      const matchesText = provider.name.toLowerCase().includes(searchTerm.toLowerCase()) || 
-                          provider.description?.toLowerCase().includes(searchTerm.toLowerCase());
+      // Text Search (Name, Description OR Location)
+      const term = searchTerm.toLowerCase();
+      const matchesText = provider.name.toLowerCase().includes(term) || 
+                          provider.description?.toLowerCase().includes(term) ||
+                          provider.location?.toLowerCase().includes(term);
       
-      // Model Filter (OR logic within models, AND logic with other filters)
+      // Model Filter
       const matchesModel = selectedModels.length === 0 || 
                            selectedModels.some(m => provider.models.includes(m));
 
-      // Specialty Filter (OR logic within specialties)
+      // Specialty Filter
       const matchesSpecialty = selectedSpecialties.length === 0 || 
                                selectedSpecialties.some(s => provider.specialties.includes(s));
 
-      return matchesText && matchesModel && matchesSpecialty;
+      // City Filter
+      const providerCity = provider.location ? provider.location.split(',')[0].trim() : '';
+      const matchesCity = selectedCities.length === 0 || selectedCities.includes(providerCity);
+
+      return matchesText && matchesModel && matchesSpecialty && matchesCity;
     }).sort((a, b) => {
         // Sort PRO users to top
         if (a.tier === 'pro' && b.tier !== 'pro') return -1;
         if (a.tier !== 'pro' && b.tier === 'pro') return 1;
         return 0;
     });
-  }, [searchTerm, selectedModels, selectedSpecialties]);
+  }, [searchTerm, selectedModels, selectedSpecialties, selectedCities]);
 
   // Color Helpers
   const getModelColor = (model: BusinessModel) => {
@@ -173,11 +191,33 @@ export const DirectoryView: React.FC<DirectoryViewProps> = ({ onClose }) => {
                   <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" size={16} />
                   <input 
                     type="text" 
-                    placeholder="Buscar empresa..." 
+                    placeholder="Buscar empresa, ciudad..." 
                     value={searchTerm}
                     onChange={(e) => setSearchTerm(e.target.value)}
-                    className="w-full bg-black/40 border border-white/10 rounded-xl pl-10 pr-4 py-3 text-sm focus:border-cyan-500/50 focus:bg-slate-900/60 outline-none transition-all"
+                    className="w-full bg-black/40 border border-white/10 rounded-xl pl-10 pr-4 py-3 text-sm focus:border-cyan-500/50 focus:bg-slate-900/60 outline-none transition-all placeholder:text-slate-600"
                   />
+               </div>
+            </div>
+
+            <div className="mb-8">
+               <h3 className="text-xs font-bold text-slate-400 uppercase tracking-widest mb-4 flex items-center gap-2">
+                 <MapPin size={14} /> Ciudad
+               </h3>
+               <div className="space-y-2">
+                  {cities.map(city => (
+                    <label key={city} className="flex items-center gap-3 cursor-pointer group">
+                       <div className={`w-4 h-4 rounded border flex items-center justify-center transition-all ${selectedCities.includes(city) ? 'bg-cyan-500 border-cyan-500' : 'border-slate-700 group-hover:border-slate-500'}`}>
+                          {selectedCities.includes(city) && <Check size={10} className="text-black" />} 
+                       </div>
+                       <input 
+                         type="checkbox" 
+                         className="hidden"
+                         checked={selectedCities.includes(city)}
+                         onChange={() => toggleCity(city)}
+                       />
+                       <span className={`text-sm ${selectedCities.includes(city) ? 'text-white font-medium' : 'text-slate-400 group-hover:text-slate-300'}`}>{city}</span>
+                    </label>
+                  ))}
                </div>
             </div>
 
@@ -189,7 +229,7 @@ export const DirectoryView: React.FC<DirectoryViewProps> = ({ onClose }) => {
                   {BUSINESS_MODELS.map(model => (
                     <label key={model} className="flex items-center gap-3 cursor-pointer group">
                        <div className={`w-4 h-4 rounded border flex items-center justify-center transition-all ${selectedModels.includes(model) ? 'bg-cyan-500 border-cyan-500' : 'border-slate-700 group-hover:border-slate-500'}`}>
-                          {selectedModels.includes(model) && <X size={10} className="text-black" />}
+                          {selectedModels.includes(model) && <Check size={10} className="text-black" />}
                        </div>
                        <input 
                          type="checkbox" 
@@ -237,7 +277,7 @@ export const DirectoryView: React.FC<DirectoryViewProps> = ({ onClose }) => {
                   <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" size={16} />
                   <input 
                     type="text" 
-                    placeholder="Buscar empresa..." 
+                    placeholder="Buscar empresa, ciudad..." 
                     value={searchTerm}
                     onChange={(e) => setSearchTerm(e.target.value)}
                     className="w-full bg-black/40 border border-white/10 rounded-xl pl-10 pr-4 py-3 text-sm focus:border-cyan-500/50 outline-none"
@@ -265,7 +305,7 @@ export const DirectoryView: React.FC<DirectoryViewProps> = ({ onClose }) => {
              <div className="h-64 flex flex-col items-center justify-center text-slate-500 border-2 border-dashed border-white/5 rounded-2xl">
                 <Search size={48} className="mb-4 opacity-20" />
                 <p>No se encontraron proveedores con estos filtros.</p>
-                <button onClick={() => { setSearchTerm(''); setSelectedModels([]); setSelectedSpecialties([]); }} className="mt-4 text-cyan-500 text-xs font-bold hover:underline">
+                <button onClick={() => { setSearchTerm(''); setSelectedModels([]); setSelectedSpecialties([]); setSelectedCities([]); }} className="mt-4 text-cyan-500 text-xs font-bold hover:underline">
                    Limpiar Filtros
                 </button>
              </div>

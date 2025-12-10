@@ -5,11 +5,12 @@ import {
     ChevronRight, ChevronLeft, CheckCircle2, Menu, X, ArrowRight, 
     Lock, User, Mail, FileCheck, Shield, Box, ShoppingCart, 
     BadgeCheck, Check, Minus, Database, Store, Star, Instagram, Facebook, Youtube, Twitter, Power,
-    Clock, Volume2, Layers, GitMerge, Network, List, Layout
+    Clock, Volume2, Layers, GitMerge, Network, List, Layout, Cloud, Users, Cpu, Radio, Server, Globe
 } from 'lucide-react';
 
 interface LandingPageProps {
     onLoginClick: () => void;
+    onOpenDirectory?: () => void;
 }
 
 const FEATURE_SETS = {
@@ -37,34 +38,23 @@ const FEATURE_SETS = {
 };
 
 const coreFeatures = [
-    { id: '1', title: 'Delay & Haas', description: 'Cálculo geométrico exacto (Slant) y corrección de precedencia (Efecto Haas) para imagen estéreo perfecta.', icon: Activity },
-    { id: '3', title: 'Thermal Drift', description: 'Predice el Delta-Time en ms cuando baja la temperatura. Evita el Comb Filtering sin volver a medir.', icon: Thermometer },
-    { id: '5', title: 'Cardioid Subs', description: 'Diseñador de arreglos Cardioide, End-Fire y Omni. Visualiza el rechazo trasero en tiempo real.', icon: Box },
-    { id: '10', title: 'Power & Dante', description: 'Calculadora de Ley de Watt trifásica y ancho de banda para redes Dante/AVB (48k/96k).', icon: Zap },
+    { id: '1', title: 'Cloud Sync', description: 'Base de datos en tiempo real. Tus proyectos sincronizados en todos tus dispositivos y con tu equipo.', icon: Cloud },
+    { id: '2', title: 'Thermal Physics', description: 'Motor de predicción climática. Ajusta delays por temperatura y simula refracción por viento.', icon: Thermometer },
+    { id: '3', title: 'Advanced Acoustics', description: 'Análisis WST, Directividad Olson, Modos de Sala y predicción de inteligibilidad STI.', icon: Waves },
+    { id: '4', title: 'Team Management', description: 'Gestión corporativa. Crea equipos, asigna roles y centraliza la ingeniería de tus eventos.', icon: Users },
 ];
 
 const secondaryFeatures = [
-    { id: '4', title: 'Atmospheric EQ', description: 'Compensación HF por humedad (ISO 9613).', icon: Waves },
-    { id: '9', title: 'CAD Export', description: 'Exporta a DXF/AutoCAD para producción.', icon: PenTool },
-    { id: '12', title: 'Rigging Calc', description: 'Carga estática por punto (SWL) y peso total.', icon: ShieldCheck },
-    { id: '13', title: 'Auto Patching', description: 'Genera Input/Output Lists automáticos.', icon: FileText }
+    { id: '5', title: 'Power Dynamics', description: 'Simulación de compresión térmica y carga eléctrica trifásica.', icon: Zap },
+    { id: '6', title: 'Rigging Safety', description: 'Cálculo vectorial de bridles y cargas dinámicas.', icon: ShieldCheck },
+    { id: '7', title: 'Network Audio', description: 'Ancho de banda Dante/AVB y topología de red.', icon: Network },
+    { id: '8', title: 'CAD Interop', description: 'Exportación DXF 3D para integración con CAD.', icon: PenTool }
 ];
 
 const signalNodes = [
-    { id: 1, role: "INPUT SOURCE", name: "Carlos Rivera", job: "Monitors Eng", company: "Int. Tours", freq: "1.2kHz", gain: "0.0dB", status: "ACTIVE", text: "La calculadora de Drift Térmico es real. El show bajó 10°C en la noche y LiveSync predijo el offset exacto de 2.3ms. Fase sólida.", color: "text-cyan-400", borderColor: "border-cyan-400" },
-    { id: 2, role: "PROCESSING", name: "Sarah Jenkins", job: "System Tech", company: "Rental Co.", freq: "80Hz", gain: "-3.5dB", status: "OPTIMIZED", text: "Dejé de adivinar con los subs. Diseño arreglos cardioides invertidos en segundos y exporto el DXF para el rigger al instante.", color: "text-purple-400", borderColor: "border-purple-400" },
-    { id: 3, role: "OUTPUT / PA", name: "Miguel Ángel", job: "FOH Engineer", company: "Auditorio Nac.", freq: "16kHz", gain: "+1.2dB", status: "PHASE LOCK", text: "No es Soundvision, es mejor para el campo. Cálculo de carga eléctrica y redes Dante en la misma app. Es mi navaja suiza.", color: "text-emerald-400", borderColor: "border-emerald-400" }
-];
-
-const faqs = [
-    { question: "¿Funciona en Windows y Mac?", answer: "Sí. LiveSync PRO es una PWA (Progressive Web App). Esto significa que funciona en cualquier navegador moderno (Chrome, Safari, Edge) en Windows, Mac, iPad y Tablets Android. No requiere instalación compleja." },
-    { question: "¿Necesito internet para usarlo?", answer: "Solo para el primer acceso (login). Una vez cargada, la aplicación almacena los módulos de cálculo localmente y puedes trabajar 100% offline en el show." },
-    { question: "¿Es una suscripción o pago único?", answer: "Es una suscripción anual de $97. Esto nos permite mantener los servidores en la nube, añadir nuevas funciones constantemente y ofrecer soporte prioritario." },
-    { question: "¿Puedo exportar mis diseños?", answer: "Sí. Puedes exportar tus diseños de subwoofers y alineación a formato DXF (compatible con AutoCAD, Vectorworks y SketchUp) y generar reportes PDF para el equipo de montaje." },
-    { question: "¿Incluye actualizaciones futuras?", answer: "Absolutamente. Tu suscripción activa incluye todas las actualizaciones mayores y menores (v2.0, v3.0, etc.) y parches de seguridad sin costo adicional." },
-    { question: "¿Tienen política de reembolso?", answer: "Sí. Ofrecemos una garantía de satisfacción de 7 días. Si el software no cumple con las funciones descritas, te devolvemos el 100% de tu dinero." },
-    { question: "¿Puedo usarlo en múltiples equipos?", answer: "La licencia es por usuario. Puedes tener tu sesión iniciada en tu laptop personal y en tu tablet de campo simultáneamente sin problemas." },
-    { question: "¿Reemplaza a Smaart o Soundvision?", answer: "No, los complementa. Soundvision es para predicción SPL (mapas de calor) y Smaart para medición FFT. LiveSync es el 'puente' matemático: calcula los delays, arregla los subs y ajusta por temperatura, algo que las otras herramientas no hacen automáticamente." }
+    { id: 1, role: "CLOUD CORE", name: "Jefe de Audio", job: "System Owner", company: "Rental Co.", freq: "SYNC", gain: "ACTIVE", status: "ONLINE", text: "Creo el proyecto en la oficina, asigno los recursos y cuando mis técnicos llegan al venue, ya tienen el diseño en sus tablets. La sincronización es instantánea.", color: "text-cyan-400", borderColor: "border-cyan-400" },
+    { id: 2, role: "FIELD UNIT", name: "System Tech", job: "On-Site", company: "Touring", freq: "WST", gain: "SAFE", status: "ALIGNED", text: "La alerta de 'Grating Lobes' me salvó el show. El software detectó que mi splay era muy agresivo y rompía la coherencia de línea antes de colgar el PA.", color: "text-purple-400", borderColor: "border-purple-400" },
+    { id: 3, role: "LOGISTICS", name: "Prod. Manager", job: "Logística", company: "Festival", freq: "POWER", gain: "STABLE", status: "BALANCED", text: "El reporte de consumo eléctrico es exacto. Pude dimensionar el generador correctamente considerando la corriente de inrush y el factor de potencia.", color: "text-emerald-400", borderColor: "border-emerald-400" }
 ];
 
 const POLICY_CONTENT: Record<string, { title: string; content: React.ReactNode }> = {
@@ -221,8 +211,8 @@ const Comparison = () => {
     return (
         <section className="relative z-10 max-w-6xl mx-auto px-4">
             <div className="text-center mb-20">
-                <h2 className="text-3xl md:text-5xl font-light text-white mb-6 tracking-tight">Ecualización de <span className="font-medium text-cyan-400">Datos</span></h2>
-                <p className="text-slate-300 max-w-xl mx-auto font-light leading-relaxed">Control total. Interactúa con los módulos para visualizar cómo LiveSync procesa cada aspecto crítico de tu sistema.</p>
+                <h2 className="text-3xl md:text-5xl font-light text-white mb-6 tracking-tight">Arquitectura de <span className="font-medium text-cyan-400">Sistema</span></h2>
+                <p className="text-slate-300 max-w-xl mx-auto font-light leading-relaxed">Control total. Interactúa con los módulos para visualizar la profundidad de ingeniería que LiveSync Pro aplica a tu diseño.</p>
             </div>
             <div className="relative rounded-lg bg-[#0f1115] border border-slate-700 shadow-2xl overflow-hidden select-none">
                 <div className="absolute top-4 left-4 w-3 h-3 rounded-full bg-slate-600 shadow-[inset_0_1px_2px_rgba(0,0,0,0.5)] border border-slate-500 flex items-center justify-center"><div className="w-full h-[1px] bg-slate-800 rotate-45"></div></div>
@@ -233,7 +223,7 @@ const Comparison = () => {
                 <div className="bg-[#1a1d24] border-b border-slate-700 px-8 py-4 flex justify-between items-center">
                     <div className="flex items-center gap-3">
                         <div className={`w-2 h-2 rounded-full ${isPowered ? 'bg-cyan-400 shadow-[0_0_8px_#06b6d4]' : 'bg-red-900'}`}></div>
-                        <span className="text-xs font-mono text-slate-400 tracking-[0.3em] uppercase">LiveSync // DATA_FUSION_DSP</span>
+                        <span className="text-xs font-mono text-slate-400 tracking-[0.3em] uppercase">LiveSync // ENG_CORE_V2</span>
                     </div>
                     <div className="hidden sm:flex gap-1">{[...Array(10)].map((_,i) => <div key={i} className="w-1 h-4 bg-slate-800 rounded-sm"></div>)}</div>
                 </div>
@@ -243,23 +233,23 @@ const Comparison = () => {
                         <div className="flex items-center gap-4 group cursor-pointer" onClick={() => cycleKnob('lf')}>
                             <div className="relative w-14 h-14 rounded-full bg-gradient-to-b from-[#2a2e36] to-[#15171b] border border-slate-600 shadow-lg flex items-center justify-center transition-transform duration-500" style={{ transform: `rotate(${getRotation('lf')}deg)` }}>
                                 <div className="absolute top-1 w-1 h-2 bg-white rounded-full shadow-[0_0_5px_white]"></div>
-                                <Database size={20} className="text-slate-500 transform" style={{ transform: `rotate(${-getRotation('lf')}deg)` }} /> 
+                                <Activity size={20} className="text-slate-500 transform" style={{ transform: `rotate(${-getRotation('lf')}deg)` }} /> 
                             </div>
-                            <div><div className="text-[10px] font-mono text-purple-400 uppercase tracking-wider mb-1 flex items-center gap-2">ALIGNMENT<span className={`w-2 h-2 rounded-full ${activeSource === 'lf' && isPowered ? 'bg-purple-400 shadow-[0_0_5px_#a855f7]' : 'bg-slate-800'}`}></span></div><div className="text-sm font-bold text-slate-300 group-hover:text-white transition-colors">Delay & Drift</div></div>
+                            <div><div className="text-[10px] font-mono text-purple-400 uppercase tracking-wider mb-1 flex items-center gap-2">PHYSICS<span className={`w-2 h-2 rounded-full ${activeSource === 'lf' && isPowered ? 'bg-purple-400 shadow-[0_0_5px_#a855f7]' : 'bg-slate-800'}`}></span></div><div className="text-sm font-bold text-slate-300 group-hover:text-white transition-colors">Phase & Drift</div></div>
                         </div>
                         <div className="flex items-center gap-4 group cursor-pointer" onClick={() => cycleKnob('mf')}>
                             <div className="relative w-14 h-14 rounded-full bg-gradient-to-b from-[#2a2e36] to-[#15171b] border border-slate-600 shadow-lg flex items-center justify-center transition-transform duration-500" style={{ transform: `rotate(${getRotation('mf')}deg)` }}>
                                 <div className="absolute top-1 w-1 h-2 bg-cyan-400 rounded-full shadow-[0_0_5px_#06b6d4]"></div>
-                                <Thermometer size={20} className="text-slate-500" style={{ transform: `rotate(${-getRotation('mf')}deg)` }} />
+                                <Waves size={20} className="text-slate-500" style={{ transform: `rotate(${-getRotation('mf')}deg)` }} />
                             </div>
-                            <div><div className="text-[10px] font-mono text-cyan-400 uppercase tracking-wider mb-1 flex items-center gap-2">DESIGN<span className={`w-2 h-2 rounded-full ${activeSource === 'mf' && isPowered ? 'bg-cyan-400 shadow-[0_0_5px_#06b6d4]' : 'bg-slate-800'}`}></span></div><div className="text-sm font-bold text-slate-300 group-hover:text-white transition-colors">Subs & Acoustics</div></div>
+                            <div><div className="text-[10px] font-mono text-cyan-400 uppercase tracking-wider mb-1 flex items-center gap-2">ACOUSTICS<span className={`w-2 h-2 rounded-full ${activeSource === 'mf' && isPowered ? 'bg-cyan-400 shadow-[0_0_5px_#06b6d4]' : 'bg-slate-800'}`}></span></div><div className="text-sm font-bold text-slate-300 group-hover:text-white transition-colors">WST & Modes</div></div>
                         </div>
                         <div className="flex items-center gap-4 group cursor-pointer" onClick={() => cycleKnob('hf')}>
                             <div className="relative w-14 h-14 rounded-full bg-gradient-to-b from-[#2a2e36] to-[#15171b] border border-slate-600 shadow-lg flex items-center justify-center transition-transform duration-500" style={{ transform: `rotate(${getRotation('hf')}deg)` }}>
                                 <div className="absolute top-1 w-1 h-2 bg-emerald-500 rounded-full shadow-[0_0_5px_#10b981]"></div>
-                                <Activity size={20} className="text-slate-500" style={{ transform: `rotate(${-getRotation('hf')}deg)` }} />
+                                <Cloud size={20} className="text-slate-500" style={{ transform: `rotate(${-getRotation('hf')}deg)` }} />
                             </div>
-                            <div><div className="text-[10px] font-mono text-emerald-500 uppercase tracking-wider mb-1 flex items-center gap-2">LOGISTICS<span className={`w-2 h-2 rounded-full ${activeSource === 'hf' && isPowered ? 'bg-emerald-500 shadow-[0_0_5px_#10b981]' : 'bg-slate-800'}`}></span></div><div className="text-sm font-bold text-slate-300 group-hover:text-white transition-colors">Power & Network</div></div>
+                            <div><div className="text-[10px] font-mono text-emerald-500 uppercase tracking-wider mb-1 flex items-center gap-2">CLOUD_OPS<span className={`w-2 h-2 rounded-full ${activeSource === 'hf' && isPowered ? 'bg-emerald-500 shadow-[0_0_5px_#10b981]' : 'bg-slate-800'}`}></span></div><div className="text-sm font-bold text-slate-300 group-hover:text-white transition-colors">Sync & Logistics</div></div>
                         </div>
                     </div>
 
@@ -273,41 +263,41 @@ const Comparison = () => {
                         </svg>
                         {isPowered && activeFeature && (
                             <div className="absolute inset-0 flex flex-col justify-center items-center p-6 animate-in fade-in slide-in-from-top-2 duration-300 bg-gradient-to-b from-black/20 via-transparent to-black/60">
-                                <div className="inline-block px-2 py-1 bg-black/80 backdrop-blur border border-cyan-500/30 rounded text-cyan-400 text-[10px] font-mono mb-3 uppercase tracking-widest shadow-lg">MODULE ACTIVE: {activeSource?.toUpperCase()}</div>
+                                <div className="inline-block px-2 py-1 bg-black/80 backdrop-blur border border-cyan-500/30 rounded text-cyan-400 text-[10px] font-mono mb-3 uppercase tracking-widest shadow-lg">MODULE: {activeSource?.toUpperCase()}</div>
                                 <h4 className="text-white font-bold text-xl md:text-2xl mb-3 text-center tracking-tight bg-black/40 px-4 py-1 rounded">{activeFeature.title}</h4>
                                 <p className="text-slate-200 text-sm font-mono leading-relaxed text-center max-w-md bg-black/50 px-4 py-2 rounded border border-white/5 shadow-xl backdrop-blur-sm">{activeFeature.desc}</p>
                             </div>
                         )}
-                        {!isPowered && <div className="absolute inset-0 flex items-center justify-center pointer-events-none"><div className="text-xs font-mono text-slate-600 animate-pulse">ENABLE MASTER FADER ►</div></div>}
+                        {!isPowered && <div className="absolute inset-0 flex items-center justify-center pointer-events-none"><div className="text-xs font-mono text-slate-600 animate-pulse">ENABLE SYSTEM ►</div></div>}
                     </div>
 
                     <div className="border-l border-slate-800 pl-6 flex flex-col items-center justify-between h-full">
                         <div className="text-center">
-                            <div className="text-[10px] font-mono text-slate-500 mb-2">MASTER</div>
-                            <div className={`w-16 h-8 rounded border flex items-center justify-center font-mono font-bold shadow-[inset_0_0_10px_rgba(0,0,0,1)] transition-colors ${isPowered ? 'bg-[#080112] text-cyan-400 border-cyan-500/30' : 'bg-[#111] text-slate-700 border-slate-800'}`}>{isPowered ? "0.0dB" : "OFF"}</div>
+                            <div className="text-[10px] font-mono text-slate-500 mb-2">STATUS</div>
+                            <div className={`w-16 h-8 rounded border flex items-center justify-center font-mono font-bold shadow-[inset_0_0_10px_rgba(0,0,0,1)] transition-colors ${isPowered ? 'bg-[#080112] text-cyan-400 border-cyan-500/30' : 'bg-[#111] text-slate-700 border-slate-800'}`}>{isPowered ? "LIVE" : "OFF"}</div>
                         </div>
                         <div className="relative h-32 w-12 flex justify-center cursor-pointer group" onClick={togglePower}>
                             <div className="w-2 h-full bg-black rounded-full shadow-[inset_0_0_4px_rgba(0,0,0,1)] mx-auto relative"><div className="absolute top-0 left-1/2 -translate-x-1/2 w-[1px] h-full bg-slate-800"></div></div>
                             <div className={`absolute left-1/2 -translate-x-1/2 w-8 h-12 bg-gradient-to-b from-slate-600 to-slate-800 rounded border border-slate-500 shadow-2xl flex items-center justify-center transition-all duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] ${isPowered ? 'top-[10%]' : 'top-[70%]'}`}><div className={`w-6 h-[2px] shadow-[0_0_5px_white] ${isPowered ? 'bg-cyan-400' : 'bg-slate-400'}`}></div></div>
                         </div>
-                        <div className="flex flex-col items-center gap-1 mt-2"><CheckCircle2 size={16} className={`transition-colors ${isPowered ? 'text-cyan-400' : 'text-slate-800'}`} /><span className={`text-[9px] font-mono uppercase tracking-widest transition-colors ${isPowered ? 'text-cyan-400' : 'text-slate-700'}`}>COHERENT</span></div>
+                        <div className="flex flex-col items-center gap-1 mt-2"><Cloud size={16} className={`transition-colors ${isPowered ? 'text-cyan-400' : 'text-slate-800'}`} /><span className={`text-[9px] font-mono uppercase tracking-widest transition-colors ${isPowered ? 'text-cyan-400' : 'text-slate-700'}`}>CONNECTED</span></div>
                     </div>
                 </div>
                 <div className="bg-[#13161c] border-t border-slate-700 px-4 py-2 flex justify-between items-center">
-                    <div className="text-[9px] text-slate-600 font-mono">SERIAL: LS-PRO-2025-X // RACK UNIT 01</div>
-                    <div className="flex gap-2"><div className="text-[9px] text-slate-500 font-mono">LATENCY: {latency}</div><Power size={12} className={`${isPowered ? 'text-cyan-400' : 'text-slate-700'}`} /></div>
+                    <div className="text-[9px] text-slate-600 font-mono">ID: LS-PRO-CLOUD-V2.1 // SERVER: US-EAST</div>
+                    <div className="flex gap-2"><div className="text-[9px] text-slate-500 font-mono">LATENCY: {latency}</div><Server size={12} className={`${isPowered ? 'text-cyan-400' : 'text-slate-700'}`} /></div>
                 </div>
             </div>
         </section>
     );
 };
 
-export const LandingPage: React.FC<LandingPageProps> = ({ onLoginClick }) => {
+export const LandingPage: React.FC<LandingPageProps> = ({ onLoginClick, onOpenDirectory }) => {
     const [scrolled, setScrolled] = useState(false);
     const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
     const [activePolicy, setActivePolicy] = useState<string | null>(null);
     const [showPartners, setShowPartners] = useState(false);
-    const [showLicense, setShowLicense] = useState(false); // New State for License Modal
+    const [showLicense, setShowLicense] = useState(false); 
     const [faqOpen, setFaqOpen] = useState<number | null>(0);
     const [currentFeatureIndex, setCurrentFeatureIndex] = useState(0);
     const [activeTab, setActiveTab] = useState<'features' | 'comparison'>('features');
@@ -335,12 +325,12 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLoginClick }) => {
         return () => { document.body.style.overflow = 'unset'; };
     }, [activePolicy, showPartners, showLicense]);
 
-    // PayPal Integration for Partner Modal
+    // PayPal Integration
     useEffect(() => {
         if (showPartners) {
             const scriptId = 'paypal-sdk-script';
             const renderButtons = () => {
-                // Standard Button
+                // ... logic to render Partner buttons ...
                 const containerStd = document.getElementById('paypal-button-container-P-1T596709PG339233ENETWSOY');
                 if (containerStd && (window as any).paypal) {
                     containerStd.innerHTML = '';
@@ -354,7 +344,6 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLoginClick }) => {
                         }
                     }).render('#paypal-button-container-P-1T596709PG339233ENETWSOY');
                 }
-                // Corporate PRO Button
                 const containerCorp = document.getElementById('paypal-button-container-P-40M74619EP649391VNETWU5Q');
                 if (containerCorp && (window as any).paypal) {
                     containerCorp.innerHTML = '';
@@ -381,10 +370,10 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLoginClick }) => {
         }
     }, [showPartners]);
 
-    // PayPal Integration for Main License (Annual)
+    // License Modal PayPal
     useEffect(() => {
         if (showLicense) {
-            const scriptId = 'paypal-sdk-script-license'; // Different ID to avoid conflicts if needed, but same source
+            const scriptId = 'paypal-sdk-script-license';
             const renderButtons = () => {
                 const container = document.getElementById('paypal-button-container-P-6T200600EV722014WNE4KADY');
                 if (container && (window as any).paypal) {
@@ -400,8 +389,6 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLoginClick }) => {
                     }).render('#paypal-button-container-P-6T200600EV722014WNE4KADY');
                 }
             };
-            
-            // Check if script exists (from partners modal) or add it
             if (!document.getElementById('paypal-sdk-script') && !document.getElementById(scriptId)) {
                 const script = document.createElement('script');
                 script.id = scriptId;
@@ -417,7 +404,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLoginClick }) => {
     const scrollTo = (id: string) => {
         setMobileMenuOpen(false);
         if (id === 'pricing') {
-            setShowLicense(true); // Open modal instead of scrolling
+            setShowLicense(true);
         } else {
             const element = document.getElementById(id);
             if (element) element.scrollIntoView({ behavior: 'smooth' });
@@ -442,13 +429,12 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLoginClick }) => {
                 </div>
             )}
 
-            {/* MAIN LICENSE MODAL (Replaces Scroll Section) */}
+            {/* MAIN LICENSE MODAL */}
             {showLicense && (
                 <div className="fixed inset-0 z-[200] bg-black/95 backdrop-blur-lg overflow-y-auto">
                     <div className="flex min-h-full items-center justify-center p-0 md:p-4">
                         <div className="w-full max-w-5xl bg-[#0a0a0a] border border-[#222] rounded-2xl shadow-2xl overflow-hidden animate-in slide-in-from-bottom-10 duration-500 flex flex-col-reverse md:flex-row relative">
                             
-                            {/* Close Button */}
                             <button 
                                 onClick={() => setShowLicense(false)}
                                 className="absolute top-4 right-4 z-50 p-2 bg-black/50 rounded-full text-slate-400 hover:text-white hover:bg-white/10 transition-all backdrop-blur-md"
@@ -465,7 +451,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLoginClick }) => {
                                             <h2 className="text-2xl font-bold text-white tracking-tight">LiveSync <span className="text-cyan-400">PRO</span></h2>
                                         </div>
                                         <div className="px-3 py-1 bg-purple-500/10 border border-purple-500/20 rounded-full text-[10px] font-bold text-purple-400 uppercase tracking-wider hidden md:block">
-                                            Licencia Anual
+                                            Suscripción Anual
                                         </div>
                                     </div>
                                     <div className="flex p-1 bg-black/40 rounded-lg border border-white/5">
@@ -477,16 +463,19 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLoginClick }) => {
                                 <div className="flex-1 overflow-y-auto pr-2 custom-scrollbar z-10 max-h-[500px] md:max-h-[600px]">
                                     {activeTab === 'features' && (
                                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 animate-in fade-in duration-300">
+                                            {/* Feature Cards ... (Keep as existing) */}
                                             <div className="md:col-span-2 text-xs font-bold text-slate-500 uppercase tracking-widest mt-2 mb-1 pl-1">Núcleo de Ingeniería</div>
                                             <LicenseFeatureCard icon={<Clock size={18}/>} title="Precision Delay Alignment" desc="Cálculo geométrico exacto con corrección Haas." color="text-cyan-400"/>
                                             <LicenseFeatureCard icon={<Volume2 size={18}/>} title="Gain Shading Calculator" desc="Atenuación por distancia para cobertura homogénea." color="text-cyan-400"/>
                                             <LicenseFeatureCard icon={<Thermometer size={18}/>} title="Thermal Drift Prediction" desc="Predicción Delta-Time por cambio de temperatura." color="text-orange-400"/>
                                             <LicenseFeatureCard icon={<Waves size={18}/>} title="Atmospheric EQ (ISO 9613)" desc="Compensación de pérdida de HF por humedad." color="text-blue-400"/>
+
                                             <div className="md:col-span-2 text-xs font-bold text-slate-500 uppercase tracking-widest mt-4 mb-1 pl-1">Diseño de Sistema</div>
                                             <LicenseFeatureCard icon={<Layers size={18}/>} title="Subwoofer Designer" desc="Diseña arreglos Cardioides, End-Fire y Omni." color="text-purple-400"/>
                                             <LicenseFeatureCard icon={<GitMerge size={18}/>} title="Real-Time Polar Plots" desc="Visualiza el patrón de directividad de Subs." color="text-purple-400"/>
                                             <LicenseFeatureCard icon={<Activity size={18}/>} title="Array Fingerprint" desc="Análisis de salud de Splay y Over-Coupling." color="text-orange-400"/>
                                             <LicenseFeatureCard icon={<PenTool size={18}/>} title="CAD / DXF Export" desc="Exporta tu diseño 3D a AutoCAD/Vectorworks." color="text-emerald-400"/>
+
                                             <div className="md:col-span-2 text-xs font-bold text-slate-500 uppercase tracking-widest mt-4 mb-1 pl-1">Infraestructura & Logística</div>
                                             <LicenseFeatureCard icon={<Zap size={18}/>} title="Power Analysis" desc="Calculadora de Carga de Fases y Factor de Potencia." color="text-yellow-400"/>
                                             <LicenseFeatureCard icon={<Network size={18}/>} title="Network Calculator" desc="Ancho de banda para Dante/AVB (48k/96k)." color="text-cyan-400"/>
@@ -496,6 +485,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLoginClick }) => {
                                     )}
                                     {activeTab === 'comparison' && (
                                         <div className="space-y-8 animate-in fade-in slide-in-from-right-4 duration-300 text-slate-300 text-sm leading-relaxed">
+                                            {/* ... Comparison content (Keep as existing) ... */}
                                             <div className="bg-gradient-to-r from-cyan-500/10 to-purple-500/10 border border-white/10 p-5 rounded-xl">
                                                 <div className="flex items-center justify-between mb-2">
                                                     <h3 className="text-white font-bold text-lg">La "Navaja Suiza" del FOH</h3>
@@ -560,7 +550,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLoginClick }) => {
                 </div>
             )}
 
-            {/* PARTNER PROGRAM MODAL */}
+            {/* PARTNER/CORPORATE PROGRAM MODAL */}
             {showPartners && (
                 <div className="fixed inset-0 z-[100] bg-black/95 backdrop-blur-lg overflow-y-auto">
                     <div className="flex min-h-full items-center justify-center p-0 md:p-4">
@@ -575,15 +565,15 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLoginClick }) => {
                             <div className="grid grid-cols-1 lg:grid-cols-5">
                                 <div className="lg:col-span-2 bg-slate-900/50 p-6 md:p-8 lg:p-10 border-b lg:border-b-0 lg:border-r border-white/5 flex flex-col justify-center relative">
                                     <div className="mb-6 mt-8 md:mt-0">
-                                        <div className="w-12 h-12 bg-cyan-500/10 rounded-2xl flex items-center justify-center mb-4 border border-cyan-500/20">
-                                            <Store className="text-cyan-400" size={24} />
+                                        <div className="w-12 h-12 bg-purple-500/10 rounded-2xl flex items-center justify-center mb-4 border border-purple-500/20">
+                                            <Store className="text-purple-400" size={24} />
                                         </div>
-                                        <h2 className="text-2xl lg:text-3xl font-bold text-white tracking-tight mb-2">Partner <span className="text-cyan-400">Program</span></h2>
-                                        <p className="text-sm text-slate-400 leading-relaxed">Posiciona tu empresa ante miles de ingenieros que usan LiveSync Pro.</p>
+                                        <h2 className="text-2xl lg:text-3xl font-bold text-white tracking-tight mb-2">Planes <span className="text-purple-400">Corporativos</span></h2>
+                                        <p className="text-sm text-slate-400 leading-relaxed">Soluciones para Rental Companies y Empresas de Producción que necesitan gestionar equipos y visibilidad.</p>
                                     </div>
                                     <div className="space-y-4">
-                                        <div className="flex gap-3"><div className="mt-1"><User size={16} className="text-purple-400"/></div><div><h4 className="text-xs font-bold text-white uppercase tracking-wide">Audiencia Calificada</h4><p className="text-[11px] text-slate-500">Llega directo a quien toma la decisión.</p></div></div>
-                                        <div className="flex gap-3"><div className="mt-1"><Zap size={16} className="text-yellow-400"/></div><div><h4 className="text-xs font-bold text-white uppercase tracking-wide">Software Incluido</h4><p className="text-[11px] text-slate-500">Equipa a tu staff con licencias.</p></div></div>
+                                        <div className="flex gap-3"><div className="mt-1"><Users size={16} className="text-cyan-400"/></div><div><h4 className="text-xs font-bold text-white uppercase tracking-wide">Gestión de Equipos</h4><p className="text-[11px] text-slate-500">Unifica la ingeniería de tu empresa. Comparte proyectos y roles.</p></div></div>
+                                        <div className="flex gap-3"><div className="mt-1"><Store size={16} className="text-yellow-400"/></div><div><h4 className="text-xs font-bold text-white uppercase tracking-wide">Visibilidad en Directorio</h4><p className="text-[11px] text-slate-500">Posiciona tu marca ante miles de ingenieros.</p></div></div>
                                     </div>
                                 </div>
 
@@ -591,28 +581,31 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLoginClick }) => {
                                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4 lg:gap-6 h-full items-start md:items-center">
                                         <div className="bg-slate-900/40 border border-white/5 rounded-2xl p-5 md:p-6 flex flex-col hover:border-white/10 transition-all">
                                             <div className="mb-4">
-                                                <h3 className="text-sm font-bold text-slate-300 uppercase tracking-widest">Estándar</h3>
+                                                <h3 className="text-sm font-bold text-slate-300 uppercase tracking-widest">Partner Estándar</h3>
                                                 <div className="flex items-baseline gap-1 mt-2"><span className="text-2xl font-bold text-white">$199</span><span className="text-xs text-slate-500">/ año</span></div>
-                                                <p className="text-[10px] text-slate-500 mt-1">Para Freelancers y Pymes</p>
+                                                <p className="text-[10px] text-slate-500 mt-1">Visibilidad Básica</p>
                                             </div>
                                             <ul className="space-y-3 mb-6 flex-1">
-                                                {["Ficha de Empresa", "Búsqueda por Ciudad", "Contacto Directo"].map((item, i) => (<li key={i} className="flex items-center gap-2 text-xs text-slate-300"><CheckCircle2 size={14} className="text-slate-500"/> {item}</li>))}
+                                                {["Ficha en Directorio", "Búsqueda por Ciudad", "Contacto Directo"].map((item, i) => (<li key={i} className="flex items-center gap-2 text-xs text-slate-300"><CheckCircle2 size={14} className="text-slate-500"/> {item}</li>))}
                                                 <li className="flex items-center gap-2 text-xs font-bold text-emerald-400"><Zap size={14} /> BONUS: 1 Licencia Pro</li>
                                             </ul>
                                             <div id="paypal-button-container-P-1T596709PG339233ENETWSOY" className="mt-auto w-full min-h-[50px]"></div>
                                         </div>
 
-                                        <div className="bg-slate-900/80 border border-cyan-500/30 rounded-2xl p-5 md:p-6 flex flex-col relative shadow-[0_0_30px_rgba(6,182,212,0.1)] transform md:-translate-y-2 mt-4 md:mt-0">
-                                            <div className="absolute top-0 right-0 bg-cyan-500 text-black text-[9px] font-bold px-2 py-1 rounded-bl-lg rounded-tr-lg uppercase">Recomendado</div>
+                                        <div className="bg-slate-900/80 border border-purple-500/30 rounded-2xl p-5 md:p-6 flex flex-col relative shadow-[0_0_30px_rgba(168,85,247,0.15)] transform md:-translate-y-2 mt-4 md:mt-0">
+                                            <div className="absolute top-0 right-0 bg-purple-500 text-white text-[9px] font-bold px-2 py-1 rounded-bl-lg rounded-tr-lg uppercase">
+                                                Recomendado
+                                            </div>
                                             <div className="mb-4">
-                                                <h3 className="text-sm font-bold text-cyan-400 uppercase tracking-widest">Corporativo PRO</h3>
+                                                <h3 className="text-sm font-bold text-purple-400 uppercase tracking-widest">Corporativo PRO</h3>
                                                 <div className="flex items-baseline gap-1 mt-2"><span className="text-3xl font-bold text-white">$499</span><span className="text-xs text-slate-500">/ año</span></div>
-                                                <p className="text-[10px] text-slate-500 mt-1">Máxima Visibilidad</p>
+                                                <p className="text-[10px] text-slate-500 mt-1">Software de Flota & Visibilidad</p>
                                             </div>
                                             <ul className="space-y-3 mb-6 flex-1">
-                                                <li className="flex items-center gap-2 text-xs text-white font-medium"><Star size={14} className="text-yellow-400"/> Posicionamiento TOP</li>
-                                                {["Perfil Verificado", "Badges Especialidad", "Link Website"].map((item, i) => (<li key={i} className="flex items-center gap-2 text-xs text-slate-300"><CheckCircle2 size={14} className="text-cyan-500"/> {item}</li>))}
-                                                <li className="flex items-center gap-2 text-xs font-bold text-emerald-400"><Zap size={14} /> BONUS: 5 Licencias Pro</li>
+                                                <li className="flex items-center gap-2 text-xs text-white font-medium"><Users size={14} className="text-cyan-400"/> Gestión de Equipos (Teams)</li>
+                                                <li className="flex items-center gap-2 text-xs text-white font-medium"><Star size={14} className="text-yellow-400"/> Posicionamiento TOP en Directorio</li>
+                                                <li className="flex items-center gap-2 text-xs text-slate-300"><ShieldCheck size={14} className="text-purple-500"/> Perfil Verificado & Badges</li>
+                                                <li className="flex items-center gap-2 text-xs font-bold text-emerald-400"><Zap size={14} /> 5 Licencias Incluidas</li>
                                             </ul>
                                             <div id="paypal-button-container-P-40M74619EP649391VNETWU5Q" className="mt-auto w-full min-h-[50px]"></div>
                                         </div>
@@ -633,12 +626,19 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLoginClick }) => {
                         </div>
                         <div className="hidden md:flex items-center gap-6 text-sm font-medium text-slate-300">
                             <button onClick={() => scrollTo('features')} className="hover:text-white transition-colors duration-300">Prestaciones</button>
-                            <button onClick={() => scrollTo('comparison')} className="hover:text-white transition-colors duration-300">Ecosistema</button>
+                            <button onClick={() => scrollTo('comparison')} className="hover:text-white transition-colors duration-300">Arquitectura</button>
                             <button onClick={() => scrollTo('testimonials')} className="hover:text-white transition-colors duration-300">Comunidad</button>
                             
-                            <button onClick={() => setShowPartners(true)} className="flex items-center gap-2 text-cyan-400/80 hover:text-cyan-400 transition-colors hover:bg-cyan-500/10 px-3 py-1 rounded-full">
-                                <Store size={16} />
-                                <span>Partners</span>
+                            {onOpenDirectory && (
+                                <button onClick={onOpenDirectory} className="flex items-center gap-2 text-slate-300 hover:text-white transition-colors hover:bg-white/5 px-3 py-1 rounded-full">
+                                    <Globe size={16} />
+                                    <span>Directorio</span>
+                                </button>
+                            )}
+
+                            <button onClick={() => setShowPartners(true)} className="flex items-center gap-2 text-purple-400/80 hover:text-purple-400 transition-colors hover:bg-purple-500/10 px-3 py-1 rounded-full border border-transparent hover:border-purple-500/30">
+                                <Users size={16} />
+                                <span>Empresas</span>
                             </button>
 
                             <div className="h-4 w-px bg-white/10"></div>
@@ -654,37 +654,47 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLoginClick }) => {
                 {mobileMenuOpen && (
                     <div className="absolute top-24 left-4 right-4 p-6 rounded-3xl border border-white/15 shadow-[0_20px_50px_rgba(0,0,0,0.8)] backdrop-blur-3xl bg-[#080112]/95 z-50">
                         <button onClick={() => scrollTo('features')} className="text-left text-xl text-white font-light border-b border-white/10 pb-4 flex justify-between items-center group w-full mb-4">Prestaciones <ChevronRight size={16} className="opacity-50 group-hover:opacity-100 group-hover:translate-x-1 transition-all"/></button>
-                        <button onClick={() => scrollTo('comparison')} className="text-left text-xl text-white font-light border-b border-white/10 pb-4 flex justify-between items-center group w-full mb-4">Ecosistema <ChevronRight size={16} className="opacity-50 group-hover:opacity-100 group-hover:translate-x-1 transition-all"/></button>
+                        <button onClick={() => scrollTo('comparison')} className="text-left text-xl text-white font-light border-b border-white/10 pb-4 flex justify-between items-center group w-full mb-4">Arquitectura <ChevronRight size={16} className="opacity-50 group-hover:opacity-100 group-hover:translate-x-1 transition-all"/></button>
                         <button onClick={() => scrollTo('testimonials')} className="text-left text-xl text-white font-light border-b border-white/10 pb-4 flex justify-between items-center group w-full mb-4">Comunidad <ChevronRight size={16} className="opacity-50 group-hover:opacity-100 group-hover:translate-x-1 transition-all"/></button>
-                        <button onClick={() => { setShowPartners(true); setMobileMenuOpen(false); }} className="text-left text-xl text-cyan-400 font-light border-b border-white/10 pb-4 flex justify-between items-center group w-full mb-6"><span className="flex items-center gap-2"><Store size={20}/> Partners Program</span> <ChevronRight size={16} className="opacity-50 group-hover:opacity-100 group-hover:translate-x-1 transition-all"/></button>
+                        {onOpenDirectory && (
+                            <button onClick={() => { onOpenDirectory(); setMobileMenuOpen(false); }} className="text-left text-xl text-white font-light border-b border-white/10 pb-4 flex justify-between items-center group w-full mb-4">
+                                <span className="flex items-center gap-2"><Globe size={20}/> Directorio</span> <ChevronRight size={16} className="opacity-50 group-hover:opacity-100 group-hover:translate-x-1 transition-all"/>
+                            </button>
+                        )}
+                        <button onClick={() => { setShowPartners(true); setMobileMenuOpen(false); }} className="text-left text-xl text-purple-400 font-light border-b border-white/10 pb-4 flex justify-between items-center group w-full mb-6"><span className="flex items-center gap-2"><Users size={20}/> Planes Corporativos</span> <ChevronRight size={16} className="opacity-50 group-hover:opacity-100 group-hover:translate-x-1 transition-all"/></button>
                         <button onClick={() => { scrollTo('pricing'); setMobileMenuOpen(false); }} className="bg-cyan-500 text-black font-bold py-4 rounded-2xl text-center text-lg shadow-[0_0_20px_rgba(6,182,212,0.3)] hover:scale-[1.02] transition-transform w-full">Obtener Licencia</button>
                     </div>
                 )}
             </nav>
 
             <main className="relative z-10">
+                {/* ... Main Content (Same as before) ... */}
                 <section className="relative pt-40 pb-20 md:pt-52 md:pb-32 px-4 min-h-[85vh] flex flex-col justify-center items-center text-center max-w-5xl mx-auto">
                     <div className="absolute top-[40%] left-1/2 -translate-x-1/2 -translate-y-1/2 w-[80vw] h-[500px] bg-purple-600/5 rounded-full blur-[120px] pointer-events-none mix-blend-screen"></div>
                     <div className="absolute top-[40%] left-1/2 -translate-x-1/2 -translate-y-1/2 w-[400px] h-[400px] bg-cyan-500/5 rounded-full blur-[100px] pointer-events-none mix-blend-screen"></div>
                     <div className="animate-in fade-in slide-in-from-bottom-10 duration-1000 space-y-6 relative z-10 flex flex-col items-center w-full">
                         <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-white/5 border border-white/10 backdrop-blur-md group cursor-default hover:bg-white/10 transition-colors shadow-[0_0_15px_rgba(0,0,0,0.2)]">
                             <span className="relative flex h-2 w-2"><span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-cyan-400 opacity-75"></span><span className="relative inline-flex rounded-full h-2 w-2 bg-cyan-500"></span></span>
-                            <span className="text-[11px] font-bold tracking-[0.2em] text-slate-300 uppercase">System Alignment Engine v1.0</span>
+                            <span className="text-[11px] font-bold tracking-[0.2em] text-slate-300 uppercase">Cloud Engineering Suite v2.0</span>
                         </div>
-                        <div className="relative flex items-center justify-center"><h1 className="text-5xl md:text-8xl font-bold tracking-tighter leading-[1.1] pb-4 mb-8 text-transparent bg-clip-text bg-gradient-to-b from-white via-cyan-100 to-cyan-400 drop-shadow-2xl">Ingeniería de Sistemas<br/>de Precisión.</h1></div>
-                        <p className="text-lg md:text-xl text-slate-300 max-w-2xl mx-auto font-light leading-relaxed">No es solo predicción acústica. Es tu herramienta de <span className="text-white font-medium">Logística y Ajuste de Campo</span>. Calcula <span className="text-cyan-400">Drift Térmico</span>, Arreglos de Subs y Redes Dante en una sola app.</p>
+                        <div className="relative flex items-center justify-center"><h1 className="text-5xl md:text-8xl font-bold tracking-tighter leading-[1.1] pb-4 mb-8 text-transparent bg-clip-text bg-gradient-to-b from-white via-cyan-100 to-cyan-400 drop-shadow-2xl">La Navaja Suiza<br/>del Ingeniero.</h1></div>
+                        <p className="text-lg md:text-xl text-slate-300 max-w-2xl mx-auto font-light leading-relaxed">
+                            Cierra la brecha entre el diseño teórico y la realidad del campo.
+                            <br/>
+                            <span className="text-white font-medium">Drift Térmico, Física Avanzada y Gestión de Equipos</span> en una plataforma colaborativa.
+                        </p>
                         <div className="flex flex-col sm:flex-row gap-5 justify-center items-center pt-8 w-full sm:w-auto">
-                            <button onClick={() => scrollTo('pricing')} className="w-full sm:w-auto group relative px-8 py-4 bg-cyan-500 text-black rounded-full font-bold text-sm uppercase tracking-widest overflow-hidden transition-all hover:scale-105 hover:shadow-[0_0_30px_rgba(6,182,212,0.6)]"><span className="relative z-10 flex items-center justify-center gap-3">Obtener Acceso Inmediato <ArrowRight size={18}/></span></button>
-                            <button onClick={() => scrollTo('features')} className="w-full sm:w-auto px-8 py-4 rounded-full text-slate-300 hover:text-white text-sm font-medium border border-white/10 hover:bg-white/5 hover:border-white/20 transition-all flex items-center justify-center gap-2">Explorar Módulos</button>
+                            <button onClick={() => scrollTo('pricing')} className="w-full sm:w-auto group relative px-8 py-4 bg-cyan-500 text-black rounded-full font-bold text-sm uppercase tracking-widest overflow-hidden transition-all hover:scale-105 hover:shadow-[0_0_30px_rgba(6,182,212,0.6)]"><span className="relative z-10 flex items-center justify-center gap-3">Obtener Acceso <ArrowRight size={18}/></span></button>
+                            <button onClick={() => scrollTo('features')} className="w-full sm:w-auto px-8 py-4 rounded-full text-slate-300 hover:text-white text-sm font-medium border border-white/10 hover:bg-white/5 hover:border-white/20 transition-all flex items-center justify-center gap-2">Explorar Física</button>
                         </div>
                     </div>
                 </section>
 
                 <section id="features" className="py-32 px-4 w-full overflow-hidden relative">
-                    <div className="absolute left-0 top-40 hidden lg:block -rotate-90 origin-top-left translate-x-8 z-20"><span className="text-xs font-mono text-cyan-500 tracking-[0.5em] uppercase opacity-50">/// MODULES</span></div>
+                    <div className="absolute left-0 top-40 hidden lg:block -rotate-90 origin-top-left translate-x-8 z-20"><span className="text-xs font-mono text-cyan-500 tracking-[0.5em] uppercase opacity-50">/// CORE_SYSTEMS</span></div>
                     <div className="flex flex-col md:flex-row justify-between items-end mb-10 border-b border-white/5 pb-8 max-w-7xl mx-auto px-4">
-                        <div><h2 className="text-4xl md:text-5xl font-light text-white mb-4 tracking-tight">Precisión <span className="font-medium text-purple-400">Quirúrgica</span>: Herramientas de Ingeniería</h2><p className="text-slate-300 max-w-md text-lg font-light">Herramientas diseñadas para resolver los problemas de Fase, SPL y Cobertura que Soundvision y Smaart no cubren automáticamente.</p></div>
-                        <div className="flex items-center gap-2 mt-6 md:mt-0"><span className="h-2 w-2 rounded-full bg-emerald-500 shadow-[0_0_10px_#10b981]"></span><span className="text-xs font-mono text-emerald-500">SYSTEM_OPERATIONAL</span></div>
+                        <div><h2 className="text-4xl md:text-5xl font-light text-white mb-4 tracking-tight">Potencia de <span className="font-medium text-purple-400">Cálculo</span> y Nube</h2><p className="text-slate-300 max-w-md text-lg font-light">Herramientas diseñadas para resolver los problemas de Fase, SPL, Cobertura y Logística que el software convencional ignora.</p></div>
+                        <div className="flex items-center gap-2 mt-6 md:mt-0"><span className="h-2 w-2 rounded-full bg-emerald-500 shadow-[0_0_10px_#10b981]"></span><span className="text-xs font-mono text-emerald-500">PHYSICS_ENGINE_ACTIVE</span></div>
                     </div>
                     <div className="max-w-6xl mx-auto relative h-[500px] flex items-center justify-center mt-10 perspective-container" style={{ perspective: '1000px' }}>
                         <div className="relative w-full h-full flex justify-center items-center" style={{ transformStyle: 'preserve-3d' }}>
@@ -713,8 +723,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLoginClick }) => {
                     <div className="max-w-5xl mx-auto">
                         <div className="text-center mb-16"><h2 className="text-3xl font-light text-white mb-4">Posicionamiento de Mercado</h2><p className="text-slate-400">Por qué LiveSync PRO es esencial en tu flujo de trabajo.</p></div>
                         <div className="bg-white/5 rounded-2xl overflow-hidden border border-white/10 backdrop-blur-md">
-                            <div className="grid grid-cols-4 text-sm md:text-base bg-white/5 border-b border-white/10 font-mono"><div className="p-4 text-slate-500 font-bold">CARACTERÍSTICA</div><div className="p-4 text-slate-400 text-center opacity-60">Soundvision</div><div className="p-4 text-slate-400 text-center opacity-60">Smaart</div><div className="p-4 text-cyan-400 text-center font-bold bg-cyan-500/10">LiveSync PRO</div></div>
-                            {[{ feat: "Predicción Acústica", sv: true, sm: false, ls: false }, { feat: "Análisis FFT", sv: false, sm: true, ls: false }, { feat: "Drift Térmico", sv: false, sm: false, ls: true }, { feat: "Cálculo de Redes", sv: false, sm: false, ls: true }, { feat: "Logística Rigging", sv: false, sm: false, ls: true }, { feat: "Uso Ideal", sv: "Oficina", sm: "Medición", ls: "Campo (FOH)" }].map((row, i) => (
+                            <div className="grid grid-cols-4 text-sm md:text-base bg-white/5 border-b border-white/10 font-mono"><div className="p-4 text-slate-500 font-bold">CARACTERÍSTICA</div><div className="p-4 text-slate-400 text-center opacity-60">Soundvision</div><div className="p-4 text-slate-400 text-center opacity-60">Google Sheets</div><div className="p-4 text-cyan-400 text-center font-bold bg-cyan-500/10">LiveSync PRO</div></div>
+                            {[{ feat: "Predicción Acústica", sv: true, sm: false, ls: true }, { feat: "Gestión de Equipos (Cloud)", sv: false, sm: true, ls: true }, { feat: "Drift Térmico & WST", sv: false, sm: false, ls: true }, { feat: "Cálculo Eléctrico & Redes", sv: false, sm: true, ls: true }, { feat: "Logística & Peso", sv: false, sm: true, ls: true }, { feat: "Uso Ideal", sv: "Oficina", sm: "Inventario", ls: "Campo (FOH)" }].map((row, i) => (
                                 <div key={i} className={`grid grid-cols-4 items-center border-b border-white/5 last:border-0 ${i%2===0 ? 'bg-transparent' : 'bg-white/[0.02]'}`}>
                                     <div className="p-4 font-medium text-slate-300">{row.feat}</div>
                                     <div className="p-4 text-center flex justify-center">{typeof row.sv === 'boolean' ? (row.sv ? <Check size={18} className="text-slate-400"/> : <Minus size={18} className="text-slate-600"/>) : <span className="text-xs text-slate-500">{row.sv}</span>}</div>
@@ -728,7 +738,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLoginClick }) => {
 
                 <section id="testimonials" className="py-32 px-4 relative overflow-hidden">
                     <div className="max-w-7xl mx-auto relative z-10">
-                        <div className="text-center mb-24"><h2 className="text-3xl md:text-5xl font-light text-white mb-6 tracking-tight">Frente de Onda <span className="font-medium text-cyan-400">Coherente</span> y Alineación</h2><p className="text-slate-300 max-w-xl mx-auto font-light">Datos reales de latencia y fase. Resultados medibles. Validado por ingenieros en campo.</p></div>
+                        <div className="text-center mb-24"><h2 className="text-3xl md:text-5xl font-light text-white mb-6 tracking-tight">Colaboración en <span className="font-medium text-cyan-400">Tiempo Real</span></h2><p className="text-slate-300 max-w-xl mx-auto font-light">Datos sincronizados entre el Jefe de Sistema, el Técnico de Campo y el Productor.</p></div>
                         <div className="relative">
                             <div className="hidden md:block absolute top-24 left-12 right-12 h-[2px] bg-white/5 z-0 overflow-hidden"><div className="absolute inset-0 bg-gradient-to-r from-transparent via-cyan-500 to-transparent w-1/2 animate-[signal-flow-h_1s_linear_infinite]"></div></div>
                             <div className="md:hidden absolute left-1/2 top-12 bottom-12 w-[2px] -translate-x-1/2 bg-white/5 z-0 overflow-hidden"><div className="absolute inset-0 bg-gradient-to-b from-transparent via-cyan-500 to-transparent h-1/2 w-full animate-pulse"></div></div>
@@ -750,10 +760,10 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLoginClick }) => {
                                                     else { barColor = "bg-emerald-500"; const curve = Math.sin((barIdx / 15) * Math.PI); const heightVal = 40 + (curve * 50); heightStyle = { height: `${heightVal}%`, opacity: 0.8 + ((seed % 20) / 100), transition: 'height 0.5s' }; }
                                                     return <div key={barIdx} className={`w-1.5 rounded-t-[1px] shadow-[0_0_8px_currentColor] ${barColor}`} style={heightStyle}></div>;
                                                 })}
-                                                <div className="absolute top-2 right-2 text-[9px] font-mono text-slate-500">RTA: 1/3 OCT</div>
+                                                <div className="absolute top-2 right-2 text-[9px] font-mono text-slate-500">SYNC: ACTIVE</div>
                                             </div>
                                             <div className="p-8">
-                                                <div className="flex justify-between items-start mb-6 font-mono text-xs text-slate-500 border-b border-white/5 pb-4"><div><div className="mb-1">GAIN</div><div className="text-white">{node.gain}</div></div><div className="text-right"><div className="mb-1">FREQ</div><div className="text-white">{node.freq}</div></div></div>
+                                                <div className="flex justify-between items-start mb-6 font-mono text-xs text-slate-500 border-b border-white/5 pb-4"><div><div className="mb-1">DATA</div><div className="text-white">{node.gain}</div></div><div className="text-right"><div className="mb-1">MODULE</div><div className="text-white">{node.freq}</div></div></div>
                                                 <p className="text-slate-300 text-sm leading-relaxed italic mb-6">"{node.text}"</p>
                                                 <div className="flex items-center gap-3"><div className={`w-8 h-8 rounded bg-white/5 border border-white/10 flex items-center justify-center font-bold text-xs ${node.color}`}>{node.name.charAt(0)}</div><div><div className={`font-bold text-sm ${node.color}`}>{node.name}</div><div className="text-xs text-slate-500 font-mono">{node.job}</div></div></div>
                                             </div>
@@ -766,40 +776,18 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLoginClick }) => {
                     </div>
                 </section>
 
-                <section className="py-32 px-4 max-w-5xl mx-auto relative z-10">
-                    <div className="flex items-center justify-center gap-3 mb-16"><Database size={20} className="text-cyan-400" /><h3 className="text-2xl text-white font-light tracking-tight uppercase">Base de Conocimiento</h3></div>
-                    <div className="grid md:grid-cols-2 gap-8">
-                        {faqs.map((faq, idx) => (
-                            <div key={idx} onClick={() => setFaqOpen(faqOpen === idx ? null : idx)} className="bg-white/5 p-6 rounded-lg cursor-pointer group relative overflow-hidden flex gap-6 backdrop-blur-2xl border border-slate-800 hover:border-slate-600 transition-colors">
-                                <div className="absolute top-2 left-2 w-2 h-2 rounded-full bg-slate-800 border border-slate-700"></div><div className="absolute top-2 right-2 w-2 h-2 rounded-full bg-slate-800 border border-slate-700"></div>
-                                <div className={`absolute top-3 right-1/2 translate-x-1/2 w-8 h-4 border border-slate-700 rounded bg-black flex items-center justify-center transition-all duration-300 ${faqOpen === idx ? 'bg-yellow-500/20 border-yellow-500/50 shadow-[0_0_10px_rgba(234,179,8,0.3)]' : ''}`}><span className={`text-[8px] font-bold font-mono ${faqOpen === idx ? 'text-yellow-500' : 'text-slate-700'}`}>SOLO</span></div>
-                                <div className="relative w-10 h-auto flex flex-col items-center justify-between py-8 bg-[#05000a]/50 rounded border border-white/5 mt-4">
-                                    <div className="absolute top-2 bottom-2 w-1 bg-black rounded-full shadow-[inset_0_0_5px_rgba(0,0,0,1)]"></div>
-                                    <div className="absolute -right-3 bottom-2 flex flex-col gap-[2px]">{[...Array(8)].map((_, i) => { let ledColor = 'bg-emerald-500'; if (i < 2) ledColor = 'bg-red-500'; else if (i < 5) ledColor = 'bg-yellow-400'; const isLit = faqOpen === idx; const delay = (7 - i) * 50; return <div key={i} className={`w-1.5 h-1.5 rounded-sm transition-all duration-300 ${isLit ? ledColor + ' shadow-[0_0_5px_currentColor] opacity-100' : 'bg-slate-800 opacity-30'}`} style={{ transitionDelay: `${delay}ms` }} ></div>; })}</div>
-                                    <div className={`relative z-10 w-6 h-10 rounded bg-gradient-to-b from-slate-700 to-black border border-slate-600 shadow-xl transition-all duration-700 ease-[cubic-bezier(0.25, 1, 0.5, 1)] flex items-center justify-center ${faqOpen === idx ? 'translate-y-[-140%]' : 'translate-y-[140%]'}`} style={{ top: '50%' }}><div className="w-full h-[2px] bg-white/80 shadow-[0_0_5px_white]"></div></div>
-                                </div>
-                                <div className="flex-1 pt-6">
-                                    <div className="flex gap-4 mb-4 opacity-40 grayscale"><div className="w-6 h-6 rounded-full border border-slate-500 border-b-transparent rotate-[-45deg]"></div><div className="w-6 h-6 rounded-full border border-slate-500 border-b-transparent rotate-[45deg]"></div><div className="w-6 h-6 rounded-full border border-slate-500 border-b-transparent rotate-[0deg]"></div></div>
-                                    <h4 className={`font-medium text-base mb-3 transition-colors ${faqOpen === idx ? 'text-white drop-shadow-[0_0_10px_rgba(255,255,255,0.5)]' : 'text-slate-400 group-hover:text-slate-200'}`}>{faq.question}</h4>
-                                    <div className={`grid transition-all duration-500 ease-[cubic-bezier(0.19,1,0.22,1)] ${faqOpen === idx ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'}`}><div className="overflow-hidden"><p className="text-slate-300 text-sm leading-relaxed font-light border-l-2 border-cyan-500/50 pl-4">{faq.answer}</p></div></div>
-                                </div>
-                            </div>
-                        ))}
-                    </div>
-                </section>
-
                 <section id="pricing" className="py-32 px-4 relative overflow-hidden">
                     <div className="max-w-5xl mx-auto relative z-10">
-                        <div className="text-center mb-16"><h2 className="text-3xl md:text-5xl font-light text-white mb-6 tracking-tight">Licencia de Software <span className="font-medium text-cyan-400">Profesional</span></h2><p className="text-slate-300 max-w-xl mx-auto font-light">Activa el núcleo de procesamiento. Suscripción anual para control total de tu sistema de audio.</p></div>
+                        <div className="text-center mb-16"><h2 className="text-3xl md:text-5xl font-light text-white mb-6 tracking-tight">Licencia de Software <span className="font-medium text-cyan-400">Profesional</span></h2><p className="text-slate-300 max-w-xl mx-auto font-light">Activa el núcleo de ingeniería. Suscripción anual para Freelancers y Empresas.</p></div>
                         <div className="relative bg-[#0e1014] rounded-lg border-2 border-[#2a2e36] shadow-2xl overflow-hidden max-w-4xl mx-auto">
                             <div className="absolute left-0 top-0 bottom-0 w-12 bg-[#1a1d24] border-r border-slate-800 flex flex-col justify-between py-6 items-center z-20 shadow-inner"><div className="w-6 h-6 rounded-full bg-[#111] shadow-[inset_0_1px_2px_rgba(255,255,255,0.1),0_1px_2px_rgba(0,0,0,0.5)] border border-slate-700 grid place-items-center"><div className="w-3 h-0.5 bg-slate-600 rotate-45"></div></div><div className="w-6 h-6 rounded-full bg-[#111] shadow-[inset_0_1px_2px_rgba(255,255,255,0.1),0_1px_2px_rgba(0,0,0,0.5)] border border-slate-700 grid place-items-center"><div className="w-3 h-0.5 bg-slate-600 rotate-45"></div></div></div>
                             <div className="absolute right-0 top-0 bottom-0 w-12 bg-[#1a1d24] border-l border-slate-800 flex flex-col justify-between py-6 items-center z-20 shadow-inner"><div className="w-6 h-6 rounded-full bg-[#111] shadow-[inset_0_1px_2px_rgba(255,255,255,0.1),0_1px_2px_rgba(0,0,0,0.5)] border border-slate-700 grid place-items-center"><div className="w-3 h-0.5 bg-slate-600 rotate-45"></div></div><div className="w-6 h-6 rounded-full bg-[#111] shadow-[inset_0_1px_2px_rgba(255,255,255,0.1),0_1px_2px_rgba(0,0,0,0.5)] border border-slate-700 grid place-items-center"><div className="w-3 h-0.5 bg-slate-600 rotate-45"></div></div></div>
                             <div className="mx-12 p-6 md:p-10 bg-gradient-to-b from-[#181b21] to-[#0f1115] relative">
-                                <div className="flex justify-between items-center mb-8 border-b border-white/5 pb-4"><div className="flex items-center gap-3"><Activity size={18} className="text-slate-500" /><span className="font-mono text-xs text-slate-400 tracking-widest">DSP_CORE_REV.2</span></div><div className="flex gap-4 font-mono text-[10px] text-slate-500"><span className="border border-white/10 px-1 rounded bg-white/5">SUBSCRIPTION_ACTIVE</span><span className="text-cyan-400 animate-pulse">● ONLINE</span></div></div>
+                                <div className="flex justify-between items-center mb-8 border-b border-white/5 pb-4"><div className="flex items-center gap-3"><Activity size={18} className="text-slate-500" /><span className="font-mono text-xs text-slate-400 tracking-widest">CLOUD_ENGINE_V2</span></div><div className="flex gap-4 font-mono text-[10px] text-slate-500"><span className="border border-white/10 px-1 rounded bg-white/5">SUBSCRIPTION_ACTIVE</span><span className="text-cyan-400 animate-pulse">● ONLINE</span></div></div>
                                 <div className="grid md:grid-cols-[1.2fr_1fr] gap-10 items-center">
                                     <div className="space-y-6">
-                                        <div><h3 className="text-3xl text-white font-bold mb-2">Acceso <span className="text-cyan-400">PRO</span></h3><p className="text-slate-400 text-sm leading-relaxed">Desbloquea el motor matemático completo. Suscripción anual para Freelancers y Rental Companies.</p></div>
-                                        <div className="space-y-3">{["Motor Drift Térmico", "Calculadora Subwoofers", "Exportación CAD/PDF", "Soporte Prioritario"].map((item, i) => (<div key={i} className="flex items-center gap-3 text-slate-300 font-mono text-sm"><div className="w-1.5 h-1.5 bg-cyan-400 rounded-sm shadow-[0_0_5px_#06b6d4]"></div>{item}</div>))}</div>
+                                        <div><h3 className="text-3xl text-white font-bold mb-2">Acceso <span className="text-cyan-400">PRO</span></h3><p className="text-slate-400 text-sm leading-relaxed">Desbloquea el motor físico y la nube. Suscripción anual para Ingenieros Freelance.</p></div>
+                                        <div className="space-y-3">{["Motor Drift Térmico & WST", "Diseño de Subs Avanzado", "Exportación CAD/PDF", "Sincronización Cloud Personal"].map((item, i) => (<div key={i} className="flex items-center gap-3 text-slate-300 font-mono text-sm"><div className="w-1.5 h-1.5 bg-cyan-400 rounded-sm shadow-[0_0_5px_#06b6d4]"></div>{item}</div>))}</div>
                                     </div>
                                     <div className="relative flex flex-col gap-4">
                                         <div className="bg-black rounded-t-lg border-[3px] border-b-0 border-slate-700 p-1 shadow-[inset_0_0_20px_rgba(0,0,0,1)]">
@@ -827,7 +815,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLoginClick }) => {
                     <div className="max-w-4xl mx-auto text-center">
                         <div className="inline-block px-3 py-1 mb-6 rounded-full bg-white/5 border border-white/10 text-[10px] font-mono text-slate-400 tracking-widest uppercase">FREE TIER</div>
                         <h3 className="text-2xl md:text-3xl font-light text-white mb-4">¿Solo necesitas lo básico?</h3>
-                        <p className="text-slate-400 max-w-xl mx-auto mb-10 font-light leading-relaxed">Prueba <span className="font-medium text-white">LiveSync Lite</span>. Incluye calculadoras básicas de Delay y Ley de Watt sin las funciones avanzadas de predicción térmica ni exportación CAD. Ideal para estudiantes.</p>
+                        <p className="text-slate-400 max-w-xl mx-auto mb-10 font-light leading-relaxed">Prueba <span className="font-medium text-white">LiveSync Lite</span>. Incluye calculadoras básicas de Delay y Ley de Watt sin las funciones avanzadas de física WST ni exportación CAD. Ideal para estudiantes.</p>
                         <button onClick={onLoginClick} className="inline-flex items-center gap-2 px-8 py-3 rounded-lg bg-[#1a1d24] border border-white/10 hover:border-white/20 hover:bg-[#22252b] text-slate-300 hover:text-white transition-all font-medium text-sm">Abrir LiveSync Lite <ArrowRight size={16} /></button>
                     </div>
                 </section>
