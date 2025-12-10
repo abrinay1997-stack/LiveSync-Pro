@@ -104,15 +104,28 @@ export const useProjectManager = () => {
 
     const fetchCloudProjects = async (user: UserProfile) => {
         try {
-            // SECURITY FIX: Clear any local state artifacts before fetching cloud data
-            // This ensures a user doesn't see "ghost" projects from the previous session
+            // SECURITY FIX: Wipe any previous state immediately
             setProjects([]); 
             
-            // Note: RLS on Supabase handles security.
-            const { data, error } = await supabase
+            // STRICT QUERY CONSTRUCTION
+            // Instead of asking for "everything" (*), we specifically ask for data belonging to this user.
+            // This is a second layer of security on top of RLS.
+            
+            let query = supabase
                 .from('projects')
                 .select('*')
                 .order('updated_at', { ascending: false });
+
+            if (user.team_id && (user.subscription_tier === 'corporate' || user.role === 'member')) {
+                // Corporate/Team Logic: Show MY projects OR projects from MY TEAM
+                // Use explicit OR filter
+                query = query.or(`user_id.eq.${user.id},team_id.eq.${user.team_id}`);
+            } else {
+                // Standard Logic: STRICTLY show only projects where user_id matches MY ID.
+                query = query.eq('user_id', user.id);
+            }
+            
+            const { data, error } = await query;
             
             if (error) throw error;
 
@@ -177,8 +190,11 @@ export const useProjectManager = () => {
             let calculatedStatus = profile.subscription_status;
 
             // TEAM LOGIC CHECK
+            // Only check owner if I am a member AND I have a team_id
             if (profile.team_id && profile.role === 'member') {
                 try {
+                    // Use RPC or direct query to check owner status without needing direct table RLS
+                    // For now, simpler direct query assuming 'get_my_team_id' logic is active
                     const { data: ownerProfile, error: ownerError } = await supabase
                         .from('profiles')
                         .select('subscription_status')
@@ -187,10 +203,7 @@ export const useProjectManager = () => {
                         .single();
                     
                     if (ownerError || !ownerProfile) {
-                        if (calculatedStatus !== 'active') {
-                             calculatedStatus = 'expired';
-                             if (!accessError) accessError = "Team Owner Data Missing";
-                        }
+                        // If owner not found, we don't block immediately, maybe I am just a lone member
                     } else {
                         if (ownerProfile.subscription_status === 'active' || ownerProfile.subscription_status === 'partner') {
                             calculatedStatus = 'active';
