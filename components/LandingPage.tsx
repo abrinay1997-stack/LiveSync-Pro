@@ -675,7 +675,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLoginClick, onOpenDi
                     <div className="animate-in fade-in slide-in-from-bottom-10 duration-1000 space-y-6 relative z-10 flex flex-col items-center w-full">
                         <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-white/5 border border-white/10 backdrop-blur-md group cursor-default hover:bg-white/10 transition-colors shadow-[0_0_15px_rgba(0,0,0,0.2)]">
                             <span className="relative flex h-2 w-2"><span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-cyan-400 opacity-75"></span><span className="relative inline-flex rounded-full h-2 w-2 bg-cyan-500"></span></span>
-                            <span className="text-[11px] font-bold tracking-[0.2em] text-slate-300 uppercase">Cloud Engineering Suite v2.0</span>
+                            <span className="text-[11px] font-bold tracking-[0.2em] text-slate-300 uppercase">Cloud Engineering Suite v1.0</span>
                         </div>
                         <div className="relative flex items-center justify-center"><h1 className="text-5xl md:text-8xl font-bold tracking-tighter leading-[1.1] pb-4 mb-8 text-transparent bg-clip-text bg-gradient-to-b from-white via-cyan-100 to-cyan-400 drop-shadow-2xl">La Navaja Suiza<br/>del Ingeniero.</h1></div>
                         <p className="text-lg md:text-xl text-slate-300 max-w-2xl mx-auto font-light leading-relaxed">
