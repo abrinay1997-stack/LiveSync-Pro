@@ -507,7 +507,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLoginClick }) => {
                                                 <h4 className="text-white font-bold text-sm uppercase tracking-widest mb-4 flex items-center gap-2"><Layout size={16} className="text-slate-500"/> 1. El Ecosistema</h4>
                                                 <div className="space-y-3">
                                                     <div className="bg-black/30 p-3 rounded-lg border-l-2 border-purple-500"><div className="text-xs font-bold text-purple-400 uppercase mb-1">Soundvision / ArrayCalc</div><p className="text-[11px] text-slate-400">Diseño Teórico.</p></div>
-                                                    <div className="bg-black/30 p-3 rounded-lg border-l-2 border-emerald-500"><div className="text-xs font-bold text-emerald-400 uppercase mb-1">Smaart / RiTA</div><div className="text-[11px] text-slate-400">Medición.</p></div>
+                                                    <div className="bg-black/30 p-3 rounded-lg border-l-2 border-emerald-500"><div className="text-xs font-bold text-emerald-400 uppercase mb-1">Smaart / RiTA</div><p className="text-[11px] text-slate-400">Medición.</p></div>
                                                     <div className="bg-cyan-500/10 p-4 rounded-lg border border-cyan-500/20"><div className="text-xs font-bold text-cyan-400 uppercase mb-1 flex items-center gap-2"><Zap size={14}/> LiveSync PRO</div><p className="text-[11px] text-cyan-100">Ingeniería de <strong>CAMPO y LOGÍSTICA</strong>.</p></div>
                                                 </div>
                                             </div>
