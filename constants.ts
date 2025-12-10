@@ -1,21 +1,9 @@
+
   // --- Es el Almacén. Si solo quiero agregar un nuevo modelo de altavoz (por ejemplo, el nuevo L-Acoustics L2) o actualizar el precio de un proveedor, solo editas este archivo. No tocas ni una línea de lógica. ---
 
 import { SpeakerBrand, Provider } from './types';
 
-// SECURITY CONFIG
-// Format: "PIN_CODE": "YYYY-MM-DD" (Expiration Date)
-// The system will automatically block access after this date.
-export const ACCESS_DB: Record<string, string> = {
-  // ADMIN / PERMANENT
-  "avalon": "2030-12-31", 
-  
-  // PARTNERS
-  "musicshoppty": "2025-12-06", // Partner Deal (1 Year)
-  "musicplanet": "2024-06-01", // Example Expired
-  
-  // CLIENTS
-  "demo_user": "2024-12-30",
-};
+// NOTE: ACCESS_DB removed. License keys are now stored securely in Supabase 'license_keys' table.
 
 export const SPEAKER_MODELS: SpeakerBrand = {
   "L-Acoustics": [

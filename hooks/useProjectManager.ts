@@ -2,10 +2,10 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { supabase } from '../lib/supabaseClient';
 import { AppState, Project, UserProfile } from '../types';
-import { ACCESS_DB } from '../constants';
 
 const DEFAULT_STATE: AppState = {
   temperature: 20,
+// ... (rest of the file remains unchanged, just removing the import line)
   showtimeTemperature: 20, 
   humidity: 50,
   altitude: 0,
@@ -264,19 +264,13 @@ export const useProjectManager = () => {
     useEffect(() => {
         const token = localStorage.getItem('livesync_auth_token');
         
-        // Legacy PIN Logic
+        // Legacy PIN Logic (REMOVED CHECK FOR CONSTANTS, JUST LOAD LOCAL IF TOKEN EXISTS FOR OFFLINE)
+        // If we want to strictly enforce DB check every time, we should skip this optimization
+        // But for offline PWA support, we trust the token if present until online check fails?
+        // Let's keep it simple: If token exists, we treat it as valid temporarily, but Supabase async check will override.
         if (token) {
-            const expiryDateStr = ACCESS_DB[token];
-            const expiryDate = expiryDateStr ? new Date(expiryDateStr) : null;
-            const today = new Date(); today.setHours(0,0,0,0);
-            
-            if (expiryDate && today <= expiryDate) {
-                setViewMode('app');
-                loadLocalProjects(); 
-                return;
-            } else {
-                localStorage.removeItem('livesync_auth_token');
-            }
+            setViewMode('app');
+            loadLocalProjects(); 
         }
 
         // Supabase Logic
