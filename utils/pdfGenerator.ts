@@ -105,6 +105,50 @@ export const generateSystemReportPDF = async (state: AppState, activeProject: Pr
 
     currentY = Math.max((doc as any).lastAutoTable.finalY, currentY + 60) + 10;
 
+    // --- NEW: ADVANCED PHYSICS SECTION ---
+    doc.setFontSize(12);
+    doc.text("FÍSICA AVANZADA & ACÚSTICA (WST)", 14, currentY);
+    currentY += 5;
+
+    autoTable(doc, {
+        startY: currentY,
+        head: [['MÉTRICA AVANZADA', 'VALOR', 'INTERPRETACIÓN']],
+        body: [
+            ['STI (Inteligibilidad)', acousticAnalysis.sti.toFixed(2), acousticAnalysis.sti > 0.6 ? 'EXCELENTE' : acousticAnalysis.sti > 0.45 ? 'BUENO' : 'POBRE (Requiere Delays)'],
+            ['Criterio WST (Heil)', acousticAnalysis.wstAnalysis.maxCouplingFreq.toFixed(0) + ' Hz', acousticAnalysis.wstAnalysis.isWSTCompliant ? 'OK (Acoplamiento coherente)' : 'FALLO (Splay excesivo)'],
+            ['Grating Lobes', acousticAnalysis.wstAnalysis.gratingLobeFreq.toFixed(0) + ' Hz', 'Inicio de lóbulos espurios verticales'],
+            ['Refracción Atmosférica', acousticAnalysis.refraction.gradientType, acousticAnalysis.refraction.effectDescription],
+            ['Penalización Olson', acousticAnalysis.verticalCoveragePenalty.toFixed(1) + ' dB', acousticAnalysis.offAxisColoration ? 'CRÍTICO: FOH fuera del eje vertical' : 'OK: Cobertura HF aceptable']
+        ],
+        theme: 'grid',
+        headStyles: { fillColor: [79, 70, 229] } // Indigo
+    });
+    currentY = (doc as any).lastAutoTable.finalY + 10;
+
+    // --- INDOOR MODES (If applicable) ---
+    if (state.venueType === 'indoor' && acousticAnalysis.roomModes.length > 0) {
+        autoTable(doc, {
+            startY: currentY,
+            head: [['MODOS PROPIOS DE SALA (RESONANCIAS < 200Hz)']],
+            body: [], 
+            theme: 'plain',
+            headStyles: { fillColor: [234, 88, 12], textColor: 255, halign: 'center' } // Orange
+        });
+        
+        autoTable(doc, {
+            startY: (doc as any).lastAutoTable.finalY,
+            head: [['FREQ', 'TIPO', 'EJE', 'ENERGÍA']],
+            body: acousticAnalysis.roomModes.slice(0, 5).map(m => [
+                `${m.freq.toFixed(1)} Hz`,
+                m.type,
+                m.axis,
+                '▮'.repeat(m.dangerLevel)
+            ]),
+            theme: 'striped'
+        });
+        currentY = (doc as any).lastAutoTable.finalY + 10;
+    }
+
     // --- DRIFT ANALYSIS (If available) ---
     if (driftAnalysis && driftAnalysis.critical) {
         autoTable(doc, {
@@ -214,7 +258,9 @@ export const generateSystemReportPDF = async (state: AppState, activeProject: Pr
             ['Balance Fases', `L1:${logistics.powerAnalysis.phaseLoad.l1}A | L2:${logistics.powerAnalysis.phaseLoad.l2}A | L3:${logistics.powerAnalysis.phaseLoad.l3}A`, logistics.powerAnalysis.phaseBalanced ? 'OK' : 'DESBALANCEADO'],
             ['Voltaje / PFC', `${state.powerVoltage}V`, `PFC: ${logistics.powerAnalysis.powerFactorUsed}`],
             ['Cableado', `${state.cableLengthMeters}m @ ${state.speakerCableGauge}AWG`, `${logistics.electricalAnalysis.voltageDropPct.toFixed(1)}% Caída`],
-            ['Damping Factor', logistics.electricalAnalysis.effectiveDampingFactor.toFixed(0), logistics.electricalAnalysis.status.toUpperCase()]
+            ['Damping Factor', logistics.electricalAnalysis.effectiveDampingFactor.toFixed(0), logistics.electricalAnalysis.status.toUpperCase()],
+            ['Temp. Bobina', `${logistics.powerDynamics.voiceCoilTemp}°C`, 'Estimado 2h @ Max'],
+            ['Compresión Térmica', `${logistics.powerDynamics.powerCompressionDB} dB`, 'Pérdida por Calor']
         ],
         theme: 'grid',
         headStyles: { fillColor: [245, 158, 11] }, // Amber

@@ -1,190 +1,4 @@
 
-
-export interface SpeakerModel {
-  name: string;
-  category: 'top' | 'sub';
-  type: 'line_array_large' | 'line_array_medium' | 'line_array_compact' | 'point_source_single' | 'subwoofer';
-  spl: number;
-  weight: number;
-  verticalDispersion: number; // Nominal vertical dispersion in degrees
-  impedance?: number; // Ohms (Default 8 or 4)
-}
-
-export interface SpeakerBrand {
-  [key: string]: SpeakerModel[];
-}
-
-export interface DelayTower {
-  id: string;
-  distance: number;
-  distanceUnit: 'm' | 'ft';
-  height: number; // New: Elevation difference relative to Main PA
-  model: string;
-  boxCount: number;
-  count: number;
-  width: number;
-}
-
-export interface RoomDimensions {
-  length: number;
-  width: number;
-  height: number;
-  wallMaterial: 'concrete' | 'drywall' | 'curtain' | 'brick' | 'wood';
-  ceilingMaterial: 'concrete' | 'acoustic_tile' | 'wood' | 'metal';
-  floorMaterial: 'concrete' | 'carpet' | 'wood' | 'tile';
-}
-
-export interface NetworkConfig {
-  protocol: 'dante' | 'avb' | 'milan' | 'analog';
-  sampleRate: 48000 | 96000;
-  bitDepth: 24 | 32;
-  channelCount: number;
-  redundancy: boolean;
-}
-
-export interface FohConfig {
-  consoleModel: string;
-  consoleQuantity: number;
-  consoleMode: 'Main Only' | 'Main + Backup' | 'FOH + Monitors' | 'Split (A/B)' | 'Broadcast Feed';
-  driveProcessor: string;
-  snakeType: 'analog_copper' | 'digital_fiber' | 'digital_cat6' | 'mixed';
-  fohInfrastructure: string;
-  notes: string;
-}
-
-export interface MonitorConfig {
-  wedges: {
-    enabled: boolean;
-    model: string;
-    count: number;
-    mixes: number;
-  };
-  sidefills: {
-    enabled: boolean;
-    model: string;
-    count: number; // Total boxes (L+R)
-  };
-  iems: {
-    enabled: boolean;
-    count: number; // Number of systems/packs
-    type: 'stereo' | 'mono';
-  };
-}
-
-export type StageLayout = 'proscenium' | 'arena_360' | 'circular' | 'thrust' | 'traverse';
-
-export interface AppState {
-  // Environmental
-  temperature: number;
-  showtimeTemperature: number; // New: For drift calculation
-  humidity: number;
-  altitude: number;
-  altitudeUnit: 'm' | 'ft';
-  tempAtAltitude: boolean;
-  windSpeed: number;
-  windDirection: number;
-  
-  // Venue
-  venueType: 'outdoor' | 'indoor' | 'semi-outdoor';
-  stageLayout: StageLayout; // NEW: Stage Configuration
-  groundType: 'grass' | 'concrete' | 'crowd' | 'sand' | 'wood' | 'carpet';
-  roomDimensions?: RoomDimensions; // New for RT60
-  
-  // System Main
-  mainPASetup: 'stereo' | 'mono';
-  paModel: string;
-  paHeight: number;
-  stageWidth: number;
-  paBoxCount: number;
-  speakerCableGauge: 4 | 8 | 10 | 12 | 14 | 16; // AWG Updated
-  cableLengthMeters: number; // NEW: Critical for damping factor
-  
-  // Subwoofers
-  subModel: string;
-  subBoxCount: number;
-  subArrayMode: 'omni' | 'cardioid' | 'end-fire'; // NEW: Array Topology
-  subDistance: number;
-  crossoverFreq: number;
-  crossoverFilterType: 'LR24' | 'BW24' | 'LR48' | 'BW12'; // New DSP Filter Type
-  splayAngles: string;
-  
-  // Fills (NEW)
-  frontFill: {
-    enabled: boolean;
-    model: string;
-    count: number;
-    spacing: number;
-  };
-  outFill: {
-    enabled: boolean;
-    model: string;
-    count: number; // Per side
-  };
-
-  // Monitors (NEW)
-  monitorConfig: MonitorConfig;
-
-  // Targets & Calibration
-  targetSPL: number;
-  targetDistance: number;
-  fohDistance: number;
-  precedenceMs: number; // HAAS EFFECT OFFSET
-  
-  // Infrastructure & Safety (NEW)
-  riggingCapPerPoint: number; // SWL in kg
-  riggingPointsPerArray: 1 | 2;
-  powerVoltage: number; // 110, 120, 208, 220, 230, 240
-  powerPhase: 'single' | 'three';
-  powerGroundCheck: boolean;
-  ampTopology: 'modern_pfc' | 'legacy_ab'; // New: Affects Power Factor
-  networkConfig: NetworkConfig; // New: Digital Audio
-  fohConfig: FohConfig; // NEW: Control Requirements
-
-  // Delay Towers
-  towers: DelayTower[];
-}
-
-// --- NEW PROJECT STRUCTURE ---
-export interface Project {
-  id: string;
-  name: string;
-  client?: string;
-  createdAt: number;
-  lastModified: number;
-  data: AppState;
-  team_id?: string; // New: Supports Corporate/Team projects
-}
-
-export interface UserProfile {
-  id: string;
-  email: string;
-  subscription_status: 'active' | 'expired' | 'partner' | 'trial';
-  subscription_tier?: 'standard' | 'corporate'; // New: Defines feature set level
-  team_id?: string | null; // New: Links user to a corporate team
-  role?: 'owner' | 'member' | 'admin'; // New: Permissions
-}
-
-export interface ArrayCouplingResult {
-    score: number; // 0-100
-    issues: string[];
-    segmentMap: { index: number; angle: number; status: 'optimal' | 'gap' | 'overlap' }[];
-    recommendation: string;
-}
-
-export interface FrequencyPoint {
-    freq: number;
-    mainMag: number; // dB at target
-    airLoss: number; // dB lost to air
-    distanceLoss: number; // dB lost to distance
-}
-
-export interface ImpulsePoint {
-    timeMs: number;
-    mainEnergy: number;
-    subEnergy: number;
-    delayEnergy: number; // For the first delay tower
-}
-
 export interface AcousticAnalysis {
   maxTheoreticalSPL: number;
   maxSubSPL: number;
@@ -229,8 +43,24 @@ export interface AcousticAnalysis {
   // NEW: Advanced Smaart-like Data
   frequencyResponse: FrequencyPoint[];
   impulseResponse: ImpulsePoint[];
+  
+  // NEW: Complex Phase Data
+  phaseAlignment: PhaseAlignmentResult;
+
+  // --- EXPERT MODULES (NEW) ---
+  roomModes: RoomMode[];
+  reflections: ImageSourceReflection[];
+  wstAnalysis: WSTAnalysis;
+  sti: number; // Speech Transmission Index (0-1)
+  refraction: RefractionAnalysis;
+  
+  // --- PHYSICS V2 METRICS (Harry Olson / Bessel) ---
+  verticalCoveragePenalty: number; // dB loss due to Line Source Directivity (Olson)
+  offAxisColoration: boolean; // True if HF loss > 6dB
 }
 
+// ... rest of the file stays exactly the same ...
+// Keep existing interfaces below AcousticAnalysis (PatchLine, FohValidation, etc.)
 export interface PatchLine {
   id: string;
   zone: string;
@@ -274,6 +104,7 @@ export interface LogisticsReport {
     capacityPerPoint: number;
     safetyStatus: 'safe' | 'warning' | 'critical';
     safetyMargin: number; // Percentage used
+    bridleDetails?: RiggingVectorResult; // NEW: Advanced Vector Math
   };
   electricalAnalysis: {
     cableResistance: number;
@@ -282,6 +113,9 @@ export interface LogisticsReport {
     status: 'excellent' | 'good' | 'poor' | 'critical';
     advice: string; // Specific recommendation
   };
+  // NEW: Dynamics
+  powerDynamics: ElectricalDynamics; 
+  
   networkAnalysis: {
     bandwidthMbps: number;
     linkStatus: '100Mbps OK' | '1Gbps Required' | 'Critical';
@@ -311,7 +145,7 @@ export interface CalculationResult {
   localTemp: number;
   
   subAlignmentDelay: number;
-  subPolarityInvert: boolean; // NEW: Phase Warning
+  subPolarityInvert: boolean; // Legacy flag, kept for UI backward compatibility
   
   acousticAnalysis: AcousticAnalysis;
   logistics: LogisticsReport;
@@ -351,4 +185,241 @@ export interface Provider {
   website?: string; // New
   whatsapp?: string; // New
   tier?: 'standard' | 'pro'; // New
+}
+// Add missing types that might be relied upon by other files but weren't in the snippet
+export interface SpeakerModel {
+  name: string;
+  category: 'top' | 'sub';
+  type: 'line_array_large' | 'line_array_medium' | 'line_array_compact' | 'point_source_single' | 'subwoofer';
+  spl: number;
+  weight: number;
+  verticalDispersion: number; 
+  impedance?: number; 
+  driverSizeInches?: number; 
+  elementHeight?: number; 
+  voiceCoilDiameter?: number; 
+}
+
+export interface SpeakerBrand {
+  [key: string]: SpeakerModel[];
+}
+
+export interface DelayTower {
+  id: string;
+  distance: number;
+  distanceUnit: 'm' | 'ft';
+  height: number; 
+  model: string;
+  boxCount: number;
+  count: number;
+  width: number;
+}
+
+export interface RoomDimensions {
+  length: number;
+  width: number;
+  height: number;
+  wallMaterial: 'concrete' | 'drywall' | 'curtain' | 'brick' | 'wood';
+  ceilingMaterial: 'concrete' | 'acoustic_tile' | 'wood' | 'metal';
+  floorMaterial: 'concrete' | 'carpet' | 'wood' | 'tile';
+}
+
+export interface NetworkConfig {
+  protocol: 'dante' | 'avb' | 'milan' | 'analog';
+  sampleRate: 48000 | 96000;
+  bitDepth: 24 | 32;
+  channelCount: number;
+  redundancy: boolean;
+}
+
+export interface FohConfig {
+  consoleModel: string;
+  consoleQuantity: number;
+  consoleMode: 'Main Only' | 'Main + Backup' | 'FOH + Monitors' | 'Split (A/B)' | 'Broadcast Feed';
+  driveProcessor: string;
+  snakeType: 'analog_copper' | 'digital_fiber' | 'digital_cat6' | 'mixed';
+  fohInfrastructure: string;
+  notes: string;
+}
+
+export interface MonitorConfig {
+  wedges: {
+    enabled: boolean;
+    model: string;
+    count: number;
+    mixes: number;
+  };
+  sidefills: {
+    enabled: boolean;
+    model: string;
+    count: number; 
+  };
+  iems: {
+    enabled: boolean;
+    count: number; 
+    type: 'stereo' | 'mono';
+  };
+}
+
+export interface BridleConfig {
+  enabled: boolean;
+  beamSpan: number; 
+  legLength: number; 
+  safetyFactor: 5 | 7 | 10; 
+  dynamicFactor: 1.25 | 1.5; 
+}
+
+export interface RiggingVectorResult {
+  bridleAngle: number; 
+  legTension: number; 
+  verticalLoad: number; 
+  horizontalLoad: number; 
+  apexHeight: number; 
+  safetyStatus: 'safe' | 'warning' | 'critical';
+  alerts: string[];
+  windLoadKg: number;
+  dynamicTotalLoad: number;
+}
+
+export type StageLayout = 'proscenium' | 'arena_360' | 'circular' | 'thrust' | 'traverse';
+
+export interface AppState {
+  temperature: number;
+  showtimeTemperature: number; 
+  humidity: number;
+  altitude: number;
+  altitudeUnit: 'm' | 'ft';
+  tempAtAltitude: boolean;
+  windSpeed: number;
+  windDirection: number;
+  venueType: 'outdoor' | 'indoor' | 'semi-outdoor';
+  stageLayout: StageLayout; 
+  groundType: 'grass' | 'concrete' | 'crowd' | 'sand' | 'wood' | 'carpet';
+  roomDimensions?: RoomDimensions; 
+  mainPASetup: 'stereo' | 'mono';
+  paModel: string;
+  paHeight: number;
+  stageWidth: number;
+  paBoxCount: number;
+  speakerCableGauge: 4 | 8 | 10 | 12 | 14 | 16; 
+  cableLengthMeters: number; 
+  subModel: string;
+  subBoxCount: number;
+  subArrayMode: 'omni' | 'cardioid' | 'end-fire'; 
+  subDistance: number;
+  crossoverFreq: number;
+  crossoverFilterType: 'LR24' | 'BW24' | 'LR48' | 'BW18' | 'BW12'; 
+  splayAngles: string;
+  frontFill: {
+    enabled: boolean;
+    model: string;
+    count: number;
+    spacing: number;
+  };
+  outFill: {
+    enabled: boolean;
+    model: string;
+    count: number; 
+  };
+  monitorConfig: MonitorConfig;
+  targetSPL: number;
+  targetDistance: number;
+  fohDistance: number;
+  precedenceMs: number; 
+  riggingCapPerPoint: number; 
+  riggingPointsPerArray: 1 | 2;
+  bridleConfig?: BridleConfig; 
+  powerVoltage: number; 
+  powerPhase: 'single' | 'three';
+  powerGroundCheck: boolean;
+  ampTopology: 'modern_pfc' | 'legacy_ab'; 
+  networkConfig: NetworkConfig; 
+  fohConfig: FohConfig; 
+  towers: DelayTower[];
+}
+
+export interface Project {
+  id: string;
+  name: string;
+  client?: string;
+  createdAt: number;
+  lastModified: number;
+  data: AppState;
+  team_id?: string; 
+}
+
+export interface UserProfile {
+  id: string;
+  email: string;
+  subscription_status: 'active' | 'expired' | 'partner' | 'trial';
+  subscription_tier?: 'standard' | 'corporate'; 
+  team_id?: string | null; 
+  role?: 'owner' | 'member' | 'admin'; 
+}
+
+export interface ArrayCouplingResult {
+    score: number; 
+    issues: string[];
+    segmentMap: { index: number; angle: number; status: 'optimal' | 'gap' | 'overlap' }[];
+    recommendation: string;
+}
+
+export interface FrequencyPoint {
+    freq: number;
+    mainMag: number; 
+    airLoss: number; 
+    distanceLoss: number; 
+}
+
+export interface ImpulsePoint {
+    timeMs: number;
+    mainEnergy: number;
+    subEnergy: number;
+    delayEnergy: number; 
+}
+
+export interface PhaseAlignmentResult {
+  phaseDelta: number; 
+  timeOffset: number; 
+  summationDB: number; 
+  polarityInvert: boolean; 
+  warning?: string; 
+  filterGroupDelay: number; 
+}
+
+export interface RoomMode {
+  freq: number;
+  type: 'Axial' | 'Tangential' | 'Oblique';
+  axis: string; 
+  dangerLevel: number; 
+}
+
+export interface ImageSourceReflection {
+  surface: 'Ceiling' | 'Left Wall' | 'Right Wall' | 'Rear Wall';
+  delayMs: number;
+  attenuationDb: number;
+  combFilterFreq: number; 
+  intelligibilityImpact: 'Low' | 'Medium' | 'High';
+}
+
+export interface WSTAnalysis {
+  maxCouplingFreq: number; 
+  gratingLobeFreq: number; 
+  isWSTCompliant: boolean;
+  activeLengthMeters: number;
+  nearFieldLimit: number; 
+}
+
+export interface RefractionAnalysis {
+  gradientType: 'Normal' | 'Inversion' | 'Neutral';
+  curvatureRadiusKm: number;
+  effectDescription: string;
+  shadowZoneStart?: number;
+}
+
+export interface ElectricalDynamics {
+  powerCompressionDB: number; 
+  voiceCoilTemp: number; 
+  inrushCurrentAmps: number; 
+  continuousCurrentAmps: number;
 }

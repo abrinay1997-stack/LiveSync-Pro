@@ -40,7 +40,11 @@ export const Visualizer3D: React.FC<Props> = ({ state }) => {
     // 3. Renderer
     const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
     renderer.setSize(width, height);
-    renderer.setPixelRatio(window.devicePixelRatio);
+    
+    // OPTIMIZATION: Cap Pixel Ratio to 2.0. 
+    // iPhones have ratio 3.0 which renders at internal 4K+, killing performance on WebGL.
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    
     renderer.shadowMap.enabled = true;
     renderer.domElement.style.touchAction = 'none';
     

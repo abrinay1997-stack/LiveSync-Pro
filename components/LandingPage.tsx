@@ -4,7 +4,8 @@ import {
     Waves, Thermometer, Zap, PenTool, ShieldCheck, FileText, Activity, 
     ChevronRight, ChevronLeft, CheckCircle2, Menu, X, ArrowRight, 
     Lock, User, Mail, FileCheck, Shield, Box, ShoppingCart, 
-    BadgeCheck, Check, Minus, Database, Store, Star, Instagram, Facebook, Youtube, Twitter, Power
+    BadgeCheck, Check, Minus, Database, Store, Star, Instagram, Facebook, Youtube, Twitter, Power,
+    Clock, Volume2, Layers, GitMerge, Network, List, Layout
 } from 'lucide-react';
 
 interface LandingPageProps {
@@ -58,9 +59,9 @@ const signalNodes = [
 const faqs = [
     { question: "¿Funciona en Windows y Mac?", answer: "Sí. LiveSync PRO es una PWA (Progressive Web App). Esto significa que funciona en cualquier navegador moderno (Chrome, Safari, Edge) en Windows, Mac, iPad y Tablets Android. No requiere instalación compleja." },
     { question: "¿Necesito internet para usarlo?", answer: "Solo para el primer acceso (login). Una vez cargada, la aplicación almacena los módulos de cálculo localmente y puedes trabajar 100% offline en el show." },
-    { question: "¿Qué significa Licencia 'Lifetime'?", answer: "Significa que realizas un único pago y tienes acceso al software para siempre, incluyendo las actualizaciones futuras de la versión PRO. No hay cargos mensuales ni anuales ocultos." },
+    { question: "¿Es una suscripción o pago único?", answer: "Es una suscripción anual de $97. Esto nos permite mantener los servidores en la nube, añadir nuevas funciones constantemente y ofrecer soporte prioritario." },
     { question: "¿Puedo exportar mis diseños?", answer: "Sí. Puedes exportar tus diseños de subwoofers y alineación a formato DXF (compatible con AutoCAD, Vectorworks y SketchUp) y generar reportes PDF para el equipo de montaje." },
-    { question: "¿Incluye actualizaciones futuras?", answer: "Absolutamente. Tu licencia Lifetime incluye todas las actualizaciones menores (v1.2, v1.5, etc.) y parches de seguridad sin costo adicional." },
+    { question: "¿Incluye actualizaciones futuras?", answer: "Absolutamente. Tu suscripción activa incluye todas las actualizaciones mayores y menores (v2.0, v3.0, etc.) y parches de seguridad sin costo adicional." },
     { question: "¿Tienen política de reembolso?", answer: "Sí. Ofrecemos una garantía de satisfacción de 7 días. Si el software no cumple con las funciones descritas, te devolvemos el 100% de tu dinero." },
     { question: "¿Puedo usarlo en múltiples equipos?", answer: "La licencia es por usuario. Puedes tener tu sesión iniciada en tu laptop personal y en tu tablet de campo simultáneamente sin problemas." },
     { question: "¿Reemplaza a Smaart o Soundvision?", answer: "No, los complementa. Soundvision es para predicción SPL (mapas de calor) y Smaart para medición FFT. LiveSync es el 'puente' matemático: calcula los delays, arregla los subs y ajusta por temperatura, algo que las otras herramientas no hacen automáticamente." }
@@ -68,7 +69,7 @@ const faqs = [
 
 const POLICY_CONTENT: Record<string, { title: string; content: React.ReactNode }> = {
     privacy: { title: "Política de Privacidad", content: ( <div className="space-y-4 text-slate-300 text-sm leading-relaxed"><p><strong>Última actualización: Octubre 2024</strong></p><p>En LiveSync PRO, nos tomamos su privacidad muy en serio. Esta política describe cómo recopilamos, usamos y protegemos su información personal.</p><h4 className="text-white font-semibold mt-4">1. Recopilación de Datos</h4><p>Solo recopilamos la información necesaria para procesar su compra y crear su cuenta de usuario: Nombre, Correo Electrónico y Datos de Facturación básicos. No almacenamos información de tarjetas de crédito; estas son procesadas de forma segura a través de PayPal.</p><h4 className="text-white font-semibold mt-4">2. Uso de la Información</h4><p>Utilizamos sus datos exclusivamente para:</p><ul className="list-disc pl-5 space-y-1"><li>Proporcionar acceso a la aplicación LiveSync PRO.</li><li>Enviar actualizaciones críticas del software y notificaciones de seguridad.</li><li>Brindar soporte técnico solicitado por usted.</li></ul><h4 className="text-white font-semibold mt-4">3. Seguridad</h4><p>Implementamos medidas de seguridad estándar de la industria (encriptación SSL) para proteger sus datos durante la transmisión y el almacenamiento.</p></div> ) },
-    terms: { title: "Términos de Servicio", content: ( <div className="space-y-4 text-slate-300 text-sm leading-relaxed"><p>Al adquirir y utilizar LiveSync PRO, usted acepta los siguientes términos:</p><h4 className="text-white font-semibold mt-4">1. Licencia de Uso</h4><p>Se le otorga una licencia personal, no transferible y "de por vida" (Lifetime) para utilizar el software. "De por vida" se refiere a la vida útil del producto.</p><h4 className="text-white font-semibold mt-4">2. Propiedad Intelectual</h4><p>Todo el código, diseño y algoritmos (incluyendo el motor de cálculo de Drift Térmico) son propiedad exclusiva de Live Sync Audio.</p><h4 className="text-white font-semibold mt-4">3. Limitación de Responsabilidad</h4><p>LiveSync PRO es una herramienta de asistencia. El ingeniero es responsable final de la seguridad física de los montajes y de los niveles de presión sonora. No nos hacemos responsables por daños a equipos derivados de cálculos incorrectos imputados por el usuario.</p><h4 className="text-white font-semibold mt-4">4. Política de Reembolso</h4><p>Ofrecemos una garantía de devolución de dinero de 7 días si el software no cumple con las funciones descritas, previa comunicación con soporte técnico.</p></div> ) },
+    terms: { title: "Términos de Servicio", content: ( <div className="space-y-4 text-slate-300 text-sm leading-relaxed"><p>Al adquirir y utilizar LiveSync PRO, usted acepta los siguientes términos:</p><h4 className="text-white font-semibold mt-4">1. Licencia de Uso</h4><p>Se le otorga una licencia personal, no transferible para utilizar el software mientras su suscripción esté activa.</p><h4 className="text-white font-semibold mt-4">2. Propiedad Intelectual</h4><p>Todo el código, diseño y algoritmos (incluyendo el motor de cálculo de Drift Térmico) son propiedad exclusiva de Live Sync Audio.</p><h4 className="text-white font-semibold mt-4">3. Limitación de Responsabilidad</h4><p>LiveSync PRO es una herramienta de asistencia. El ingeniero es responsable final de la seguridad física de los montajes y de los niveles de presión sonora. No nos hacemos responsables por daños a equipos derivados de cálculos incorrectos imputados por el usuario.</p><h4 className="text-white font-semibold mt-4">4. Política de Reembolso</h4><p>Ofrecemos una garantía de devolución de dinero de 7 días si el software no cumple con las funciones descritas, previa comunicación con soporte técnico.</p></div> ) },
     support: { title: "Centro de Soporte", content: ( <div className="space-y-4 text-slate-300 text-sm leading-relaxed"><p>Estamos aquí para ayudarte a sacar el máximo provecho de LiveSync PRO.</p><div className="bg-white/5 p-4 rounded-lg border border-white/10 mt-4"><h4 className="text-white font-semibold mb-2 flex items-center gap-2"><Mail size={16}/> Contacto Directo</h4><p className="mb-2">Para consultas técnicas o problemas de facturación:</p><a href="mailto:support@livesync.pro" className="text-cyan-400 hover:underline">support@livesync.pro</a><p className="text-xs text-slate-500 mt-2">Tiempo de respuesta estimado: 24 horas hábiles.</p></div><h4 className="text-white font-semibold mt-6">Preguntas Frecuentes</h4><ul className="list-disc pl-5 space-y-2"><li><strong>¿Funciona offline?</strong> Sí, LiveSync PRO es una PWA y funciona sin internet una vez cargada.</li><li><strong>¿Puedo usarlo en múltiples dispositivos?</strong> Sí, tu licencia permite acceso desde tu laptop y tablet simultáneamente.</li></ul></div> ) }
 };
 
@@ -77,7 +78,7 @@ const Background = () => {
 
     useEffect(() => {
         setIsMobile(window.innerWidth < 768);
-        const handleResize = () => setIsMobile(window.innerWidth < 768);
+        const handleResize = () => setIsMobile(window.innerWidth <768);
         window.addEventListener('resize', handleResize);
         return () => window.removeEventListener('resize', handleResize);
     }, []);
@@ -130,6 +131,7 @@ const Background = () => {
     );
 };
 
+// Component used in the carousel
 const FeatureCard = ({ feature, minimal = false, active = true }: { feature: any, minimal?: boolean, active?: boolean }) => {
     const Icon = feature.icon;
     return (
@@ -148,6 +150,32 @@ const FeatureCard = ({ feature, minimal = false, active = true }: { feature: any
         </div>
     );
 };
+
+// Component used in the modal/pricing view
+const LicenseFeatureCard = ({ icon, title, desc, color }: any) => (
+    <div className="bg-white/5 border border-white/5 rounded-xl p-4 hover:bg-white/10 transition-all group">
+        <div className={`${color} mb-3 group-hover:scale-110 transition-transform duration-300`}>{icon}</div>
+        <h3 className="text-white font-bold text-sm mb-1">{title}</h3>
+        <p className="text-xs text-slate-400 leading-relaxed">{desc}</p>
+    </div>
+);
+
+const FeatureReview = ({ title, desc, icon }: any) => (
+    <div className="flex gap-4 p-3 bg-white/5 rounded-xl border border-white/5">
+        <div className="shrink-0 mt-1">{icon}</div>
+        <div>
+            <h4 className="text-slate-200 font-bold text-xs mb-1">{title}</h4>
+            <p className="text-[11px] text-slate-400 leading-relaxed">{desc}</p>
+        </div>
+    </div>
+);
+
+const CheckItem = ({ text }: { text: string }) => (
+    <div className="flex items-center gap-3">
+        <div className="text-cyan-500 shrink-0"><CheckCircle2 size={16} /></div>
+        <span className="text-slate-300 text-xs">{text}</span>
+    </div>
+);
 
 const Comparison = () => {
     const [isPowered, setIsPowered] = useState(true);
@@ -279,8 +307,10 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLoginClick }) => {
     const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
     const [activePolicy, setActivePolicy] = useState<string | null>(null);
     const [showPartners, setShowPartners] = useState(false);
+    const [showLicense, setShowLicense] = useState(false); // New State for License Modal
     const [faqOpen, setFaqOpen] = useState<number | null>(0);
     const [currentFeatureIndex, setCurrentFeatureIndex] = useState(0);
+    const [activeTab, setActiveTab] = useState<'features' | 'comparison'>('features');
     
     const allFeatures = [...coreFeatures, ...secondaryFeatures];
     const featureLength = allFeatures.length;
@@ -300,54 +330,38 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLoginClick }) => {
     const prevFeature = () => setCurrentFeatureIndex((prev) => (prev - 1 + featureLength) % featureLength);
 
     useEffect(() => {
-        if (activePolicy || showPartners) { document.body.style.overflow = 'hidden'; } 
+        if (activePolicy || showPartners || showLicense) { document.body.style.overflow = 'hidden'; } 
         else { document.body.style.overflow = 'unset'; }
         return () => { document.body.style.overflow = 'unset'; };
-    }, [activePolicy, showPartners]);
+    }, [activePolicy, showPartners, showLicense]);
 
     // PayPal Integration for Partner Modal
     useEffect(() => {
         if (showPartners) {
             const scriptId = 'paypal-sdk-script';
-            
             const renderButtons = () => {
                 // Standard Button
                 const containerStd = document.getElementById('paypal-button-container-P-1T596709PG339233ENETWSOY');
                 if (containerStd && (window as any).paypal) {
                     containerStd.innerHTML = '';
                     (window as any).paypal.Buttons({
-                        style: {
-                            shape: 'pill',
-                            color: 'gold',
-                            layout: 'vertical',
-                            label: 'subscribe'
-                        },
+                        style: { shape: 'pill', color: 'gold', layout: 'vertical', label: 'subscribe' },
                         createSubscription: function(data: any, actions: any) {
-                            return actions.subscription.create({
-                                plan_id: 'P-1T596709PG339233ENETWSOY'
-                            });
+                            return actions.subscription.create({ plan_id: 'P-1T596709PG339233ENETWSOY' });
                         },
                         onApprove: function(data: any, actions: any) {
                             alert('Suscripción Estándar Exitosa: ' + data.subscriptionID);
                         }
                     }).render('#paypal-button-container-P-1T596709PG339233ENETWSOY');
                 }
-
                 // Corporate PRO Button
                 const containerCorp = document.getElementById('paypal-button-container-P-40M74619EP649391VNETWU5Q');
                 if (containerCorp && (window as any).paypal) {
                     containerCorp.innerHTML = '';
                     (window as any).paypal.Buttons({
-                        style: {
-                            shape: 'rect',
-                            color: 'gold',
-                            layout: 'vertical',
-                            label: 'subscribe'
-                        },
+                        style: { shape: 'rect', color: 'gold', layout: 'vertical', label: 'subscribe' },
                         createSubscription: function(data: any, actions: any) {
-                            return actions.subscription.create({
-                                plan_id: 'P-40M74619EP649391VNETWU5Q'
-                            });
+                            return actions.subscription.create({ plan_id: 'P-40M74619EP649391VNETWU5Q' });
                         },
                         onApprove: function(data: any, actions: any) {
                             alert('Suscripción Corporativa Exitosa: ' + data.subscriptionID);
@@ -355,27 +369,59 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLoginClick }) => {
                     }).render('#paypal-button-container-P-40M74619EP649391VNETWU5Q');
                 }
             };
-
             if (!document.getElementById(scriptId)) {
                 const script = document.createElement('script');
                 script.id = scriptId;
                 script.src = "https://www.paypal.com/sdk/js?client-id=AcIjfVo6DT8GJ5m1KR2yD_GUrrWdNR5oIkWHgBcY1Id1e6b16vy2hgbClB4nu_NMKUPoYxUsOYOmyRw_&vault=true&intent=subscription";
                 script.setAttribute('data-sdk-integration-source', 'button-factory');
                 script.async = true;
-                script.onload = () => {
-                    setTimeout(renderButtons, 500); 
-                };
+                script.onload = () => { setTimeout(renderButtons, 500); };
                 document.body.appendChild(script);
-            } else {
-                setTimeout(renderButtons, 500);
-            }
+            } else { setTimeout(renderButtons, 500); }
         }
     }, [showPartners]);
 
+    // PayPal Integration for Main License (Annual)
+    useEffect(() => {
+        if (showLicense) {
+            const scriptId = 'paypal-sdk-script-license'; // Different ID to avoid conflicts if needed, but same source
+            const renderButtons = () => {
+                const container = document.getElementById('paypal-button-container-P-6T200600EV722014WNE4KADY');
+                if (container && (window as any).paypal) {
+                    container.innerHTML = '';
+                    (window as any).paypal.Buttons({
+                        style: { shape: 'rect', color: 'gold', layout: 'vertical', label: 'subscribe' },
+                        createSubscription: function(data: any, actions: any) {
+                            return actions.subscription.create({ plan_id: 'P-6T200600EV722014WNE4KADY' });
+                        },
+                        onApprove: function(data: any, actions: any) {
+                            alert('Suscripción Anual Exitosa: ' + data.subscriptionID);
+                        }
+                    }).render('#paypal-button-container-P-6T200600EV722014WNE4KADY');
+                }
+            };
+            
+            // Check if script exists (from partners modal) or add it
+            if (!document.getElementById('paypal-sdk-script') && !document.getElementById(scriptId)) {
+                const script = document.createElement('script');
+                script.id = scriptId;
+                script.src = "https://www.paypal.com/sdk/js?client-id=AcIjfVo6DT8GJ5m1KR2yD_GUrrWdNR5oIkWHgBcY1Id1e6b16vy2hgbClB4nu_NMKUPoYxUsOYOmyRw_&vault=true&intent=subscription";
+                script.setAttribute('data-sdk-integration-source', 'button-factory');
+                script.async = true;
+                script.onload = () => { setTimeout(renderButtons, 500); };
+                document.body.appendChild(script);
+            } else { setTimeout(renderButtons, 500); }
+        }
+    }, [showLicense]);
+
     const scrollTo = (id: string) => {
         setMobileMenuOpen(false);
-        const element = document.getElementById(id);
-        if (element) element.scrollIntoView({ behavior: 'smooth' });
+        if (id === 'pricing') {
+            setShowLicense(true); // Open modal instead of scrolling
+        } else {
+            const element = document.getElementById(id);
+            if (element) element.scrollIntoView({ behavior: 'smooth' });
+        }
     };
 
     return (
@@ -392,6 +438,124 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLoginClick }) => {
                         </div>
                         <div className="p-6 overflow-y-auto custom-scrollbar">{POLICY_CONTENT[activePolicy].content}</div>
                         <div className="p-4 border-t border-white/5 bg-[#080112]/30 flex justify-end"><button onClick={() => setActivePolicy(null)} className="px-4 py-2 rounded-lg bg-white/5 hover:bg-white/10 text-white text-sm font-medium transition-colors">Cerrar Panel</button></div>
+                    </div>
+                </div>
+            )}
+
+            {/* MAIN LICENSE MODAL (Replaces Scroll Section) */}
+            {showLicense && (
+                <div className="fixed inset-0 z-[200] bg-black/95 backdrop-blur-lg overflow-y-auto">
+                    <div className="flex min-h-full items-center justify-center p-0 md:p-4">
+                        <div className="w-full max-w-5xl bg-[#0a0a0a] border border-[#222] rounded-2xl shadow-2xl overflow-hidden animate-in slide-in-from-bottom-10 duration-500 flex flex-col-reverse md:flex-row relative">
+                            
+                            {/* Close Button */}
+                            <button 
+                                onClick={() => setShowLicense(false)}
+                                className="absolute top-4 right-4 z-50 p-2 bg-black/50 rounded-full text-slate-400 hover:text-white hover:bg-white/10 transition-all backdrop-blur-md"
+                            >
+                                <X size={24} />
+                            </button>
+
+                            {/* LEFT PANEL: CONTENT TABS */}
+                            <div className="flex-1 p-6 md:p-10 bg-[#0f0f0f] relative overflow-hidden flex flex-col">
+                                <div className="mb-8 z-10">
+                                    <div className="flex items-center justify-between mb-6">
+                                        <div className="flex items-center gap-3">
+                                            <Activity className="text-cyan-500" size={24}/>
+                                            <h2 className="text-2xl font-bold text-white tracking-tight">LiveSync <span className="text-cyan-400">PRO</span></h2>
+                                        </div>
+                                        <div className="px-3 py-1 bg-purple-500/10 border border-purple-500/20 rounded-full text-[10px] font-bold text-purple-400 uppercase tracking-wider hidden md:block">
+                                            Licencia Anual
+                                        </div>
+                                    </div>
+                                    <div className="flex p-1 bg-black/40 rounded-lg border border-white/5">
+                                        <button onClick={() => setActiveTab('features')} className={`flex-1 py-2 text-[10px] font-bold uppercase tracking-widest rounded-md transition-all ${activeTab === 'features' ? 'bg-white/10 text-white shadow-sm' : 'text-slate-500 hover:text-slate-300'}`}>Prestaciones</button>
+                                        <button onClick={() => setActiveTab('comparison')} className={`flex-1 py-2 text-[10px] font-bold uppercase tracking-widest rounded-md transition-all ${activeTab === 'comparison' ? 'bg-white/10 text-white shadow-sm' : 'text-slate-500 hover:text-slate-300'}`}>Review & ROI</button>
+                                    </div>
+                                </div>
+
+                                <div className="flex-1 overflow-y-auto pr-2 custom-scrollbar z-10 max-h-[500px] md:max-h-[600px]">
+                                    {activeTab === 'features' && (
+                                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 animate-in fade-in duration-300">
+                                            <div className="md:col-span-2 text-xs font-bold text-slate-500 uppercase tracking-widest mt-2 mb-1 pl-1">Núcleo de Ingeniería</div>
+                                            <LicenseFeatureCard icon={<Clock size={18}/>} title="Precision Delay Alignment" desc="Cálculo geométrico exacto con corrección Haas." color="text-cyan-400"/>
+                                            <LicenseFeatureCard icon={<Volume2 size={18}/>} title="Gain Shading Calculator" desc="Atenuación por distancia para cobertura homogénea." color="text-cyan-400"/>
+                                            <LicenseFeatureCard icon={<Thermometer size={18}/>} title="Thermal Drift Prediction" desc="Predicción Delta-Time por cambio de temperatura." color="text-orange-400"/>
+                                            <LicenseFeatureCard icon={<Waves size={18}/>} title="Atmospheric EQ (ISO 9613)" desc="Compensación de pérdida de HF por humedad." color="text-blue-400"/>
+                                            <div className="md:col-span-2 text-xs font-bold text-slate-500 uppercase tracking-widest mt-4 mb-1 pl-1">Diseño de Sistema</div>
+                                            <LicenseFeatureCard icon={<Layers size={18}/>} title="Subwoofer Designer" desc="Diseña arreglos Cardioides, End-Fire y Omni." color="text-purple-400"/>
+                                            <LicenseFeatureCard icon={<GitMerge size={18}/>} title="Real-Time Polar Plots" desc="Visualiza el patrón de directividad de Subs." color="text-purple-400"/>
+                                            <LicenseFeatureCard icon={<Activity size={18}/>} title="Array Fingerprint" desc="Análisis de salud de Splay y Over-Coupling." color="text-orange-400"/>
+                                            <LicenseFeatureCard icon={<PenTool size={18}/>} title="CAD / DXF Export" desc="Exporta tu diseño 3D a AutoCAD/Vectorworks." color="text-emerald-400"/>
+                                            <div className="md:col-span-2 text-xs font-bold text-slate-500 uppercase tracking-widest mt-4 mb-1 pl-1">Infraestructura & Logística</div>
+                                            <LicenseFeatureCard icon={<Zap size={18}/>} title="Power Analysis" desc="Calculadora de Carga de Fases y Factor de Potencia." color="text-yellow-400"/>
+                                            <LicenseFeatureCard icon={<Network size={18}/>} title="Network Calculator" desc="Ancho de banda para Dante/AVB (48k/96k)." color="text-cyan-400"/>
+                                            <LicenseFeatureCard icon={<List size={18}/>} title="Auto Patching" desc="Generador automático de Input/Output List." color="text-blue-400"/>
+                                            <LicenseFeatureCard icon={<FileText size={18}/>} title="Master PDF Report" desc="Genera Riders Técnicos y Reportes completos." color="text-emerald-400"/>
+                                        </div>
+                                    )}
+                                    {activeTab === 'comparison' && (
+                                        <div className="space-y-8 animate-in fade-in slide-in-from-right-4 duration-300 text-slate-300 text-sm leading-relaxed">
+                                            <div className="bg-gradient-to-r from-cyan-500/10 to-purple-500/10 border border-white/10 p-5 rounded-xl">
+                                                <div className="flex items-center justify-between mb-2">
+                                                    <h3 className="text-white font-bold text-lg">La "Navaja Suiza" del FOH</h3>
+                                                    <div className="bg-emerald-500/20 text-emerald-400 px-3 py-1 rounded-full text-xs font-bold uppercase">Veredicto: 9.5/10</div>
+                                                </div>
+                                                <p className="text-slate-400 text-xs">Ningún otro software integra <span className="text-white font-medium">Cálculo Acústico + Eléctrico + Redes + Clima</span> en una sola interfaz.</p>
+                                            </div>
+                                            <div>
+                                                <h4 className="text-white font-bold text-sm uppercase tracking-widest mb-4 flex items-center gap-2"><Layout size={16} className="text-slate-500"/> 1. El Ecosistema</h4>
+                                                <div className="space-y-3">
+                                                    <div className="bg-black/30 p-3 rounded-lg border-l-2 border-purple-500"><div className="text-xs font-bold text-purple-400 uppercase mb-1">Soundvision / ArrayCalc</div><p className="text-[11px] text-slate-400">Diseño Teórico.</p></div>
+                                                    <div className="bg-black/30 p-3 rounded-lg border-l-2 border-emerald-500"><div className="text-xs font-bold text-emerald-400 uppercase mb-1">Smaart / RiTA</div><div className="text-[11px] text-slate-400">Medición.</p></div>
+                                                    <div className="bg-cyan-500/10 p-4 rounded-lg border border-cyan-500/20"><div className="text-xs font-bold text-cyan-400 uppercase mb-1 flex items-center gap-2"><Zap size={14}/> LiveSync PRO</div><p className="text-[11px] text-cyan-100">Ingeniería de <strong>CAMPO y LOGÍSTICA</strong>.</p></div>
+                                                </div>
+                                            </div>
+                                            <div>
+                                                <h4 className="text-white font-bold text-sm uppercase tracking-widest mb-4 flex items-center gap-2"><Star size={16} className="text-yellow-400"/> 2. Killer Features</h4>
+                                                <div className="grid gap-4">
+                                                    <FeatureReview title="Thermal Drift" desc="Ajusta delays por temperatura automáticamente." icon={<Thermometer size={16} className="text-orange-400"/>}/>
+                                                    <FeatureReview title="Ingeniería Eléctrica" desc="Calcula Carga de Fases y evita sobrecargas." icon={<Zap size={16} className="text-yellow-400"/>}/>
+                                                    <FeatureReview title="Interoperabilidad CAD" desc="Exporta a DXF/AutoCAD." icon={<PenTool size={16} className="text-emerald-400"/>}/>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    )}
+                                </div>
+                                <div className="absolute top-0 right-0 w-64 h-64 bg-cyan-500 blur-[100px] opacity-5 pointer-events-none"></div>
+                                <div className="absolute bottom-0 left-0 w-64 h-64 bg-purple-500 blur-[100px] opacity-5 pointer-events-none"></div>
+                            </div>
+
+                            {/* RIGHT PANEL: CHECKOUT */}
+                            <div className="w-full md:w-[320px] bg-[#0a0a0a] border-t md:border-t-0 md:border-l border-[#222] p-6 md:p-8 flex flex-col relative">
+                                <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-cyan-500 via-purple-500 to-cyan-500 opacity-50"></div>
+                                <div className="mb-6 mt-2">
+                                    <p className="text-xs font-bold text-purple-400 uppercase tracking-widest mb-2">Oferta Especial</p>
+                                    <div className="flex items-baseline gap-2">
+                                        <span className="text-4xl font-bold text-white">$97</span>
+                                        <span className="text-sm text-slate-500">/ año</span>
+                                    </div>
+                                    <p className="text-[#666] text-xs mt-1">Suscripción Anual (Renovación Automática)</p>
+                                </div>
+                                <div className="space-y-4 mb-8 flex-1 overflow-y-auto max-h-[200px] md:max-h-none custom-scrollbar">
+                                    <CheckItem text="Acceso Completo 1 Año" />
+                                    <CheckItem text="Actualizaciones Incluidas" />
+                                    <CheckItem text="Drift Térmico & ISO 9613" />
+                                    <CheckItem text="Sub Polar Plots & Designer" />
+                                    <CheckItem text="Cálculos Eléctricos & Rigging" />
+                                    <CheckItem text="Exportación CAD 3D (.dxf)" />
+                                    <CheckItem text="Soporte Técnico Prioritario" />
+                                </div>
+                                <div className="mt-auto space-y-3 pt-4 border-t border-white/5">
+                                    {/* PayPal Button Container */}
+                                    <div id="paypal-button-container-P-6T200600EV722014WNE4KADY" className="w-full min-h-[50px]"></div>
+                                    <p className="text-[10px] text-center text-[#444]">
+                                        Pago seguro vía PayPal. Acceso inmediato.
+                                        <br/>Garantía de devolución de 7 días.
+                                    </p>
+                                </div>
+                            </div>
+                        </div>
                     </div>
                 </div>
             )}
@@ -626,15 +790,15 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLoginClick }) => {
 
                 <section id="pricing" className="py-32 px-4 relative overflow-hidden">
                     <div className="max-w-5xl mx-auto relative z-10">
-                        <div className="text-center mb-16"><h2 className="text-3xl md:text-5xl font-light text-white mb-6 tracking-tight">Licencia de Software <span className="font-medium text-cyan-400">Lifetime</span></h2><p className="text-slate-300 max-w-xl mx-auto font-light">Activa el núcleo de procesamiento. Una licencia única para control total de tu sistema de audio.</p></div>
+                        <div className="text-center mb-16"><h2 className="text-3xl md:text-5xl font-light text-white mb-6 tracking-tight">Licencia de Software <span className="font-medium text-cyan-400">Profesional</span></h2><p className="text-slate-300 max-w-xl mx-auto font-light">Activa el núcleo de procesamiento. Suscripción anual para control total de tu sistema de audio.</p></div>
                         <div className="relative bg-[#0e1014] rounded-lg border-2 border-[#2a2e36] shadow-2xl overflow-hidden max-w-4xl mx-auto">
                             <div className="absolute left-0 top-0 bottom-0 w-12 bg-[#1a1d24] border-r border-slate-800 flex flex-col justify-between py-6 items-center z-20 shadow-inner"><div className="w-6 h-6 rounded-full bg-[#111] shadow-[inset_0_1px_2px_rgba(255,255,255,0.1),0_1px_2px_rgba(0,0,0,0.5)] border border-slate-700 grid place-items-center"><div className="w-3 h-0.5 bg-slate-600 rotate-45"></div></div><div className="w-6 h-6 rounded-full bg-[#111] shadow-[inset_0_1px_2px_rgba(255,255,255,0.1),0_1px_2px_rgba(0,0,0,0.5)] border border-slate-700 grid place-items-center"><div className="w-3 h-0.5 bg-slate-600 rotate-45"></div></div></div>
                             <div className="absolute right-0 top-0 bottom-0 w-12 bg-[#1a1d24] border-l border-slate-800 flex flex-col justify-between py-6 items-center z-20 shadow-inner"><div className="w-6 h-6 rounded-full bg-[#111] shadow-[inset_0_1px_2px_rgba(255,255,255,0.1),0_1px_2px_rgba(0,0,0,0.5)] border border-slate-700 grid place-items-center"><div className="w-3 h-0.5 bg-slate-600 rotate-45"></div></div><div className="w-6 h-6 rounded-full bg-[#111] shadow-[inset_0_1px_2px_rgba(255,255,255,0.1),0_1px_2px_rgba(0,0,0,0.5)] border border-slate-700 grid place-items-center"><div className="w-3 h-0.5 bg-slate-600 rotate-45"></div></div></div>
                             <div className="mx-12 p-6 md:p-10 bg-gradient-to-b from-[#181b21] to-[#0f1115] relative">
-                                <div className="flex justify-between items-center mb-8 border-b border-white/5 pb-4"><div className="flex items-center gap-3"><Activity size={18} className="text-slate-500" /><span className="font-mono text-xs text-slate-400 tracking-widest">DSP_CORE_REV.2</span></div><div className="flex gap-4 font-mono text-[10px] text-slate-500"><span className="border border-white/10 px-1 rounded bg-white/5">LIFETIME_LICENSE_ACTIVE</span><span className="text-cyan-400 animate-pulse">● ONLINE</span></div></div>
+                                <div className="flex justify-between items-center mb-8 border-b border-white/5 pb-4"><div className="flex items-center gap-3"><Activity size={18} className="text-slate-500" /><span className="font-mono text-xs text-slate-400 tracking-widest">DSP_CORE_REV.2</span></div><div className="flex gap-4 font-mono text-[10px] text-slate-500"><span className="border border-white/10 px-1 rounded bg-white/5">SUBSCRIPTION_ACTIVE</span><span className="text-cyan-400 animate-pulse">● ONLINE</span></div></div>
                                 <div className="grid md:grid-cols-[1.2fr_1fr] gap-10 items-center">
                                     <div className="space-y-6">
-                                        <div><h3 className="text-3xl text-white font-bold mb-2">Acceso <span className="text-cyan-400">PRO</span></h3><p className="text-slate-400 text-sm leading-relaxed">Desbloquea el motor matemático completo. Licencia perpetua sin costos recurrentes. Ideal para Freelancers y Rental Companies.</p></div>
+                                        <div><h3 className="text-3xl text-white font-bold mb-2">Acceso <span className="text-cyan-400">PRO</span></h3><p className="text-slate-400 text-sm leading-relaxed">Desbloquea el motor matemático completo. Suscripción anual para Freelancers y Rental Companies.</p></div>
                                         <div className="space-y-3">{["Motor Drift Térmico", "Calculadora Subwoofers", "Exportación CAD/PDF", "Soporte Prioritario"].map((item, i) => (<div key={i} className="flex items-center gap-3 text-slate-300 font-mono text-sm"><div className="w-1.5 h-1.5 bg-cyan-400 rounded-sm shadow-[0_0_5px_#06b6d4]"></div>{item}</div>))}</div>
                                     </div>
                                     <div className="relative flex flex-col gap-4">
@@ -642,14 +806,14 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLoginClick }) => {
                                             <div className="bg-[#051014] rounded-sm p-6 relative overflow-hidden h-32 flex flex-col items-center justify-center">
                                                 <div className="absolute inset-0 bg-[linear-gradient(rgba(18,16,16,0)_50%,rgba(0,0,0,0.25)_50%),linear-gradient(90deg,rgba(255,0,0,0.06),rgba(0,255,0,0.02),rgba(0,0,255,0.06))] z-10 bg-[length:100%_4px,6px_100%] pointer-events-none"></div>
                                                 <div className="absolute top-2 right-2 bg-red-600/90 text-white text-[9px] font-bold px-2 py-0.5 rounded shadow-[0_0_10px_rgba(220,38,38,0.5)] z-20">AHORRAS $100</div>
-                                                <span className="text-[10px] font-mono text-cyan-400/60 mb-1">LIFETIME_PRICE</span><div className="text-5xl font-mono font-bold text-cyan-400 drop-shadow-[0_0_10px_rgba(6,182,212,0.5)] tracking-tighter">$97</div><div className="text-[10px] text-slate-500 font-mono line-through decoration-red-500 decoration-2">MSRP $197</div>
+                                                <span className="text-[10px] font-mono text-cyan-400/60 mb-1">ANNUAL_PRICE</span><div className="text-5xl font-mono font-bold text-cyan-400 drop-shadow-[0_0_10px_rgba(6,182,212,0.5)] tracking-tighter">$97<span className="text-lg font-normal text-slate-500">/año</span></div><div className="text-[10px] text-slate-500 font-mono line-through decoration-red-500 decoration-2">MSRP $197</div>
                                             </div>
                                         </div>
-                                        <a href="https://www.paypal.com/ncp/payment/9G8MHZR4DJ5AA" target="_blank" rel="noopener noreferrer" className="group relative h-16 bg-gradient-to-b from-slate-700 to-slate-800 rounded-b-lg border-[3px] border-t-0 border-slate-700 shadow-lg active:translate-y-1 transition-transform flex items-center justify-center overflow-hidden">
+                                        <button onClick={() => setShowLicense(true)} className="group relative h-16 bg-gradient-to-b from-slate-700 to-slate-800 rounded-b-lg border-[3px] border-t-0 border-slate-700 shadow-lg active:translate-y-1 transition-transform flex items-center justify-center overflow-hidden cursor-pointer">
                                             <div className="absolute inset-0 bg-[url('https://www.transparenttextures.com/patterns/dark-leather.png')] opacity-50 mix-blend-overlay"></div>
                                             <div className="absolute left-4 w-2 h-2 bg-cyan-400 rounded-full shadow-[0_0_8px_#06b6d4] animate-pulse"></div>
                                             <span className="relative z-10 font-bold text-white tracking-widest text-lg flex items-center gap-3 group-hover:text-cyan-400 transition-colors">OBTENER LICENCIA <ShoppingCart size={20} /></span>
-                                        </a>
+                                        </button>
                                         <div className="flex justify-between items-center gap-2 text-[9px] text-slate-500 font-mono px-1"><div className="flex items-center gap-1"><Lock size={10} /> SECURE CHECKOUT</div><div className="flex items-center gap-1 text-emerald-500"><BadgeCheck size={10} /> 7-DAY GUARANTEE</div></div>
                                     </div>
                                 </div>

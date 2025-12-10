@@ -48,6 +48,7 @@
           height: 100%;
           z-index: 0; /* Lowest level */
           pointer-events: none; /* Allow clicks to pass through */
+          contain: strict; /* Browser Optimization */
       }
 
       /* App Container - Sits on top */
@@ -124,27 +125,31 @@
     <div id="root"></div>
     
     <script>
+        // --- PERFORMANCE OPTIMIZATION ---
+        // Safari (WebKit) struggles heavily with SVG Filters (Glow/Blur) on animated paths.
+        // We detect Safari to degrade visuals slightly for massive performance gain.
+        const isSafari = /^((?!chrome|android).)*safari/i.test(navigator.userAgent);
+        const isMobile = window.innerWidth < 768;
+
         // --- CONFIGURACIÓN DE LÍNEAS DE FONDO ---
-        // Ajusta aquí la cantidad de líneas para Móvil y Escritorio
         const CONFIG_LINEAS = {
             mobile: {
-                capaPrincipal: 5,    // Magenta (Capa principal)
-                capaSecundaria: 5,   // Cyan (Capa secundaria)
-                capaFondo: 20         // Textura de fondo
+                capaPrincipal: 4,    // Reduced for mobile
+                capaSecundaria: 4,   
+                capaFondo: 10         
             },
             desktop: {
-                capaPrincipal: 10,    // Magenta
-                capaSecundaria: 10,   // Cyan
-                capaCentral: 30,      // Torbellino central (Solo Desktop)
-                capaFondo: 40         // Textura de fondo
+                // If Safari, reduce line count by 40% to save CPU cycles
+                capaPrincipal: isSafari ? 6 : 10,    
+                capaSecundaria: isSafari ? 6 : 10,   
+                capaCentral: isSafari ? 15 : 30,      
+                capaFondo: isSafari ? 20 : 40         
             }
         };
 
-        // MOBILE PERFORMANCE OPTIMIZATION
         const container = document.getElementById('canvas-container');
         const ns = "http://www.w3.org/2000/svg";
         const svg = document.createElementNS(ns, "svg");
-        const isMobile = window.innerWidth < 768;
 
         const width = 1920;
         const height = 1080;
@@ -154,8 +159,10 @@
 
         const defs = document.createElementNS(ns, "defs");
 
-        // --- FILTRO DE BRILLO (GLOW) - DESKTOP ONLY ---
-        if (!isMobile) {
+        // --- FILTRO DE BRILLO (GLOW) ---
+        // CRITICAL FIX: Disable Glow on Safari to prevent lag.
+        // WebKit implementation of feGaussianBlur on animated vectors is very slow.
+        if (!isMobile && !isSafari) {
             const filter = document.createElementNS(ns, "filter");
             filter.setAttribute("id", "glow");
             filter.innerHTML = `
@@ -198,8 +205,8 @@
             const group = document.createElementNS(ns, "g");
             group.setAttribute("class", "wave-group");
             
-            // Only apply glow if config requests it AND we are on Desktop
-            if (config.glow && !isMobile) {
+            // Only apply glow if config requests it AND we are on Desktop AND NOT Safari
+            if (config.glow && !isMobile && !isSafari) {
                 group.setAttribute("filter", "url(#glow)");
             }
             

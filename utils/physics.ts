@@ -1,11 +1,92 @@
+
   // --- Libro de Ciencias. Aquí viven las fórmulas puras (ISO 9613 para absorción de aire, Ley de Ohm, velocidad del sonido, efecto Haas). ---
 
 import { FREQUENCIES, GROUND_ABSORPTION, SAFETY_CONSTANTS, CABLE_RESISTANCE_OHMS_PER_M, AMP_DAMPING_FACTOR, MATERIAL_ABSORPTION, DIGITAL_AUDIO, DRIVE_PROCESSOR_CAPS, SNAKE_LIMITS, SPEAKER_MODELS, MONITOR_MODELS } from '../constants';
-import { LogisticsReport, AppState, AcousticAnalysis, SpeakerModel, DriftAnalysis, ArrayCouplingResult, PatchLine, FrequencyPoint, ImpulsePoint, FohValidation } from '../types';
+import { LogisticsReport, AppState, AcousticAnalysis, SpeakerModel, DriftAnalysis, ArrayCouplingResult, PatchLine, FrequencyPoint, ImpulsePoint, FohValidation, PhaseAlignmentResult, RiggingVectorResult, RoomMode, ImageSourceReflection, WSTAnalysis, RefractionAnalysis, ElectricalDynamics } from '../types';
 
 const KELVIN_C = 273.15;
 const GAMMA = 1.4;
 const R_GAS = 287.05;
+
+// --- MATH HELPERS ---
+const sinc = (x: number): number => {
+    if (Math.abs(x) < 0.0001) return 1.0;
+    return Math.sin(x) / x;
+};
+
+// Bessel J1 Approximation (Polynomial)
+// Sufficient for audio polar pattern calculation without heavy libraries
+const besselJ1 = (x: number): number => {
+    // Polynomial approximation for small x, could use standard expansion
+    if (Math.abs(x) < 0.01) return x / 2;
+    // Simple damped sine approximation for wave prop visualization
+    // J1(x) ~ sqrt(2/pi*x) * cos(x - 3pi/4)
+    return Math.sqrt(2 / (Math.PI * x)) * Math.cos(x - 2.35619);
+};
+
+// --- EXPERT RADIATORS: Harry Olson's Line Source ---
+// Calculates attenuation at a specific angle for a line source of length L
+export const calculateLineSourceDirectivity = (
+    length: number, 
+    freq: number, 
+    angleDeg: number,
+    speedOfSound: number
+): number => {
+    const lambda = speedOfSound / freq;
+    const angleRad = (angleDeg * Math.PI) / 180;
+    
+    // R(alpha) = sin(x)/x, where x = (pi * L / lambda) * sin(alpha)
+    const x = (Math.PI * length / lambda) * Math.sin(angleRad);
+    const ratio = Math.abs(sinc(x));
+    
+    // Convert to dB
+    const attenuation = -20 * Math.log10(Math.max(ratio, 0.0001));
+    return attenuation;
+};
+
+// --- EXPERT RADIATORS: Circular Piston (Bessel) ---
+export const calculatePistonDirectivity = (
+    diameter: number,
+    freq: number,
+    angleDeg: number,
+    speedOfSound: number
+): number => {
+    const k = (2 * Math.PI * freq) / speedOfSound;
+    const radius = diameter / 2;
+    const theta = (angleDeg * Math.PI) / 180;
+    
+    const x = k * radius * Math.sin(theta);
+    
+    // D(theta) = 2 * J1(x) / x
+    // Note: We need a real J1 function or a better approximation for low X
+    // For now, let's use a simpler heuristic for Subs since they are mostly omni
+    // unless x is large.
+    
+    // If ka < 1, omni.
+    if (Math.abs(x) < 0.1) return 0;
+    
+    // Simplified Bessel-like falloff
+    const val = (2 * Math.sin(x)) / (x * x); // Rough shape substitute if J1 missing
+    const db = -20 * Math.log10(Math.max(Math.abs(val), 0.001));
+    return Math.min(db, 30);
+};
+
+// --- EXPERT DIFFRACTION: Maekawa ---
+export const calculateDiffractionLoss = (
+    pathDirect: number,
+    pathObstructed: number,
+    freq: number,
+    speedOfSound: number
+): number => {
+    const delta = Math.abs(pathObstructed - pathDirect);
+    const lambda = speedOfSound / freq;
+    // Fresnel Number N
+    const N = (2 * delta) / lambda;
+    
+    // Maekawa Formula: Loss = 10 * log10(3 + 20*N)
+    const loss = 10 * Math.log10(3 + 20 * N);
+    return Math.max(0, loss);
+};
 
 // --- Helper: Layout Multiplier ---
 export const getLayoutMultiplier = (layout: string): number => {
@@ -156,29 +237,170 @@ export const calculateTemporalDrift = (
   return driftData;
 };
 
-// --- Pro Tools: Gain Shading & Polarity ---
+// --- EXPERT LEVEL: Complex Phase Alignment ---
 
-export const calculateSubPolarity = (
+export const calculateComplexAlignment = (
   subDistance: number, 
   crossoverFreq: number, 
   speedOfSound: number,
   filterType: string = 'LR24'
-): boolean => {
-  if (subDistance === 0 || crossoverFreq === 0) return false;
+): PhaseAlignmentResult => {
+  if (subDistance === 0 || crossoverFreq === 0) {
+      return { phaseDelta: 0, timeOffset: 0, summationDB: 6, polarityInvert: false, filterGroupDelay: 0 };
+  }
   
   const wavelength = speedOfSound / crossoverFreq;
-  const physicalPhase = (subDistance / wavelength) * 360;
+  const timeFlight = (subDistance / speedOfSound) * 1000; // ms
+  const physicalPhaseDeg = (subDistance / wavelength) * 360;
   
-  // Incorporate Filter Phase Shift at Crossover Frequency
-  let filterPhase = 0;
-  if (filterType.includes('LR24')) filterPhase = 180; // In-Phase at Xover, but 360 total shift
-  else if (filterType.includes('BW24')) filterPhase = 90; // 90 deg off usually
+  let filterPhaseDeg = 0;
+  let groupDelayMs = 0;
   
-  // Total Phase Shift
-  const totalPhase = (physicalPhase + filterPhase) % 360;
+  switch(filterType) {
+      case 'LR24': 
+          filterPhaseDeg = 360; 
+          groupDelayMs = (1000 / crossoverFreq) * 0.6; 
+          break;
+      case 'LR48': 
+          filterPhaseDeg = 720; 
+          groupDelayMs = (1000 / crossoverFreq) * 1.2; 
+          break;
+      case 'BW24': 
+          filterPhaseDeg = 360; 
+          groupDelayMs = (1000 / crossoverFreq) * 0.6;
+          break;
+      case 'BW18': 
+          filterPhaseDeg = 270; 
+          groupDelayMs = (1000 / crossoverFreq) * 0.45;
+          break;
+      case 'BW12': 
+          filterPhaseDeg = 180; 
+          groupDelayMs = (1000 / crossoverFreq) * 0.3;
+          break;
+      default: filterPhaseDeg = 360;
+  }
+
+  const totalRelativePhase = physicalPhaseDeg % 360; 
   
-  // If we are closer to 180 than to 0/360, invert.
-  return totalPhase > 90 && totalPhase < 270;
+  const deltaRad = (totalRelativePhase * Math.PI) / 180;
+  let magnitude = Math.sqrt(2 + 2 * Math.cos(deltaRad));
+  let summationDB = 20 * Math.log10(magnitude);
+  
+  const deltaRadInv = ((totalRelativePhase + 180) * Math.PI) / 180;
+  const magnitudeInv = Math.sqrt(2 + 2 * Math.cos(deltaRadInv));
+  const summationDBInv = 20 * Math.log10(magnitudeInv);
+  
+  const recommendInvert = summationDBInv > summationDB;
+  
+  const finalSum = recommendInvert ? summationDBInv : summationDB;
+  let warning = "";
+  if (finalSum < 3) warning = "Poor Coupling (Comb Filtering)";
+  if (finalSum < -3) warning = "Destructive Interference (Cancellation)";
+
+  return {
+      phaseDelta: parseFloat(totalRelativePhase.toFixed(1)),
+      timeOffset: parseFloat(timeFlight.toFixed(2)),
+      summationDB: parseFloat(finalSum.toFixed(1)),
+      polarityInvert: recommendInvert,
+      filterGroupDelay: parseFloat(groupDelayMs.toFixed(2)),
+      warning: warning || undefined
+  };
+};
+
+// --- EXPERT LEVEL: Rigging Vectors & Bridles (Updated for 3D & Wind) ---
+
+export const calculateRiggingVectors = (
+    weightKg: number,
+    bridle: AppState['bridleConfig'],
+    windSpeedMs: number = 0,
+    areaM2: number = 0 // Approximate side area of the array
+): RiggingVectorResult | undefined => {
+    if (!bridle || !bridle.enabled) return undefined;
+
+    const { beamSpan, legLength, safetyFactor, dynamicFactor } = bridle;
+    
+    const halfSpan = beamSpan / 2;
+    
+    if (legLength <= halfSpan) {
+        return {
+            bridleAngle: 180,
+            legTension: Infinity,
+            verticalLoad: weightKg,
+            horizontalLoad: Infinity,
+            apexHeight: 0,
+            safetyStatus: 'critical',
+            alerts: ["GEOMETRÍA IMPOSIBLE: La eslinga es más corta que la mitad del span."],
+            windLoadKg: 0,
+            dynamicTotalLoad: 0
+        };
+    }
+
+    const height = Math.sqrt(Math.pow(legLength, 2) - Math.pow(halfSpan, 2));
+    const thetaRad = Math.acos(height / legLength);
+    const thetaDeg = (thetaRad * 180) / Math.PI;
+    const apexAngle = thetaDeg * 2;
+    
+    // Wind Load Calculation (Bernoulli)
+    // Force = 0.5 * density * v^2 * Cd * Area
+    // Density approx 1.225, Cd approx 1.2 (flat plate/box side)
+    const windPressure = 0.613 * Math.pow(windSpeedMs, 2);
+    const dragCoeff = 1.4; // Conservative for arrays
+    const windForceN = windPressure * areaM2 * dragCoeff;
+    const windForceKg = windForceN / 9.81;
+
+    // Combined Vector Load (3D)
+    // Vertical is Gravity + Dynamic Pulse
+    const verticalForce = weightKg * dynamicFactor;
+    
+    // Total Resultant Load Magnitude (Pythagoras 3D, simplified to 2D Resultant + Wind)
+    const totalLoad = Math.sqrt(Math.pow(verticalForce, 2) + Math.pow(windForceKg, 2));
+
+    // Distribute to legs
+    // Vertical Component per leg
+    const verticalPerLeg = verticalForce / 2;
+    // Tension adds geometric multiplier 1/cos(theta)
+    const tensionGeometric = verticalPerLeg / Math.cos(thetaRad);
+    
+    // Add Wind Shear per leg (simplified linear distribution)
+    const windShearPerLeg = windForceKg / 2;
+    
+    // Resultant Tension
+    const legTension = Math.sqrt(Math.pow(tensionGeometric, 2) + Math.pow(windShearPerLeg, 2));
+    
+    const horizontalLoad = tensionGeometric * Math.sin(thetaRad);
+
+    const alerts: string[] = [];
+    let status: 'safe'|'warning'|'critical' = 'safe';
+
+    if (apexAngle > 120) {
+        status = 'critical';
+        alerts.push(`ÁNGULO CRÍTICO: ${apexAngle.toFixed(1)}° (>120°). Bridle ineficiente.`);
+    } else if (apexAngle > 90) {
+        status = 'warning';
+        alerts.push(`ÁNGULO ABIERTO: ${apexAngle.toFixed(1)}°.`);
+    }
+
+    const wllLimit = 2000 / (safetyFactor / 5); 
+    if (legTension > wllLimit) {
+        status = 'critical';
+        alerts.push(`SOBRECARGA COMPONENTE: ${Math.ceil(legTension)}kg > WLL.`);
+    }
+
+    if (windForceKg > weightKg * 0.2) {
+        alerts.push(`VIENTO PELIGROSO: Carga lateral de ${Math.ceil(windForceKg)}kg.`);
+    }
+
+    return {
+        bridleAngle: parseFloat(apexAngle.toFixed(1)),
+        legTension: parseFloat(legTension.toFixed(1)),
+        verticalLoad: parseFloat(verticalForce.toFixed(1)),
+        horizontalLoad: parseFloat(horizontalLoad.toFixed(1)),
+        apexHeight: parseFloat(height.toFixed(2)),
+        safetyStatus: status,
+        alerts,
+        windLoadKg: parseFloat(windForceKg.toFixed(1)),
+        dynamicTotalLoad: parseFloat(totalLoad.toFixed(1))
+    };
 };
 
 export const calculateGainShading = (
@@ -191,6 +413,261 @@ export const calculateGainShading = (
   const targetTowerLevel = mainSPLAtTower + 3;
   const trim = targetTowerLevel - towerMaxSPL;
   return trim;
+};
+
+// --- EXPERT MODULE: Room Eigenmodes (Modes) ---
+export const calculateRoomModes = (
+    L: number, 
+    W: number, 
+    H: number, 
+    limitFreq: number = 200
+): RoomMode[] => {
+    const modes: RoomMode[] = [];
+    const c = 343; // Standard speed for modal calc
+
+    // Loop through integers p, q, r
+    // 0,0,0 is DC (ignore)
+    // Limit indices to reasonable amount (~5) to save perf
+    for (let p = 0; p <= 4; p++) {
+        for (let q = 0; q <= 4; q++) {
+            for (let r = 0; r <= 4; r++) {
+                if (p===0 && q===0 && r===0) continue;
+
+                const f = (c / 2) * Math.sqrt(
+                    Math.pow(p / L, 2) + Math.pow(q / W, 2) + Math.pow(r / H, 2)
+                );
+
+                if (f > limitFreq) continue;
+
+                // Determine Type
+                let zeros = 0;
+                if (p === 0) zeros++;
+                if (q === 0) zeros++;
+                if (r === 0) zeros++;
+
+                let type: RoomMode['type'] = 'Oblique';
+                let energy = 1; // Arbitrary weight
+                if (zeros === 2) { type = 'Axial'; energy = 4; }
+                else if (zeros === 1) { type = 'Tangential'; energy = 2; }
+
+                // Determine Axis label
+                let axis = "";
+                if (p > 0) axis += `L(${p}) `;
+                if (q > 0) axis += `W(${q}) `;
+                if (r > 0) axis += `H(${r})`;
+
+                modes.push({ freq: f, type, axis, dangerLevel: energy });
+            }
+        }
+    }
+    return modes.sort((a, b) => a.freq - b.freq);
+};
+
+// --- EXPERT MODULE: Image Source Method (Simplified 1st Order) ---
+export const calculateImageSourceReflections = (
+    L: number, W: number, H: number,
+    sourceHeight: number,
+    receiverDist: number, // Y axis from stage
+    receiverHeight: number = 1.2
+): ImageSourceReflection[] => {
+    // Assume source is at center width (W/2), sourceHeight, depth 0
+    // Receiver is at center width (W/2), receiverHeight, depth receiverDist
+    // Coordinate system: X=Width, Y=Height, Z=Depth
+    
+    const Sx = W/2, Sy = sourceHeight, Sz = 0;
+    const Rx = W/2, Ry = receiverHeight, Rz = receiverDist;
+    const c = 343;
+
+    const directDist = Math.sqrt(Math.pow(Sx-Rx, 2) + Math.pow(Sy-Ry, 2) + Math.pow(Sz-Rz, 2));
+    const reflections: ImageSourceReflection[] = [];
+
+    // Helper for reflection calculation
+    const calcRef = (surface: string, Ix: number, Iy: number, Iz: number) => {
+        const reflectDist = Math.sqrt(Math.pow(Ix-Rx, 2) + Math.pow(Iy-Ry, 2) + Math.pow(Iz-Rz, 2));
+        const pathDiff = reflectDist - directDist;
+        const delayMs = (pathDiff / c) * 1000;
+        
+        // Attenuation: Inverse Square Law + Absorption (fixed approx 3dB for surface)
+        const distLoss = 20 * Math.log10(reflectDist / directDist);
+        const absorptionLoss = 3; // Approx dB loss per bounce
+        const totalAtten = distLoss + absorptionLoss;
+
+        // Comb Filter Freq: f = 1 / t_delay (first cycle) or 1 / (2*t) for notch?
+        // First Notch f = 1 / (2 * delta_t_sec)
+        const notchFreq = 1 / (2 * (pathDiff / c));
+
+        let impact: 'Low'|'Medium'|'High' = 'Low';
+        if (totalAtten < 10 && delayMs < 20) impact = 'High'; // Very audible coloration
+        else if (totalAtten < 15) impact = 'Medium';
+
+        reflections.push({
+            surface: surface as any,
+            delayMs: parseFloat(delayMs.toFixed(2)),
+            attenuationDb: parseFloat(totalAtten.toFixed(1)),
+            combFilterFreq: parseFloat(notchFreq.toFixed(0)),
+            intelligibilityImpact: impact
+        });
+    };
+
+    // 1. Ceiling Reflection (Mirror Y across H)
+    // Image Source Y = H + (H - Sy) = 2H - Sy
+    calcRef('Ceiling', Sx, 2*H - Sy, Sz);
+
+    // 2. Left Wall (Mirror X across 0) -> Ix = -Sx
+    calcRef('Left Wall', -Sx, Sy, Sz);
+
+    // 3. Right Wall (Mirror X across W) -> Ix = W + (W - Sx) = 2W - Sx
+    calcRef('Right Wall', 2*W - Sx, Sy, Sz);
+
+    // 4. Rear Wall (Mirror Z across L_room? No, assumed infinite for now or user pos)
+    // Let's assume Room Length L. Mirror Z across L. Iz = L + (L - Sz) = 2L
+    calcRef('Rear Wall', Sx, Sy, 2*L); // L is passed as length
+
+    return reflections.sort((a,b) => a.attenuationDb - b.attenuationDb);
+};
+
+// --- EXPERT MODULE: WST Analysis ---
+export const analyzeWSTCriteria = (
+    boxCount: number,
+    splayAnglesStr: string,
+    modelElementHeight: number = 0.3, // Default 30cm (e.g. Kara)
+    driverSizeInch: number = 8 // Default 8"
+): WSTAnalysis => {
+    // 1. Calculate Active Length
+    const activeLength = boxCount * modelElementHeight;
+    const c = 343;
+
+    // 2. Near Field Limit (Fresnel) -> d = (L^2 * f) / 2c
+    // Transition at 1kHz
+    const nearFieldLimit = (Math.pow(activeLength, 2) * 1000) / (2 * c);
+
+    // 3. Max Frequency for Coupling (Heil Criteria)
+    // Distance between centers < lambda / 2
+    // d = modelElementHeight
+    // lambda_min = 2 * d
+    // f_max = c / lambda_min = c / (2 * d)
+    const maxCouplingFreq = c / (2 * modelElementHeight);
+
+    // 4. Grating Lobes
+    // Lobes appear when d > lambda.
+    const gratingLobeFreq = c / modelElementHeight;
+
+    // 5. Angular Check (Simplified)
+    // If splay angle creates a gap > active element size, WST breaks.
+    // Max Splay < arcsin(lambda / d) roughly
+    // We check purely geometric gaps for now
+    let isCompliant = true;
+    if (splayAnglesStr) {
+        const angles = splayAnglesStr.split(',').map(Number);
+        if (angles.some(a => a > 10)) isCompliant = false; // 10 deg is usually limit for coherent 10" line arrays
+    }
+
+    return {
+        maxCouplingFreq,
+        gratingLobeFreq,
+        isWSTCompliant: isCompliant,
+        activeLengthMeters: activeLength,
+        nearFieldLimit
+    };
+};
+
+// --- EXPERT MODULE: Refraction ---
+export const calculateRefraction = (
+    tempDay: number,
+    tempNight: number,
+    dist: number
+): RefractionAnalysis => {
+    // Gradient K factor.
+    // If Night (cold ground) < Day, Inversion. Sound bends DOWN.
+    // If Day (hot ground) > Night, Lapse. Sound bends UP.
+    
+    // Delta T per meter height? Assume sensor is at 1.5m. Gradient usually measured over 10m.
+    // Approximation: Radius R = c / (dc/dh * cos(theta))
+    // dc/dh approx 0.6 * dT/dh.
+    
+    const deltaT = tempDay - tempNight; // Positive means Day is hotter (Lapse)
+    let type: RefractionAnalysis['gradientType'] = 'Neutral';
+    let desc = "Atmósfera estable.";
+    
+    if (deltaT > 5) {
+        type = 'Normal';
+        desc = "Lapse (Día): El suelo caliente curva el sonido hacia ARRIBA. Sombra acústica posible.";
+    } else if (deltaT < -2) {
+        type = 'Inversion';
+        desc = "Inversión (Noche): El suelo frío curva el sonido hacia ABAJO. Alcance extendido y rebotes duros.";
+    }
+
+    // Radius of curvature approximation (very rough)
+    // R = 1 / K. Typical K is 0 to 5e-5.
+    const k = deltaT * 1e-5; 
+    const radius = k !== 0 ? Math.abs(1/k) / 1000 : Infinity; // km
+
+    return {
+        gradientType: type,
+        curvatureRadiusKm: radius,
+        effectDescription: desc
+    };
+};
+
+// --- EXPERT MODULE: STI (Theoretical) ---
+export const calculateSTI = (rt60: number, snr: number = 15): number => {
+    // Simplified MTF method based on Houtgast & Steeneken
+    // m(f) = 1 / sqrt(1 + (2*pi*F*RT60/13.8)^2)
+    // We average modulation freqs. 
+    
+    // Very simplified correlation for coding efficiency:
+    // Perfect = 1.0 (RT60=0, SNR>15)
+    // Bad = 0.3 (RT60>2, SNR<0)
+    
+    // Factor 1: Reverb
+    const m_reverb = 1 / (1 + 0.5 * rt60); // Heuristic curve
+    
+    // Factor 2: Noise (Signal to Noise Ratio)
+    // SNR ranges 0 to 30 effectively for STI
+    const effSNR = Math.min(30, Math.max(-15, snr));
+    const m_noise = (effSNR + 15) / 30; // 0 to 1 scaling
+    
+    let sti = m_reverb * m_noise;
+    
+    // Corrections
+    if (rt60 > 1.5) sti *= 0.8;
+    
+    return parseFloat(Math.min(1, Math.max(0, sti)).toFixed(2));
+};
+
+// --- EXPERT MODULE: Electrical Dynamics (Updated Exponential) ---
+export const calculateElectricalDynamics = (
+    totalAmps: number,
+    runtimeHours: number = 1
+): ElectricalDynamics => {
+    // 1. Power Compression (Exponential Model)
+    // Temp = Tamb + (P * Rth) * (1 - e^(-t/tau))
+    // Assume Tau = 20 min (1200s) for big coil
+    // Assume Max Temp Rise at full power = 150C
+    const TAU = 20/60; // hours (20 mins)
+    const MAX_TEMP_RISE = 130; 
+    
+    const timeFactor = 1 - Math.exp(-runtimeHours / TAU);
+    const tempRise = MAX_TEMP_RISE * timeFactor;
+    
+    // Copper resistance rise: 0.393% per deg C
+    // dB Loss = 20 * log10 (R_hot / R_cold) roughly, or power loss 10log(R_hot/R_cold)
+    // R_hot = R_cold * (1 + 0.00393 * deltaT)
+    const rRatio = 1 + (0.00393 * tempRise);
+    const compression = 10 * Math.log10(rRatio); // Power Compression
+    
+    // 2. Inrush Current
+    // Switch Mode Power Supplies (SMPS) have capacitor banks.
+    // Inrush is typically 4x to 10x steady state for 5ms.
+    // We use conservative 4x.
+    const inrush = totalAmps * 4;
+
+    return {
+        powerCompressionDB: parseFloat(compression.toFixed(1)),
+        voiceCoilTemp: Math.floor(25 + tempRise),
+        inrushCurrentAmps: parseFloat(inrush.toFixed(1)),
+        continuousCurrentAmps: parseFloat(totalAmps.toFixed(1))
+    };
 };
 
 // --- RT60 & Critical Distance ---
@@ -569,6 +1046,11 @@ export const calculateAcousticAnalysis = (
 
   const structuralWarnings: string[] = [];
   
+  // --- EXPERT ACOUSTIC ANALYSES ---
+  const roomModes: RoomMode[] = [];
+  const reflections: ImageSourceReflection[] = [];
+  let sti = 0.5; // Default
+
   if (state.venueType === 'indoor' && state.roomDimensions) {
       state.towers.forEach(t => {
           const tDist = t.distanceUnit === 'ft' ? t.distance * 0.3048 : t.distance;
@@ -579,6 +1061,25 @@ export const calculateAcousticAnalysis = (
       // SMART ALERT: OMNI SUBS INDOOR
       if (state.subArrayMode === 'omni') {
           structuralWarnings.push("ALERTA ACÚSTICA: Subs OMNIDIRECCIONALES en recinto cerrado causarán acumulación masiva de graves en el escenario y rebotes en pared trasera. Considere CARDIOIDE (CSA).");
+      }
+
+      // Calculate Modes
+      const modes = calculateRoomModes(state.roomDimensions.length, state.roomDimensions.width, state.roomDimensions.height);
+      roomModes.push(...modes);
+      
+      // Check XOver collision
+      const problemMode = modes.find(m => Math.abs(m.freq - state.crossoverFreq) < 5);
+      if (problemMode) {
+          structuralWarnings.push(`RESONANCIA CRÍTICA: Frecuencia de Crossover (${state.crossoverFreq}Hz) coincide con Modo ${problemMode.type} en ${problemMode.freq.toFixed(1)}Hz. Cambie el Xover.`);
+      }
+
+      // Calculate Reflections
+      const refs = calculateImageSourceReflections(state.roomDimensions.length, state.roomDimensions.width, state.roomDimensions.height, state.paHeight, state.targetDistance);
+      reflections.push(...refs);
+      
+      const highImpactRef = refs.filter(r => r.intelligibilityImpact === 'High');
+      if (highImpactRef.length > 0) {
+          structuralWarnings.push(`${highImpactRef.length} Reflexiones tempranas fuertes detectadas. Inteligibilidad (STI) degradada.`);
       }
   }
 
@@ -650,6 +1151,9 @@ export const calculateAcousticAnalysis = (
   }
 
   const { rt60, criticalDistance } = calculateRoomAcoustics(state, state.paBoxCount, state.splayAngles);
+  
+  // STI Calculation (Approx)
+  sti = calculateSTI(rt60, 105 - 85); // Assuming 105dB signal, 85dB noise floor
 
   let phaseShiftAtXover = 0;
   if (state.crossoverFilterType.includes('LR24')) phaseShiftAtXover = 360; 
@@ -676,15 +1180,39 @@ export const calculateAcousticAnalysis = (
   const impulseResponse = calculateImpulseResponse(mainSlant, subSlant, delaySlant, speedOfSound);
 
   // ESTIMATED CAPACITY & COVERAGE
-  // Rough area calculation: (Width * Distance). 
-  // Density: Outdoor Standing ~2.5 ppl/m2. Seated ~1 ppl/m2.
   const coverageArea = state.stageWidth * state.targetDistance * (state.stageLayout === 'arena_360' ? 4 : 1);
   const density = state.groundType === 'crowd' || state.venueType === 'outdoor' ? 2.5 : 1.0;
   const estimatedCapacity = Math.floor(coverageArea * density);
+  const coverageDepth = state.targetDistance; 
   
-  // Effective Coverage Depth (where SPL drops by 6dB or hits target)
-  // Simple inverse square law calc
-  const coverageDepth = state.targetDistance; // Assuming target is limit
+  // NEW: Complex Phase Alignment Calculation
+  const phaseAlignment = calculateComplexAlignment(state.subDistance, state.crossoverFreq, speedOfSound, state.crossoverFilterType);
+
+  // NEW: WST Analysis
+  const wstAnalysis = analyzeWSTCriteria(state.paBoxCount, state.splayAngles);
+  if (!wstAnalysis.isWSTCompliant) {
+      structuralWarnings.push("FALLO WST: Splay angles excesivos rompen el acoplamiento de línea en HF.");
+  }
+
+  // NEW: Refraction
+  const refraction = calculateRefraction(state.temperature, state.showtimeTemperature, state.targetDistance);
+
+  // --- NEW: Calculate Harry Olson Line Directivity Penalty ---
+  // Assume Target listener is at Ear Height (1.7m)
+  // PA is at paHeight.
+  // Angle off-axis = arctan((PA_H - Listener_H) / Dist)
+  const dy = state.paHeight - 1.7;
+  const offAxisAngleRad = Math.atan(dy / state.targetDistance);
+  const offAxisAngleDeg = offAxisAngleRad * (180 / Math.PI);
+  
+  // Calculate loss at 8kHz (High Frequency critical zone)
+  const length = state.paBoxCount * (paModelData.elementHeight || 0.3);
+  const verticalCoveragePenalty = calculateLineSourceDirectivity(length, 8000, offAxisAngleDeg, speedOfSound);
+  const offAxisColoration = verticalCoveragePenalty > 6;
+
+  if (offAxisColoration) {
+      structuralWarnings.push(`ALERTA DE COBERTURA: El punto objetivo está fuera del eje vertical del arreglo (${offAxisAngleDeg.toFixed(1)}°). Pérdida estimada en HF: ${verticalCoveragePenalty.toFixed(1)}dB.`);
+  }
 
   return {
     maxTheoreticalSPL,
@@ -705,8 +1233,16 @@ export const calculateAcousticAnalysis = (
     arrayCoupling,
     frequencyResponse,
     impulseResponse,
-    estimatedCapacity, // Added
-    coverageDepth      // Added
+    estimatedCapacity, 
+    coverageDepth,
+    phaseAlignment, 
+    roomModes,
+    reflections,
+    wstAnalysis,
+    sti,
+    refraction,
+    verticalCoveragePenalty,
+    offAxisColoration
   };
 };
 
@@ -815,7 +1351,7 @@ export const generateLogisticsReport = (
   
   const safeTotalWeight = finalTotalWeight + totalBumperWeight + totalCableWeight;
 
-  // --- RIGGING ANALYSIS ---
+  // --- RIGGING ANALYSIS (Basic + Expert) ---
   const DYNAMIC_LOAD_FACTOR = 1.25; 
   const mainCableWeight = (state.paBoxCount * 0.4) * SAFETY_CONSTANTS.CABLE_WEIGHT_PER_M;
   const singleArrayTotalWeight = mainArraySingleWeight + bumperWeight + mainCableWeight;
@@ -827,6 +1363,18 @@ export const generateLogisticsReport = (
   let safetyStatus: 'safe' | 'warning' | 'critical' = 'safe';
   if (usagePercent > 90) safetyStatus = 'critical';
   else if (usagePercent > 75) safetyStatus = 'warning';
+
+  // Expert Vector Analysis
+  // Need to estimate array side area for wind. 
+  // Box side approx 0.5m x 0.3m = 0.15m2. Total area = count * 0.15.
+  const arrayArea = state.paBoxCount * 0.15; 
+  
+  let bridleResult: RiggingVectorResult | undefined = undefined;
+  if (state.bridleConfig && state.bridleConfig.enabled) {
+      bridleResult = calculateRiggingVectors(singleArrayTotalWeight, state.bridleConfig, state.windSpeed, arrayArea);
+      // Override basic status if bridle is critical
+      if (bridleResult?.safetyStatus === 'critical') safetyStatus = 'critical';
+  }
 
   // --- POWER ANALYSIS ---
   const avgWattsPerAmp = 3500;
@@ -859,6 +1407,9 @@ export const generateLogisticsReport = (
       generatorRecommend = `${Math.ceil(totalWatts/1000 * 1.25)} kVA Generator (Single Phase)`;
       l1 = requiredAmps; l2 = 0; l3 = 0;
   }
+
+  // New Dynamics using Exponential Model
+  const electricalDynamics = calculateElectricalDynamics(requiredAmps, 2); // Assume 2h show
 
   // --- ELECTRICAL CABLE ---
   const speakerImpedance = 4;
@@ -976,15 +1527,17 @@ export const generateLogisticsReport = (
         loadPerPoint: Math.ceil(loadPerPoint), // Now includes dynamic factor
         capacityPerPoint: capacity,
         safetyStatus,
-        safetyMargin: parseFloat(usagePercent.toFixed(1))
+        safetyMargin: parseFloat(usagePercent.toFixed(1)),
+        bridleDetails: bridleResult // New Expert Result
     },
     electricalAnalysis: {
         cableResistance: totalCableResistance,
         voltageDropPct,
         effectiveDampingFactor,
         status: electricalStatus,
-        advice: electricalAdvice // NEW
+        advice: electricalAdvice 
     },
+    powerDynamics: electricalDynamics, // Uses updated physics
     networkAnalysis: {
         bandwidthMbps: parseFloat(totalMbps.toFixed(2)),
         linkStatus,

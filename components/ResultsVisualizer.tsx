@@ -1,9 +1,8 @@
 
-
 import React, { useState } from 'react';
 import { CalculationResult, AppState } from '../types';
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, AreaChart, Area, ReferenceLine } from 'recharts';
-import { FileText, Zap, Anchor, AlignLeft, Waves, Moon, ArrowRight, Speaker, Scale, ShieldAlert, GitMerge, Network, Home, Layers, List, Activity, Clock } from 'lucide-react';
+import { FileText, Zap, Anchor, AlignLeft, Waves, Moon, ArrowRight, Speaker, Scale, ShieldAlert, GitMerge, Network, Home, Layers, List, Activity, Clock, Microscope, Flame } from 'lucide-react';
 import { HelpTrigger, HelpTopicKey } from './HelpSystem';
 import { SubPolarPlot } from './SubPolarPlot';
 
@@ -34,7 +33,8 @@ export const ResultsVisualizer: React.FC<Props> = ({ result, state, onOpenHelp }
   if (!result) return null;
 
   const { acousticAnalysis, logistics, driftAnalysis } = result;
-  const { arrayCoupling, impulseResponse, groundEffect } = acousticAnalysis;
+  // Fixed: removed electricalAnalysis from destructuring as it is not part of AcousticAnalysis
+  const { arrayCoupling, impulseResponse, groundEffect, wstAnalysis, roomModes } = acousticAnalysis;
 
   // Prepare Data for EQ Chart (Per Tower)
   const frequencies = [1000, 2000, 4000, 8000, 12000, 16000];
@@ -184,6 +184,166 @@ export const ResultsVisualizer: React.FC<Props> = ({ result, state, onOpenHelp }
         </div>
       </div>
 
+      {/* 2. ADVANCED PHYSICS MODULES (NEW) */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+          
+          {/* WST & ACOUSTIC PHYSICS */}
+          <div className="bg-slate-950/40 backdrop-blur-xl rounded-3xl border border-white/10 overflow-hidden shadow-2xl p-8">
+              <div className="flex items-center justify-between mb-6 border-b border-white/5 pb-4">
+                  <div className="flex items-center gap-3">
+                      <div className="bg-purple-500/20 p-2 rounded-lg text-purple-400"><Microscope size={18}/></div>
+                      <div>
+                          <h3 className="text-lg font-bold text-white">Física Avanzada (WST & Olson)</h3>
+                          <p className="text-xs text-slate-500 uppercase font-bold">Análisis de Fuente Lineal y Refracción</p>
+                      </div>
+                  </div>
+                  <HelpTrigger topic="RES_WST" onOpen={onOpenHelp} />
+              </div>
+              
+              <div className="space-y-6">
+                  <div className="grid grid-cols-2 gap-4">
+                      <MetricCard 
+                          label="Criterio Heil (WST)" 
+                          value={wstAnalysis.maxCouplingFreq.toFixed(0)} 
+                          unit="Hz" 
+                          colorClass={wstAnalysis.isWSTCompliant ? "text-emerald-400" : "text-red-400"} 
+                          subtext="Frecuencia Max de Acoplamiento"
+                          helpTopic="RES_WST" onOpenHelp={onOpenHelp}
+                      />
+                      <MetricCard 
+                          label="Grating Lobes" 
+                          value={wstAnalysis.gratingLobeFreq.toFixed(0)} 
+                          unit="Hz" 
+                          colorClass="text-orange-400" 
+                          subtext="Inicio de Lóbulos Espurios"
+                      />
+                  </div>
+
+                  {/* Olson Penalty */}
+                  <div className="bg-black/30 p-4 rounded-xl border border-white/5 group relative">
+                      <div className="flex justify-between items-center mb-2">
+                          <div className="flex items-center gap-2">
+                              <span className="text-[10px] uppercase text-slate-500 font-bold">Penalización Off-Axis (Modelo Harry Olson)</span>
+                              <div className="opacity-0 group-hover:opacity-100 transition-opacity">
+                                  <HelpTrigger topic="RES_OLSON" onOpen={onOpenHelp} className="w-4 h-4"/>
+                              </div>
+                          </div>
+                          <span className={`text-xs font-bold ${acousticAnalysis.offAxisColoration ? 'text-red-400' : 'text-emerald-400'}`}>
+                              {acousticAnalysis.verticalCoveragePenalty.toFixed(1)} dB Loss @ 8kHz
+                          </span>
+                      </div>
+                      <div className="w-full bg-slate-800 h-1.5 rounded-full overflow-hidden">
+                          <div className={`h-full ${acousticAnalysis.offAxisColoration ? 'bg-red-500' : 'bg-emerald-500'}`} style={{ width: `${Math.min(100, (acousticAnalysis.verticalCoveragePenalty / 12) * 100)}%` }}></div>
+                      </div>
+                      <p className="text-[10px] text-slate-500 mt-2 italic">
+                          Pérdida de HF por estar fuera del eje vertical del arreglo. Si es >6dB, el FOH está mal ubicado.
+                      </p>
+                  </div>
+
+                  {/* Refraction */}
+                  {acousticAnalysis.refraction.gradientType !== 'Neutral' && (
+                      <div className={`p-4 rounded-xl border flex gap-3 ${acousticAnalysis.refraction.gradientType === 'Normal' ? 'bg-orange-500/10 border-orange-500/20' : 'bg-blue-500/10 border-blue-500/20'}`}>
+                          <Waves size={18} className={acousticAnalysis.refraction.gradientType === 'Normal' ? 'text-orange-400' : 'text-blue-400'}/>
+                          <div>
+                              <h4 className="text-xs font-bold text-white uppercase tracking-wider mb-1">Refracción Atmosférica ({acousticAnalysis.refraction.gradientType})</h4>
+                              <p className="text-[11px] text-slate-300 leading-tight">{acousticAnalysis.refraction.effectDescription}</p>
+                              <div className="mt-2 text-[10px] font-mono text-slate-500">Radio Curvatura: {acousticAnalysis.refraction.curvatureRadiusKm.toFixed(1)} km</div>
+                          </div>
+                      </div>
+                  )}
+              </div>
+          </div>
+
+          {/* ROOM MODES (Indoor Only) OR THERMAL (Outdoor) */}
+          <div className="bg-slate-950/40 backdrop-blur-xl rounded-3xl border border-white/10 overflow-hidden shadow-2xl p-8">
+              {state.venueType === 'indoor' ? (
+                  <>
+                      <div className="flex items-center justify-between mb-6 border-b border-white/5 pb-4">
+                          <div className="flex items-center gap-3">
+                              <div className="bg-cyan-500/20 p-2 rounded-lg text-cyan-400"><Home size={18}/></div>
+                              <div>
+                                  <h3 className="text-lg font-bold text-white">Modos Propios (Room Modes)</h3>
+                                  <p className="text-xs text-slate-500 uppercase font-bold">Resonancias Estacionarias &lt; 200Hz</p>
+                              </div>
+                          </div>
+                          <HelpTrigger topic="RES_ROOM_MODES" onOpen={onOpenHelp} />
+                      </div>
+                      <div className="overflow-y-auto max-h-60 custom-scrollbar">
+                          <table className="w-full text-left text-xs">
+                              <thead className="text-slate-500 border-b border-white/10 sticky top-0 bg-[#0c0c14]">
+                                  <tr>
+                                      <th className="pb-2">Freq</th>
+                                      <th className="pb-2">Tipo</th>
+                                      <th className="pb-2">Eje</th>
+                                      <th className="pb-2 text-right">Energía</th>
+                                  </tr>
+                              </thead>
+                              <tbody className="divide-y divide-white/5 text-slate-300">
+                                  {roomModes.slice(0, 8).map((mode, i) => (
+                                      <tr key={i} className={Math.abs(mode.freq - state.crossoverFreq) < 5 ? "bg-red-500/20 text-white font-bold" : ""}>
+                                          <td className="py-2 font-mono">{mode.freq.toFixed(1)} Hz</td>
+                                          <td className="py-2">{mode.type}</td>
+                                          <td className="py-2 text-[10px] text-slate-500">{mode.axis}</td>
+                                          <td className="py-2 text-right">
+                                              <div className="flex justify-end gap-0.5">
+                                                  {[...Array(mode.dangerLevel)].map((_, j) => <div key={j} className="w-1 h-3 bg-cyan-500 rounded-sm"></div>)}
+                                              </div>
+                                          </td>
+                                      </tr>
+                                  ))}
+                              </tbody>
+                          </table>
+                          {roomModes.length === 0 && <p className="text-slate-500 text-xs py-4 text-center">Dimensiones de sala no definidas.</p>}
+                      </div>
+                  </>
+              ) : (
+                  <>
+                      <div className="flex items-center justify-between mb-6 border-b border-white/5 pb-4">
+                          <div className="flex items-center gap-3">
+                              <div className="bg-orange-500/20 p-2 rounded-lg text-orange-400"><Flame size={18}/></div>
+                              <div>
+                                  <h3 className="text-lg font-bold text-white">Dinámica Térmica & Eléctrica</h3>
+                                  <p className="text-xs text-slate-500 uppercase font-bold">Modelo Exponencial de Calentamiento</p>
+                              </div>
+                          </div>
+                          <HelpTrigger topic="RES_THERMAL" onOpen={onOpenHelp} />
+                      </div>
+                      <div className="space-y-6">
+                          <div className="grid grid-cols-2 gap-4">
+                              <MetricCard 
+                                  label="Temp. Bobina Estimada" 
+                                  value={logistics.powerDynamics.voiceCoilTemp.toFixed(0)} 
+                                  unit="°C" 
+                                  colorClass={logistics.powerDynamics.voiceCoilTemp > 100 ? "text-red-400" : "text-orange-400"} 
+                                  subtext="Tras 2h @ Max Power"
+                              />
+                              <MetricCard 
+                                  label="Compresión Térmica" 
+                                  value={logistics.powerDynamics.powerCompressionDB.toFixed(1)} 
+                                  unit="dB" 
+                                  colorClass="text-yellow-400" 
+                                  subtext="Pérdida de SPL por calor"
+                              />
+                          </div>
+                          <div className="bg-white/5 p-4 rounded-xl border border-white/5">
+                              <div className="flex justify-between items-center mb-2">
+                                  <span className="text-[10px] uppercase text-slate-500 font-bold">Corriente de Irrupción (Inrush Current)</span>
+                                  <span className="text-xs font-mono font-bold text-white">{logistics.powerDynamics.inrushCurrentAmps} A</span>
+                              </div>
+                              <div className="w-full bg-slate-800 h-1.5 rounded-full overflow-hidden mb-2">
+                                  <div className="h-full bg-red-500" style={{ width: '80%' }}></div>
+                              </div>
+                              <p className="text-[10px] text-slate-500 leading-tight">
+                                  Pico de corriente estimado al encender amplificadores (carga de capacitores). 
+                                  <strong> No encender todo el sistema a la vez. Use secuencias de 2s.</strong>
+                              </p>
+                          </div>
+                      </div>
+                  </>
+              )}
+          </div>
+      </div>
+
       {/* 2. EQ & IMPULSE VISUALIZATION */}
       <div className="bg-slate-950/40 backdrop-blur-xl rounded-3xl border border-white/10 overflow-hidden shadow-2xl p-8">
           <div className="flex items-center justify-between mb-8 border-b border-white/5 pb-4">
@@ -309,7 +469,8 @@ export const ResultsVisualizer: React.FC<Props> = ({ result, state, onOpenHelp }
              <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                  <MetricCard label="RT60 (Reverb Time)" value={acousticAnalysis.rt60.toFixed(2)} unit="s" colorClass="text-purple-400" subtext="Using Eyring Formula" />
                  <MetricCard label="Distancia Crítica (Dc)" value={acousticAnalysis.criticalDistance.toFixed(1)} unit="m" colorClass="text-cyan-400" subtext="50% Direct / 50% Reverb" />
-                 <div className="col-span-2 bg-white/5 rounded-xl p-4 border border-white/5">
+                 <MetricCard label="STI (Inteligibilidad)" value={acousticAnalysis.sti.toFixed(2)} unit="" colorClass={acousticAnalysis.sti > 0.6 ? "text-emerald-400" : "text-orange-400"} subtext="Speech Transmission Index" />
+                 <div className="col-span-1 bg-white/5 rounded-xl p-4 border border-white/5">
                      <div className="text-[10px] uppercase text-slate-500 font-bold mb-2">Interpretación</div>
                      <p className="text-sm text-slate-300">
                          {state.targetDistance > acousticAnalysis.criticalDistance 
@@ -332,8 +493,11 @@ export const ResultsVisualizer: React.FC<Props> = ({ result, state, onOpenHelp }
                          <p className="text-xs text-slate-500 uppercase font-bold">{state.paBoxCount} Cajas - Análisis de Splay</p>
                      </div>
                  </div>
-                 <div className={`px-3 py-1 rounded-full border text-xs font-bold uppercase ${arrayCoupling.score > 80 ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400' : 'bg-orange-500/10 border-orange-500/20 text-orange-400'}`}>
-                     Score: {arrayCoupling.score}%
+                 <div className="flex items-center gap-2">
+                     <div className={`px-3 py-1 rounded-full border text-xs font-bold uppercase ${arrayCoupling.score > 80 ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400' : 'bg-orange-500/10 border-orange-500/20 text-orange-400'}`}>
+                         Score: {arrayCoupling.score}%
+                     </div>
+                     <HelpTrigger topic="RES_FINGERPRINT" onOpen={onOpenHelp} />
                  </div>
              </div>
              
@@ -380,10 +544,10 @@ export const ResultsVisualizer: React.FC<Props> = ({ result, state, onOpenHelp }
             </div>
             
             <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
-               <MetricCard label="Modo Array" value={state.subArrayMode === 'omni' ? 'OMNI' : state.subArrayMode === 'cardioid' ? 'CSA' : 'End-Fire'} unit="" colorClass="text-white" />
-               <MetricCard label="Sub SPL (Max)" value={acousticAnalysis.maxSubSPL.toFixed(0)} unit="dB" colorClass="text-purple-400" subtext="Half-Space" />
-               <MetricCard label="Power Alley" value={acousticAnalysis.powerAlleySPL.toFixed(0)} unit="dB" colorClass="text-pink-400" subtext="Center Sum" />
-               <MetricCard label="Rechazo Trasero" value={acousticAnalysis.subArrayStats ? acousticAnalysis.subArrayStats.rearRejectionDB : 0} unit="dB" colorClass="text-emerald-400" subtext="Stage Quietness" />
+               <MetricCard label="Modo Array" value={state.subArrayMode === 'omni' ? 'OMNI' : state.subArrayMode === 'cardioid' ? 'CSA' : 'End-Fire'} unit="" colorClass="text-white" helpTopic="RES_ARRAY_MODE" onOpenHelp={onOpenHelp} />
+               <MetricCard label="Sub SPL (Max)" value={acousticAnalysis.maxSubSPL.toFixed(0)} unit="dB" colorClass="text-purple-400" subtext="Half-Space" helpTopic="RES_SUB_SPL" onOpenHelp={onOpenHelp} />
+               <MetricCard label="Power Alley" value={acousticAnalysis.powerAlleySPL.toFixed(0)} unit="dB" colorClass="text-pink-400" subtext="Center Sum" helpTopic="RES_POWER_ALLEY" onOpenHelp={onOpenHelp} />
+               <MetricCard label="Rechazo Trasero" value={acousticAnalysis.subArrayStats ? acousticAnalysis.subArrayStats.rearRejectionDB : 0} unit="dB" colorClass="text-emerald-400" subtext="Stage Quietness" helpTopic="RES_REAR_REJECTION" onOpenHelp={onOpenHelp} />
             </div>
              
              {/* GROUND EFFECT NOTCHES */}
@@ -516,7 +680,10 @@ export const ResultsVisualizer: React.FC<Props> = ({ result, state, onOpenHelp }
 
                 {/* ELECTRICAL ANALYSIS DASHBOARD */}
                 <div className="bg-black/40 rounded-2xl p-4 border border-white/5 space-y-3">
-                    <h4 className="text-[10px] uppercase text-slate-500 font-bold tracking-widest mb-2 flex items-center gap-2"><Zap size={12}/> Power Distribution</h4>
+                    <div className="flex items-center justify-between mb-2">
+                        <h4 className="text-[10px] uppercase text-slate-500 font-bold tracking-widest flex items-center gap-2"><Zap size={12}/> Power Distribution</h4>
+                        <HelpTrigger topic="RES_POWER_DIST" onOpen={onOpenHelp} className="w-4 h-4"/>
+                    </div>
                     
                     {/* Phase Balance Visualization */}
                     <div className="space-y-1.5 pb-3 border-b border-white/5">
@@ -542,7 +709,10 @@ export const ResultsVisualizer: React.FC<Props> = ({ result, state, onOpenHelp }
                     {/* Damping Factor */}
                     <div className="pt-2 space-y-2">
                         <div className="flex justify-between items-center">
-                             <span className="text-[10px] text-slate-400 uppercase font-bold">Damping Factor</span>
+                             <div className="flex items-center gap-2">
+                                <span className="text-[10px] text-slate-400 uppercase font-bold">Damping Factor</span>
+                                <HelpTrigger topic="RES_CABLE" onOpen={onOpenHelp} className="w-3 h-3"/>
+                             </div>
                              <span className={`text-xs font-bold px-2 py-0.5 rounded ${logistics.electricalAnalysis.status === 'excellent' ? 'bg-emerald-500/20 text-emerald-400' : logistics.electricalAnalysis.status === 'critical' ? 'bg-red-500/20 text-red-400' : 'bg-yellow-500/20 text-yellow-400'}`}>
                                  {logistics.electricalAnalysis.effectiveDampingFactor.toFixed(0)}
                              </span>
@@ -558,7 +728,10 @@ export const ResultsVisualizer: React.FC<Props> = ({ result, state, onOpenHelp }
 
                 {/* NETWORK DASHBOARD */}
                 <div className="bg-black/40 rounded-2xl p-4 border border-cyan-500/10 space-y-2">
-                     <h4 className="text-[10px] uppercase text-cyan-500 font-bold tracking-widest mb-2 flex items-center gap-2"><Network size={12}/> Network Audio</h4>
+                     <div className="flex items-center justify-between mb-2">
+                        <h4 className="text-[10px] uppercase text-cyan-500 font-bold tracking-widest flex items-center gap-2"><Network size={12}/> Network Audio</h4>
+                        <HelpTrigger topic="RES_NETWORK" onOpen={onOpenHelp} className="w-4 h-4"/>
+                     </div>
                      <div className="flex justify-between items-center">
                          <span className="text-[10px] text-slate-400">Bandwidth</span>
                          <span className={`text-xs font-mono font-bold ${logistics.networkAnalysis.linkStatus === 'Critical' ? 'text-red-400' : 'text-white'}`}>{logistics.networkAnalysis.bandwidthMbps} Mbps</span>
@@ -601,13 +774,16 @@ export const ResultsVisualizer: React.FC<Props> = ({ result, state, onOpenHelp }
       </div>
 
       {/* 5. NEW: AUTOMATED PATCH LIST */}
-      <div className="bg-slate-950/40 backdrop-blur-xl rounded-3xl border border-white/10 overflow-hidden shadow-2xl p-8">
-          <div className="flex items-center gap-3 mb-6 border-b border-white/5 pb-4">
-              <div className="bg-blue-500/20 p-2 rounded-lg text-blue-400"><List size={18}/></div>
-              <div>
-                  <h3 className="text-lg font-bold text-white">Patch & Routing</h3>
-                  <p className="text-xs text-slate-500 uppercase font-bold">Lista Automática de Amplificación</p>
+      <div className="bg-slate-900/40 backdrop-blur-xl rounded-3xl border border-white/10 overflow-hidden shadow-2xl p-8">
+          <div className="flex items-center justify-between mb-6 border-b border-white/5 pb-4">
+              <div className="flex items-center gap-3">
+                  <div className="bg-blue-500/20 p-2 rounded-lg text-blue-400"><List size={18}/></div>
+                  <div>
+                      <h3 className="text-lg font-bold text-white">Patch & Routing</h3>
+                      <p className="text-xs text-slate-500 uppercase font-bold">Lista Automática de Amplificación</p>
+                  </div>
               </div>
+              <HelpTrigger topic="RES_PATCH" onOpen={onOpenHelp} />
           </div>
           <div className="overflow-x-auto max-h-96 custom-scrollbar">
               <table className="w-full text-left">

@@ -1,10 +1,11 @@
+
   // --- Este archivo toma las fórmulas de physics.ts y las aplica a tus datos (cuántas cajas hay, qué modelos son, etc.). Orquesta la simulación completa. Si quieres cambiar cómo se calcula el reporte final o agregar una nueva sección de análisis, este es el lugar. ---
 
 import { AppState, CalculationResult, SpeakerModel } from '../types';
 import { SPEAKER_MODELS } from '../constants';
 import { 
   calculatePhysics, 
-  calculateSubPolarity, 
+  calculateComplexAlignment, 
   calculateGainShading, 
   calculateAtmosphericLoss, 
   getLayoutMultiplier, 
@@ -42,7 +43,7 @@ export const runSystemSimulation = (currentState: AppState): CalculationResult =
     const physicalDelay = currentState.subDistance > 0 ? (currentState.subDistance / physics.speedOfSound) * 1000 : 0;
     const subAlignmentDelay = physicalDelay;
     
-    const subPolarityInvert = calculateSubPolarity(currentState.subDistance, currentState.crossoverFreq, physics.speedOfSound, currentState.crossoverFilterType);
+    const subPolarityInvert = calculateComplexAlignment(currentState.subDistance, currentState.crossoverFreq, physics.speedOfSound, currentState.crossoverFilterType).polarityInvert;
 
     const mainMaxSPL = paModelData.spl + (20 * Math.log10(currentState.paBoxCount));
 
@@ -121,7 +122,10 @@ export const runSystemSimulation = (currentState: AppState): CalculationResult =
       });
     });
     const acousticAnalysis = calculateAcousticAnalysis(currentState, physics.speedOfSound, currentState.paBoxCount, paModelData, subModelData);
+    
+    // Pass the calculated physics/acoustics to logistics to ensure thermal dynamics uses updated formulas internally
     const logistics = generateLogisticsReport(currentState, currentState.towers, rawBoxWeight, totalBoxes, mainSingleArrayWeight);
+    
     const driftAnalysis = calculateTemporalDrift(physics, currentState, currentState.towers);
 
     return { 

@@ -12,6 +12,8 @@ export type HelpTopicKey =
   // NEW KEYS
   | 'RES_PATCH' | 'RES_NETWORK' | 'RES_POWER_DIST' 
   | 'RES_REAR_REJECTION' | 'RES_SUB_SPL' | 'RES_ARRAY_MODE' | 'RES_FINGERPRINT'
+  // EXPERT KEYS
+  | 'RES_WST' | 'RES_OLSON' | 'RES_THERMAL' | 'RES_ROOM_MODES' | 'STAGE_MONITORS'
   // USER REQUESTED KEYS
   | 'FOH_DETAILS' | 'INFRA_POWER' | 'INFRA_NETWORK';
 
@@ -175,6 +177,36 @@ export const HELP_DB: Record<HelpTopicKey, HelpContent> = {
       proTip: "Mantenga los ángulos superiores cerrados (0-1°) para tiro largo y ábralos progresivamente para tiro corto (downfill)."
   },
   
+  // --- NEW ADVANCED TOPICS ---
+  RES_WST: {
+      title: "Criterios WST & Grating Lobes",
+      basic: "Wavefront Sculpture Technology. Es la física que hace que un Line Array funcione como una línea y no como muchas cajas sueltas. Si separas mucho las cajas, aparecen 'lóbulos fantasmas' que ensucian el sonido.",
+      advanced: "Para acoplamiento coherente, la distancia entre centros acústicos debe ser < λ/2. Si se viola este principio (por splay excesivo), aparecen Grating Lobes (lóbulos espurios) verticales, enviando energía al techo o al suelo en lugar del público. El análisis WST advierte la frecuencia donde esto ocurre.",
+      proTip: "Si tiene Grating Lobes por debajo de 8kHz, cierre los ángulos entre cajas o añada 'downfills' dedicados en lugar de abrir el main array."
+  },
+  RES_OLSON: {
+      title: "Directividad Lineal (Harry Olson)",
+      basic: "Los Line Arrays son muy direccionales en vertical. Si tu mesa de mezcla (FOH) está muy arriba o muy abajo del centro del arreglo, escucharás menos agudos que el resto del público.",
+      advanced: "Basado en la fórmula clásica de Olson para fuentes lineales finitas: R(α) = sin(x)/x. Calcula la atenuación fuera del eje (Off-Axis Penalty). Una pérdida de >6dB en HF indica que el FOH no es representativo de la audiencia principal y requerirá corrección mental o micros de medición.",
+  },
+  RES_THERMAL: {
+      title: "Dinámica Térmica (Power Compression)",
+      basic: "Cuando los altavoces se calientan, suenan más despacio. Después de 2 horas de show a todo volumen, puedes perder hasta 3dB de potencia sin mover el fader.",
+      advanced: "El calor aumenta la resistencia eléctrica de la bobina de voz (Cobre/Aluminio), reduciendo la eficiencia (Power Compression). El modelo exponencial simula este calentamiento basándose en la constante de tiempo térmica del driver. También calcula la 'Corriente de Irrupción' (Inrush) al encender los amplificadores.",
+      proTip: "No intente compensar la compresión térmica subiendo el volumen; solo generará más calor y riesgo de quemar la bobina. Acepte la pérdida o añada más cajas para tener más headroom."
+  },
+  RES_ROOM_MODES: {
+      title: "Modos Propios (Room Modes)",
+      basic: "Todas las salas cerradas tienen notas que 'retumban' más que otras. Estas son frecuencias donde la longitud de onda cabe exactamente en la sala, creando ondas estacionarias.",
+      advanced: "Calcula los modos Axiales, Tangenciales y Oblicuos basados en las dimensiones L/W/H. Las coincidencias entre la frecuencia de Crossover y un Modo Axial fuerte causarán una respuesta de graves muy desigual (picos y valles) en toda la sala.",
+      proTip: "Si su crossover coincide con un modo, mueva la frecuencia de corte +/- 5Hz para evitar excitar la resonancia."
+  },
+  STAGE_MONITORS: {
+      title: "Monitores y Escenario",
+      basic: "Gestión de escuchas para los músicos. Wedges (pisos) para rock, IEMs (In-Ears) para pop/corporativo, Sidefills para cobertura general del escenario.",
+      advanced: "Define la cantidad de mezclas y el tipo de transductores. Los Sidefills suelen requerir delays de alineación con el PA principal para evitar ecos en el escenario. El cálculo de consumo eléctrico incluye estos sistemas.",
+  },
+
   FOH_DETAILS: {
       title: "Control FOH & Drive System",
       basic: "El cerebro del sistema. Define cómo llega la señal desde la mezcla hasta los amplificadores y qué seguridad (redundancia) tienes si algo falla.",
@@ -219,6 +251,7 @@ export const HelpModal = ({
   if (!isOpen || !topicKey) return null;
 
   const content = HELP_DB[topicKey];
+  if (!content) return null;
 
   return (
     <div className="fixed inset-0 z-[100] flex justify-end pointer-events-none">

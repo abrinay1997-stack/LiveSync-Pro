@@ -171,9 +171,14 @@ const App: React.FC = () => {
     if (!result) return;
     
     let text = `LIVESYNC PRO REPORT - ${activeProject?.name || 'Project'}\n`;
-    text += `Temp: ${state.temperature}°C | Hum: ${state.humidity}% | Wind: ${state.windSpeed}m/s\n\n`;
+    text += `Temp: ${state.temperature}°C | Hum: ${state.humidity}% | Wind: ${state.windSpeed}m/s\n`;
     
-    text += "--- ALIGNMENT ---\n";
+    text += `\n--- ACOUSTIC HEALTH ---\n`;
+    text += `STI: ${result.acousticAnalysis.sti.toFixed(2)}\n`;
+    text += `WST Compliant: ${result.acousticAnalysis.wstAnalysis.isWSTCompliant ? 'YES' : 'NO'}\n`;
+    text += `Refraction: ${result.acousticAnalysis.refraction.gradientType}\n`;
+
+    text += "\n--- ALIGNMENT ---\n";
     result.towers.forEach(t => {
        text += `${t.id}: ${t.delayTime.toFixed(2)}ms | ${t.gainTrim.toFixed(1)}dB\n`;
     });
@@ -181,6 +186,7 @@ const App: React.FC = () => {
     text += "\n--- LOGISTICS ---\n";
     text += `Total Weight: ${result.logistics.totalWeight}kg\n`;
     text += `Power: ${result.logistics.powerRequirements}\n`;
+    text += `Thermal Compression: ${result.logistics.powerDynamics.powerCompressionDB}dB (Est. Voice Coil: ${result.logistics.powerDynamics.voiceCoilTemp}°C)\n`;
     
     try {
         await navigator.clipboard.writeText(text);
@@ -231,6 +237,7 @@ const App: React.FC = () => {
   }
 
   if (viewMode === 'locked') {
+      const hasError = (currentUser as any)._debug_error;
       return (
           <div className="min-h-screen flex flex-col items-center justify-center bg-slate-950 p-6 relative overflow-hidden">
               {/* Background Glow */}
@@ -281,10 +288,7 @@ const App: React.FC = () => {
 
                       <div className="grid grid-cols-2 gap-3 w-full">
                           <button 
-                              onClick={() => {
-                                  // Re-check logic
-                                  window.location.reload();
-                              }}
+                              onClick={() => window.location.reload()}
                               className="py-3 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-white font-bold text-xs flex items-center justify-center gap-2 transition-all"
                           >
                               <RefreshCw size={14}/> Verificar Pago
@@ -304,8 +308,11 @@ const App: React.FC = () => {
                       {/* DEBUG FOOTER */}
                       <div className="mt-8 pt-4 border-t border-white/5 w-full text-[9px] text-slate-600 font-mono text-center">
                           DEBUG: Status: {currentUser?.subscription_status} | Role: {currentUser?.role} | Team: {currentUser?.team_id || 'null'}
-                          {/* Hack to show extended error info if present */}
-                          {(currentUser as any)._debug_error && <div className="text-red-900 mt-1">Err: {(currentUser as any)._debug_error}</div>}
+                          {hasError && (
+                              <div className="text-red-900 mt-1 font-bold">
+                                  Err: {hasError}
+                              </div>
+                          )}
                       </div>
                   </div>
               </div>
@@ -472,6 +479,7 @@ const App: React.FC = () => {
                           <InputGroup label="Ancho Escenario (m)"><StyledInput type="number" step="0.1" value={state.stageWidth} onChange={e => actions.updateProjectData({stageWidth: parseFloat(e.target.value)})} /></InputGroup>
                        </div>
                        
+                       {/* SUBWOOFER, FILLS & MONITOR SECTIONS ... (Kept as is) ... */}
                        {/* SUBWOOFERS */}
                        <div className="p-4 md:p-6 bg-slate-900/50 border border-purple-500/20 rounded-2xl backdrop-blur-sm">
                          <div className="flex items-center gap-3 mb-6 border-b border-white/5 pb-2">
@@ -539,7 +547,7 @@ const App: React.FC = () => {
                    </AccordionSection>
 
                    {/* NEW: STAGE & MONITORS SECTION */}
-                   <AccordionSection id="monitors" title="Monitores y Escenario (Stage World)" subTitle="Wedges, Sidefills e IEMs" icon={<Mic2 size={24} />} isOpen={openSections.includes('monitors')} onToggle={() => toggleSection('monitors')}>
+                   <AccordionSection id="monitors" title="Monitores y Escenario (Stage World)" subTitle="Wedges, Sidefills e IEMs" icon={<Mic2 size={24} />} isOpen={openSections.includes('monitors')} onToggle={() => toggleSection('monitors')} onOpenHelp={() => openHelp('STAGE_MONITORS')}>
                        <div className="space-y-6">
                            
                            {/* Wedges */}
