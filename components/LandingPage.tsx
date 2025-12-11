@@ -17,11 +17,33 @@ const FEATURE_SETS = {
     lf: [
         { title: "Precision Delay Alignment", desc: "Cálculo geométrico exacto (Slant) con corrección por Efecto Haas. Sincronización perfecta de torres." },
         { title: "Gain Shading Calculator", desc: "Calcula la atenuación necesaria por distancia para una cobertura SPL homogénea (Iso-SPL)." },
+        { title: "Precision Delay Alignment", desc: "Cálculo geométrico exacto con corrección Haas." },
+        { title: "Gain Shading Calculator", desc: "Atenuación por distancia para cobertura homogénea." },
+        { title: "Thermal Drift Prediction", desc: "Predicción Delta-Time por cambio de temperatura." },
+        { title: "Atmospheric EQ (ISO 9613)", desc: "Compensación de pérdida de HF por humedad." },
+        { title: "Real-Time Polar Plots", desc: "Visualiza el patrón de directividad de Subs." },
+        { title: "Array Fingerprint", desc: "Análisis de salud de Splay y Over-Coupling." },
+        { title: "CAD / DXF Export", desc: "Exporta tu diseño 3D a AutoCAD/Vectorworks." },
+        { title: "Infraestructura & Logística Power Analysis", desc: "Calculadora de Carga de Fases y Factor de Potencia." },
+        { title: "Network Calculator", desc: "Ancho de banda para Dante/AVB (48k/96k)." },
+        { title: "Auto Patching", desc: "Generador automático de Input/Output List." },
+        { title: "Master PDF Report", desc: "Genera Riders Técnicos y Reportes completos." },
         { title: "Thermal Drift Prediction", desc: "Predicción Delta-Time por cambio de temperatura. Ajusta tus delays antes del show sin medir." },
         { title: "Atmospheric EQ (ISO 9613)", desc: "Compensación de pérdida de HF por humedad banda por banda (1k-16kHz)." }
     ],
     mf: [
         { title: "Subwoofer Designer", desc: "Diseña arreglos Cardioides, End-Fire y Omni con tiempos de delay y separación física exacta." },
+        { title: "Precision Delay Alignment", desc: "Cálculo geométrico exacto con corrección Haas." },
+        { title: "Gain Shading Calculator", desc: "Atenuación por distancia para cobertura homogénea." },
+        { title: "Thermal Drift Prediction", desc: "Predicción Delta-Time por cambio de temperatura." },
+        { title: "Atmospheric EQ (ISO 9613)", desc: "Compensación de pérdida de HF por humedad." },
+        { title: "Real-Time Polar Plots", desc: "Visualiza el patrón de directividad de Subs." },
+        { title: "Array Fingerprint", desc: "Análisis de salud de Splay y Over-Coupling." },
+        { title: "CAD / DXF Export", desc: "Exporta tu diseño 3D a AutoCAD/Vectorworks." },
+        { title: "Infraestructura & Logística Power Analysis", desc: "Calculadora de Carga de Fases y Factor de Potencia." },
+        { title: "Network Calculator", desc: "Ancho de banda para Dante/AVB (48k/96k)." },
+        { title: "Auto Patching", desc: "Generador automático de Input/Output List." },
+        { title: "Master PDF Report", desc: "Genera Riders Técnicos y Reportes completos." },
         { title: "Real-Time Polar Plots", desc: "Visualiza el patrón de directividad de tus Subs (Omni/Cardioide) en tiempo real." },
         { title: "Array Fingerprint", desc: "Análisis de salud de Splay. Detecta roturas de línea (Broken Line) y Over-Coupling." },
         { title: "Indoor Acoustics (RT60)", desc: "Estimación de Tiempo de Reverberación (Sabine) y Distancia Crítica para recintos cerrados." },
@@ -30,6 +52,17 @@ const FEATURE_SETS = {
     hf: [
         { title: "Power Analysis", desc: "Calculadora de Carga de Fases (L1/L2/L3), Neutro y Factor de Potencia. Previene sobrecargas." },
         { title: "Network Calculator", desc: "Ancho de banda para Dante/AVB (48k/96k). Detecta saturación de enlace Gigabit." },
+        { title: "Precision Delay Alignment", desc: "Cálculo geométrico exacto con corrección Haas." },
+        { title: "Gain Shading Calculator", desc: "Atenuación por distancia para cobertura homogénea." },
+        { title: "Thermal Drift Prediction", desc: "Predicción Delta-Time por cambio de temperatura." },
+        { title: "Atmospheric EQ (ISO 9613)", desc: "Compensación de pérdida de HF por humedad." },
+        { title: "Real-Time Polar Plots", desc: "Visualiza el patrón de directividad de Subs." },
+        { title: "Array Fingerprint", desc: "Análisis de salud de Splay y Over-Coupling." },
+        { title: "CAD / DXF Export", desc: "Exporta tu diseño 3D a AutoCAD/Vectorworks." },
+        { title: "Infraestructura & Logística Power Analysis", desc: "Calculadora de Carga de Fases y Factor de Potencia." },
+        { title: "Network Calculator", desc: "Ancho de banda para Dante/AVB (48k/96k)." },
+        { title: "Auto Patching", desc: "Generador automático de Input/Output List." },
+        { title: "Master PDF Report", desc: "Genera Riders Técnicos y Reportes completos." },
         { title: "Auto Patching", desc: "Generador automático de Input/Output List. Asigna amplificadores y canales por zona." },
         { title: "Cable Damping Factor", desc: "Cálculo de pérdida de voltaje y Damping Factor efectivo según calibre y longitud de cable." },
         { title: "Rigging Safety", desc: "Estimación de peso total y carga por punto. Alertas de SWL y viento." },
@@ -235,21 +268,21 @@ const Comparison = () => {
                                 <div className="absolute top-1 w-1 h-2 bg-white rounded-full shadow-[0_0_5px_white]"></div>
                                 <Activity size={20} className="text-slate-500 transform" style={{ transform: `rotate(${-getRotation('lf')}deg)` }} /> 
                             </div>
-                            <div><div className="text-[10px] font-mono text-purple-400 uppercase tracking-wider mb-1 flex items-center gap-2">PHYSICS<span className={`w-2 h-2 rounded-full ${activeSource === 'lf' && isPowered ? 'bg-purple-400 shadow-[0_0_5px_#a855f7]' : 'bg-slate-800'}`}></span></div><div className="text-sm font-bold text-slate-300 group-hover:text-white transition-colors">Phase & Drift</div></div>
+                            <div><div className="text-[10px] font-mono text-purple-400 uppercase tracking-wider mb-1 flex items-center gap-2">FREQ<span className={`w-2 h-2 rounded-full ${activeSource === 'lf' && isPowered ? 'bg-purple-400 shadow-[0_0_5px_#a855f7]' : 'bg-slate-800'}`}></span></div><div className="text-sm font-bold text-slate-300 group-hover:text-white transition-colors">TAP_HERE</div></div>
                         </div>
                         <div className="flex items-center gap-4 group cursor-pointer" onClick={() => cycleKnob('mf')}>
                             <div className="relative w-14 h-14 rounded-full bg-gradient-to-b from-[#2a2e36] to-[#15171b] border border-slate-600 shadow-lg flex items-center justify-center transition-transform duration-500" style={{ transform: `rotate(${getRotation('mf')}deg)` }}>
                                 <div className="absolute top-1 w-1 h-2 bg-cyan-400 rounded-full shadow-[0_0_5px_#06b6d4]"></div>
                                 <Waves size={20} className="text-slate-500" style={{ transform: `rotate(${-getRotation('mf')}deg)` }} />
                             </div>
-                            <div><div className="text-[10px] font-mono text-cyan-400 uppercase tracking-wider mb-1 flex items-center gap-2">ACOUSTICS<span className={`w-2 h-2 rounded-full ${activeSource === 'mf' && isPowered ? 'bg-cyan-400 shadow-[0_0_5px_#06b6d4]' : 'bg-slate-800'}`}></span></div><div className="text-sm font-bold text-slate-300 group-hover:text-white transition-colors">WST & Modes</div></div>
+                            <div><div className="text-[10px] font-mono text-cyan-400 uppercase tracking-wider mb-1 flex items-center gap-2">Q<span className={`w-2 h-2 rounded-full ${activeSource === 'mf' && isPowered ? 'bg-cyan-400 shadow-[0_0_5px_#06b6d4]' : 'bg-slate-800'}`}></span></div><div className="text-sm font-bold text-slate-300 group-hover:text-white transition-colors">TAP_HERE</div></div>
                         </div>
                         <div className="flex items-center gap-4 group cursor-pointer" onClick={() => cycleKnob('hf')}>
                             <div className="relative w-14 h-14 rounded-full bg-gradient-to-b from-[#2a2e36] to-[#15171b] border border-slate-600 shadow-lg flex items-center justify-center transition-transform duration-500" style={{ transform: `rotate(${getRotation('hf')}deg)` }}>
                                 <div className="absolute top-1 w-1 h-2 bg-emerald-500 rounded-full shadow-[0_0_5px_#10b981]"></div>
                                 <Cloud size={20} className="text-slate-500" style={{ transform: `rotate(${-getRotation('hf')}deg)` }} />
                             </div>
-                            <div><div className="text-[10px] font-mono text-emerald-500 uppercase tracking-wider mb-1 flex items-center gap-2">CLOUD_OPS<span className={`w-2 h-2 rounded-full ${activeSource === 'hf' && isPowered ? 'bg-emerald-500 shadow-[0_0_5px_#10b981]' : 'bg-slate-800'}`}></span></div><div className="text-sm font-bold text-slate-300 group-hover:text-white transition-colors">Sync & Logistics</div></div>
+                            <div><div className="text-[10px] font-mono text-emerald-500 uppercase tracking-wider mb-1 flex items-center gap-2">GAIN<span className={`w-2 h-2 rounded-full ${activeSource === 'hf' && isPowered ? 'bg-emerald-500 shadow-[0_0_5px_#10b981]' : 'bg-slate-800'}`}></span></div><div className="text-sm font-bold text-slate-300 group-hover:text-white transition-colors">TAP_HERE</div></div>
                         </div>
                     </div>
 

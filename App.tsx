@@ -335,31 +335,41 @@ const App: React.FC = () => {
       <header className="sticky top-0 z-50 backdrop-blur-2xl bg-slate-950/60 border-b border-white/5 shadow-2xl">
         <div className="max-w-7xl mx-auto px-4 md:px-6 py-4 flex items-center justify-between">
           <div className="flex items-center gap-3 md:gap-4">
-             {activeProjectId && (
-               <button 
-                  onClick={handleBackToHub}
-                  className="mr-2 p-2 rounded-lg bg-slate-800 text-slate-400 hover:text-white hover:bg-slate-700 transition-all border border-white/10"
-                  title="Volver al Hub de Proyectos"
-               >
-                   <Grid size={18} />
-               </button>
-             )}
+            
+            {!activeProjectId ? (
+                // --- VISTA HUB (Branding Completo) ---
+                <>
+                    <div className="relative w-8 h-8 md:w-10 md:h-10 group cursor-pointer" onClick={handleBackToHub}>
+                        <img alt="Logo" className="relative w-full h-full object-contain brightness-125 drop-shadow-[0_0_15px_rgba(6,182,212,0.8)]" src="https://hostedimages-cdn.aweber-static.com/MjM0MTQ0NQ==/thumbnail/188302f5ca5241bd9111d44862883f63.png"/>
+                    </div>
+                    <div>
+                        <h1 className="text-lg md:text-2xl font-bold text-white tracking-tight leading-none">LiveSync <span className="text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 to-purple-400">Pro</span></h1>
+                        <p className="text-[8px] md:text-[9px] text-slate-400 font-bold tracking-[0.2em] uppercase mt-1">Project Hub</p>
+                    </div>
+                </>
+            ) : (
+                // --- VISTA PROYECTO (Minimalista) ---
+                <>
+                    <button 
+                        onClick={handleBackToHub}
+                        className="mr-2 p-2 rounded-lg bg-slate-800 text-slate-400 hover:text-white hover:bg-slate-700 transition-all border border-white/10"
+                        title="Volver al Hub de Proyectos"
+                    >
+                        <Grid size={18} />
+                    </button>
+                    <div>
+                        <h1 className="text-lg md:text-xl font-bold text-white tracking-tight leading-none flex items-center gap-2">
+                            {activeProject?.name}
+                        </h1>
+                        <div className="flex items-center gap-2 mt-1">
+                            {activeProject?.client && <span className="text-[9px] text-slate-500 font-bold uppercase tracking-widest">{activeProject.client}</span>}
+                            {currentUser && <span className="px-1.5 py-0.5 rounded-full bg-cyan-500/10 text-cyan-400 border border-cyan-500/20 text-[8px] flex items-center gap-1" title="Cloud Sync"><Cloud size={8}/></span>}
+                            {currentUser?.team_id && <span className="px-1.5 py-0.5 rounded-full bg-purple-500/10 text-purple-400 border border-purple-500/20 text-[8px] flex items-center gap-1" title="Team Project"><Users size={8}/></span>}
+                        </div>
+                    </div>
+                </>
+            )}
 
-            <div className="relative w-8 h-8 md:w-10 md:h-10 group cursor-pointer" onClick={handleBackToHub}>
-                <img alt="Logo" className="relative w-full h-full object-contain brightness-125 drop-shadow-[0_0_15px_rgba(6,182,212,0.8)]" src="https://hostedimages-cdn.aweber-static.com/MjM0MTQ0NQ==/thumbnail/188302f5ca5241bd9111d44862883f63.png"/>
-            </div>
-            <div>
-              <h1 className="text-lg md:text-2xl font-bold text-white tracking-tight leading-none">LiveSync <span className="text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 to-purple-400">Pro</span></h1>
-              {activeProjectId ? (
-                <p className="text-[8px] md:text-[9px] text-slate-400 font-bold tracking-[0.2em] md:tracking-[0.3em] uppercase mt-1 flex items-center gap-2">
-                   <span className="text-cyan-500">•</span> {activeProject?.name}
-                   {currentUser && <span className="ml-2 px-1.5 py-0.5 rounded-full bg-cyan-500/10 text-cyan-400 border border-cyan-500/20 text-[8px] flex items-center gap-1"><Cloud size={8}/> CLOUD</span>}
-                   {currentUser?.team_id && <span className="ml-1 px-1.5 py-0.5 rounded-full bg-purple-500/10 text-purple-400 border border-purple-500/20 text-[8px] flex items-center gap-1"><Users size={8}/> TEAM</span>}
-                </p>
-              ) : (
-                <p className="text-[8px] md:text-[9px] text-slate-400 font-bold tracking-[0.2em] uppercase mt-1">Project Hub</p>
-              )}
-            </div>
           </div>
           
           <div className="flex items-center gap-3 md:gap-4">
