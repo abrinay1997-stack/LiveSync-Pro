@@ -45,10 +45,6 @@ const App: React.FC = () => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [activeHelpTopic, setActiveHelpTopic] = useState<HelpTopicKey | null>(null);
-  
-  // State for License Redemption
-  const [licenseKey, setLicenseKey] = useState('');
-  const [isRedeeming, setIsRedeeming] = useState(false);
 
   // --- UI Helpers ---
 
@@ -88,14 +84,6 @@ const App: React.FC = () => {
       if (newSections.length > 2) newSections.shift();
       return newSections;
     });
-  };
-
-  const handleRedeem = async () => {
-      if(!licenseKey) return;
-      setIsRedeeming(true);
-      await actions.redeemLicense(licenseKey);
-      setIsRedeeming(false);
-      setLicenseKey('');
   };
 
   // State update wrappers
@@ -169,7 +157,11 @@ const App: React.FC = () => {
   // --- CALCULATION ENGINE ---
   const calculate = useCallback(() => {
     if (!activeProject) return; 
+    
+    // The "Brain" is now decoupled from the UI layer.
+    // We simply ask the engine to process the current state.
     const calculatedResults = runSystemSimulation(activeProject.data);
+
     setResult(calculatedResults);
     setView('results');
     setShow3D(false); 
@@ -276,28 +268,7 @@ const App: React.FC = () => {
                           </div>
                       </div>
 
-                      {/* REDEEM LICENSE SECTION */}
-                      <div className="bg-slate-800/50 p-4 rounded-xl border border-white/10 w-full mb-4 text-left">
-                          <p className="text-[10px] text-emerald-400 uppercase font-bold mb-2 flex items-center gap-1"><Zap size={12}/> Tengo una Licencia</p>
-                          <div className="flex gap-2">
-                              <input 
-                                type="text" 
-                                value={licenseKey}
-                                onChange={(e) => setLicenseKey(e.target.value)}
-                                placeholder="XXXX-YYYY-ZZZZ" 
-                                className="bg-black/40 border border-white/10 rounded-lg px-3 py-2 text-xs text-white w-full outline-none focus:border-emerald-500 font-mono uppercase"
-                              />
-                              <button 
-                                onClick={handleRedeem}
-                                disabled={isRedeeming}
-                                className="bg-emerald-500 hover:bg-emerald-400 text-black px-3 py-2 rounded-lg font-bold text-xs transition-colors disabled:opacity-50 min-w-[70px]"
-                              >
-                                  {isRedeeming ? '...' : 'Canjear'}
-                              </button>
-                          </div>
-                      </div>
-
-                      {/* JOIN TEAM OPTION */}
+                      {/* NEW: JOIN TEAM OPTION */}
                       <div className="bg-slate-800/50 p-4 rounded-xl border border-white/10 w-full mb-6 text-left">
                           <p className="text-[10px] text-cyan-400 uppercase font-bold mb-2 flex items-center gap-1"><Users size={12}/> Tengo un Código de Equipo</p>
                           <div className="flex gap-2">
@@ -314,7 +285,7 @@ const App: React.FC = () => {
                                     const input = e.currentTarget.previousElementSibling as HTMLInputElement;
                                     actions.joinTeam(input.value);
                                 }}
-                                className="bg-cyan-500 hover:bg-cyan-400 text-black px-3 py-2 rounded-lg font-bold text-xs transition-colors min-w-[70px]"
+                                className="bg-cyan-500 hover:bg-cyan-400 text-black px-3 py-2 rounded-lg font-bold text-xs transition-colors"
                               >
                                   Unirse
                               </button>
@@ -505,9 +476,6 @@ const App: React.FC = () => {
 
                    <AccordionSection id="main" title="Sistema Principal (PA)" subTitle="Arreglos principales y posicionamiento" icon={<AudioWaveform size={24} />} isOpen={openSections.includes('main')} onToggle={() => toggleSection('main')} onOpenHelp={() => openHelp('SYS_MAIN')}>
                       <div className="space-y-8 md:space-y-10">
-                        {/* ... Main PA config content ... */}
-                        {/* I am truncating unchanged sections here to save output space, but assume they exist identically */}
-                        {/* You can copy the full accordion content from the previous App.tsx if needed */}
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-6 md:gap-10">
                           <InputGroup label="Configuración" icon={<Settings size={14}/>}>
                             <StyledSelect value={state.mainPASetup} onChange={(e) => actions.updateProjectData({ mainPASetup: e.target.value as any })}>
@@ -598,8 +566,144 @@ const App: React.FC = () => {
                      </div>
                    </AccordionSection>
 
-                   {/* Other sections omitted for brevity but would be included in full file output */}
-                   
+                   {/* ... (Monitors, Control, Targets, Delays, Infra Sections remain identical) ... */}
+                   {/* I am omitting the unchanged sections for brevity, but in a real file write they would persist */}
+                   <AccordionSection id="monitors" title="Monitores y Escenario (Stage World)" subTitle="Wedges, Sidefills e IEMs" icon={<Mic2 size={24} />} isOpen={openSections.includes('monitors')} onToggle={() => toggleSection('monitors')} onOpenHelp={() => openHelp('STAGE_MONITORS')}>
+                       <div className="space-y-6">
+                           <div className="flex flex-col md:flex-row gap-4 items-start md:items-end">
+                               <label className="flex items-center gap-3 cursor-pointer min-w-[150px]">
+                                   <div className={`w-5 h-5 rounded border flex items-center justify-center transition-all ${state.monitorConfig.wedges.enabled ? 'bg-purple-500 border-purple-500' : 'bg-transparent border-slate-600'}`}>
+                                       {state.monitorConfig.wedges.enabled && <CheckCircle2 size={14} className="text-black"/>}
+                                   </div>
+                                   <input type="checkbox" checked={state.monitorConfig.wedges.enabled} onChange={e => updateMonitors({ wedges: { ...state.monitorConfig.wedges, enabled: e.target.checked } })} className="hidden" />
+                                   <span className={`text-sm font-bold uppercase ${state.monitorConfig.wedges.enabled ? 'text-white' : 'text-slate-500'}`}>Pisos (Wedges)</span>
+                                </label>
+                               {state.monitorConfig.wedges.enabled && (
+                                   <div className="flex-1 grid grid-cols-1 md:grid-cols-3 gap-4 w-full">
+                                       <div className="md:col-span-1"><InputGroup label="Modelo"><StyledSelect value={state.monitorConfig.wedges.model} onChange={e => updateMonitors({ wedges: { ...state.monitorConfig.wedges, model: e.target.value } })} className="!py-2 !text-xs">{Object.keys(MONITOR_MODELS).map(brand => ( <optgroup label={brand} key={brand} className="bg-slate-900 text-slate-400 font-bold">{MONITOR_MODELS[brand].map(m => (<option key={m.name} value={`${brand} ${m.name}`} className="bg-slate-900 text-slate-200 font-normal">{m.name}</option>))}</optgroup>))}</StyledSelect></InputGroup></div>
+                                       <div className="md:col-span-1"><InputGroup label="Cantidad Total"><StyledInput type="number" value={state.monitorConfig.wedges.count} onChange={e => updateMonitors({ wedges: { ...state.monitorConfig.wedges, count: parseInt(e.target.value) } })} className="!py-2 !text-xs" /></InputGroup></div>
+                                       <div className="md:col-span-1"><InputGroup label="Mezclas"><StyledInput type="number" value={state.monitorConfig.wedges.mixes} onChange={e => updateMonitors({ wedges: { ...state.monitorConfig.wedges, mixes: parseInt(e.target.value) } })} className="!py-2 !text-xs" /></InputGroup></div>
+                                   </div>
+                               )}
+                           </div>
+                           <div className="flex flex-col md:flex-row gap-4 items-start md:items-end border-t border-white/5 pt-4">
+                               <label className="flex items-center gap-3 cursor-pointer min-w-[150px]">
+                                   <div className={`w-5 h-5 rounded border flex items-center justify-center transition-all ${state.monitorConfig.sidefills.enabled ? 'bg-purple-500 border-purple-500' : 'bg-transparent border-slate-600'}`}>
+                                       {state.monitorConfig.sidefills.enabled && <CheckCircle2 size={14} className="text-black"/>}
+                                   </div>
+                                   <input type="checkbox" checked={state.monitorConfig.sidefills.enabled} onChange={e => updateMonitors({ sidefills: { ...state.monitorConfig.sidefills, enabled: e.target.checked } })} className="hidden" />
+                                   <span className={`text-sm font-bold uppercase ${state.monitorConfig.sidefills.enabled ? 'text-white' : 'text-slate-500'}`}>Sidefills</span>
+                               </label>
+                               {state.monitorConfig.sidefills.enabled && (
+                                   <div className="flex-1 grid grid-cols-1 md:grid-cols-2 gap-4 w-full">
+                                       <div className="md:col-span-1"><InputGroup label="Modelo"><StyledSelect value={state.monitorConfig.sidefills.model} onChange={e => updateMonitors({ sidefills: { ...state.monitorConfig.sidefills, model: e.target.value } })} className="!py-2 !text-xs">{Object.keys(MONITOR_MODELS).map(brand => ( <optgroup label={brand} key={brand} className="bg-slate-900 text-slate-400 font-bold">{MONITOR_MODELS[brand].map(m => (<option key={m.name} value={`${brand} ${m.name}`} className="bg-slate-900 text-slate-200 font-normal">{m.name}</option>))}</optgroup>))}</StyledSelect></InputGroup></div>
+                                       <div className="md:col-span-1"><InputGroup label="Cajas Totales (L+R)"><StyledInput type="number" value={state.monitorConfig.sidefills.count} onChange={e => updateMonitors({ sidefills: { ...state.monitorConfig.sidefills, count: parseInt(e.target.value) } })} className="!py-2 !text-xs" /></InputGroup></div>
+                                   </div>
+                               )}
+                           </div>
+                           <div className="flex flex-col md:flex-row gap-4 items-start md:items-end border-t border-white/5 pt-4">
+                               <label className="flex items-center gap-3 cursor-pointer min-w-[150px]">
+                                   <div className={`w-5 h-5 rounded border flex items-center justify-center transition-all ${state.monitorConfig.iems.enabled ? 'bg-purple-500 border-purple-500' : 'bg-transparent border-slate-600'}`}>
+                                       {state.monitorConfig.iems.enabled && <CheckCircle2 size={14} className="text-black"/>}
+                                   </div>
+                                   <input type="checkbox" checked={state.monitorConfig.iems.enabled} onChange={e => updateMonitors({ iems: { ...state.monitorConfig.iems, enabled: e.target.checked } })} className="hidden" />
+                                   <span className={`text-sm font-bold uppercase ${state.monitorConfig.iems.enabled ? 'text-white' : 'text-slate-500'}`}>IEMs (In-Ears)</span>
+                               </label>
+                               {state.monitorConfig.iems.enabled && (
+                                   <div className="flex-1 grid grid-cols-1 md:grid-cols-2 gap-4 w-full">
+                                       <div className="md:col-span-1"><InputGroup label="Cantidad de Sistemas"><StyledInput type="number" value={state.monitorConfig.iems.count} onChange={e => updateMonitors({ iems: { ...state.monitorConfig.iems, count: parseInt(e.target.value) } })} className="!py-2 !text-xs" /></InputGroup></div>
+                                       <div className="md:col-span-1"><InputGroup label="Tipo"><StyledSelect value={state.monitorConfig.iems.type} onChange={e => updateMonitors({ iems: { ...state.monitorConfig.iems, type: e.target.value as any } })} className="!py-2 !text-xs"><option value="stereo">Stereo</option><option value="mono">Mono</option></StyledSelect></InputGroup></div>
+                                   </div>
+                               )}
+                           </div>
+                       </div>
+                   </AccordionSection>
+
+                   <AccordionSection id="control" title="Control FOH & Drive" subTitle="Especificaciones de Consola y Proceso" icon={<Sliders size={24} />} isOpen={openSections.includes('control')} onToggle={() => toggleSection('control')} onOpenHelp={() => openHelp('FOH_DETAILS')}>
+                       <div className="space-y-8">
+                           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                               <InputGroup label="Consola FOH Preferida" icon={<Sliders size={14} />}>
+                                   <div className="flex gap-4"><div className="flex-none w-20"><StyledInput type="number" min="1" value={state.fohConfig?.consoleQuantity} onChange={(e) => updateFoh({ consoleQuantity: parseInt(e.target.value) || 1 })} className="text-center !px-2" /></div><div className="flex-1"><StyledSelect value={state.fohConfig?.consoleModel} onChange={(e) => updateFoh({ consoleModel: e.target.value })}><option value="" className="bg-slate-900 text-slate-500">Seleccionar Consola...</option><optgroup label="Prosumer / Small Format" className="bg-slate-900 text-slate-400"><option value="PreSonus StudioLive 64S" className="bg-slate-900 text-slate-200">PreSonus StudioLive 64S</option><option value="Behringer X32" className="bg-slate-900 text-slate-200">Behringer X32</option><option value="Midas M32 LIVE" className="bg-slate-900 text-slate-200">Midas M32 LIVE</option></optgroup><optgroup label="Rental / Professional Standard" className="bg-slate-900 text-slate-400"><option value="Allen & Heath dLive S7000" className="bg-slate-900 text-slate-200">A&H dLive S7000</option><option value="Yamaha CL5" className="bg-slate-900 text-slate-200">Yamaha CL5</option><option value="DiGiCo SD12" className="bg-slate-900 text-slate-200">DiGiCo SD12</option></optgroup><optgroup label="High-End / Touring" className="bg-slate-900 text-slate-400"><option value="DiGiCo Quantum 338" className="bg-slate-900 text-slate-200">DiGiCo Quantum 338</option><option value="Avid S6L-24C" className="bg-slate-900 text-slate-200">Avid S6L-24C</option><option value="Yamaha Rivage PM7" className="bg-slate-900 text-slate-200">Yamaha Rivage PM7</option></optgroup></StyledSelect></div></div>
+                               </InputGroup>
+                               <InputGroup label="Drive Processor" icon={<Cpu size={14} />}><StyledSelect value={state.fohConfig?.driveProcessor} onChange={(e) => updateFoh({ driveProcessor: e.target.value })}><option value="Lake LM44" className="bg-slate-900 text-slate-200">Lake LM44/26</option><option value="Meyer Galaxy 816" className="bg-slate-900 text-slate-200">Meyer Galaxy 816</option><option value="Outline Newton" className="bg-slate-900 text-slate-200">Outline Newton</option><option value="DirectAudio.MP" className="bg-slate-900 text-slate-200">Prodigy.MP</option><option value="Internal Console Matrix" className="bg-slate-900 text-slate-200">Internal Matrix (Consola)</option></StyledSelect></InputGroup>
+                           </div>
+                           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                               <InputGroup label="Modo de Operación" icon={<LayoutTemplate size={14} />}><StyledSelect value={state.fohConfig?.consoleMode} onChange={(e) => updateFoh({ consoleMode: e.target.value as any })}><option value="Main Only" className="bg-slate-900 text-slate-200">Main Only (Solo FOH)</option><option value="Main + Backup" className="bg-slate-900 text-slate-200">Main + Backup (Redundante)</option><option value="FOH + Monitors" className="bg-slate-900 text-slate-200">FOH + Monitores (Separados)</option><option value="Split (A/B" className="bg-slate-900 text-slate-200">Split A/B (Festivales)</option><option value="Broadcast Feed" className="bg-slate-900 text-slate-200">Broadcast Feed</option></StyledSelect></InputGroup>
+                               <InputGroup label="Transporte / Snake" icon={<Cable size={14} />}><StyledSelect value={state.fohConfig?.snakeType} onChange={(e) => updateFoh({ snakeType: e.target.value as any })}><option value="digital_fiber" className="bg-slate-900 text-slate-200">Fibra Óptica (Optocore/Redundante)</option><option value="digital_cat6" className="bg-slate-900 text-slate-200">Digital CAT6 (Dante/AES50)</option><option value="analog_copper" className="bg-slate-900 text-slate-200">Analógico (Cobre Multipin)</option><option value="mixed" className="bg-slate-900 text-slate-200">Híbrido (Digital + Analog Backup)</option></StyledSelect></InputGroup>
+                           </div>
+                           <InputGroup label="Infraestructura FOH"><StyledInput type="text" value={state.fohConfig?.fohInfrastructure} onChange={(e) => updateFoh({ fohInfrastructure: e.target.value })} placeholder="Ej: Riser 4x3m, Carpa 4x4, EasyUp..." /></InputGroup>
+                       </div>
+                   </AccordionSection>
+
+                   <AccordionSection id="targets" title="Objetivos de Calibración" subTitle="Metas de SPL y Distancias" icon={<Ruler size={24} />} isOpen={openSections.includes('targets')} onToggle={() => toggleSection('targets')} onOpenHelp={() => openHelp('SYS_TARGETS')}>
+                     <div className="space-y-8">
+                       <div className="bg-cyan-500/10 border border-cyan-500/20 p-4 rounded-xl">
+                          <div className="flex items-center gap-2 mb-3"><Zap size={14} className="text-cyan-400"/><span className="text-[10px] font-bold uppercase tracking-widest text-cyan-300">Asistente de Objetivos (Presets Rápidos)</span></div>
+                          <div className="grid grid-cols-3 gap-2"><button onClick={() => applyTargetPreset('corp')} className="bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-200 text-xs font-bold py-2 px-3 rounded-lg transition-all border border-transparent hover:border-cyan-500/40">Corporativo<span className="block text-[9px] font-normal text-cyan-400 mt-0.5">95dB @ 25m</span></button><button onClick={() => applyTargetPreset('concert')} className="bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-200 text-xs font-bold py-2 px-3 rounded-lg transition-all border border-transparent hover:border-cyan-500/40">Concierto<span className="block text-[9px] font-normal text-cyan-400 mt-0.5">102dB @ 35m</span></button><button onClick={() => applyTargetPreset('festival')} className="bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-200 text-xs font-bold py-2 px-3 rounded-lg transition-all border border-transparent hover:border-cyan-500/40">Festival<span className="block text-[9px] font-normal text-cyan-400 mt-0.5">105dB @ 50m</span></button></div>
+                       </div>
+                       <div className="grid grid-cols-1 md:grid-cols-2 gap-6 md:gap-8">
+                          <InputGroup label="Offset Físico Subs (m)" icon={<ArrowLeft size={14}/>}><StyledInput type="number" step="0.1" value={state.subDistance} onChange={e => actions.updateProjectData({subDistance: parseFloat(e.target.value)})} /><div className="text-[10px] text-slate-500 mt-1">Distancia física entre Mains y Subs (e.g., Subs delante del escenario).</div></InputGroup>
+                          <div className="grid grid-cols-2 gap-4">
+                              <InputGroup label="Frec. Crossover (Hz)"><StyledInput type="number" value={state.crossoverFreq} onChange={e => actions.updateProjectData({crossoverFreq: parseFloat(e.target.value)})} /></InputGroup>
+                              <InputGroup label="Tipo Filtro DSP"><StyledSelect value={state.crossoverFilterType} onChange={e => actions.updateProjectData({crossoverFilterType: e.target.value as any})}><option value="LR24" className="bg-slate-900 text-slate-200">L-R 24dB/oct (Std)</option><option value="BW24" className="bg-slate-900 text-slate-200">Butterworth 24dB</option><option value="BW12" className="bg-slate-900 text-slate-200">Butterworth 12dB</option></StyledSelect></InputGroup>
+                          </div>
+                       </div>
+                       <div className="grid grid-cols-1 md:grid-cols-2 gap-6 md:gap-8">
+                          <InputGroup label="SPL Objetivo (dB A-Weighted)"><StyledInput type="number" value={state.targetSPL} onChange={e => actions.updateProjectData({targetSPL: parseFloat(e.target.value)})} /><div className="text-[10px] text-slate-500 mt-1">Nivel promedio deseado (LEQ) en la consola.</div></InputGroup>
+                          <InputGroup label="Distancia FOH (m)"><StyledInput type="number" value={state.fohDistance} onChange={e => actions.updateProjectData({fohDistance: parseFloat(e.target.value)})} /><div className="text-[10px] text-slate-500 mt-1 flex items-center gap-1">Recomendado: 1.5x Ancho Escenario (Aprox 30-40m).</div></InputGroup>
+                       </div>
+                     </div>
+                   </AccordionSection>
+
+                   <AccordionSection id="delays" title="Torres de Delay" subTitle="Zonas de refuerzo sonoro" icon={<Zap size={24} />} isOpen={openSections.includes('delays')} onToggle={() => toggleSection('delays')} onOpenHelp={() => openHelp('DELAY_THEORY')}>
+                     <div className="space-y-6">
+                       <div className="flex justify-between items-center mb-6 border-b border-white/5 pb-4"><h4 className="text-xs font-bold uppercase text-slate-500 tracking-widest">Inventario de Torres {state.mainPASetup === 'stereo' ? '(L/R)' : ''}</h4><button onClick={addTower} className="text-[10px] font-bold bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-400 px-4 py-2 rounded-lg border border-cyan-500/20 transition-all flex items-center gap-2 hover:shadow-[0_0_15px_rgba(6,182,212,0.2)]"><Plus size={14} /> AÑADIR FILA</button></div>
+                       {state.towers.length === 0 && (<div className="p-10 border-2 border-dashed border-white/5 rounded-2xl text-center text-slate-500 text-sm bg-black/20">No hay torres configuradas. Añade una para comenzar el cálculo.</div>)}
+                       {state.towers.map((tower, index) => (
+                         <div key={index} className="bg-black/20 border border-white/5 rounded-2xl p-6 relative group hover:border-white/10 transition-all shadow-inner">
+                            <button onClick={(e) => { e.stopPropagation(); removeTower(index); }} className="absolute top-4 right-4 text-slate-600 hover:text-red-400 transition-colors p-2 hover:bg-red-500/10 rounded-lg z-10"><Trash2 size={18} /></button>
+                            <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-end">
+                               <div className="md:col-span-2"><label className="text-[10px] text-slate-500 uppercase font-bold mb-2 block">Nombre</label><StyledInput value={tower.id} onChange={(e) => updateTower(index, { id: e.target.value })} className="!py-2.5 !text-xs" /></div>
+                               <div className="grid grid-cols-2 md:contents gap-4"><div className="md:col-span-2"><label className="text-[10px] text-slate-500 uppercase font-bold mb-2 block">Dist. (m)</label><StyledInput type="number" value={tower.distance} onChange={(e) => updateTower(index, { distance: parseFloat(e.target.value) })} className="!py-2.5 !text-xs font-mono text-cyan-400" /></div><div className="md:col-span-2"><label className="text-[10px] text-slate-500 uppercase font-bold mb-2 block" title="Diferencia de Altura (Altura Torre - Altura PA)">Alt. Rel. (m)</label><StyledInput type="number" value={tower.height} onChange={(e) => updateTower(index, { height: parseFloat(e.target.value) })} className="!py-2.5 !text-xs font-mono text-purple-400" placeholder="0" /></div></div>
+                               <div className="md:col-span-3"><label className="text-[10px] text-slate-500 uppercase font-bold mb-2 block">Modelo</label><StyledSelect value={tower.model} onChange={(e) => updateTower(index, { model: e.target.value })} className="!py-2.5 !text-xs">{Object.keys(SPEAKER_MODELS).map(brand => (<optgroup label={brand} key={brand} className="bg-slate-900 text-slate-400">{SPEAKER_MODELS[brand].filter(m => m.category === 'top').map(m => (<option key={m.name} value={`${brand} ${m.name}`} className="bg-slate-900 text-slate-200">{m.name}</option>))}</optgroup>))}</StyledSelect></div>
+                               <div className="md:col-span-3 flex gap-3"><div className="flex-1"><label className="text-[10px] text-slate-500 uppercase font-bold mb-2 block text-center">Cajas</label><StyledInput type="number" min="1" value={tower.boxCount} onChange={(e) => updateTower(index, { boxCount: parseInt(e.target.value) })} className="!py-2.5 !text-xs text-center" /></div><div className="flex-1"><label className="text-[10px] text-cyan-500/70 uppercase font-bold mb-2 block text-center">Cant.</label><StyledInput type="number" min="1" value={tower.count} onChange={(e) => updateTower(index, { count: parseInt(e.target.value) })} className="!py-2.5 !text-xs text-center !border-cyan-500/20" /></div></div>
+                            </div>
+                         </div>
+                       ))}
+                     </div>
+                   </AccordionSection>
+
+                   <AccordionSection id="infra" title="Infraestructura, Red y Seguridad" subTitle="Rigging, Electricidad y Dante/AVB" icon={<ShieldCheck size={24} />} isOpen={openSections.includes('infra')} onToggle={() => toggleSection('infra')} onOpenHelp={() => openHelp('RES_WEIGHT')}>
+                       <div className="space-y-8">
+                           <div className="bg-slate-900/50 rounded-2xl p-4 md:p-6 border border-yellow-500/20">
+                                <div className="flex items-center justify-between mb-6 border-b border-white/5 pb-3"><div className="flex items-center gap-3"><div className="p-2 bg-yellow-500/20 rounded-lg text-yellow-400"><Zap size={18}/></div><div><h4 className="text-sm font-bold uppercase text-white tracking-widest">Energía y Factor de Potencia</h4></div></div><HelpTrigger topic="INFRA_POWER" onOpen={openHelp} /></div>
+                                <div className="grid grid-cols-1 md:grid-cols-3 gap-6 md:gap-8">
+                                    <InputGroup label="Voltaje de Amplificación (V)"><StyledSelect value={state.powerVoltage} onChange={(e) => actions.updateProjectData({ powerVoltage: parseInt(e.target.value) })}><optgroup label="US / Japan" className="bg-slate-900 text-slate-400"><option value="110" className="bg-slate-900 text-slate-200">110V (Residencial)</option><option value="120" className="bg-slate-900 text-slate-200">120V (Std US)</option><option value="208" className="bg-slate-900 text-slate-200">208V (Pro Audio 3P)</option></optgroup><optgroup label="Europa / LatAm" className="bg-slate-900 text-slate-400"><option value="220" className="bg-slate-900 text-slate-200">220V</option><option value="230" className="bg-slate-900 text-slate-200">230V (Std EU)</option><option value="240" className="bg-slate-900 text-slate-200">240V (UK/AU)</option></optgroup></StyledSelect></InputGroup>
+                                    <InputGroup label="Fases"><StyledSelect value={state.powerPhase} onChange={(e) => actions.updateProjectData({ powerPhase: e.target.value as any })}><option value="single" className="bg-slate-900 text-slate-200">Monofásica (Single Phase)</option><option value="three" className="bg-slate-900 text-slate-200">Trifásica (3-Phase)</option></StyledSelect></InputGroup>
+                                    <InputGroup label="Topología Amp (PFC)"><StyledSelect value={state.ampTopology} onChange={(e) => actions.updateProjectData({ ampTopology: e.target.value as any })}><option value="modern_pfc" className="bg-slate-900 text-slate-200">Modern Class D (PFC 0.95)</option><option value="legacy_ab" className="bg-slate-900 text-slate-200">Legacy Class AB (PFC 0.7)</option></StyledSelect></InputGroup>
+                                </div>
+                                <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mt-6 pt-6 border-t border-white/5">
+                                    <InputGroup label="Calibre Cable Altavoz (Gauge)"><StyledSelect value={state.speakerCableGauge} onChange={(e) => actions.updateProjectData({ speakerCableGauge: parseInt(e.target.value) as any })}><option value="16" className="bg-slate-900 text-slate-200">16 AWG (1.31mm²) - Muy fino</option><option value="14" className="bg-slate-900 text-slate-200">14 AWG (2.08mm²) - Estándar Corto</option><option value="12" className="bg-slate-900 text-slate-200">12 AWG (3.31mm²) - Estándar Pro</option><option value="10" className="bg-slate-900 text-slate-200">10 AWG (5.26mm²) - Heavy Duty</option><option value="8" className="bg-slate-900 text-slate-200">8 AWG (8.36mm²) - Subs / High Power</option><option value="4" className="bg-slate-900 text-slate-200">4 AWG (21.2mm²) - Feeder / Extreme</option></StyledSelect></InputGroup>
+                                    <InputGroup label={`Longitud Cable a Cajas: ${state.cableLengthMeters || 20}m`}><input type="range" min="5" max="100" step="5" value={state.cableLengthMeters || 20} onChange={(e) => actions.updateProjectData({ cableLengthMeters: parseInt(e.target.value) })} className="w-full h-2 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-yellow-400 mt-3" /><div className="flex justify-between text-[10px] text-slate-500 mt-1"><span>5m (Rack Volado)</span><span>100m (Torres Lejanas)</span></div></InputGroup>
+                                </div>
+                                <div className="mt-4 pt-4 border-t border-white/5"><label className={`flex items-center gap-3 cursor-pointer border p-3 rounded-xl w-full transition-all ${state.powerGroundCheck ? 'bg-emerald-500/10 border-emerald-500/30' : 'bg-red-500/10 border-red-500/30'}`}><div className={`w-5 h-5 rounded border flex items-center justify-center ${state.powerGroundCheck ? 'bg-emerald-500 border-emerald-500 text-black' : 'border-red-400'}`}>{state.powerGroundCheck && <CheckSquare size={14}/>}</div><input type="checkbox" checked={state.powerGroundCheck} onChange={(e) => actions.updateProjectData({ powerGroundCheck: e.target.checked })} className="hidden" /><span className={`text-xs font-bold uppercase ${state.powerGroundCheck ? 'text-emerald-400' : 'text-red-400'}`}>Tierra Física Verificada</span></label></div>
+                           </div>
+                            <div className="bg-slate-900/50 rounded-2xl p-4 md:p-6 border border-cyan-500/20">
+                                <div className="flex items-center justify-between mb-6 border-b border-white/5 pb-3"><div className="flex items-center gap-3"><div className="p-2 bg-cyan-500/20 rounded-lg text-cyan-400"><Network size={18}/></div><div><h4 className="text-sm font-bold uppercase text-white tracking-widest">Red Digital Audio</h4><p className="text-[10px] text-slate-500">Ancho de banda para Dante / AVB</p></div></div><HelpTrigger topic="INFRA_NETWORK" onOpen={openHelp} /></div>
+                                <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+                                    <InputGroup label="Protocolo"><StyledSelect value={state.networkConfig?.protocol} onChange={(e) => updateNetwork({protocol: e.target.value as any})}><option value="dante" className="bg-slate-900 text-slate-200">Dante</option><option value="avb" className="bg-slate-900 text-slate-200">AVB / Milan</option></StyledSelect></InputGroup>
+                                    <InputGroup label="Sample Rate"><StyledSelect value={state.networkConfig?.sampleRate} onChange={(e) => updateNetwork({sampleRate: parseInt(e.target.value) as any})}><option value="48000" className="bg-slate-900 text-slate-200">48 kHz</option><option value="96000" className="bg-slate-900 text-slate-200">96 kHz</option></StyledSelect></InputGroup>
+                                    <InputGroup label="Bit Depth"><StyledSelect value={state.networkConfig?.bitDepth} onChange={(e) => updateNetwork({bitDepth: parseInt(e.target.value) as any})}><option value="24" className="bg-slate-900 text-slate-200">24-bit</option><option value="32" className="bg-slate-900 text-slate-200">32-bit Float</option></StyledSelect></InputGroup>
+                                    <InputGroup label="Canales Totales"><StyledInput type="number" value={state.networkConfig?.channelCount} onChange={(e) => updateNetwork({channelCount: parseInt(e.target.value)})} /></InputGroup>
+                                </div>
+                           </div>
+                           <div className="bg-slate-900/50 rounded-2xl p-4 md:p-6 border border-red-500/20">
+                                <div className="flex items-center gap-3 mb-6 border-b border-white/5 pb-3"><div className="p-2 bg-red-500/20 rounded-lg text-red-400"><Activity size={18}/></div><div><h4 className="text-sm font-bold uppercase text-white tracking-widest">Rigging y Carga</h4><p className="text-[10px] text-slate-500">Límites estructurales del recinto</p></div></div>
+                                <div className="grid grid-cols-1 md:grid-cols-2 gap-6 md:gap-8"><InputGroup label="Capacidad Máx. por Punto (SWL)"><div className="relative"><StyledInput type="number" value={state.riggingCapPerPoint} onChange={(e) => actions.updateProjectData({ riggingCapPerPoint: parseFloat(e.target.value) })} /><span className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-500 text-xs font-bold">kg</span></div><div className="text-[10px] text-slate-500 mt-1">Dato provisto por el Venue/Rigger.</div></InputGroup><InputGroup label="Motores por Array (Main)"><div className="flex gap-4 mt-1">{[1, 2].map(num => (<button key={num} onClick={() => actions.updateProjectData({ riggingPointsPerArray: num as 1|2 })} className={`flex-1 py-3 rounded-xl border text-xs font-bold transition-all ${state.riggingPointsPerArray === num ? 'bg-cyan-500 text-white border-cyan-500' : 'bg-black/20 border-white/10 text-slate-500 hover:bg-white/5'}`}>{num} Motor{num > 1 ? 'es' : ''}</button>))}</div></InputGroup></div>
+                           </div>
+                       </div>
+                   </AccordionSection>
+
                    {/* REPLACED: NEW STICKY ACTION BAR */}
                    <div className="mt-12 md:mt-20 mb-8 md:mb-12 sticky bottom-4 z-40 px-2 md:px-0">
                      <div className="absolute inset-0 bg-slate-950/80 backdrop-blur-xl rounded-2xl -z-10 md:hidden border border-white/10"></div>
