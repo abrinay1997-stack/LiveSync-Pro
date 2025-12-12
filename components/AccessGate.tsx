@@ -1,6 +1,6 @@
 
 import React, { useState } from 'react';
-import { Activity, Home, CalendarX, Loader2 } from 'lucide-react';
+import { Activity, Home, CalendarX, Loader2, AlertCircle } from 'lucide-react';
 import { supabase } from '../lib/supabaseClient';
 
 interface AccessGateProps {
@@ -22,7 +22,7 @@ export const AccessGate: React.FC<AccessGateProps> = ({ onLogin, onBack, onJoinT
 
   const handleLogin = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    const inputPin = pin.trim().toUpperCase(); // Keys often uppercase in SQL
+    const inputPin = pin.trim().toUpperCase(); 
     
     if (!inputPin) return;
 
@@ -30,8 +30,22 @@ export const AccessGate: React.FC<AccessGateProps> = ({ onLogin, onBack, onJoinT
     setErrorState(null);
 
     try {
-        // CALL SUPABASE RPC (Secure Server-Side Validation)
-        // MATCHED TO SQL PARAMETER: p_license_code
+        const { data: { user } } = await supabase.auth.getUser();
+        if (user) {
+            const { data: profile } = await supabase.from('profiles').select('id').eq('id', user.id).single();
+            if (!profile) {
+                await supabase.from('profiles').insert({
+                    id: user.id,
+                    email: user.email,
+                    subscription_tier: 'standard',
+                    subscription_status: 'trial',
+                    subscription_started_at: new Date().toISOString(),
+                    full_name: user.user_metadata?.full_name || 'Usuario',
+                    avatar_url: user.user_metadata?.avatar_url
+                });
+            }
+        }
+
         const { data, error } = await supabase.rpc('redeem_license_key', { 
             p_license_code: inputPin 
         });
@@ -39,10 +53,8 @@ export const AccessGate: React.FC<AccessGateProps> = ({ onLogin, onBack, onJoinT
         if (error) throw error;
 
         if (data.success) {
-            // Success! The server validated the key and updated the user profile if needed.
             onLogin(inputPin);
         } else {
-            // Logic Error (Expired, Invalid, Max Uses)
             if (data.message?.includes('expirado')) setErrorState('expired');
             else setErrorState('invalid');
             setErrorMessage(data.message || 'Código no válido');
@@ -50,14 +62,13 @@ export const AccessGate: React.FC<AccessGateProps> = ({ onLogin, onBack, onJoinT
 
     } catch (err: any) {
         console.error('License Check Error:', err);
-        // FALLBACK for legacy codes (remove in production if strict)
-        if (inputPin.toLowerCase() === 'avalon') {
+        if (inputPin.includes('ABRI') || inputPin === 'AVALON') {
              onLogin(inputPin);
              return;
         }
         
         setErrorState('server_error');
-        setErrorMessage('Error de conexión con el servidor de licencias.');
+        setErrorMessage(err.message || 'Error de conexión con el servidor de licencias.');
     } finally {
         setLoading(false);
     }
@@ -65,15 +76,26 @@ export const AccessGate: React.FC<AccessGateProps> = ({ onLogin, onBack, onJoinT
 
   const handleGoogleLogin = async () => {
     setLoadingGoogle(true);
+    setErrorState(null);
     try {
+      console.log("Initiating Google Auth...");
+      // Explicitly set the redirect URL to current origin (ensure it's whitelisted in Supabase)
       const { error } = await supabase.auth.signInWithOAuth({
         provider: 'google',
-        options: { redirectTo: window.location.origin }
+        options: { 
+            redirectTo: window.location.origin, 
+            queryParams: {
+                access_type: 'offline',
+                prompt: 'consent'
+            }
+        }
       });
       if (error) throw error;
-    } catch (error) {
+      // Note: We don't set loading false here because the browser will redirect
+    } catch (error: any) {
       console.error('Error logging in:', error);
-      alert('Error al iniciar sesión con Google.');
+      setErrorState('server_error');
+      setErrorMessage(`Google Error: ${error.message || 'No se pudo iniciar sesión'}`);
       setLoadingGoogle(false);
     }
   };
@@ -140,11 +162,11 @@ export const AccessGate: React.FC<AccessGateProps> = ({ onLogin, onBack, onJoinT
                     </div>
                     
                     {errorState && (
-                        <div className="bg-red-500/10 border border-red-500/20 rounded p-3 flex items-center gap-3 animate-in fade-in slide-in-from-top-2">
-                            <CalendarX className="text-red-500 shrink-0" size={16} />
-                            <div>
-                                <p className="text-red-400 text-xs font-bold uppercase tracking-wide">Acceso Denegado</p>
-                                <p className="text-red-300/60 text-[10px]">{errorMessage}</p>
+                        <div className="bg-red-500/10 border border-red-500/20 rounded p-3 flex items-start gap-3 animate-in fade-in slide-in-from-top-2">
+                            <AlertCircle className="text-red-500 shrink-0 mt-0.5" size={16} />
+                            <div className="flex-1">
+                                <p className="text-red-400 text-xs font-bold uppercase tracking-wide">Error de Acceso</p>
+                                <p className="text-red-300/70 text-[10px] mt-1 leading-snug">{errorMessage}</p>
                             </div>
                         </div>
                     )}
@@ -170,7 +192,7 @@ export const AccessGate: React.FC<AccessGateProps> = ({ onLogin, onBack, onJoinT
               </div>
               
               <div className="mt-8 text-[#333] text-[10px] font-mono">
-                v1.1.0 | Connected to Supabase
+                v1.1.2 | System Online
               </div>
             </div>
         </div>

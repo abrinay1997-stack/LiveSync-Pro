@@ -108,20 +108,16 @@ export const useProjectManager = () => {
             setProjects([]); 
             
             // STRICT QUERY CONSTRUCTION
-            // Instead of asking for "everything" (*), we specifically ask for data belonging to this user.
-            // This is a second layer of security on top of RLS.
-            
             let query = supabase
                 .from('projects')
-                .select('*') // Select all columns (id, project_name, owner_id, team_id, project_data, ...)
+                .select('*') 
                 .order('updated_at', { ascending: false });
 
             if (user.team_id && (user.subscription_tier === 'corporate' || user.role === 'member')) {
-                // Corporate/Team Logic: Show MY projects (owner_id) OR projects from MY TEAM (team_id)
-                // Use explicit OR filter. Note: SQL column is owner_id, not user_id.
+                // Corporate/Team Logic
                 query = query.or(`owner_id.eq.${user.id},team_id.eq.${user.team_id}`);
             } else {
-                // Standard Logic: STRICTLY show only projects where owner_id matches MY ID.
+                // Standard Logic
                 query = query.eq('owner_id', user.id);
             }
             
@@ -132,16 +128,14 @@ export const useProjectManager = () => {
             if (data) {
                 const mappedProjects: Project[] = data.map(p => ({
                     id: p.id,
-                    name: p.project_name, // MAP SQL 'project_name' to App 'name'
+                    name: p.project_name, 
                     client: p.project_data?._meta_client || '', 
                     createdAt: new Date(p.created_at).getTime(),
                     lastModified: new Date(p.updated_at).getTime(),
                     team_id: p.team_id, 
-                    data: p.project_data || DEFAULT_STATE // MAP SQL 'project_data' to App 'data'
+                    data: p.project_data || DEFAULT_STATE 
                 }));
                 setProjects(mappedProjects);
-                
-                // Cleanup local storage to prevent confusion
                 localStorage.removeItem('livesync_projects');
             }
         } catch (err) {
@@ -150,15 +144,23 @@ export const useProjectManager = () => {
     };
 
     const checkSubscription = async (userId: string, email: string) => {
+        // Prevent race conditions / double checks
         if (isCheckingRef.current) return;
         isCheckingRef.current = true;
-        isLoggingOutRef.current = false; // Reset logout flag
+        isLoggingOutRef.current = false;
         
-        setViewMode('checking');
+        // Only set checking view if we are not already in app/locked to avoid flicker
+        if (viewMode === 'landing' || viewMode === 'login') {
+            setViewMode('checking');
+        }
 
         try {
+            // Add a small delay to ensure Trigger has time to run on first login
+            // This mitigates the "User created but Profile missing" race condition
+            await new Promise(r => setTimeout(r, 500));
+
             const timeoutPromise = new Promise<{ timeout: true }>((resolve) => {
-                setTimeout(() => resolve({ timeout: true }), 3000); 
+                setTimeout(() => resolve({ timeout: true }), 5000); // Increased timeout
             });
 
             const dbPromise = supabase
@@ -175,9 +177,12 @@ export const useProjectManager = () => {
             if (result.timeout) {
                 console.warn("DB Timeout: Using fallback profile");
                 accessError = "Connection Timeout";
+                // Don't block completely on timeout, assume trial expired for safety but let them into locked screen
                 profile = { id: userId, email: email, subscription_status: 'expired', subscription_tier: 'standard', user_role: 'member' };
             } else if (result.error || !result.data) {
                 console.warn("Profile missing/error, using fallback:", result.error);
+                // This usually happens on first login if trigger is slow. 
+                // We fallback to expired/trial so they hit the Locked screen and can click "Refresh"
                 accessError = result.error?.message || "Profile not found";
                 profile = { id: userId, email: email, subscription_status: 'expired', subscription_tier: 'standard', user_role: 'member' };
             } else {
@@ -187,21 +192,16 @@ export const useProjectManager = () => {
             let calculatedStatus = profile.subscription_status;
 
             // TEAM LOGIC CHECK
-            // Only check owner if I am a member AND I have a team_id
             if (profile.team_id && profile.user_role === 'member') {
                 try {
-                    // Use RPC or direct query to check owner status without needing direct table RLS
-                    // For now, simpler direct query assuming 'get_my_team_id' logic is active
-                    const { data: ownerProfile, error: ownerError } = await supabase
+                    const { data: ownerProfile } = await supabase
                         .from('profiles')
                         .select('subscription_status')
                         .eq('team_id', profile.team_id)
-                        .eq('user_role', 'owner') // Note: SQL uses user_role
+                        .eq('user_role', 'owner')
                         .single();
                     
-                    if (ownerError || !ownerProfile) {
-                        // If owner not found, we don't block immediately, maybe I am just a lone member
-                    } else {
+                    if (ownerProfile) {
                         if (ownerProfile.subscription_status === 'active' || ownerProfile.subscription_status === 'partner') {
                             calculatedStatus = 'active';
                         } else {
@@ -220,7 +220,7 @@ export const useProjectManager = () => {
                 subscription_status: calculatedStatus,
                 subscription_tier: profile.subscription_tier || 'standard',
                 team_id: profile.team_id, 
-                role: profile.user_role // Map SQL user_role to App role
+                role: profile.user_role 
             };
 
             (userProfile as any)._debug_error = accessError;
@@ -245,36 +245,80 @@ export const useProjectManager = () => {
     // --- EFFECTS ---
 
     useEffect(() => {
-        const token = localStorage.getItem('livesync_auth_token');
-        
-        if (token) {
-            setViewMode('app');
-            loadLocalProjects(); 
-        }
+        let mounted = true;
 
-        supabase.auth.getSession().then(({ data: { session } }) => {
-            if (session) {
-                checkSubscription(session.user.id, session.user.email || '');
-            } else {
-                if (!token) setViewMode('landing');
+        // 1. Initial State Check
+        const initAuth = async () => {
+            // DETECT OAUTH CALLBACK (CRITICAL FIX)
+            // Supabase PKCE uses 'code', Implicit uses '#access_token' or '#error'
+            const params = new URLSearchParams(window.location.search);
+            const hash = window.location.hash;
+            const isRedirect = params.has('code') || params.has('error') || hash.includes('access_token') || hash.includes('type=recovery');
+            
+            // Legacy Token Check
+            const localToken = localStorage.getItem('livesync_auth_token');
+
+            if (isRedirect) {
+                // IMPORTANT: If we are in a redirect, we MUST wait for Supabase to process it.
+                // We set 'checking' to show the spinner and prevent falling back to 'landing'.
+                console.log("🔄 Detected OAuth Redirect. Waiting for session processing...");
+                if (mounted) setViewMode('checking');
+                // We do NOT call getSession here, we let the onAuthStateChange listener handle the result.
+                return;
             }
+
+            // Standard Session Check (No Redirect)
+            const { data: { session }, error } = await supabase.auth.getSession();
+            
+            if (mounted) {
+                if (session) {
+                    console.log("✅ Found existing session for:", session.user.email);
+                    checkSubscription(session.user.id, session.user.email || '');
+                } else if (localToken) {
+                    console.log("🔑 Found local PIN token");
+                    setViewMode('app');
+                    loadLocalProjects();
+                } else {
+                    // Only go to landing if we are SURE there is no session AND no redirect happening
+                    console.log("⚪ No session, no redirect. Show Landing.");
+                    setViewMode('landing');
+                }
+            }
+        };
+
+        initAuth();
+
+        // 2. Auth State Listener
+        const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
+            console.log(`🔔 Auth Event: ${event}`);
+            
+            if (!mounted) return;
+
+            if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED') {
+                if (session) {
+                    console.log("✅ User Signed In via Listener:", session.user.email);
+                    // Clear legacy token to avoid confusion
+                    localStorage.removeItem('livesync_auth_token'); 
+                    await checkSubscription(session.user.id, session.user.email || '');
+                }
+            } else if (event === 'SIGNED_OUT') {
+                console.log("👋 User Signed Out");
+                if (mounted) {
+                    setViewMode('landing');
+                    setCurrentUser(null);
+                }
+            }
+            // Note: We ignore other events like 'INITIAL_SESSION' here to rely on our robust initAuth() logic
         });
 
-        const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
-            if (session) {
-                checkSubscription(session.user.id, session.user.email || '');
-            } else if (!localStorage.getItem('livesync_auth_token')) {
-                setViewMode('landing');
-            }
-        });
-
-        return () => subscription.unsubscribe();
+        return () => {
+            mounted = false;
+            subscription.unsubscribe();
+        };
     }, []);
 
     // 2. Local Persistence (Prevent Saving Cloud Data to LocalStorage)
     useEffect(() => {
-        // SECURITY FIX: Only save to localStorage if user is NOT logged in (Offline Mode)
-        // AND we are not in the process of logging out.
         if (!currentUser && !isLoggingOutRef.current) {
             localStorage.setItem('livesync_projects', JSON.stringify(projects));
         }
@@ -293,7 +337,7 @@ export const useProjectManager = () => {
         
         // 1. Clear Local Auth & Data
         localStorage.removeItem('livesync_auth_token');
-        localStorage.removeItem('livesync_projects'); // CRITICAL: Wipe local projects
+        localStorage.removeItem('livesync_projects'); 
         
         // 2. Clear Supabase Auth
         await supabase.auth.signOut();
@@ -307,7 +351,6 @@ export const useProjectManager = () => {
         setViewMode('landing');
         isCheckingRef.current = false;
         
-        // Small delay to allow state to settle before allowing updates again
         setTimeout(() => {
             isLoggingOutRef.current = false;
         }, 1000);
@@ -315,14 +358,12 @@ export const useProjectManager = () => {
 
     const saveProjectToCloud = async (project: Project, userId: string) => {
         const payloadData = { ...project.data, _meta_client: project.client };
-        
-        // Map to SQL schema
         const { error } = await supabase.from('projects').upsert({
             id: project.id,
-            owner_id: userId, // SQL uses owner_id
+            owner_id: userId,
             team_id: project.team_id, 
-            project_name: project.name, // SQL uses project_name
-            project_data: payloadData, // SQL uses project_data
+            project_name: project.name,
+            project_data: payloadData,
             updated_at: new Date().toISOString()
         });
         if (error) console.error("Cloud Auto-Save Error:", error);
@@ -346,10 +387,10 @@ export const useProjectManager = () => {
             const payloadData = { ...newProject.data, _meta_client: client };
             const { error } = await supabase.from('projects').insert({
                 id: newProject.id,
-                owner_id: currentUser.id, // SQL uses owner_id
+                owner_id: currentUser.id,
                 team_id: currentUser.team_id || null, 
-                project_name: newProject.name, // SQL uses project_name
-                project_data: payloadData // SQL uses project_data
+                project_name: newProject.name,
+                project_data: payloadData
             });
             if (error) {
                 console.error("Cloud Create Error", error);
@@ -369,7 +410,6 @@ export const useProjectManager = () => {
     const renameProject = async (id: string, newName: string) => {
         setProjects(prev => prev.map(p => p.id === id ? { ...p, name: newName, lastModified: Date.now() } : p));
         if (currentUser) {
-            // Update column project_name
             await supabase.from('projects').update({ project_name: newName, updated_at: new Date().toISOString() }).eq('id', id);
         }
     };
@@ -389,7 +429,7 @@ export const useProjectManager = () => {
             const payloadData = { ...newProject.data, _meta_client: newProject.client };
             await supabase.from('projects').insert({
                 id: newId,
-                owner_id: currentUser.id, // SQL uses owner_id
+                owner_id: currentUser.id,
                 team_id: currentUser.team_id || null, 
                 project_name: newProject.name,
                 project_data: payloadData
@@ -428,7 +468,7 @@ export const useProjectManager = () => {
                 const payloadData = { ...p.data, _meta_client: p.client };
                 const { error } = await supabase.from('projects').upsert({
                     id: p.id,
-                    owner_id: currentUser.id, // SQL uses owner_id
+                    owner_id: currentUser.id,
                     team_id: p.team_id,
                     project_name: p.name,
                     project_data: payloadData,
@@ -454,7 +494,6 @@ export const useProjectManager = () => {
         if (!currentUser) return;
         try {
             const cleanCode = teamCode.trim();
-            // MATCH SQL PARAMETER NAME: p_team_code
             const { error } = await supabase.rpc('join_team_secure', { p_team_code: cleanCode });
             
             if (error) {
@@ -477,10 +516,6 @@ export const useProjectManager = () => {
         if (!currentUser) return;
         try {
             const teamName = `Team ${currentUser.email.split('@')[0]}`;
-            // NOTE: SQL automatically generates ID. We need to INSERT into 'teams' first.
-            // But the logic in the new SQL requires valid corporate sub.
-            // We insert into 'teams' table, NOT update 'profiles' directly for team_id (RLS handles ownership).
-            
             const teamCode = Math.floor(100000 + Math.random() * 900000).toString();
             
             const { data: newTeam, error } = await supabase
@@ -495,7 +530,6 @@ export const useProjectManager = () => {
             
             if (error) throw error;
             
-            // Now update the user profile to link to this team
             await supabase.from('profiles').update({ team_id: newTeam.id, user_role: 'owner' }).eq('id', currentUser.id);
 
             setCurrentUser(prev => prev ? { ...prev, team_id: newTeam.id, role: 'owner' } : null);
@@ -513,7 +547,7 @@ export const useProjectManager = () => {
         try {
             const { error } = await supabase
                 .from('profiles')
-                .update({ team_id: null, user_role: 'member' }) // user_role in SQL
+                .update({ team_id: null, user_role: 'member' }) 
                 .eq('id', currentUser.id);
             
             if (error) throw error;
