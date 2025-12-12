@@ -287,7 +287,7 @@ export const useProjectManager = () => {
             console.error("Cloud Save Error:", error);
             setSyncStatus('error');
             
-            if (error.code === '42501') setSyncMessage('Permisos Denegados (RLS)');
+            if (error.code === '42501') setSyncMessage('Permisos DB: Ejecuta Script SQL');
             else if (error.message && error.message.includes('network')) setSyncMessage('Sin conexión');
             else setSyncMessage(error.message ? error.message.substring(0, 25) + '...' : 'Error al guardar');
         }
@@ -445,7 +445,11 @@ export const useProjectManager = () => {
         } catch (e: any) {
             console.error(e);
             setSyncStatus('error');
-            setSyncMessage(e.message || 'Error de Sincronización');
+            if (e.code === '42501' || e.message?.includes('permission')) {
+                setSyncMessage('Permisos DB: Ejecuta Script SQL');
+            } else {
+                setSyncMessage(e.message || 'Error de Sincronización');
+            }
         } finally {
             setIsLoadingProjects(false);
         }
