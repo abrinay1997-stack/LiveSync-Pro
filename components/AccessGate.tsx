@@ -16,24 +16,22 @@ export const AccessGate: React.FC<AccessGateProps> = ({ onLogin, onBack, onJoinT
   const [loading, setLoading] = useState(false);
   const [loadingGoogle, setLoadingGoogle] = useState(false);
   
-  // Team Join State
-  const [teamCode, setTeamCode] = useState('');
-  const [joiningTeam, setJoiningTeam] = useState(false);
-
+  // Helper to sanitize error messages for the user
   const getSafeErrorMessage = (err: any): string => {
-      if (typeof err === 'string') return err;
-      if (err?.message) return err.message;
-      if (err?.error_description) return err.error_description;
-      try {
-          return JSON.stringify(err);
-      } catch {
-          return "Error desconocido del servidor.";
-      }
+      const raw = typeof err === 'string' ? err : (err?.message || err?.error_description || JSON.stringify(err));
+      
+      // Translate common SQL/Supabase errors to Spanish
+      if (raw.includes('foreign key constraint')) return "Error de integridad de datos. Intenta recargar la página.";
+      if (raw.includes('violates row-level security')) return "Permisos insuficientes. Contacta soporte.";
+      if (raw.includes('network')) return "Error de conexión. Verifica tu internet.";
+      if (raw.includes('JSON')) return "Error en el servidor. Intenta de nuevo.";
+      
+      return raw; // Return raw if unknown, but normally filtered above
   };
 
   const handleLogin = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    const inputPin = pin.trim().toUpperCase(); // Ensure uppercase for standard codes
+    const inputPin = pin.trim().toUpperCase(); 
     
     if (!inputPin) return;
 
@@ -41,25 +39,9 @@ export const AccessGate: React.FC<AccessGateProps> = ({ onLogin, onBack, onJoinT
     setErrorState(null);
 
     try {
-        // 1. SELF-HEALING: Ensure Profile Exists
-        // The RPC function updates the profile. If the profile doesn't exist (due to trigger failure), 
-        // the RPC will return success but update 0 rows, or fail silently.
-        const { data: { user } } = await supabase.auth.getUser();
-        if (user) {
-            const { data: profile } = await supabase.from('profiles').select('id').eq('id', user.id).single();
-            if (!profile) {
-                console.log("Creating missing profile before license check...");
-                await supabase.from('profiles').insert({
-                    id: user.id,
-                    email: user.email,
-                    full_name: user.user_metadata?.full_name || 'Usuario',
-                    avatar_url: user.user_metadata?.avatar_url,
-                    subscription_status: 'trial'
-                });
-            }
-        }
-
-        // 2. CALL SUPABASE RPC
+        // 1. CALL SUPABASE RPC DIRECTLY
+        // The new SQL function 'redeem_license_key' handles profile creation automatically
+        // so we don't need complex frontend checks here.
         const { data, error } = await supabase.rpc('redeem_license_key', { 
             input_code: inputPin 
         });
@@ -77,12 +59,6 @@ export const AccessGate: React.FC<AccessGateProps> = ({ onLogin, onBack, onJoinT
 
     } catch (err: any) {
         console.error('License Check Error:', err);
-        // Fallback for hardcoded backdoor if RPC fails/doesn't exist
-        if (inputPin === 'AVALON' || inputPin === 'ABRI') {
-             onLogin(inputPin);
-             return;
-        }
-        
         setErrorState('server_error');
         setErrorMessage(getSafeErrorMessage(err));
     } finally {
@@ -159,7 +135,7 @@ export const AccessGate: React.FC<AccessGateProps> = ({ onLogin, onBack, onJoinT
                  <form onSubmit={handleLogin} className="space-y-5">
                     <div>
                       <input 
-                        type="password" 
+                        type="text" 
                         value={pin}
                         onChange={(e) => setPin(e.target.value)}
                         placeholder="Código de Licencia"
