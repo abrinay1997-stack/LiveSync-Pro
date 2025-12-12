@@ -137,11 +137,21 @@ export const useProjectManager = () => {
 
     // SELF-HEALING AUTH CHECK
     const checkSubscription = async (userId: string, email: string) => {
+        // Prevent stacking checks, but allow re-check if called explicitly via refreshUser
         if (isCheckingRef.current) return;
         isCheckingRef.current = true;
         isLoggingOutRef.current = false;
         
         setViewMode('checking');
+
+        // Safety Timeout: If check takes > 10s, unlock UI to locked state to prevent infinite spin
+        const safetyTimeout = setTimeout(() => {
+            if (isCheckingRef.current) {
+                console.warn("Auth check timeout - forcing lock state");
+                isCheckingRef.current = false;
+                setViewMode('locked');
+            }
+        }, 10000);
 
         try {
             let profile: any = null;
@@ -151,13 +161,13 @@ export const useProjectManager = () => {
                 .from('profiles')
                 .select('id, email, subscription_status, team_id, role, subscription_tier')
                 .eq('id', userId)
-                .single();
+                .maybeSingle(); // Use maybeSingle to avoid 406 error if 0 rows
 
             if (data) {
                 profile = data;
             } else {
                 // 2. SELF-HEALING: Create if missing
-                console.warn("Profile not found. Attempting manual creation...");
+                console.warn("Profile not found in DB. Attempting manual creation...");
                 
                 const { data: newProfile, error: insertError } = await supabase
                     .from('profiles')
@@ -167,7 +177,7 @@ export const useProjectManager = () => {
                         subscription_status: 'trial',
                         subscription_tier: 'standard',
                         role: 'member',
-                        full_name: email.split('@')[0]
+                        full_name: email?.split('@')[0] || 'Usuario'
                     })
                     .select()
                     .single();
@@ -184,7 +194,7 @@ export const useProjectManager = () => {
             let calculatedStatus = profile.subscription_status;
             let accessError = null;
 
-            // 3. Team Check
+            // 3. Team Check Logic
             if (profile.team_id && profile.role === 'member') {
                 try {
                     const { data: ownerProfile } = await supabase
@@ -231,7 +241,19 @@ export const useProjectManager = () => {
             setCurrentUser({ id: userId, email: email, subscription_status: 'expired', subscription_tier: 'standard', role: 'member' });
             setViewMode('locked'); 
         } finally {
+            clearTimeout(safetyTimeout);
             isCheckingRef.current = false;
+        }
+    };
+
+    // Force Refresh Action
+    const refreshUser = async () => {
+        const { data: { session } } = await supabase.auth.getSession();
+        if (session) {
+            isCheckingRef.current = false; // Reset lock to allow force refresh
+            await checkSubscription(session.user.id, session.user.email || '');
+        } else {
+            setViewMode('landing');
         }
     };
 
@@ -260,10 +282,14 @@ export const useProjectManager = () => {
                 setTimeout(() => {
                     if (mounted && viewMode === 'checking') {
                         supabase.auth.getSession().then(({data}) => {
-                            if (!data.session) setViewMode('landing');
+                            if (data.session) {
+                                checkSubscription(data.session.user.id, data.session.user.email || '');
+                            } else {
+                                setViewMode('landing');
+                            }
                         });
                     }
-                }, 5000); 
+                }, 3000); 
             } else {
                 setViewMode('landing');
             }
@@ -503,7 +529,8 @@ export const useProjectManager = () => {
             resetProject: () => updateProjectData(DEFAULT_STATE),
             joinTeam,
             createTeam,
-            leaveTeam
+            leaveTeam,
+            refreshUser // EXPOSED FOR UI
         }
     };
 };
