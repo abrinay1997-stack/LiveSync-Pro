@@ -65,7 +65,7 @@ export const useProjectManager = () => {
             const { data, error } = await query;
             
             if (error) {
-                console.error("Supabase Fetch Error:", error.message);
+                console.error("Supabase Fetch Error:", error);
                 throw error;
             }
 
@@ -85,11 +85,12 @@ export const useProjectManager = () => {
                 setSyncStatus('saved');
                 setSyncMessage('Sincronizado');
             }
-        } catch (err) {
+        } catch (err: any) {
             console.error("Error fetching cloud projects:", err);
             loadLocalProjects();
             setSyncStatus('error');
-            setSyncMessage('Error de conexión');
+            // Show real error message
+            setSyncMessage(err.message || 'Error de conexión');
         }
     };
 
@@ -244,9 +245,7 @@ export const useProjectManager = () => {
 
         const payloadData = { ...project.data, _meta_client: project.client };
         
-        // CRITICAL FIX: 
-        // 1. Use existing user_id (creator) if present, otherwise assume I am creating it.
-        // 2. This prevents "stealing" ownership during updates which RLS blocks.
+        // Use existing user_id (creator) if present, otherwise assume I am creating it.
         const ownerId = project.user_id || userId;
 
         const payload = {
@@ -261,20 +260,16 @@ export const useProjectManager = () => {
         const { error } = await supabase.from('projects').upsert(payload);
         
         if (error) {
-            console.error("Cloud Save Error:", error.message);
+            console.error("Cloud Save Error:", error);
             setSyncStatus('error');
-            // Friendly error message mapping
-            if (error.message.includes('row-level security')) {
-                setSyncMessage('Permisos denegados (RLS)');
-            } else if (error.message.includes('network')) {
-                setSyncMessage('Sin conexión');
-            } else {
-                setSyncMessage('Error al guardar');
-            }
+            // Show specific error code if permission denied or integrity error
+            if (error.code === '42501') setSyncMessage('Permiso Denegado');
+            else if (error.code === '23505') setSyncMessage('Conflicto ID');
+            else if (error.message.includes('network')) setSyncMessage('Sin conexión');
+            else setSyncMessage(error.message.substring(0, 20) + '...');
         } else {
             setSyncStatus('saved');
             setSyncMessage('Guardado en Nube');
-            // Clear successful message after 3s
             setTimeout(() => {
                 if (syncStatus === 'saved') setSyncMessage(''); 
             }, 3000);
@@ -290,7 +285,7 @@ export const useProjectManager = () => {
             lastModified: Date.now(),
             data: DEFAULT_STATE,
             team_id: (isTeamProject && currentUser?.team_id) ? currentUser.team_id : undefined,
-            user_id: currentUser?.id // I am definitely the creator here
+            user_id: currentUser?.id 
         };
 
         setProjects(prev => [newProject, ...prev]);
@@ -312,7 +307,6 @@ export const useProjectManager = () => {
 
     const renameProject = async (id: string, newName: string) => {
         setProjects(prev => prev.map(p => p.id === id ? { ...p, name: newName, lastModified: Date.now() } : p));
-        // We trigger a full save to ensure consistent metadata update
         const project = projects.find(p => p.id === id);
         if (project && currentUser) {
             saveProjectToCloud({ ...project, name: newName }, currentUser.id);
@@ -363,7 +357,7 @@ export const useProjectManager = () => {
                     if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current);
                     saveTimeoutRef.current = setTimeout(() => {
                         saveProjectToCloud(updatedProject, currentUser.id);
-                    }, 2000); // 2 sec debounce
+                    }, 2000); 
                 }
                 return updatedProject;
             }
@@ -378,7 +372,6 @@ export const useProjectManager = () => {
         
         try {
             if (projects.length > 0) {
-                // Filter only projects I created to upsert
                 const myProjects = projects.filter(p => p.user_id === currentUser.id);
                 if (myProjects.length > 0) {
                     const upserts = myProjects.map(p => ({
@@ -393,10 +386,10 @@ export const useProjectManager = () => {
                 }
             }
             await fetchCloudProjects(currentUser);
-        } catch (e) {
+        } catch (e: any) {
             console.error(e);
             setSyncStatus('error');
-            setSyncMessage('Error de Sincronización');
+            setSyncMessage(e.message || 'Error de Sincronización');
         } finally {
             setIsLoadingProjects(false);
         }

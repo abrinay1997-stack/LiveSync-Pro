@@ -239,7 +239,7 @@ export const ProjectHub: React.FC<ProjectHubProps> = ({
                                    </div>
                                </div>
                                
-                               {/* FORCE KICK BUTTON: Show if the current user (owner) is NOT the member being rendered */}
+                               {/* CRITICAL FIX: Always show Kick button if I am Owner and target is NOT me */}
                                {currentUser.id !== member.id && (
                                    <button 
                                        onClick={() => onKickMember && onKickMember(member.id)}
