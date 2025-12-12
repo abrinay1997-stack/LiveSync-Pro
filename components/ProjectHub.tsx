@@ -10,7 +10,7 @@ interface ProjectHubProps {
   onDeleteProject: (id: string) => void;
   onRenameProject: (id: string, newName: string) => void;
   onDuplicateProject: (project: Project) => void;
-  onTogglePrivacy?: (project: Project) => void; // New prop
+  onTogglePrivacy?: (project: Project) => void; 
   isLoading?: boolean;
   onRefresh?: () => void;
   currentUser?: UserProfile | null;
@@ -226,10 +226,11 @@ export const ProjectHub: React.FC<ProjectHubProps> = ({
                                        <div className="text-[10px] text-slate-500 uppercase">{member.role}</div>
                                    </div>
                                </div>
-                               {member.role !== 'owner' && onKickMember && (
+                               {/* SHOW KICK BUTTON IF NOT OWNER */}
+                               {member.role !== 'owner' && (
                                    <button 
-                                       onClick={() => onKickMember(member.id)}
-                                       className="p-2 hover:bg-red-500/10 text-slate-500 hover:text-red-400 rounded-lg transition-colors"
+                                       onClick={() => onKickMember && onKickMember(member.id)}
+                                       className="p-2 bg-red-500/10 hover:bg-red-500/20 text-red-400 hover:text-red-300 rounded-lg transition-all border border-red-500/20"
                                        title="Eliminar del equipo"
                                    >
                                        <UserMinus size={16}/>

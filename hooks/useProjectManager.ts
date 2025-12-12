@@ -44,7 +44,7 @@ export const useProjectManager = () => {
         } catch (e) { console.error("Fetch members error", e); }
     };
 
-    // FIX 1: Robust Fetch - Doesn't wipe data on failure
+    // FIX: Better Query Construction
     const fetchCloudProjects = async (user: UserProfile) => {
         try {
             let query = supabase
@@ -52,17 +52,22 @@ export const useProjectManager = () => {
                 .select('*')
                 .order('updated_at', { ascending: false });
 
+            // Ensure we handle the OR condition correctly
             if (user.team_id) {
-                // Fetch my projects OR projects shared with my team
+                // Syntax: "user_id.eq.ID,team_id.eq.TEAM_ID" comma means OR in the .or() filter
                 query = query.or(`user_id.eq.${user.id},team_id.eq.${user.team_id}`);
             } else {
                 query = query.eq('user_id', user.id);
             }
             
             const { data, error } = await query;
-            if (error) throw error;
+            
+            if (error) {
+                console.error("Supabase Fetch Error:", error.message);
+                throw error;
+            }
 
-            if (data && data.length > 0) {
+            if (data) {
                 const mappedProjects: Project[] = data.map(p => ({
                     id: p.id,
                     name: p.name,
@@ -70,19 +75,19 @@ export const useProjectManager = () => {
                     createdAt: new Date(p.created_at).getTime(),
                     lastModified: new Date(p.updated_at).getTime(),
                     team_id: p.team_id, 
-                    user_id: p.user_id, // Important for ownership check
+                    user_id: p.user_id, 
                     data: p.data || DEFAULT_STATE
                 }));
-                // Only update if we got data back
+                // Only replace projects if we successfully fetched data
                 setProjects(mappedProjects);
+                
+                // Clear local backup only if sync successful to avoid old data conflict
                 localStorage.removeItem('livesync_projects');
-            } else if (data && data.length === 0) {
-                // If cloud is genuinely empty but we are logged in, effectively clear
-                setProjects([]);
             }
         } catch (err) {
             console.error("Error fetching cloud projects:", err);
-            // Don't clear projects on error to prevent data loss feeling
+            // Fallback to local if cloud fails
+            loadLocalProjects();
         }
     };
 
@@ -129,16 +134,13 @@ export const useProjectManager = () => {
                 }
             }
 
-            // FIX 3: Robust Team Access Check via RPC (Bypasses RLS)
+            // Team inheritance logic via RPC
             if (profile?.team_id && profile?.role === 'member') {
                 const { data: ownerStatus, error: rpcError } = await supabase
                     .rpc('get_team_owner_status', { check_team_id: profile.team_id });
                 
                 if (!rpcError && (ownerStatus === 'active' || ownerStatus === 'partner')) {
                     finalStatus = 'active';
-                } else {
-                    console.log("Team check failed or expired:", ownerStatus);
-                    finalStatus = 'expired';
                 }
             }
 
@@ -157,6 +159,7 @@ export const useProjectManager = () => {
 
             if (finalStatus === 'active' || finalStatus === 'partner') {
                 setViewMode('app');
+                // Initiate Cloud Sync
                 fetchCloudProjects(userProfile);
                 if (userProfile.team_id && userProfile.role === 'owner') {
                     fetchTeamMembers(userProfile.team_id);
@@ -236,7 +239,12 @@ export const useProjectManager = () => {
     };
 
     const saveProjectToCloud = async (project: Project, userId: string) => {
+        if (!userId) return;
         const payloadData = { ...project.data, _meta_client: project.client };
+        
+        // Debug
+        // console.log("Saving project:", project.id, userId);
+
         const { error } = await supabase.from('projects').upsert({
             id: project.id,
             user_id: userId,
@@ -245,7 +253,8 @@ export const useProjectManager = () => {
             data: payloadData,
             updated_at: new Date().toISOString()
         });
-        if (error) console.error("Cloud Auto-Save Error:", error);
+        
+        if (error) console.error("Cloud Auto-Save Error:", error.message);
     };
 
     const createProject = async (name: string, client: string, isTeamProject: boolean) => {
@@ -257,10 +266,9 @@ export const useProjectManager = () => {
             lastModified: Date.now(),
             data: DEFAULT_STATE,
             team_id: (isTeamProject && currentUser?.team_id) ? currentUser.team_id : undefined,
-            user_id: currentUser?.id // Ensure creator is tracked locally
+            user_id: currentUser?.id 
         };
 
-        // Add to state instantly
         setProjects(prev => [newProject, ...prev]);
         setActiveProjectId(newProject.id);
 
@@ -273,7 +281,10 @@ export const useProjectManager = () => {
                 name: newProject.name,
                 data: payloadData
             });
-            if (error) console.error("Cloud Create Error", error);
+            if (error) {
+                console.error("Cloud Create Error", error.message);
+                alert("Error al guardar en la nube. Verifique su conexión o intente nuevamente.");
+            }
         }
     };
 
@@ -281,7 +292,8 @@ export const useProjectManager = () => {
         setProjects(prev => prev.filter(p => p.id !== id));
         if (activeProjectId === id) setActiveProjectId(null);
         if (currentUser) {
-            await supabase.from('projects').delete().eq('id', id);
+            const { error } = await supabase.from('projects').delete().eq('id', id);
+            if (error) console.error("Delete Error", error);
         }
     };
 
@@ -292,10 +304,8 @@ export const useProjectManager = () => {
         }
     };
 
-    // FIX 2: Toggle Visibility
     const toggleProjectVisibility = async (project: Project) => {
         if (!currentUser) return;
-        // Only creator can toggle
         if (currentUser.id !== project.user_id && project.user_id !== undefined) {
             alert("Solo el creador del proyecto puede cambiar su visibilidad.");
             return;
@@ -307,10 +317,7 @@ export const useProjectManager = () => {
              return;
         }
 
-        // Update local
         setProjects(prev => prev.map(p => p.id === project.id ? { ...p, team_id: newTeamId || undefined } : p));
-
-        // Update cloud
         await supabase.from('projects').update({ team_id: newTeamId }).eq('id', project.id);
     };
 
@@ -322,7 +329,7 @@ export const useProjectManager = () => {
             name: `${project.name} (Copia)`,
             createdAt: Date.now(),
             lastModified: Date.now(),
-            user_id: currentUser?.id // I am the owner of the copy
+            user_id: currentUser?.id 
         };
         setProjects(prev => [newProject, ...prev]);
 
@@ -355,25 +362,30 @@ export const useProjectManager = () => {
         }));
     };
 
-    // FIX 1: Improved Sync
     const manualSync = async () => {
         if (!currentUser) return;
         setIsLoadingProjects(true);
         
-        // 1. Push current changes first to ensure nothing is lost
+        // 1. Attempt to save unsaved work first
         if (projects.length > 0) {
-            const upserts = projects.map(p => ({
-                id: p.id,
-                user_id: currentUser.id,
-                team_id: p.team_id || null,
-                name: p.name,
-                data: { ...p.data, _meta_client: p.client },
-                updated_at: new Date(p.lastModified).toISOString()
-            }));
-            await supabase.from('projects').upsert(upserts);
+            // Filter projects that I own
+            const myProjects = projects.filter(p => p.user_id === currentUser.id);
+            if (myProjects.length > 0) {
+                const upserts = myProjects.map(p => ({
+                    id: p.id,
+                    user_id: currentUser.id,
+                    team_id: p.team_id || null,
+                    name: p.name,
+                    data: { ...p.data, _meta_client: p.client },
+                    updated_at: new Date(p.lastModified).toISOString()
+                }));
+                
+                const { error } = await supabase.from('projects').upsert(upserts);
+                if (error) console.error("Sync Upload Error", error);
+            }
         }
 
-        // 2. Then Fetch
+        // 2. Fetch latest from cloud
         await fetchCloudProjects(currentUser);
         setIsLoadingProjects(false);
     };
@@ -426,16 +438,24 @@ export const useProjectManager = () => {
 
     const kickMember = async (memberId: string) => {
         if (!currentUser || currentUser.role !== 'owner') return;
-        if (!confirm("¿Eliminar a este usuario del equipo? Perderá acceso inmediatamente.")) return;
+        
+        // Optimistic UI update
+        const backupMembers = [...teamMembers];
+        setTeamMembers(prev => prev.filter(m => m.id !== memberId));
+
         try {
             const { data, error } = await supabase.rpc('remove_team_member', { target_user_id: memberId });
+            
             if (error) throw error;
-            if (data.success) {
-                setTeamMembers(prev => prev.filter(m => m.id !== memberId));
-            } else {
-                alert(data.message);
+            
+            if (!data || !data.success) {
+                // Revert on failure
+                setTeamMembers(backupMembers);
+                alert(data?.message || "Error al eliminar miembro.");
             }
         } catch (e: any) {
+            setTeamMembers(backupMembers);
+            console.error("Kick Error:", e);
             alert("Error al eliminar: " + e.message);
         }
     };
@@ -457,7 +477,7 @@ export const useProjectManager = () => {
             deleteProject,
             renameProject,
             duplicateProject,
-            toggleProjectVisibility, // NEW ACTION
+            toggleProjectVisibility, 
             updateProjectData,
             manualSync,
             openProject: setActiveProjectId,
