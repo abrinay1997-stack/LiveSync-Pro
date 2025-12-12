@@ -81,10 +81,10 @@ export const useProjectManager = () => {
     const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
     const [isLoadingProjects, setIsLoadingProjects] = useState(false);
     
-    // Auto-save ref
+    // Refs for stability
     const saveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-    const isCheckingRef = useRef(false); // Prevent double checking
-    const isLoggingOutRef = useRef(false); // Flag to prevent saving during logout
+    const isCheckingRef = useRef(false); 
+    const isLoggingOutRef = useRef(false);
 
     // Derived State
     const activeProject = projects.find(p => p.id === activeProjectId);
@@ -108,7 +108,8 @@ export const useProjectManager = () => {
                 .select('*')
                 .order('updated_at', { ascending: false });
 
-            if (user.team_id && (user.subscription_tier === 'corporate' || user.role === 'member')) {
+            // Logic: Show own projects OR team projects if you belong to one
+            if (user.team_id) {
                 query = query.or(`user_id.eq.${user.id},team_id.eq.${user.team_id}`);
             } else {
                 query = query.eq('user_id', user.id);
@@ -128,30 +129,32 @@ export const useProjectManager = () => {
                     data: p.data || DEFAULT_STATE
                 }));
                 setProjects(mappedProjects);
-                localStorage.removeItem('livesync_projects');
+                localStorage.removeItem('livesync_projects'); // Clear local cache to prefer cloud
             }
         } catch (err) {
             console.error("Error fetching cloud projects:", err);
         }
     };
 
-    // AUTH & SUBSCRIPTION CHECK (With Timeout Safety)
-    const checkSubscription = async (userId: string, email: string) => {
+    // AUTH & SUBSCRIPTION CHECK (STABILIZED)
+    const checkSubscription = async (userId: string, email: string, isSilentRefresh = false) => {
         if (isCheckingRef.current) return;
         isCheckingRef.current = true;
         isLoggingOutRef.current = false;
         
-        setViewMode('checking');
+        // Only show spinner if it's the initial load, not a background refresh
+        if (!isSilentRefresh) {
+            setViewMode('checking');
+        }
 
-        // Safety Timeout: 10s max loading time before forcing UI unlock/fail
+        // Safety Timeout (Reduced to 5s)
         const safetyTimer = setTimeout(() => {
             if (isCheckingRef.current) {
                 console.warn("Auth check timed out.");
                 isCheckingRef.current = false;
-                // If timeout, assume locked but let them retry
-                setViewMode('locked'); 
+                if (!isSilentRefresh) setViewMode('locked'); 
             }
-        }, 10000);
+        }, 5000);
 
         try {
             let profile: any = null;
@@ -162,9 +165,9 @@ export const useProjectManager = () => {
                 .from('profiles')
                 .select('id, email, subscription_status, team_id, role, subscription_tier, subscription_end_date')
                 .eq('id', userId)
-                .maybeSingle(); // Safer than single() if row missing
+                .maybeSingle();
 
-            if (error && error.code !== 'PGRST116') { // PGRST116 is "Row not found"
+            if (error && error.code !== 'PGRST116') {
                  console.error("Profile Fetch Error:", error);
                  accessError = error.message;
             }
@@ -172,24 +175,18 @@ export const useProjectManager = () => {
             if (data) {
                 profile = data;
             } else {
-                // 2. SELF-HEALING: Create if missing (Race condition with trigger)
-                console.log("Profile missing, attempting creation...");
-                const { data: newProfile, error: insertError } = await supabase
+                // 2. SELF-HEALING (Auto-create if missing)
+                console.log("Profile missing in React, attempting fetch/create...");
+                const { data: newProfile } = await supabase
                     .from('profiles')
-                    .insert({
-                        id: userId,
-                        email: email,
-                        subscription_status: 'trial',
-                        role: 'member'
-                    })
-                    .select()
-                    .single();
+                    .insert({ id: userId, email: email, subscription_status: 'trial', role: 'member' })
+                    .select().single();
                 
                 if (newProfile) profile = newProfile;
                 else accessError = "No se pudo crear el perfil.";
             }
 
-            // 3. Status Calculation (Check Expiry Date)
+            // 3. Status Calculation
             let finalStatus = profile?.subscription_status || 'expired';
             
             // Check Date Expiry
@@ -200,7 +197,7 @@ export const useProjectManager = () => {
                 }
             }
 
-            // Check Team Owner Status (Inheritance)
+            // Check Team Inheritance
             if (profile?.team_id && profile?.role === 'member') {
                 const { data: owner } = await supabase
                     .from('profiles')
@@ -211,13 +208,10 @@ export const useProjectManager = () => {
                 
                 if (owner) {
                     const ownerExpiry = owner.subscription_end_date ? new Date(owner.subscription_end_date).getTime() : 0;
-                    if (owner.subscription_status === 'active' && ownerExpiry > Date.now()) {
-                        finalStatus = 'active'; // Grant access via team
-                    } else if (owner.subscription_status === 'partner') {
-                        finalStatus = 'active';
+                    if ((owner.subscription_status === 'active' && ownerExpiry > Date.now()) || owner.subscription_status === 'partner') {
+                        finalStatus = 'active'; 
                     } else {
-                        finalStatus = 'expired';
-                        accessError = "Licencia del Equipo Vencida";
+                        finalStatus = 'expired'; // Master license dead
                     }
                 }
             }
@@ -226,7 +220,7 @@ export const useProjectManager = () => {
                 id: userId,
                 email: email,
                 subscription_status: finalStatus,
-                subscription_tier: profile?.subscription_tier || 'standard',
+                subscription_tier: profile?.subscription_tier || 'standard', // CRITICAL: Ensure this is mapped
                 team_id: profile?.team_id, 
                 role: profile?.role
             };
@@ -236,6 +230,7 @@ export const useProjectManager = () => {
 
             if (finalStatus === 'active' || finalStatus === 'partner') {
                 setViewMode('app');
+                // Always fetch fresh projects on auth check
                 fetchCloudProjects(userProfile); 
             } else {
                 setViewMode('locked');
@@ -251,12 +246,12 @@ export const useProjectManager = () => {
         }
     };
 
-    // Manual Refresh Action
+    // Manual Refresh Action (Forces a re-check)
     const refreshUser = async () => {
         const { data: { session } } = await supabase.auth.getSession();
         if (session) {
-            isCheckingRef.current = false; // Reset lock to allow forced refresh
-            await checkSubscription(session.user.id, session.user.email || '');
+            isCheckingRef.current = false; // Reset lock
+            await checkSubscription(session.user.id, session.user.email || '', false); // Not silent, show spinner
         } else {
             setViewMode('landing');
         }
@@ -274,17 +269,18 @@ export const useProjectManager = () => {
             if (!mounted) return;
 
             if (session) {
+                // Initial check
                 checkSubscription(session.user.id, session.user.email || '');
             } else if (localToken) {
                 setViewMode('app');
                 loadLocalProjects();
             } else {
-                // Check if we are handling a redirect
+                // Only show landing if purely disconnected
                 const params = new URLSearchParams(window.location.search);
                 if (!params.has('code') && !window.location.hash) {
                     setViewMode('landing');
                 } else {
-                    setViewMode('checking'); // Wait for supabase auth to catch the hash
+                    setViewMode('checking');
                 }
             }
         };
@@ -296,7 +292,11 @@ export const useProjectManager = () => {
             
             if (event === 'SIGNED_IN' && session) {
                 localStorage.removeItem('livesync_auth_token'); 
-                await checkSubscription(session.user.id, session.user.email || '');
+                checkSubscription(session.user.id, session.user.email || '');
+            } else if (event === 'TOKEN_REFRESHED' && session) {
+                // CRITICAL FIX: Silent refresh on token update
+                // Do NOT change viewMode here, just update data in background
+                checkSubscription(session.user.id, session.user.email || '', true);
             } else if (event === 'SIGNED_OUT') {
                 setViewMode('landing');
                 setCurrentUser(null);
@@ -468,7 +468,8 @@ export const useProjectManager = () => {
             const { error } = await supabase.rpc('join_team_secure', { team_code: code });
             if (error) throw error;
             alert("Te has unido al equipo correctamente.");
-            checkSubscription(currentUser.id, currentUser.email);
+            // Force refresh to update UI immediately
+            await checkSubscription(currentUser.id, currentUser.email, false);
         } catch (e: any) {
             console.error("Join Team Error", e);
             alert("Error al unirse: " + (e.message || "Código inválido"));
@@ -476,7 +477,10 @@ export const useProjectManager = () => {
     };
 
     const createTeam = async () => {
-        alert("Contacte a soporte para crear un equipo corporativo.");
+        // This is now handled by SQL during license redemption, 
+        // but if we add a button to convert existing users, we'd need an RPC.
+        // For now, prompt support.
+        alert("La creación de equipos se realiza automáticamente al activar una licencia Corporativa.");
     };
 
     const leaveTeam = async () => {
@@ -487,8 +491,8 @@ export const useProjectManager = () => {
             await supabase.from('profiles').update({ team_id: null, role: 'member' }).eq('id', currentUser.id);
             const updatedUser = { ...currentUser, team_id: null, role: 'member' } as UserProfile;
             setCurrentUser(updatedUser);
-            setProjects([]); // Clear team projects
-            fetchCloudProjects(updatedUser); // Fetch only personal
+            setProjects([]); 
+            fetchCloudProjects(updatedUser); 
         } catch (e) {
             console.error("Leave error", e);
         }

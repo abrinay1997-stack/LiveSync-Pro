@@ -132,7 +132,9 @@ export const ProjectHub: React.FC<ProjectHubProps> = ({
   };
 
   const handleCreateTeamClick = () => {
-      if (currentUser?.subscription_tier === 'corporate') {
+      // Robust check: case insensitive and handle nulls
+      const isCorporate = currentUser?.subscription_tier?.toLowerCase() === 'corporate';
+      if (isCorporate) {
           if (onCreateTeam) onCreateTeam();
       } else {
           setShowUpgradeModal(true);
@@ -145,7 +147,6 @@ export const ProjectHub: React.FC<ProjectHubProps> = ({
     });
   };
 
-  // ... (Keep existing JSX for the ProjectHub UI exactly as is, just wrapped in the updated component logic)
   return (
     <div className="min-h-screen pt-24 pb-12 px-4 md:px-8 max-w-7xl mx-auto animate-in fade-in duration-500">
        
