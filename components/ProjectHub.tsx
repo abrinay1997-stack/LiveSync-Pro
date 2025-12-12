@@ -51,6 +51,40 @@ export const ProjectHub: React.FC<ProjectHubProps> = ({
   
   const [showLeaveWarning, setShowLeaveWarning] = useState(false);
 
+  // --- RESTORED PAYPAL LOGIC FOR UPGRADE MODAL ---
+  useEffect(() => {
+    if (showUpgradeModal) {
+        const scriptId = 'paypal-sdk-script';
+        
+        const renderButton = () => {
+            if ((window as any).paypal) {
+                const container = document.getElementById('paypal-button-container-upgrade-corporate');
+                if (container) {
+                    container.innerHTML = '';
+                    (window as any).paypal.Buttons({
+                        style: { shape: 'rect', color: 'gold', layout: 'vertical', label: 'subscribe' },
+                        createSubscription: (data: any, actions: any) => actions.subscription.create({ plan_id: 'P-40M74619EP649391VNETWU5Q' }), // $499 Plan
+                        onApprove: (data: any) => alert('Suscripción Corporativa Exitosa: ' + data.subscriptionID)
+                    }).render('#paypal-button-container-upgrade-corporate').catch(console.warn);
+                }
+            }
+        };
+
+        if (!document.getElementById(scriptId)) {
+            const script = document.createElement('script');
+            script.id = scriptId;
+            script.src = "https://www.paypal.com/sdk/js?client-id=AcIjfVo6DT8GJ5m1KR2yD_GUrrWdNR5oIkWHgBcY1Id1e6b16vy2hgbClB4nu_NMKUPoYxUsOYOmyRw_&vault=true&intent=subscription";
+            script.setAttribute('data-sdk-integration-source', 'button-factory');
+            script.async = true;
+            script.onload = renderButton;
+            document.body.appendChild(script);
+        } else {
+            // Wait slightly for DOM to be ready if script exists
+            setTimeout(renderButton, 500);
+        }
+    }
+  }, [showUpgradeModal]);
+
   // Filter projects
   const filteredProjects = projects.filter(p => 
     p.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
