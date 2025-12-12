@@ -1,3 +1,5 @@
+// types.ts
+//
 
 export interface AcousticAnalysis {
   maxTheoreticalSPL: number;
@@ -6,57 +8,47 @@ export interface AcousticAnalysis {
   paRequiredSPLAt1m: number;
   lineArrayTransitionDist: number;
   
-  // Updated Ground Effect Structure
   groundEffect: {
     notches: { freq: number; depth: number }[];
     reflectionCoeff: number;
   } | null;
 
   splayTotalCoverage: number;
-  structuralWarnings: string[]; // Critical safety warnings
+  structuralWarnings: string[]; 
   
-  // New Engineering Metrics
-  predictedCoherence: number; // 0 to 1 score based on distance/wind
+  predictedCoherence: number; 
   subArrayStats: {
     rearRejectionDB: number;
-    requiredSpacing: number; // Meters
-    requiredDelay: number; // ms
+    requiredSpacing: number; 
+    requiredDelay: number; 
     description: string;
   } | null;
   
-  // New Acoustics
-  rt60: number; // Reverberation Time
-  criticalDistance: number; // Dc point
-  phaseShiftAtXover: number; // Degrees
-  
-  // Headroom & Dynamics (NEW)
+  rt60: number; 
+  criticalDistance: number; 
+  phaseShiftAtXover: number; 
+
   systemHeadroom: number;
   crestFactor: number;
 
-  // Coverage & Capacity (NEW)
-  coverageDepth: number; // -6dB point
-  estimatedCapacity: number; // Pax
+  coverageDepth: number; 
+  estimatedCapacity: number; 
 
-  // New Array Fingerprint
   arrayCoupling: ArrayCouplingResult | null;
   
-  // NEW: Advanced Smaart-like Data
   frequencyResponse: FrequencyPoint[];
   impulseResponse: ImpulsePoint[];
   
-  // NEW: Complex Phase Data
   phaseAlignment: PhaseAlignmentResult;
 
-  // --- EXPERT MODULES (NEW) ---
   roomModes: RoomMode[];
   reflections: ImageSourceReflection[];
   wstAnalysis: WSTAnalysis;
-  sti: number; // Speech Transmission Index (0-1)
+  sti: number; 
   refraction: RefractionAnalysis;
   
-  // --- PHYSICS V2 METRICS (Harry Olson / Bessel) ---
-  verticalCoveragePenalty: number; // dB loss due to Line Source Directivity (Olson)
-  offAxisColoration: boolean; // True if HF loss > 6dB
+  verticalCoveragePenalty: number; 
+  offAxisColoration: boolean; 
 }
 
 export interface PatchLine {
@@ -92,26 +84,25 @@ export interface LogisticsReport {
     phase: string;
     generatorRecommend: string;
     groundWarning: boolean;
-    phaseLoad: { l1: number; l2: number; l3: number; neutral: number }; // New Phase Balance
+    phaseLoad: { l1: number; l2: number; l3: number; neutral: number };
     phaseBalanced: boolean;
-    powerFactorUsed: number; // New
+    powerFactorUsed: number;
   };
   riggingAnalysis: {
     weightPerMainArray: number;
     loadPerPoint: number;
     capacityPerPoint: number;
     safetyStatus: 'safe' | 'warning' | 'critical';
-    safetyMargin: number; // Percentage used
-    bridleDetails?: RiggingVectorResult; // NEW: Advanced Vector Math
+    safetyMargin: number; 
+    bridleDetails?: RiggingVectorResult; 
   };
   electricalAnalysis: {
     cableResistance: number;
     voltageDropPct: number;
-    effectiveDampingFactor: number; // The critical "muddy bass" metric
+    effectiveDampingFactor: number; 
     status: 'excellent' | 'good' | 'poor' | 'critical';
-    advice: string; // Specific recommendation
+    advice: string; 
   };
-  // NEW: Dynamics
   powerDynamics: ElectricalDynamics; 
   
   networkAnalysis: {
@@ -119,9 +110,9 @@ export interface LogisticsReport {
     linkStatus: '100Mbps OK' | '1Gbps Required' | 'Critical';
     description: string;
   };
-  fohValidation: FohValidation; // NEW
+  fohValidation: FohValidation; 
   powerRequirements: string;
-  patchList: PatchLine[]; // New: Automated IO List
+  patchList: PatchLine[]; 
 }
 
 export interface DriftAnalysis {
@@ -129,11 +120,11 @@ export interface DriftAnalysis {
   soundSpeedShow: number;
   deltaSpeed: number;
   critical: boolean;
-  tonalDrift: number; // New: dB difference at HF
+  tonalDrift: number; 
   towers: {
     id: string;
     originalDelay: number;
-    driftMs: number; // How many ms the signal will be late/early
+    driftMs: number; 
     newDelayRequired: number;
   }[];
 }
@@ -143,7 +134,7 @@ export interface CalculationResult {
   localTemp: number;
   
   subAlignmentDelay: number;
-  subPolarityInvert: boolean; // Legacy flag, kept for UI backward compatibility
+  subPolarityInvert: boolean; 
   
   acousticAnalysis: AcousticAnalysis;
   logistics: LogisticsReport;
@@ -153,9 +144,9 @@ export interface CalculationResult {
     id: string;
     delayTime: number;
     distanceMeters: number;
-    slantDistanceMeters: number; // NEW: Actual hypotenuse distance
+    slantDistanceMeters: number; 
     splAtTarget: number;
-    gainTrim: number; // NEW: Level Alignment (Gain Shading)
+    gainTrim: number; 
     headroomWarning: boolean;
     atmosphericLoss: { [freq: number]: number };
   }[];
@@ -167,7 +158,6 @@ export enum Tab {
   VENUE = 'VENUE'
 }
 
-// --- DIRECTORY TYPES ---
 export type BusinessModel = 'Venta' | 'Alquiler' | 'Producción' | 'Servicio Integral';
 export type Specialty = 'Main PA' | 'Infraestructura' | 'Red y Seguridad' | 'Rigging' | 'Electricidad' | 'Dante/AVB' | 'Sub Array' | 'FOH' | 'Line Array';
 
@@ -180,9 +170,9 @@ export interface Provider {
   phone: string;
   location?: string;
   description?: string;
-  website?: string; // New
-  whatsapp?: string; // New
-  tier?: 'standard' | 'pro'; // New
+  website?: string; 
+  whatsapp?: string; 
+  tier?: 'standard' | 'pro'; 
 }
 
 export interface SpeakerModel {
@@ -346,14 +336,17 @@ export interface Project {
   team_id?: string; 
 }
 
-// ALIGNED WITH DB SCHEMA V1.2
+// UPDATE: Aligned with Supabase DB Schema
 export interface UserProfile {
   id: string;
   email: string;
-  subscription_status: 'active' | 'expired' | 'trial'; // 'partner' removed as status
-  subscription_tier: 'standard' | 'partner' | 'corporate'; // 'partner' added
+  subscription_status: 'active' | 'expired' | 'trial';
+  subscription_tier: 'standard' | 'partner' | 'corporate';
   team_id?: string | null; 
-  role?: 'owner' | 'member' | 'admin'; 
+  role?: 'owner' | 'member' | 'admin';
+  full_name?: string; // New
+  avatar_url?: string; // New
+  company_name?: string; // New
 }
 
 export interface ArrayCouplingResult {
