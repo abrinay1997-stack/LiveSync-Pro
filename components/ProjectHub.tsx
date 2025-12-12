@@ -1,12 +1,11 @@
-
 import React, { useState, useEffect } from 'react';
 import { Project, AppState, UserProfile } from '../types';
-import { FolderOpen, Plus, Trash2, Calendar, MapPin, Speaker, Mic2, Search, Edit2, Copy, MoreVertical, Layout, Box, AlertTriangle, RefreshCw, Loader2, Users, Crown, LogOut, Lock, Star, ShieldCheck } from 'lucide-react';
+import { FolderOpen, Plus, Trash2, Calendar, MapPin, Speaker, Mic2, Search, Edit2, Copy, MoreVertical, Layout, Box, AlertTriangle, RefreshCw, Loader2, Users, Crown, LogOut, Lock, Star, ShieldCheck, UserMinus, Globe } from 'lucide-react';
 
 interface ProjectHubProps {
   projects: Project[];
   onOpenProject: (id: string) => void;
-  onCreateProject: (name: string, client: string) => void;
+  onCreateProject: (name: string, client: string, isTeamProject: boolean) => void;
   onDeleteProject: (id: string) => void;
   onRenameProject: (id: string, newName: string) => void;
   onDuplicateProject: (project: Project) => void;
@@ -16,6 +15,8 @@ interface ProjectHubProps {
   onJoinTeam?: (code: string) => void;
   onCreateTeam?: () => void;
   onLeaveTeam?: () => void;
+  teamMembers?: any[]; 
+  onKickMember?: (id: string) => void;
 }
 
 export const ProjectHub: React.FC<ProjectHubProps> = ({ 
@@ -30,16 +31,20 @@ export const ProjectHub: React.FC<ProjectHubProps> = ({
   currentUser,
   onCreateTeam,
   onLeaveTeam,
-  onJoinTeam
+  onJoinTeam,
+  teamMembers = [],
+  onKickMember
 }) => {
   const [searchTerm, setSearchTerm] = useState('');
   const [isCreating, setIsCreating] = useState(false);
   const [newProjectName, setNewProjectName] = useState('');
   const [newClientName, setNewClientName] = useState('');
+  const [isTeamProject, setIsTeamProject] = useState(false); // Checkbox state
   const [renamingProject, setRenamingProject] = useState<Project | null>(null);
   const [renameName, setRenameName] = useState('');
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [showUpgradeModal, setShowUpgradeModal] = useState(false);
+  const [showTeamManagement, setShowTeamManagement] = useState(false);
 
   // Filter projects
   const filteredProjects = projects.filter(p => 
@@ -47,93 +52,22 @@ export const ProjectHub: React.FC<ProjectHubProps> = ({
     p.client?.toLowerCase().includes(searchTerm.toLowerCase())
   ).sort((a, b) => b.lastModified - a.lastModified);
 
-  // Safe PayPal Loading
-  useEffect(() => {
-    if (showUpgradeModal) {
-        const scriptId = 'paypal-sdk-script';
-        const containerId = 'paypal-button-container-upgrade-corporate';
-        
-        const loadScript = () => {
-            const existing = document.getElementById(scriptId);
-            if (!existing) {
-                const script = document.createElement('script');
-                script.id = scriptId;
-                script.src = "https://www.paypal.com/sdk/js?client-id=AcIjfVo6DT8GJ5m1KR2yD_GUrrWdNR5oIkWHgBcY1Id1e6b16vy2hgbClB4nu_NMKUPoYxUsOYOmyRw_&vault=true&intent=subscription";
-                script.setAttribute('data-sdk-integration-source', 'button-factory');
-                script.async = true;
-                script.onload = renderButton;
-                document.body.appendChild(script);
-            } else {
-                renderButton();
-            }
-        };
-
-        const renderButton = () => {
-            // Small delay to ensure modal DOM is ready
-            setTimeout(() => {
-                const container = document.getElementById(containerId);
-                if (container && (window as any).paypal) {
-                    container.innerHTML = '';
-                    (window as any).paypal.Buttons({
-                        style: {
-                            shape: 'rect',
-                            color: 'gold',
-                            layout: 'vertical',
-                            label: 'subscribe'
-                        },
-                        createSubscription: function(data: any, actions: any) {
-                            return actions.subscription.create({
-                                plan_id: 'P-40M74619EP649391VNETWU5Q' 
-                            });
-                        },
-                        onApprove: function(data: any, actions: any) {
-                            alert('Suscripción Corporativa Exitosa: ' + data.subscriptionID);
-                            setShowUpgradeModal(false);
-                            if(onRefresh) onRefresh();
-                        }
-                    }).render(`#${containerId}`).catch((err: any) => console.warn("PayPal Render Error", err));
-                }
-            }, 300);
-        };
-
-        loadScript();
-    }
-  }, [showUpgradeModal, onRefresh]);
-
   const handleCreate = (e: React.FormEvent) => {
     e.preventDefault();
     if (newProjectName.trim()) {
-      onCreateProject(newProjectName, newClientName);
+      onCreateProject(newProjectName, newClientName, isTeamProject);
       setIsCreating(false);
       setNewProjectName('');
       setNewClientName('');
-    }
-  };
-
-  const handleRenameSubmit = (e: React.FormEvent) => {
-      e.preventDefault();
-      if (renamingProject && renameName.trim()) {
-          onRenameProject(renamingProject.id, renameName);
-          setRenamingProject(null);
-          setRenameName('');
-      }
-  };
-
-  const startRenaming = (project: Project) => {
-      setRenamingProject(project);
-      setRenameName(project.name);
-  };
-
-  const handleDeleteConfirm = () => {
-    if (deletingId) {
-        onDeleteProject(deletingId);
-        setDeletingId(null);
+      setIsTeamProject(false);
     }
   };
 
   const handleCreateTeamClick = () => {
-      // Robust check: case insensitive and handle nulls
-      const isCorporate = currentUser?.subscription_tier?.toLowerCase() === 'corporate';
+      // Normalize tier check
+      const tier = currentUser?.subscription_tier?.toLowerCase() || '';
+      const isCorporate = tier === 'corporate';
+      
       if (isCorporate) {
           if (onCreateTeam) onCreateTeam();
       } else {
@@ -145,6 +79,27 @@ export const ProjectHub: React.FC<ProjectHubProps> = ({
     return new Date(ts).toLocaleDateString(undefined, { 
       month: 'short', day: 'numeric', year: 'numeric' 
     });
+  };
+
+  const startRenaming = (project: Project) => {
+    setRenamingProject(project);
+    setRenameName(project.name);
+  };
+
+  const handleRenameSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (renamingProject && renameName.trim()) {
+      onRenameProject(renamingProject.id, renameName.trim());
+      setRenamingProject(null);
+      setRenameName('');
+    }
+  };
+
+  const handleDeleteConfirm = () => {
+    if (deletingId) {
+      onDeleteProject(deletingId);
+      setDeletingId(null);
+    }
   };
 
   return (
@@ -169,12 +124,23 @@ export const ProjectHub: React.FC<ProjectHubProps> = ({
                                   </span>
                               </div>
                               <div className="h-4 w-px bg-white/10"></div>
-                              <button 
-                                  onClick={() => navigator.clipboard.writeText(currentUser.team_id || '')}
-                                  className="text-[10px] text-purple-300 hover:text-white font-bold uppercase transition-colors"
-                              >
-                                  Copiar ID
-                              </button>
+                              
+                              {/* Manage Button for Owner, ID for Member */}
+                              {currentUser.role === 'owner' ? (
+                                  <button 
+                                    onClick={() => setShowTeamManagement(true)}
+                                    className="text-[10px] font-bold uppercase text-purple-400 hover:text-white transition-colors flex items-center gap-2"
+                                  >
+                                      <Users size={14}/> Gestionar ({teamMembers.length}/5)
+                                  </button>
+                              ) : (
+                                  <button 
+                                      onClick={() => navigator.clipboard.writeText(currentUser.team_id || '')}
+                                      className="text-[10px] text-purple-300 hover:text-white font-bold uppercase transition-colors"
+                                  >
+                                      Copiar ID
+                                  </button>
+                              )}
                               
                               {onLeaveTeam && currentUser.role !== 'owner' && (
                                   <button onClick={onLeaveTeam} className="text-slate-500 hover:text-red-400 transition-colors ml-2 border-l border-white/10 pl-3" title="Salir del Equipo">
@@ -184,11 +150,10 @@ export const ProjectHub: React.FC<ProjectHubProps> = ({
                           </div>
                       ) : (
                           <div className="flex gap-2">
-                              {onCreateTeam && (
-                                  <button onClick={handleCreateTeamClick} className="bg-white/5 hover:bg-white/10 border border-white/10 text-slate-300 text-[10px] font-bold uppercase tracking-wider px-3 py-2 rounded-lg transition-all flex items-center gap-2 group">
-                                      <Users size={14} className="group-hover:text-cyan-400 transition-colors"/> Crear Equipo
-                                  </button>
-                              )}
+                              <button onClick={handleCreateTeamClick} className="bg-white/5 hover:bg-white/10 border border-white/10 text-slate-300 text-[10px] font-bold uppercase tracking-wider px-3 py-2 rounded-lg transition-all flex items-center gap-2 group">
+                                  <Users size={14} className="group-hover:text-cyan-400 transition-colors"/> Crear Equipo
+                              </button>
+                              
                               {onJoinTeam && (
                                   <button 
                                     onClick={() => {
@@ -238,6 +203,47 @@ export const ProjectHub: React.FC<ProjectHubProps> = ({
           </div>
        </div>
 
+       {/* TEAM MANAGEMENT MODAL */}
+       {showTeamManagement && currentUser?.role === 'owner' && (
+           <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+               <div className="bg-slate-900 border border-white/10 rounded-2xl p-8 w-full max-w-lg shadow-2xl relative animate-in zoom-in-95 duration-200">
+                   <button onClick={() => setShowTeamManagement(false)} className="absolute top-4 right-4 text-slate-500 hover:text-white"><Plus size={24} className="rotate-45" /></button>
+                   <h2 className="text-xl font-bold text-white mb-1">Gestión de Equipo</h2>
+                   <p className="text-slate-400 text-xs mb-6">Código: <span className="text-purple-400 font-mono font-bold select-all">{currentUser.team_id}</span></p>
+                   
+                   <div className="space-y-3 mb-6 max-h-60 overflow-y-auto pr-2 custom-scrollbar">
+                       {teamMembers.map(member => (
+                           <div key={member.id} className="flex justify-between items-center bg-white/5 p-3 rounded-xl border border-white/5">
+                               <div className="flex items-center gap-3">
+                                   <div className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-xs ${member.role === 'owner' ? 'bg-yellow-500/20 text-yellow-400' : 'bg-slate-700 text-slate-300'}`}>
+                                       {member.email.charAt(0).toUpperCase()}
+                                   </div>
+                                   <div>
+                                       <div className="text-sm font-bold text-white">{member.email}</div>
+                                       <div className="text-[10px] text-slate-500 uppercase">{member.role}</div>
+                                   </div>
+                               </div>
+                               {member.role !== 'owner' && onKickMember && (
+                                   <button 
+                                       onClick={() => onKickMember(member.id)}
+                                       className="p-2 hover:bg-red-500/10 text-slate-500 hover:text-red-400 rounded-lg transition-colors"
+                                       title="Eliminar del equipo"
+                                   >
+                                       <UserMinus size={16}/>
+                                   </button>
+                               )}
+                           </div>
+                       ))}
+                   </div>
+                   
+                   <div className="bg-purple-500/10 border border-purple-500/20 p-4 rounded-xl text-[10px] text-purple-200 flex gap-3">
+                       <Users size={16} className="shrink-0 text-purple-400"/>
+                       <p>Comparte el código de equipo con tus técnicos. Tienes {5 - teamMembers.length} licencias disponibles.</p>
+                   </div>
+               </div>
+           </div>
+       )}
+
        {/* CREATE MODAL OVERLAY */}
        {isCreating && (
           <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
@@ -267,6 +273,20 @@ export const ProjectHub: React.FC<ProjectHubProps> = ({
                            className="w-full bg-black/40 border border-white/10 rounded-xl px-4 py-3 text-white outline-none focus:border-cyan-500/50"
                         />
                     </div>
+
+                    {/* SHARED PROJECT TOGGLE (Only if in a team) */}
+                    {currentUser?.team_id && (
+                        <div className="flex items-center gap-3 bg-purple-500/10 border border-purple-500/20 p-3 rounded-xl cursor-pointer" onClick={() => setIsTeamProject(!isTeamProject)}>
+                            <div className={`w-5 h-5 rounded border flex items-center justify-center transition-all ${isTeamProject ? 'bg-purple-500 border-purple-500' : 'border-slate-600'}`}>
+                                {isTeamProject && <Users size={12} className="text-white"/>}
+                            </div>
+                            <div>
+                                <span className="text-sm font-bold text-purple-200 block">Compartir con el Equipo</span>
+                                <span className="text-[10px] text-purple-300/60 block">Visible para todos los miembros de {currentUser.team_id}</span>
+                            </div>
+                        </div>
+                    )}
+
                     <div className="pt-4 flex gap-3">
                         <button type="button" onClick={() => setIsCreating(false)} className="flex-1 py-3 rounded-xl bg-white/5 hover:bg-white/10 text-slate-300 font-bold transition-colors">Cancelar</button>
                         <button type="submit" disabled={!newProjectName.trim()} className="flex-1 py-3 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-black font-bold transition-colors disabled:opacity-50 disabled:cursor-not-allowed">Crear Proyecto</button>
@@ -276,7 +296,7 @@ export const ProjectHub: React.FC<ProjectHubProps> = ({
           </div>
        )}
 
-       {/* UPGRADE MODAL OVERLAY */}
+       {/* UPGRADE MODAL */}
        {showUpgradeModal && (
           <div className="fixed inset-0 z-[60] bg-black/90 backdrop-blur-md flex items-center justify-center p-4">
              <div className="bg-[#0f172a] border border-cyan-500/30 rounded-3xl p-8 w-full max-w-lg shadow-[0_0_50px_rgba(6,182,212,0.15)] relative animate-in zoom-in-95 duration-300">
@@ -300,20 +320,12 @@ export const ProjectHub: React.FC<ProjectHubProps> = ({
                                  <p className="text-[11px] text-slate-500 leading-snug">5 Licencias incluidas para tus ingenieros y técnicos.</p>
                              </div>
                          </div>
-                         <div className="flex items-start gap-4">
-                             <div className="p-2 bg-emerald-500/10 rounded-lg text-emerald-400 mt-1"><ShieldCheck size={18}/></div>
-                             <div>
-                                 <h4 className="text-white font-bold text-sm">Control Centralizado</h4>
-                                 <p className="text-[11px] text-slate-500 leading-snug">Gestiona proyectos compartidos y permisos de acceso.</p>
-                             </div>
-                         </div>
                      </div>
 
                      <div className="w-full flex flex-col gap-3">
                          <div className="text-xs text-center text-cyan-400 font-bold uppercase tracking-widest mb-1 flex items-center justify-center gap-2">
                              <Star size={12} className="fill-cyan-400"/> Suscripción Anual ($499)
                          </div>
-                         {/* PayPal Container */}
                          <div id="paypal-button-container-upgrade-corporate" className="w-full min-h-[50px] relative z-10"></div>
                          
                          <button 
@@ -328,6 +340,7 @@ export const ProjectHub: React.FC<ProjectHubProps> = ({
           </div>
        )}
 
+       {/* RENAME & DELETE MODALS REMAIN SIMILAR */}
        {/* RENAME MODAL OVERLAY */}
        {renamingProject && (
           <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
@@ -435,32 +448,32 @@ const ProjectCard: React.FC<{
 }> = ({ project, onOpen, onDelete, onDuplicate, onRename, formatDate, currentUser }) => {
     const [showMenu, setShowMenu] = useState(false);
     
-    // Derived metrics for preview
-    const boxCount = (project.data.paBoxCount || 0) * (project.data.stageLayout === 'arena_360' ? 4 : project.data.stageLayout === 'thrust' ? 3 : project.data.stageLayout === 'traverse' ? 2 : project.data.mainPASetup === 'stereo' ? 2 : 1);
+    const isShared = !!project.team_id;
     
     return (
         <div 
-            className={`group bg-slate-900/40 border border-white/5 hover:border-cyan-500/30 rounded-2xl p-6 transition-all hover:bg-slate-900/60 hover:shadow-[0_0_30px_rgba(6,182,212,0.1)] relative flex flex-col ${project.team_id ? 'border-purple-500/20' : ''}`}
+            className={`group bg-slate-900/40 border ${isShared ? 'border-purple-500/20' : 'border-white/5'} hover:border-cyan-500/30 rounded-2xl p-6 transition-all hover:bg-slate-900/60 hover:shadow-[0_0_30px_rgba(6,182,212,0.1)] relative flex flex-col`}
             onClick={onOpen}
         >
-            {/* Team Indicator */}
-            {project.team_id && (
-                <div className="absolute top-0 right-0 p-2">
-                    <div className="bg-purple-500/20 text-purple-400 p-1.5 rounded-bl-xl rounded-tr-lg" title={`Equipo: ${project.team_id}`}>
-                        <Users size={12} />
+            <div className="absolute top-0 right-0 p-2 flex gap-1">
+                {isShared ? (
+                    <div className="bg-purple-500/20 text-purple-400 p-1.5 rounded-lg flex items-center gap-1 text-[9px] font-bold uppercase tracking-wider" title="Compartido con Equipo">
+                        <Users size={12} /> TEAM
                     </div>
-                </div>
-            )}
+                ) : (
+                    <div className="bg-white/5 text-slate-500 p-1.5 rounded-lg flex items-center gap-1 text-[9px] font-bold uppercase tracking-wider" title="Proyecto Personal">
+                        <Lock size={12} /> PRIV
+                    </div>
+                )}
+            </div>
 
-            {/* Context Menu Trigger */}
             <button 
                 onClick={(e) => { e.stopPropagation(); setShowMenu(!showMenu); }}
-                className="absolute top-4 right-4 p-2 text-slate-500 hover:text-white rounded-lg hover:bg-white/10 z-20 mr-6" 
+                className="absolute top-4 right-14 p-2 text-slate-500 hover:text-white rounded-lg hover:bg-white/10 z-20" 
             >
                 <MoreVertical size={16} />
             </button>
 
-            {/* Context Menu */}
             {showMenu && (
                 <>
                     <div className="fixed inset-0 z-10" onClick={(e) => { e.stopPropagation(); setShowMenu(false); }} />
@@ -487,12 +500,11 @@ const ProjectCard: React.FC<{
                 </>
             )}
 
-            <div className="mb-4 cursor-pointer">
-                <h3 className="text-xl font-bold text-white mb-1 truncate pr-8 group-hover:text-cyan-400 transition-colors">{project.name}</h3>
+            <div className="mb-4 cursor-pointer mt-4">
+                <h3 className="text-xl font-bold text-white mb-1 truncate pr-2 group-hover:text-cyan-400 transition-colors">{project.name}</h3>
                 {project.client && <div className="text-xs font-bold text-slate-500 uppercase tracking-widest">{project.client}</div>}
             </div>
 
-            {/* Quick Stats Grid */}
             <div className="grid grid-cols-2 gap-3 mb-6 cursor-pointer">
                 <div className="bg-black/20 rounded-lg p-3 border border-white/5">
                     <div className="text-[10px] text-slate-500 uppercase font-bold mb-1 flex items-center gap-1"><Speaker size={10}/> Sistema</div>
@@ -505,14 +517,6 @@ const ProjectCard: React.FC<{
                          project.data.stageLayout === 'arena_360' ? 'Arena 360' : 
                          project.data.stageLayout.charAt(0).toUpperCase() + project.data.stageLayout.slice(1)}
                     </div>
-                </div>
-                <div className="bg-black/20 rounded-lg p-3 border border-white/5">
-                    <div className="text-[10px] text-slate-500 uppercase font-bold mb-1 flex items-center gap-1"><Box size={10}/> Cajas Totales</div>
-                    <div className="text-xs text-slate-300 font-medium">{boxCount + (project.data.subBoxCount || 0)} Unidades</div>
-                </div>
-                <div className="bg-black/20 rounded-lg p-3 border border-white/5">
-                     <div className="text-[10px] text-slate-500 uppercase font-bold mb-1 flex items-center gap-1"><MapPin size={10}/> Recinto</div>
-                     <div className="text-xs text-slate-300 font-medium">{project.data.venueType === 'outdoor' ? 'Open Air' : 'Indoor'}</div>
                 </div>
             </div>
 

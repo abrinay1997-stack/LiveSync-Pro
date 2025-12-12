@@ -4,93 +4,25 @@ import { supabase } from '../lib/supabaseClient';
 import { AppState, Project, UserProfile } from '../types';
 
 const DEFAULT_STATE: AppState = {
-  temperature: 20,
-  showtimeTemperature: 20, 
-  humidity: 50,
-  altitude: 0,
-  altitudeUnit: 'm',
-  tempAtAltitude: false,
-  windSpeed: 0,
-  windDirection: 0,
-  venueType: 'outdoor',
-  stageLayout: 'proscenium', 
-  groundType: 'grass',
-  roomDimensions: { length: 30, width: 20, height: 10, wallMaterial: 'concrete', ceilingMaterial: 'metal', floorMaterial: 'concrete' },
-  
-  mainPASetup: 'stereo',
-  paModel: 'L-Acoustics K2',
-  paHeight: 6,
-  stageWidth: 12,
-  paBoxCount: 12,
-  speakerCableGauge: 10, 
-  cableLengthMeters: 20, 
-  subModel: 'L-Acoustics KS28', 
-  subBoxCount: 12,
-  subArrayMode: 'omni', 
-  subDistance: 0,
-  crossoverFreq: 80,
-  crossoverFilterType: 'LR24',
-  splayAngles: "", 
-  
-  // FILLS
-  frontFill: { enabled: false, model: 'L-Acoustics Kara II', count: 6, spacing: 2 },
-  outFill: { enabled: false, model: 'L-Acoustics Kara II', count: 8 },
-
-  // MONITORS
-  monitorConfig: {
-      wedges: { enabled: false, model: 'L-Acoustics X15 HiQ', count: 8, mixes: 8 },
-      sidefills: { enabled: false, model: 'L-Acoustics Kara II (Side)', count: 6 },
-      iems: { enabled: false, count: 4, type: 'stereo' }
-  },
-
-  targetSPL: 105,
-  targetDistance: 30,
-  fohDistance: 40,
-  precedenceMs: 15, 
-  
-  riggingCapPerPoint: 1000,
-  riggingPointsPerArray: 2,
-  powerVoltage: 220,
-  powerPhase: 'three',
-  powerGroundCheck: false,
-  ampTopology: 'modern_pfc',
-  networkConfig: { protocol: 'dante', sampleRate: 48000, bitDepth: 24, channelCount: 64, redundancy: true },
-  
-  fohConfig: {
-      consoleModel: 'DiGiCo Quantum 338',
-      consoleQuantity: 1,
-      consoleMode: 'Main Only',
-      driveProcessor: 'Lake LM44',
-      snakeType: 'digital_fiber',
-      fohInfrastructure: 'Riser 4m x 3m (Techada)',
-      notes: ''
-  },
-
-  towers: [
-    { id: 'Delay 1', distance: 20, distanceUnit: 'm', height: 0, model: 'L-Acoustics Kara II', boxCount: 8, count: 2, width: 10 }
-  ]
+  temperature: 20, showtimeTemperature: 20, humidity: 50, altitude: 0, altitudeUnit: 'm', tempAtAltitude: false, windSpeed: 0, windDirection: 0, venueType: 'outdoor', stageLayout: 'proscenium', groundType: 'grass', roomDimensions: { length: 30, width: 20, height: 10, wallMaterial: 'concrete', ceilingMaterial: 'metal', floorMaterial: 'concrete' }, mainPASetup: 'stereo', paModel: 'L-Acoustics K2', paHeight: 6, stageWidth: 12, paBoxCount: 12, speakerCableGauge: 10, cableLengthMeters: 20, subModel: 'L-Acoustics KS28', subBoxCount: 12, subArrayMode: 'omni', subDistance: 0, crossoverFreq: 80, crossoverFilterType: 'LR24', splayAngles: "", frontFill: { enabled: false, model: 'L-Acoustics Kara II', count: 6, spacing: 2 }, outFill: { enabled: false, model: 'L-Acoustics Kara II', count: 8 }, monitorConfig: { wedges: { enabled: false, model: 'L-Acoustics X15 HiQ', count: 8, mixes: 8 }, sidefills: { enabled: false, model: 'L-Acoustics Kara II (Side)', count: 6 }, iems: { enabled: false, count: 4, type: 'stereo' } }, targetSPL: 105, targetDistance: 30, fohDistance: 40, precedenceMs: 15, riggingCapPerPoint: 1000, riggingPointsPerArray: 2, powerVoltage: 220, powerPhase: 'three', powerGroundCheck: false, ampTopology: 'modern_pfc', networkConfig: { protocol: 'dante', sampleRate: 48000, bitDepth: 24, channelCount: 64, redundancy: true }, fohConfig: { consoleModel: 'DiGiCo Quantum 338', consoleQuantity: 1, consoleMode: 'Main Only', driveProcessor: 'Lake LM44', snakeType: 'digital_fiber', fohInfrastructure: 'Riser 4m x 3m (Techada)', notes: '' }, towers: [{ id: 'Delay 1', distance: 20, distanceUnit: 'm', height: 0, model: 'L-Acoustics Kara II', boxCount: 8, count: 2, width: 10 }]
 };
 
 export type ViewMode = 'landing' | 'login' | 'checking' | 'locked' | 'app';
 
 export const useProjectManager = () => {
-    // --- STATE ---
     const [viewMode, setViewMode] = useState<ViewMode>('landing');
     const [currentUser, setCurrentUser] = useState<UserProfile | null>(null);
+    const [teamMembers, setTeamMembers] = useState<any[]>([]); // Almacena lista de miembros
     const [projects, setProjects] = useState<Project[]>([]);
     const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
     const [isLoadingProjects, setIsLoadingProjects] = useState(false);
     
-    // Refs for stability
     const saveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const isCheckingRef = useRef(false); 
     const isLoggingOutRef = useRef(false);
 
-    // Derived State
     const activeProject = projects.find(p => p.id === activeProjectId);
     const state = activeProject ? activeProject.data : DEFAULT_STATE;
-
-    // --- HELPERS ---
 
     const loadLocalProjects = () => {
         if (isLoggingOutRef.current) return;
@@ -98,6 +30,18 @@ export const useProjectManager = () => {
         if (saved) {
             try { setProjects(JSON.parse(saved)); } catch(e) { console.error("Local load error", e); }
         }
+    };
+
+    const fetchTeamMembers = async (teamId: string) => {
+        try {
+            const { data, error } = await supabase
+                .from('profiles')
+                .select('id, email, role, subscription_status')
+                .eq('team_id', teamId);
+            if (!error && data) {
+                setTeamMembers(data);
+            }
+        } catch (e) { console.error("Fetch members error", e); }
     };
 
     const fetchCloudProjects = async (user: UserProfile) => {
@@ -108,7 +52,9 @@ export const useProjectManager = () => {
                 .select('*')
                 .order('updated_at', { ascending: false });
 
-            // Logic: Show own projects OR team projects if you belong to one
+            // Lógica de Proyectos:
+            // 1. Proyectos propios (user_id = yo)
+            // 2. Proyectos de equipo (team_id = mi equipo)
             if (user.team_id) {
                 query = query.or(`user_id.eq.${user.id},team_id.eq.${user.team_id}`);
             } else {
@@ -129,28 +75,22 @@ export const useProjectManager = () => {
                     data: p.data || DEFAULT_STATE
                 }));
                 setProjects(mappedProjects);
-                localStorage.removeItem('livesync_projects'); // Clear local cache to prefer cloud
+                localStorage.removeItem('livesync_projects');
             }
         } catch (err) {
             console.error("Error fetching cloud projects:", err);
         }
     };
 
-    // AUTH & SUBSCRIPTION CHECK (STABILIZED)
     const checkSubscription = async (userId: string, email: string, isSilentRefresh = false) => {
         if (isCheckingRef.current) return;
         isCheckingRef.current = true;
         isLoggingOutRef.current = false;
         
-        // Only show spinner if it's the initial load, not a background refresh
-        if (!isSilentRefresh) {
-            setViewMode('checking');
-        }
+        if (!isSilentRefresh) setViewMode('checking');
 
-        // Safety Timeout (Reduced to 5s)
         const safetyTimer = setTimeout(() => {
             if (isCheckingRef.current) {
-                console.warn("Auth check timed out.");
                 isCheckingRef.current = false;
                 if (!isSilentRefresh) setViewMode('locked'); 
             }
@@ -158,38 +98,27 @@ export const useProjectManager = () => {
 
         try {
             let profile: any = null;
-            let accessError = null;
-
-            // 1. Fetch Profile directly
+            
             const { data, error } = await supabase
                 .from('profiles')
-                .select('id, email, subscription_status, team_id, role, subscription_tier, subscription_end_date')
+                .select('*')
                 .eq('id', userId)
                 .maybeSingle();
-
-            if (error && error.code !== 'PGRST116') {
-                 console.error("Profile Fetch Error:", error);
-                 accessError = error.message;
-            }
 
             if (data) {
                 profile = data;
             } else {
-                // 2. SELF-HEALING (Auto-create if missing)
-                console.log("Profile missing in React, attempting fetch/create...");
+                // Auto-crear si no existe
                 const { data: newProfile } = await supabase
                     .from('profiles')
                     .insert({ id: userId, email: email, subscription_status: 'trial', role: 'member' })
                     .select().single();
-                
-                if (newProfile) profile = newProfile;
-                else accessError = "No se pudo crear el perfil.";
+                profile = newProfile;
             }
 
-            // 3. Status Calculation
             let finalStatus = profile?.subscription_status || 'expired';
             
-            // Check Date Expiry
+            // Verificar expiración
             if (profile?.subscription_end_date) {
                 const expiry = new Date(profile.subscription_end_date).getTime();
                 if (expiry < Date.now() && finalStatus !== 'partner') {
@@ -197,7 +126,7 @@ export const useProjectManager = () => {
                 }
             }
 
-            // Check Team Inheritance
+            // Lógica de Equipo (Herencia)
             if (profile?.team_id && profile?.role === 'member') {
                 const { data: owner } = await supabase
                     .from('profiles')
@@ -211,34 +140,40 @@ export const useProjectManager = () => {
                     if ((owner.subscription_status === 'active' && ownerExpiry > Date.now()) || owner.subscription_status === 'partner') {
                         finalStatus = 'active'; 
                     } else {
-                        finalStatus = 'expired'; // Master license dead
+                        finalStatus = 'expired'; 
                     }
+                } else {
+                    finalStatus = 'expired'; // Equipo huérfano
                 }
             }
+
+            // Normalizar Tier (resolver problema de mayúsculas 'Corporate')
+            const tierLower = profile?.subscription_tier ? profile.subscription_tier.toLowerCase() : 'standard';
 
             const userProfile: UserProfile = {
                 id: userId,
                 email: email,
                 subscription_status: finalStatus,
-                subscription_tier: profile?.subscription_tier || 'standard', // CRITICAL: Ensure this is mapped
+                subscription_tier: tierLower as any,
                 team_id: profile?.team_id, 
                 role: profile?.role
             };
 
-            (userProfile as any)._debug_error = accessError;
             setCurrentUser(userProfile);
 
             if (finalStatus === 'active' || finalStatus === 'partner') {
                 setViewMode('app');
-                // Always fetch fresh projects on auth check
-                fetchCloudProjects(userProfile); 
+                fetchCloudProjects(userProfile);
+                // Si es dueño, cargar miembros del equipo
+                if (userProfile.team_id && userProfile.role === 'owner') {
+                    fetchTeamMembers(userProfile.team_id);
+                }
             } else {
                 setViewMode('locked');
             }
 
         } catch (err: any) {
-            console.error("Critical Auth Logic Error:", err);
-            setCurrentUser({ id: userId, email: email, subscription_status: 'expired' } as any);
+            console.error("Auth Logic Error:", err);
             setViewMode('locked'); 
         } finally {
             clearTimeout(safetyTimer);
@@ -246,76 +181,48 @@ export const useProjectManager = () => {
         }
     };
 
-    // Manual Refresh Action (Forces a re-check)
     const refreshUser = async () => {
         const { data: { session } } = await supabase.auth.getSession();
         if (session) {
-            isCheckingRef.current = false; // Reset lock
-            await checkSubscription(session.user.id, session.user.email || '', false); // Not silent, show spinner
+            isCheckingRef.current = false; 
+            await checkSubscription(session.user.id, session.user.email || '', false);
         } else {
             setViewMode('landing');
         }
     };
 
-    // --- EFFECTS ---
-
     useEffect(() => {
         let mounted = true;
-
         const initAuth = async () => {
             const { data: { session } } = await supabase.auth.getSession();
             const localToken = localStorage.getItem('livesync_auth_token');
-
             if (!mounted) return;
-
             if (session) {
-                // Initial check
                 checkSubscription(session.user.id, session.user.email || '');
             } else if (localToken) {
                 setViewMode('app');
                 loadLocalProjects();
             } else {
-                // Only show landing if purely disconnected
                 const params = new URLSearchParams(window.location.search);
-                if (!params.has('code') && !window.location.hash) {
-                    setViewMode('landing');
-                } else {
-                    setViewMode('checking');
-                }
+                if (!params.has('code') && !window.location.hash) setViewMode('landing');
+                else setViewMode('checking');
             }
         };
-
         initAuth();
-
         const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
             if (!mounted) return;
-            
             if (event === 'SIGNED_IN' && session) {
                 localStorage.removeItem('livesync_auth_token'); 
                 checkSubscription(session.user.id, session.user.email || '');
             } else if (event === 'TOKEN_REFRESHED' && session) {
-                // CRITICAL FIX: Silent refresh on token update
-                // Do NOT change viewMode here, just update data in background
                 checkSubscription(session.user.id, session.user.email || '', true);
             } else if (event === 'SIGNED_OUT') {
                 setViewMode('landing');
                 setCurrentUser(null);
             }
         });
-
-        return () => {
-            mounted = false;
-            subscription.unsubscribe();
-        };
+        return () => { mounted = false; subscription.unsubscribe(); };
     }, []);
-
-    useEffect(() => {
-        if (!currentUser && !isLoggingOutRef.current) {
-            localStorage.setItem('livesync_projects', JSON.stringify(projects));
-        }
-    }, [projects, currentUser]);
-
-    // --- ACTIONS ---
 
     const loginWithPin = (pinUsed: string) => {
         localStorage.setItem('livesync_auth_token', pinUsed);
@@ -340,7 +247,7 @@ export const useProjectManager = () => {
         const { error } = await supabase.from('projects').upsert({
             id: project.id,
             user_id: userId,
-            team_id: project.team_id, 
+            team_id: project.team_id || null, 
             name: project.name,
             data: payloadData,
             updated_at: new Date().toISOString()
@@ -348,7 +255,8 @@ export const useProjectManager = () => {
         if (error) console.error("Cloud Auto-Save Error:", error);
     };
 
-    const createProject = async (name: string, client: string) => {
+    // Crear Proyecto: Soporta flag 'isTeamProject'
+    const createProject = async (name: string, client: string, isTeamProject: boolean) => {
         const newProject: Project = {
             id: crypto.randomUUID(),
             name,
@@ -356,7 +264,8 @@ export const useProjectManager = () => {
             createdAt: Date.now(),
             lastModified: Date.now(),
             data: DEFAULT_STATE,
-            team_id: currentUser?.team_id
+            // Solo asignar team_id si el usuario lo pidió Y pertenece a un equipo
+            team_id: (isTeamProject && currentUser?.team_id) ? currentUser.team_id : undefined
         };
 
         setProjects(prev => [newProject, ...prev]);
@@ -367,7 +276,7 @@ export const useProjectManager = () => {
             const { error } = await supabase.from('projects').insert({
                 id: newProject.id,
                 user_id: currentUser.id,
-                team_id: currentUser.team_id, 
+                team_id: newProject.team_id || null, 
                 name: newProject.name,
                 data: payloadData
             });
@@ -406,7 +315,7 @@ export const useProjectManager = () => {
             await supabase.from('projects').insert({
                 id: newId,
                 user_id: currentUser.id,
-                team_id: currentUser.team_id, 
+                team_id: newProject.team_id || null, 
                 name: newProject.name,
                 data: payloadData
             });
@@ -415,15 +324,9 @@ export const useProjectManager = () => {
 
     const updateProjectData = (updates: Partial<AppState>) => {
         if (!activeProjectId) return;
-        
         setProjects(prev => prev.map(p => {
             if (p.id === activeProjectId) {
-                const updatedProject = {
-                    ...p,
-                    lastModified: Date.now(),
-                    data: { ...p.data, ...updates }
-                };
-                
+                const updatedProject = { ...p, lastModified: Date.now(), data: { ...p.data, ...updates } };
                 if (currentUser) {
                     if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current);
                     saveTimeoutRef.current = setTimeout(() => {
@@ -439,27 +342,8 @@ export const useProjectManager = () => {
     const manualSync = async () => {
         if (!currentUser) return;
         setIsLoadingProjects(true);
-        try {
-            const pushPromises = projects.map(async (p) => {
-                const payloadData = { ...p.data, _meta_client: p.client };
-                const { error } = await supabase.from('projects').upsert({
-                    id: p.id,
-                    user_id: currentUser.id,
-                    team_id: p.team_id,
-                    name: p.name,
-                    data: payloadData,
-                    updated_at: new Date(p.lastModified).toISOString()
-                });
-                if (error) throw error;
-            });
-            await Promise.all(pushPromises);
-            await fetchCloudProjects(currentUser);
-        } catch (err) {
-            console.error("Manual Sync Failed:", err);
-            alert("Error al sincronizar con la nube.");
-        } finally {
-            setIsLoadingProjects(false);
-        }
+        await fetchCloudProjects(currentUser);
+        setIsLoadingProjects(false);
     };
 
     const joinTeam = async (code: string) => {
@@ -468,7 +352,6 @@ export const useProjectManager = () => {
             const { error } = await supabase.rpc('join_team_secure', { team_code: code });
             if (error) throw error;
             alert("Te has unido al equipo correctamente.");
-            // Force refresh to update UI immediately
             await checkSubscription(currentUser.id, currentUser.email, false);
         } catch (e: any) {
             console.error("Join Team Error", e);
@@ -476,25 +359,56 @@ export const useProjectManager = () => {
         }
     };
 
+    // NUEVO: Crear Equipo Corporativo (RPC)
     const createTeam = async () => {
-        // This is now handled by SQL during license redemption, 
-        // but if we add a button to convert existing users, we'd need an RPC.
-        // For now, prompt support.
-        alert("La creación de equipos se realiza automáticamente al activar una licencia Corporativa.");
+        if (!currentUser) return;
+        try {
+            const { data, error } = await supabase.rpc('create_corporate_team_action');
+            if (error) throw error;
+            if (data && data.success) {
+                alert(`Equipo creado con éxito. Código: ${data.team_code}`);
+                await checkSubscription(currentUser.id, currentUser.email, false);
+            } else {
+                alert(data?.message || "No se pudo crear el equipo.");
+            }
+        } catch (e: any) {
+            console.error("Create Team Error", e);
+            alert("Error: " + e.message);
+        }
     };
 
     const leaveTeam = async () => {
         if (!currentUser) return;
         if (!confirm("¿Seguro que deseas salir del equipo?")) return;
-        
         try {
-            await supabase.from('profiles').update({ team_id: null, role: 'member' }).eq('id', currentUser.id);
-            const updatedUser = { ...currentUser, team_id: null, role: 'member' } as UserProfile;
-            setCurrentUser(updatedUser);
-            setProjects([]); 
-            fetchCloudProjects(updatedUser); 
+            if (currentUser.role === 'owner') {
+                alert("El dueño no puede abandonar el equipo. Contacte a soporte para disolver el equipo.");
+                return;
+            }
+            await supabase.from('profiles').update({ team_id: null, role: 'member', subscription_status: 'expired' }).eq('id', currentUser.id);
+            alert("Has salido del equipo. Tu licencia ha expirado.");
+            refreshUser();
         } catch (e) {
             console.error("Leave error", e);
+        }
+    };
+
+    // NUEVO: Expulsar Miembro
+    const kickMember = async (memberId: string) => {
+        if (!currentUser || currentUser.role !== 'owner') return;
+        if (!confirm("¿Eliminar a este usuario del equipo? Perderá acceso inmediatamente.")) return;
+        
+        try {
+            const { data, error } = await supabase.rpc('remove_team_member', { target_user_id: memberId });
+            if (error) throw error;
+            if (data.success) {
+                // Actualizar lista local
+                setTeamMembers(prev => prev.filter(m => m.id !== memberId));
+            } else {
+                alert(data.message);
+            }
+        } catch (e: any) {
+            alert("Error al eliminar: " + e.message);
         }
     };
 
@@ -502,6 +416,7 @@ export const useProjectManager = () => {
         viewMode,
         setViewMode,
         currentUser,
+        teamMembers, // Exportado para UI
         projects,
         activeProject,
         activeProjectId,
@@ -522,6 +437,7 @@ export const useProjectManager = () => {
             joinTeam,
             createTeam,
             leaveTeam,
+            kickMember,
             refreshUser
         }
     };
