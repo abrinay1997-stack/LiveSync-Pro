@@ -1,4 +1,3 @@
-
 import React, { useState, useCallback, useEffect } from 'react';
 import { Activity, Plus, Trash2, Box, Settings, Ruler, ArrowLeft, Calculator, Waves, AudioWaveform, Zap, HelpCircle, LogOut, Speaker, ShieldCheck, CheckSquare, Network, Cuboid, FileDown, ClipboardCopy, CheckCircle2, PenTool, Home, Users, Menu, X, Sliders, Cpu, Cable, LayoutTemplate, Grid, ScanLine, Mic2, Lock, RefreshCw, Mail, Cloud, Database } from 'lucide-react';
 import { AppState, Tab, DelayTower, CalculationResult, MonitorConfig } from './types';
@@ -45,6 +44,10 @@ const App: React.FC = () => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [activeHelpTopic, setActiveHelpTopic] = useState<HelpTopicKey | null>(null);
+  
+  // State for License Redemption (Imported from Source 2)
+  const [licenseKey, setLicenseKey] = useState('');
+  const [isRedeeming, setIsRedeeming] = useState(false);
 
   // --- UI Helpers ---
 
@@ -86,6 +89,15 @@ const App: React.FC = () => {
     });
   };
 
+  // Handler for License Redemption (Imported from Source 2)
+  const handleRedeem = async () => {
+      if(!licenseKey) return;
+      setIsRedeeming(true);
+      await actions.redeemLicense(licenseKey);
+      setIsRedeeming(false);
+      setLicenseKey('');
+  };
+
   // State update wrappers
   const updateRoom = (updates: Partial<AppState['roomDimensions']>) => actions.updateProjectData({ roomDimensions: { ...state.roomDimensions!, ...updates } });
   const updateNetwork = (updates: Partial<AppState['networkConfig']>) => actions.updateProjectData({ networkConfig: { ...state.networkConfig!, ...updates } });
@@ -97,14 +109,14 @@ const App: React.FC = () => {
   // Specialized State Updaters
   const splayCount = state.splayAngles ? state.splayAngles.split(',').filter(s => s.trim() !== '').length : 0;
   const splayMismatch = state.splayAngles !== "" && splayCount !== state.paBoxCount;
-
+  
   const applySplayPreset = (type: 'J' | 'Arc' | 'Linear') => {
     let angles: number[] = [];
     const n = state.paBoxCount;
     if (type === 'Linear') {
       angles = Array(n).fill(0);
     } else if (type === 'Arc') {
-      angles = Array(n).fill(2.5); 
+      angles = Array(n).fill(2.5);
     } else if (type === 'J') {
        const third = Math.floor(n/3);
        for(let i=0; i<n; i++) {
@@ -157,23 +169,17 @@ const App: React.FC = () => {
   // --- CALCULATION ENGINE ---
   const calculate = useCallback(() => {
     if (!activeProject) return; 
-    
-    // The "Brain" is now decoupled from the UI layer.
-    // We simply ask the engine to process the current state.
     const calculatedResults = runSystemSimulation(activeProject.data);
-
     setResult(calculatedResults);
     setView('results');
     setShow3D(false); 
     window.scrollTo({ top: 0, behavior: 'smooth' });
-  }, [activeProject]); 
+  }, [activeProject]);
 
   const handleCopyReport = async () => {
     if (!result) return;
-    
     let text = `LIVESYNC PRO REPORT - ${activeProject?.name || 'Project'}\n`;
     text += `Temp: ${state.temperature}°C | Hum: ${state.humidity}% | Wind: ${state.windSpeed}m/s\n`;
-    
     text += `\n--- ACOUSTIC HEALTH ---\n`;
     text += `STI: ${result.acousticAnalysis.sti.toFixed(2)}\n`;
     text += `WST Compliant: ${result.acousticAnalysis.wstAnalysis.isWSTCompliant ? 'YES' : 'NO'}\n`;
@@ -183,7 +189,6 @@ const App: React.FC = () => {
     result.towers.forEach(t => {
        text += `${t.id}: ${t.delayTime.toFixed(2)}ms | ${t.gainTrim.toFixed(1)}dB\n`;
     });
-    
     text += "\n--- LOGISTICS ---\n";
     text += `Total Weight: ${result.logistics.totalWeight}kg\n`;
     text += `Power: ${result.logistics.powerRequirements}\n`;
@@ -263,12 +268,33 @@ const App: React.FC = () => {
                       <div className="bg-black/30 w-full p-4 rounded-xl border border-white/5 mb-6 text-left">
                           <p className="text-[10px] text-slate-500 uppercase font-bold mb-1">ID DE USUARIO (PARA SOPORTE)</p>
                           <div className="flex items-center justify-between gap-2">
-                              <code className="text-xs text-cyan-400 font-mono truncate">{currentUser?.id || 'ID no disponible'}</code>
+                               <code className="text-xs text-cyan-400 font-mono truncate">{currentUser?.id || 'ID no disponible'}</code>
                               <button onClick={() => navigator.clipboard.writeText(currentUser?.id || '')} className="text-slate-500 hover:text-white"><ClipboardCopy size={14}/></button>
                           </div>
                       </div>
+                      
+                      {/* REDEEM LICENSE SECTION (Merged from Source 2) */}
+                      <div className="bg-slate-800/50 p-4 rounded-xl border border-white/10 w-full mb-4 text-left">
+                          <p className="text-[10px] text-emerald-400 uppercase font-bold mb-2 flex items-center gap-1"><Zap size={12}/> Tengo una Licencia</p>
+                          <div className="flex gap-2">
+                              <input 
+                                type="text" 
+                                value={licenseKey}
+                                onChange={(e) => setLicenseKey(e.target.value)}
+                                placeholder="XXXX-YYYY-ZZZZ" 
+                                className="bg-black/40 border border-white/10 rounded-lg px-3 py-2 text-xs text-white w-full outline-none focus:border-emerald-500 font-mono uppercase"
+                              />
+                              <button 
+                                onClick={handleRedeem}
+                                disabled={isRedeeming}
+                                className="bg-emerald-500 hover:bg-emerald-400 text-black px-3 py-2 rounded-lg font-bold text-xs transition-colors disabled:opacity-50 min-w-[70px]"
+                              >
+                                  {isRedeeming ? '...' : 'Canjear'}
+                              </button>
+                          </div>
+                      </div>
 
-                      {/* NEW: JOIN TEAM OPTION */}
+                      {/* JOIN TEAM OPTION */}
                       <div className="bg-slate-800/50 p-4 rounded-xl border border-white/10 w-full mb-6 text-left">
                           <p className="text-[10px] text-cyan-400 uppercase font-bold mb-2 flex items-center gap-1"><Users size={12}/> Tengo un Código de Equipo</p>
                           <div className="flex gap-2">
@@ -277,15 +303,15 @@ const App: React.FC = () => {
                                 placeholder="Ingresar Código" 
                                 className="bg-black/40 border border-white/10 rounded-lg px-3 py-2 text-xs text-white w-full outline-none focus:border-cyan-500"
                                 onKeyDown={(e) => {
-                                    if(e.key === 'Enter') actions.joinTeam((e.target as HTMLInputElement).value);
+                                  if(e.key === 'Enter') actions.joinTeam((e.target as HTMLInputElement).value);
                                 }}
                               />
                               <button 
                                 onClick={(e) => {
-                                    const input = e.currentTarget.previousElementSibling as HTMLInputElement;
-                                    actions.joinTeam(input.value);
+                                  const input = e.currentTarget.previousElementSibling as HTMLInputElement;
+                                  actions.joinTeam(input.value);
                                 }}
-                                className="bg-cyan-500 hover:bg-cyan-400 text-black px-3 py-2 rounded-lg font-bold text-xs transition-colors"
+                                className="bg-cyan-500 hover:bg-cyan-400 text-black px-3 py-2 rounded-lg font-bold text-xs transition-colors min-w-[70px]"
                               >
                                   Unirse
                               </button>
@@ -316,7 +342,7 @@ const App: React.FC = () => {
                           DEBUG: Status: {currentUser?.subscription_status} | Role: {currentUser?.role} | Team: {currentUser?.team_id || 'null'}
                           {hasError && (
                               <div className="text-red-900 mt-1 font-bold">
-                                  Err: {hasError}
+                                 Err: {hasError}
                               </div>
                           )}
                       </div>
@@ -358,7 +384,7 @@ const App: React.FC = () => {
                         <Grid size={18} />
                     </button>
                     <div>
-                        <h1 className="text-lg md:text-xl font-bold text-white tracking-tight leading-none flex items-center gap-2">
+                       <h1 className="text-lg md:text-xl font-bold text-white tracking-tight leading-none flex items-center gap-2">
                             {activeProject?.name}
                         </h1>
                         <div className="flex items-center gap-2 mt-1">
@@ -380,7 +406,7 @@ const App: React.FC = () => {
                  <button onClick={resetConfig} className="p-2 md:p-2.5 rounded-xl text-slate-400 hover:text-white hover:bg-white/10 transition-all border border-transparent" title="Reiniciar Configuración"><Trash2 size={18} /></button>
              )}
              {activeProjectId && view === 'results' && (
-               <button onClick={() => setView('input')} className="bg-white/5 hover:bg-white/10 text-slate-300 hover:text-white border border-white/10 hover:border-white/20 px-3 py-2 md:px-5 md:py-2.5 rounded-xl transition-all text-[10px] md:text-xs font-bold uppercase tracking-wider flex items-center gap-2 backdrop-blur-md"><ArrowLeft size={14} /> <span className="hidden md:inline">Configure</span></button>
+                 <button onClick={() => setView('input')} className="bg-white/5 hover:bg-white/10 text-slate-300 hover:text-white border border-white/10 hover:border-white/20 px-3 py-2 md:px-5 md:py-2.5 rounded-xl transition-all text-[10px] md:text-xs font-bold uppercase tracking-wider flex items-center gap-2 backdrop-blur-md"><ArrowLeft size={14} /> <span className="hidden md:inline">Configure</span></button>
              )}
              
              <button onClick={handleLogout} className="hidden md:flex p-2 md:p-2.5 rounded-xl text-slate-400 hover:text-red-400 hover:bg-red-500/10 transition-all border border-transparent hover:border-red-500/20" title="Cerrar Sesión"><LogOut size={18} /></button>
@@ -431,7 +457,7 @@ const App: React.FC = () => {
                    <div className="text-center mb-12 md:mb-16">
                      <h2 className="text-3xl md:text-5xl font-bold text-white mb-4 md:mb-6 drop-shadow-2xl tracking-tight">Configuración del Sistema</h2>
                      <p className="text-slate-400 max-w-lg mx-auto text-sm md:text-lg font-light leading-relaxed">
-                       Proyecto: <span className="text-white font-bold">{activeProject.name}</span>. Define los parámetros acústicos y mecánicos.
+                        Proyecto: <span className="text-white font-bold">{activeProject.name}</span>. Define los parámetros acústicos y mecánicos.
                      </p>
                    </div>
                    
@@ -484,9 +510,9 @@ const App: React.FC = () => {
                             </StyledSelect>
                           </InputGroup>
                           <InputGroup label="Modelo Main (Top)" icon={<Box size={14}/>}>
-                            <StyledSelect value={state.paModel} onChange={(e) => actions.updateProjectData({ paModel: e.target.value })}>
+                             <StyledSelect value={state.paModel} onChange={(e) => actions.updateProjectData({ paModel: e.target.value })}>
                              {Object.keys(SPEAKER_MODELS).map(brand => ( <optgroup label={brand} key={brand} className="bg-slate-900 text-slate-400 font-bold">{SPEAKER_MODELS[brand].filter(m => m.category === 'top').map(m => (<option key={m.name} value={`${brand} ${m.name}`} className="bg-slate-900 text-slate-200 font-normal">{m.name}</option>))}</optgroup>))}
-                           </StyledSelect>
+                            </StyledSelect>
                           </InputGroup>
                         </div>
                         <div className="grid grid-cols-1 md:grid-cols-3 gap-6 md:gap-8">
@@ -520,7 +546,7 @@ const App: React.FC = () => {
                             {/* Frontfills */}
                             <div className="flex flex-col md:flex-row gap-4 items-start md:items-end">
                                 <label className="flex items-center gap-3 cursor-pointer min-w-[150px]">
-                                    <div className={`w-5 h-5 rounded border flex items-center justify-center transition-all ${state.frontFill?.enabled ? 'bg-orange-500 border-orange-500' : 'bg-transparent border-slate-600'}`}>
+                                  <div className={`w-5 h-5 rounded border flex items-center justify-center transition-all ${state.frontFill?.enabled ? 'bg-orange-500 border-orange-500' : 'bg-transparent border-slate-600'}`}>
                                         {state.frontFill?.enabled && <CheckCircle2 size={14} className="text-black"/>}
                                     </div>
                                     <input type="checkbox" checked={state.frontFill?.enabled} onChange={e => updateFrontFill({ enabled: e.target.checked })} className="hidden" />
@@ -553,7 +579,6 @@ const App: React.FC = () => {
                          </div>
                        </div>
 
-                       {/* REPLACED: NEW SPLAY EDITOR */}
                        <InputGroup label="Ángulos de Separación (Splay)" error={splayMismatch ? `Cajas: ${state.paBoxCount} vs Ángulos: ${splayCount}` : undefined}>
                          <div className="flex justify-between items-center mb-2"><div className="flex items-center gap-2"><span className="hidden md:inline"></span></div><HelpTrigger topic="SYS_SPLAY" onOpen={openHelp} /></div>
                          <SplayEditor 
@@ -563,15 +588,13 @@ const App: React.FC = () => {
                          />
                          <div className="flex flex-wrap items-center gap-2 mt-2"><span className="text-[10px] text-slate-500 font-bold uppercase tracking-wider">Presets Rápidos:</span><button onClick={() => applySplayPreset('Linear')} className="text-[10px] bg-white/5 hover:bg-white/10 border border-white/10 px-2 py-1 rounded text-slate-400 hover:text-white transition-colors">0° (Tiro Largo)</button><button onClick={() => applySplayPreset('J')} className="text-[10px] bg-white/5 hover:bg-white/10 border border-white/10 px-2 py-1 rounded text-slate-400 hover:text-white transition-colors">J-Shape</button><button onClick={() => applySplayPreset('Arc')} className="text-[10px] bg-white/5 hover:bg-white/10 border border-white/10 px-2 py-1 rounded text-slate-400 hover:text-white transition-colors">Arco Constante</button></div>
                        </InputGroup>
-                     </div>
+                      </div>
                    </AccordionSection>
 
-                   {/* ... (Monitors, Control, Targets, Delays, Infra Sections remain identical) ... */}
-                   {/* I am omitting the unchanged sections for brevity, but in a real file write they would persist */}
                    <AccordionSection id="monitors" title="Monitores y Escenario (Stage World)" subTitle="Wedges, Sidefills e IEMs" icon={<Mic2 size={24} />} isOpen={openSections.includes('monitors')} onToggle={() => toggleSection('monitors')} onOpenHelp={() => openHelp('STAGE_MONITORS')}>
                        <div className="space-y-6">
                            <div className="flex flex-col md:flex-row gap-4 items-start md:items-end">
-                               <label className="flex items-center gap-3 cursor-pointer min-w-[150px]">
+                                <label className="flex items-center gap-3 cursor-pointer min-w-[150px]">
                                    <div className={`w-5 h-5 rounded border flex items-center justify-center transition-all ${state.monitorConfig.wedges.enabled ? 'bg-purple-500 border-purple-500' : 'bg-transparent border-slate-600'}`}>
                                        {state.monitorConfig.wedges.enabled && <CheckCircle2 size={14} className="text-black"/>}
                                    </div>
@@ -638,11 +661,11 @@ const App: React.FC = () => {
                    <AccordionSection id="targets" title="Objetivos de Calibración" subTitle="Metas de SPL y Distancias" icon={<Ruler size={24} />} isOpen={openSections.includes('targets')} onToggle={() => toggleSection('targets')} onOpenHelp={() => openHelp('SYS_TARGETS')}>
                      <div className="space-y-8">
                        <div className="bg-cyan-500/10 border border-cyan-500/20 p-4 rounded-xl">
-                          <div className="flex items-center gap-2 mb-3"><Zap size={14} className="text-cyan-400"/><span className="text-[10px] font-bold uppercase tracking-widest text-cyan-300">Asistente de Objetivos (Presets Rápidos)</span></div>
+                         <div className="flex items-center gap-2 mb-3"><Zap size={14} className="text-cyan-400"/><span className="text-[10px] font-bold uppercase tracking-widest text-cyan-300">Asistente de Objetivos (Presets Rápidos)</span></div>
                           <div className="grid grid-cols-3 gap-2"><button onClick={() => applyTargetPreset('corp')} className="bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-200 text-xs font-bold py-2 px-3 rounded-lg transition-all border border-transparent hover:border-cyan-500/40">Corporativo<span className="block text-[9px] font-normal text-cyan-400 mt-0.5">95dB @ 25m</span></button><button onClick={() => applyTargetPreset('concert')} className="bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-200 text-xs font-bold py-2 px-3 rounded-lg transition-all border border-transparent hover:border-cyan-500/40">Concierto<span className="block text-[9px] font-normal text-cyan-400 mt-0.5">102dB @ 35m</span></button><button onClick={() => applyTargetPreset('festival')} className="bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-200 text-xs font-bold py-2 px-3 rounded-lg transition-all border border-transparent hover:border-cyan-500/40">Festival<span className="block text-[9px] font-normal text-cyan-400 mt-0.5">105dB @ 50m</span></button></div>
                        </div>
                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 md:gap-8">
-                          <InputGroup label="Offset Físico Subs (m)" icon={<ArrowLeft size={14}/>}><StyledInput type="number" step="0.1" value={state.subDistance} onChange={e => actions.updateProjectData({subDistance: parseFloat(e.target.value)})} /><div className="text-[10px] text-slate-500 mt-1">Distancia física entre Mains y Subs (e.g., Subs delante del escenario).</div></InputGroup>
+                           <InputGroup label="Offset Físico Subs (m)" icon={<ArrowLeft size={14}/>}><StyledInput type="number" step="0.1" value={state.subDistance} onChange={e => actions.updateProjectData({subDistance: parseFloat(e.target.value)})} /><div className="text-[10px] text-slate-500 mt-1">Distancia física entre Mains y Subs (e.g., Subs delante del escenario).</div></InputGroup>
                           <div className="grid grid-cols-2 gap-4">
                               <InputGroup label="Frec. Crossover (Hz)"><StyledInput type="number" value={state.crossoverFreq} onChange={e => actions.updateProjectData({crossoverFreq: parseFloat(e.target.value)})} /></InputGroup>
                               <InputGroup label="Tipo Filtro DSP"><StyledSelect value={state.crossoverFilterType} onChange={e => actions.updateProjectData({crossoverFilterType: e.target.value as any})}><option value="LR24" className="bg-slate-900 text-slate-200">L-R 24dB/oct (Std)</option><option value="BW24" className="bg-slate-900 text-slate-200">Butterworth 24dB</option><option value="BW12" className="bg-slate-900 text-slate-200">Butterworth 12dB</option></StyledSelect></InputGroup>
@@ -660,7 +683,7 @@ const App: React.FC = () => {
                        <div className="flex justify-between items-center mb-6 border-b border-white/5 pb-4"><h4 className="text-xs font-bold uppercase text-slate-500 tracking-widest">Inventario de Torres {state.mainPASetup === 'stereo' ? '(L/R)' : ''}</h4><button onClick={addTower} className="text-[10px] font-bold bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-400 px-4 py-2 rounded-lg border border-cyan-500/20 transition-all flex items-center gap-2 hover:shadow-[0_0_15px_rgba(6,182,212,0.2)]"><Plus size={14} /> AÑADIR FILA</button></div>
                        {state.towers.length === 0 && (<div className="p-10 border-2 border-dashed border-white/5 rounded-2xl text-center text-slate-500 text-sm bg-black/20">No hay torres configuradas. Añade una para comenzar el cálculo.</div>)}
                        {state.towers.map((tower, index) => (
-                         <div key={index} className="bg-black/20 border border-white/5 rounded-2xl p-6 relative group hover:border-white/10 transition-all shadow-inner">
+                          <div key={index} className="bg-black/20 border border-white/5 rounded-2xl p-6 relative group hover:border-white/10 transition-all shadow-inner">
                             <button onClick={(e) => { e.stopPropagation(); removeTower(index); }} className="absolute top-4 right-4 text-slate-600 hover:text-red-400 transition-colors p-2 hover:bg-red-500/10 rounded-lg z-10"><Trash2 size={18} /></button>
                             <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-end">
                                <div className="md:col-span-2"><label className="text-[10px] text-slate-500 uppercase font-bold mb-2 block">Nombre</label><StyledInput value={tower.id} onChange={(e) => updateTower(index, { id: e.target.value })} className="!py-2.5 !text-xs" /></div>
@@ -678,7 +701,7 @@ const App: React.FC = () => {
                            <div className="bg-slate-900/50 rounded-2xl p-4 md:p-6 border border-yellow-500/20">
                                 <div className="flex items-center justify-between mb-6 border-b border-white/5 pb-3"><div className="flex items-center gap-3"><div className="p-2 bg-yellow-500/20 rounded-lg text-yellow-400"><Zap size={18}/></div><div><h4 className="text-sm font-bold uppercase text-white tracking-widest">Energía y Factor de Potencia</h4></div></div><HelpTrigger topic="INFRA_POWER" onOpen={openHelp} /></div>
                                 <div className="grid grid-cols-1 md:grid-cols-3 gap-6 md:gap-8">
-                                    <InputGroup label="Voltaje de Amplificación (V)"><StyledSelect value={state.powerVoltage} onChange={(e) => actions.updateProjectData({ powerVoltage: parseInt(e.target.value) })}><optgroup label="US / Japan" className="bg-slate-900 text-slate-400"><option value="110" className="bg-slate-900 text-slate-200">110V (Residencial)</option><option value="120" className="bg-slate-900 text-slate-200">120V (Std US)</option><option value="208" className="bg-slate-900 text-slate-200">208V (Pro Audio 3P)</option></optgroup><optgroup label="Europa / LatAm" className="bg-slate-900 text-slate-400"><option value="220" className="bg-slate-900 text-slate-200">220V</option><option value="230" className="bg-slate-900 text-slate-200">230V (Std EU)</option><option value="240" className="bg-slate-900 text-slate-200">240V (UK/AU)</option></optgroup></StyledSelect></InputGroup>
+                                   <InputGroup label="Voltaje de Amplificación (V)"><StyledSelect value={state.powerVoltage} onChange={(e) => actions.updateProjectData({ powerVoltage: parseInt(e.target.value) })}><optgroup label="US / Japan" className="bg-slate-900 text-slate-400"><option value="110" className="bg-slate-900 text-slate-200">110V (Residencial)</option><option value="120" className="bg-slate-900 text-slate-200">120V (Std US)</option><option value="208" className="bg-slate-900 text-slate-200">208V (Pro Audio 3P)</option></optgroup><optgroup label="Europa / LatAm" className="bg-slate-900 text-slate-400"><option value="220" className="bg-slate-900 text-slate-200">220V</option><option value="230" className="bg-slate-900 text-slate-200">230V (Std EU)</option><option value="240" className="bg-slate-900 text-slate-200">240V (UK/AU)</option></optgroup></StyledSelect></InputGroup>
                                     <InputGroup label="Fases"><StyledSelect value={state.powerPhase} onChange={(e) => actions.updateProjectData({ powerPhase: e.target.value as any })}><option value="single" className="bg-slate-900 text-slate-200">Monofásica (Single Phase)</option><option value="three" className="bg-slate-900 text-slate-200">Trifásica (3-Phase)</option></StyledSelect></InputGroup>
                                     <InputGroup label="Topología Amp (PFC)"><StyledSelect value={state.ampTopology} onChange={(e) => actions.updateProjectData({ ampTopology: e.target.value as any })}><option value="modern_pfc" className="bg-slate-900 text-slate-200">Modern Class D (PFC 0.95)</option><option value="legacy_ab" className="bg-slate-900 text-slate-200">Legacy Class AB (PFC 0.7)</option></StyledSelect></InputGroup>
                                 </div>
@@ -691,7 +714,7 @@ const App: React.FC = () => {
                             <div className="bg-slate-900/50 rounded-2xl p-4 md:p-6 border border-cyan-500/20">
                                 <div className="flex items-center justify-between mb-6 border-b border-white/5 pb-3"><div className="flex items-center gap-3"><div className="p-2 bg-cyan-500/20 rounded-lg text-cyan-400"><Network size={18}/></div><div><h4 className="text-sm font-bold uppercase text-white tracking-widest">Red Digital Audio</h4><p className="text-[10px] text-slate-500">Ancho de banda para Dante / AVB</p></div></div><HelpTrigger topic="INFRA_NETWORK" onOpen={openHelp} /></div>
                                 <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-                                    <InputGroup label="Protocolo"><StyledSelect value={state.networkConfig?.protocol} onChange={(e) => updateNetwork({protocol: e.target.value as any})}><option value="dante" className="bg-slate-900 text-slate-200">Dante</option><option value="avb" className="bg-slate-900 text-slate-200">AVB / Milan</option></StyledSelect></InputGroup>
+                                   <InputGroup label="Protocolo"><StyledSelect value={state.networkConfig?.protocol} onChange={(e) => updateNetwork({protocol: e.target.value as any})}><option value="dante" className="bg-slate-900 text-slate-200">Dante</option><option value="avb" className="bg-slate-900 text-slate-200">AVB / Milan</option></StyledSelect></InputGroup>
                                     <InputGroup label="Sample Rate"><StyledSelect value={state.networkConfig?.sampleRate} onChange={(e) => updateNetwork({sampleRate: parseInt(e.target.value) as any})}><option value="48000" className="bg-slate-900 text-slate-200">48 kHz</option><option value="96000" className="bg-slate-900 text-slate-200">96 kHz</option></StyledSelect></InputGroup>
                                     <InputGroup label="Bit Depth"><StyledSelect value={state.networkConfig?.bitDepth} onChange={(e) => updateNetwork({bitDepth: parseInt(e.target.value) as any})}><option value="24" className="bg-slate-900 text-slate-200">24-bit</option><option value="32" className="bg-slate-900 text-slate-200">32-bit Float</option></StyledSelect></InputGroup>
                                     <InputGroup label="Canales Totales"><StyledInput type="number" value={state.networkConfig?.channelCount} onChange={(e) => updateNetwork({channelCount: parseInt(e.target.value)})} /></InputGroup>
@@ -701,10 +724,10 @@ const App: React.FC = () => {
                                 <div className="flex items-center gap-3 mb-6 border-b border-white/5 pb-3"><div className="p-2 bg-red-500/20 rounded-lg text-red-400"><Activity size={18}/></div><div><h4 className="text-sm font-bold uppercase text-white tracking-widest">Rigging y Carga</h4><p className="text-[10px] text-slate-500">Límites estructurales del recinto</p></div></div>
                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6 md:gap-8"><InputGroup label="Capacidad Máx. por Punto (SWL)"><div className="relative"><StyledInput type="number" value={state.riggingCapPerPoint} onChange={(e) => actions.updateProjectData({ riggingCapPerPoint: parseFloat(e.target.value) })} /><span className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-500 text-xs font-bold">kg</span></div><div className="text-[10px] text-slate-500 mt-1">Dato provisto por el Venue/Rigger.</div></InputGroup><InputGroup label="Motores por Array (Main)"><div className="flex gap-4 mt-1">{[1, 2].map(num => (<button key={num} onClick={() => actions.updateProjectData({ riggingPointsPerArray: num as 1|2 })} className={`flex-1 py-3 rounded-xl border text-xs font-bold transition-all ${state.riggingPointsPerArray === num ? 'bg-cyan-500 text-white border-cyan-500' : 'bg-black/20 border-white/10 text-slate-500 hover:bg-white/5'}`}>{num} Motor{num > 1 ? 'es' : ''}</button>))}</div></InputGroup></div>
                            </div>
-                       </div>
+                      </div>
                    </AccordionSection>
 
-                   {/* REPLACED: NEW STICKY ACTION BAR */}
+                   {/* STICKY ACTION BAR */}
                    <div className="mt-12 md:mt-20 mb-8 md:mb-12 sticky bottom-4 z-40 px-2 md:px-0">
                      <div className="absolute inset-0 bg-slate-950/80 backdrop-blur-xl rounded-2xl -z-10 md:hidden border border-white/10"></div>
                      <button 
@@ -717,15 +740,15 @@ const App: React.FC = () => {
                      </button>
                    </div>
                  </div>
-               )}
+              )}
 
                {view === 'results' && (
                  <div className="animate-in slide-in-from-right duration-700 px-4 md:px-0">
                     <div className="flex flex-col md:flex-row items-center justify-between mb-6 bg-slate-950/40 px-4 md:px-6 py-4 rounded-2xl border border-white/10 backdrop-blur-xl shadow-2xl gap-4">
-                       <div className="flex items-center gap-4 w-full md:w-auto">
+                        <div className="flex items-center gap-4 w-full md:w-auto">
                          <div className="w-10 h-10 bg-gradient-to-br from-cyan-500 to-blue-600 rounded-lg flex items-center justify-center shadow-[0_0_20px_rgba(6,182,212,0.3)] shrink-0"><Activity className="text-white" size={18} /></div>
                          <div><h2 className="text-lg font-bold text-white leading-tight">Reporte Técnico</h2><p className="text-slate-400 text-[10px] font-medium tracking-wide uppercase">Análisis de alineación y logística</p></div>
-                       </div>
+                        </div>
                        <div className="flex gap-2 md:gap-3 w-full md:w-auto">
                           <button onClick={() => setShow3D(!show3D)} className={`flex-1 md:flex-none justify-center px-4 py-2 rounded-lg flex items-center gap-2 transition-all font-bold tracking-wide text-[10px] uppercase border ${show3D ? 'bg-cyan-500 text-black border-cyan-500' : 'bg-black/30 text-cyan-400 border-cyan-500/30 hover:border-cyan-500/50'}`}><Cuboid size={14} /> {show3D ? 'Ocultar 3D' : '3D'}</button>
                           <button onClick={handleCopyReport} className="flex-1 md:flex-none justify-center flex items-center gap-2 bg-cyan-500/10 hover:bg-cyan-500/20 border border-cyan-500/30 text-cyan-400 px-4 py-2 rounded-lg text-[10px] font-bold uppercase tracking-widest transition-all shadow-[0_0_15px_rgba(6,182,212,0.1)] hover:shadow-[0_0_25px_rgba(6,182,212,0.2)]">{copied ? <CheckCircle2 size={14} className="text-emerald-400"/> : <ClipboardCopy size={14}/>} {copied ? 'Copiado' : 'Copy'}</button>
@@ -733,7 +756,7 @@ const App: React.FC = () => {
                           <button onClick={handleDownloadDXF} className="flex-1 md:flex-none justify-center flex items-center gap-2 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 px-4 py-2 rounded-lg text-[10px] font-bold uppercase tracking-widest transition-all shadow-[0_0_15px_rgba(16,185,129,0.1)] hover:shadow-[0_0_25px_rgba(16,185,129,0.2)]"><PenTool size={14}/> CAD</button>
                        </div>
                     </div>
-                    {show3D && (<div className="mb-8 animate-in fade-in zoom-in duration-500"><div className="bg-slate-950/40 backdrop-blur-xl rounded-3xl border border-cyan-500/30 p-1 shadow-[0_0_40px_rgba(6,182,212,0.05)]"><Visualizer3D state={state} /></div><div className="text-center mt-2 text-[9px] md:text-[10px] text-slate-500 uppercase font-bold tracking-widest">Visualización Geométrica (Click + Arrastrar para rotar)</div></div>)}
+                     {show3D && (<div className="mb-8 animate-in fade-in zoom-in duration-500"><div className="bg-slate-950/40 backdrop-blur-xl rounded-3xl border border-cyan-500/30 p-1 shadow-[0_0_40px_rgba(6,182,212,0.05)]"><Visualizer3D state={state} /></div><div className="text-center mt-2 text-[9px] md:text-[10px] text-slate-500 uppercase font-bold tracking-widest">Visualización Geométrica (Click + Arrastrar para rotar)</div></div>)}
                    <ResultsVisualizer result={result} state={state} onOpenHelp={openHelp} />
                    <div className="mt-20 flex justify-center pb-12"><button onClick={() => setView('input')} className="group text-slate-400 hover:text-white flex items-center gap-3 px-10 py-4 rounded-full bg-slate-950/30 hover:bg-slate-900 border border-white/5 hover:border-white/20 transition-all font-bold tracking-wide text-sm backdrop-blur-sm"><ArrowLeft size={18} className="group-hover:-translate-x-1 transition-transform" /> VOLVER A CONFIGURACIÓN</button></div>
                  </div>
