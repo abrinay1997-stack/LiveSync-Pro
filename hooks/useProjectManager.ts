@@ -245,7 +245,7 @@ export const useProjectManager = () => {
         const payloadData = { ...project.data, _meta_client: project.client };
         
         try {
-            // Check if exists using a minimal query
+            // Check existence
             const { data: existing, error: checkError } = await supabase
                 .from('projects')
                 .select('id')
@@ -253,7 +253,7 @@ export const useProjectManager = () => {
                 .maybeSingle();
 
             if (existing) {
-                // UPDATE: CRITICAL - DO NOT SEND user_id
+                // UPDATE
                 const { error: updateError } = await supabase.from('projects').update({
                     name: project.name,
                     data: payloadData,
@@ -264,7 +264,7 @@ export const useProjectManager = () => {
                 if (updateError) throw updateError;
 
             } else {
-                // INSERT: Send user_id
+                // INSERT
                 const { error: insertError } = await supabase.from('projects').insert({
                     id: project.id,
                     user_id: userId,
@@ -355,7 +355,7 @@ export const useProjectManager = () => {
             name: `${project.name} (Copia)`,
             createdAt: Date.now(),
             lastModified: Date.now(),
-            user_id: currentUser?.id // I own the copy
+            user_id: currentUser?.id 
         };
         setProjects(prev => [newProject, ...prev]);
 
@@ -381,8 +381,7 @@ export const useProjectManager = () => {
         }));
     };
 
-    // REWRITTEN: Manual Sync using "Smart Sync" strategy
-    // Avoids "Permission Denied" by separating INSERTs from UPDATEs
+    // --- ENHANCED SYNC with AUTO-RECOVERY ---
     const manualSync = async () => {
         if (!currentUser) return;
         setIsLoadingProjects(true);
@@ -390,7 +389,7 @@ export const useProjectManager = () => {
         setSyncMessage('Sincronizando...');
         
         try {
-            // 1. Fetch ALL IDs from cloud to know what exists
+            // 1. Fetch cloud IDs to see what exists
             const { data: cloudRefs, error: fetchError } = await supabase
                 .from('projects')
                 .select('id');
@@ -400,13 +399,13 @@ export const useProjectManager = () => {
             const cloudIds = new Set(cloudRefs?.map(r => r.id));
             let successCount = 0;
             
-            // 2. Iterate local projects and Sync individually
+            // 2. Iterate local projects
             for (const p of projects) {
                 const payloadData = { ...p.data, _meta_client: p.client };
                 
                 try {
                     if (cloudIds.has(p.id)) {
-                        // UPDATE: Exclude user_id to satisfy RLS
+                        // Attempt Update
                         const { error: upError } = await supabase.from('projects').update({
                             name: p.name,
                             data: payloadData,
@@ -414,12 +413,31 @@ export const useProjectManager = () => {
                             updated_at: new Date(p.lastModified).toISOString()
                         }).eq('id', p.id);
                         
-                        if (upError) throw upError;
+                        // AUTO-RECOVERY: If update fails due to permissions (e.g., zombie project from old user),
+                        // clone it as a new project so user doesn't lose work.
+                        if (upError) {
+                            if (upError.code === '42501') {
+                                console.warn(`Access denied for project ${p.id}. Auto-recovering as new copy...`);
+                                const newId = crypto.randomUUID();
+                                await supabase.from('projects').insert({
+                                    id: newId,
+                                    user_id: currentUser.id,
+                                    name: `${p.name} (Recuperado)`,
+                                    data: payloadData,
+                                    updated_at: new Date().toISOString(),
+                                    team_id: p.team_id || null
+                                });
+                                // Update local ref to new ID
+                                setProjects(curr => curr.map(proj => proj.id === p.id ? { ...proj, id: newId, name: `${proj.name} (Recuperado)` } : proj));
+                            } else {
+                                throw upError;
+                            }
+                        }
                     } else {
-                        // INSERT: Must include user_id
+                        // Insert New
                         const { error: inError } = await supabase.from('projects').insert({
                             id: p.id,
-                            user_id: currentUser.id, // Creating new copy on cloud
+                            user_id: currentUser.id,
                             name: p.name,
                             data: payloadData,
                             team_id: p.team_id || null,
@@ -439,7 +457,6 @@ export const useProjectManager = () => {
             
             setSyncStatus('saved');
             setSyncMessage(`Sincronizado (${successCount})`);
-            
             setTimeout(() => { if (syncStatus === 'saved') setSyncMessage(''); }, 3000);
 
         } catch (e: any) {
