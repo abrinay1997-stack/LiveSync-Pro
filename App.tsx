@@ -223,7 +223,7 @@ const App: React.FC = () => {
           )}
       </main>
 
-      {/* UPDATED FOOTER WITH SYNC STATUS */}
+      {/* UPDATED FOOTER WITH SYNC STATUS & RETRY BUTTON */}
       {currentUser && (
           <footer className="fixed bottom-0 left-0 w-full bg-black/80 backdrop-blur-md border-t border-white/10 px-4 py-2 text-[9px] text-slate-500 flex justify-between items-center z-[100] font-mono">
               <div className="flex items-center gap-3">
@@ -243,9 +243,17 @@ const App: React.FC = () => {
                       </span>
                   )}
                   {syncStatus === 'error' && (
-                      <span className="flex items-center gap-1 text-red-400 border-l border-white/10 pl-3">
-                          <AlertTriangle size={10}/> {syncMessage || 'Error al guardar'}
-                      </span>
+                      <div className="flex items-center gap-2 border-l border-white/10 pl-3">
+                          <span className="flex items-center gap-1 text-red-400">
+                              <AlertTriangle size={10}/> {syncMessage || 'Error al guardar'}
+                          </span>
+                          <button 
+                            onClick={actions.manualSync}
+                            className="bg-red-500/20 hover:bg-red-500/40 text-red-300 px-2 py-0.5 rounded transition-colors uppercase font-bold"
+                          >
+                              Reintentar
+                          </button>
+                      </div>
                   )}
               </div>
               

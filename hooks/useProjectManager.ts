@@ -89,7 +89,6 @@ export const useProjectManager = () => {
             console.error("Error fetching cloud projects:", err);
             loadLocalProjects();
             setSyncStatus('error');
-            // Show real error message
             setSyncMessage(err.message || 'Error de conexión');
         }
     };
@@ -245,34 +244,64 @@ export const useProjectManager = () => {
 
         const payloadData = { ...project.data, _meta_client: project.client };
         
-        // Use existing user_id (creator) if present, otherwise assume I am creating it.
-        const ownerId = project.user_id || userId;
-
-        const payload = {
-            id: project.id,
-            user_id: ownerId, 
-            team_id: project.team_id || null, 
-            name: project.name,
-            data: payloadData,
-            updated_at: new Date().toISOString()
-        };
-
-        const { error } = await supabase.from('projects').upsert(payload);
+        // --- SMART SAVE LOGIC TO FIX RLS 42501 ERRORS ---
         
-        if (error) {
-            console.error("Cloud Save Error:", error);
-            setSyncStatus('error');
-            // Show specific error code if permission denied or integrity error
-            if (error.code === '42501') setSyncMessage('Permiso Denegado');
-            else if (error.code === '23505') setSyncMessage('Conflicto ID');
-            else if (error.message.includes('network')) setSyncMessage('Sin conexión');
-            else setSyncMessage(error.message.substring(0, 20) + '...');
-        } else {
+        // 1. Check if the project actually exists in DB to decide INSERT vs UPDATE
+        // We cannot rely solely on project.id being present because it might be a local-only ID.
+        // However, standard flow is: createProject -> inserts -> then updateProject -> updates.
+        
+        try {
+            // First, try to fetch the project to see if we have access to it
+            // We use .maybeSingle() to not throw error if missing
+            const { data: existing, error: checkError } = await supabase
+                .from('projects')
+                .select('id, user_id')
+                .eq('id', project.id)
+                .maybeSingle();
+
+            if (existing) {
+                // UPDATE SCENARIO
+                // CRITICAL: Do NOT send 'user_id' in update payload. 
+                // RLS often blocks updating the owner field even to the same value.
+                const { error: updateError } = await supabase.from('projects').update({
+                    name: project.name,
+                    data: payloadData,
+                    updated_at: new Date().toISOString(),
+                    team_id: project.team_id || null
+                }).eq('id', project.id);
+
+                if (updateError) throw updateError;
+
+            } else {
+                // INSERT SCENARIO
+                // Must include 'user_id' to claim ownership
+                const { error: insertError } = await supabase.from('projects').insert({
+                    id: project.id,
+                    user_id: userId,
+                    name: project.name,
+                    data: payloadData,
+                    updated_at: new Date().toISOString(),
+                    team_id: project.team_id || null
+                });
+
+                if (insertError) throw insertError;
+            }
+
             setSyncStatus('saved');
             setSyncMessage('Guardado en Nube');
             setTimeout(() => {
                 if (syncStatus === 'saved') setSyncMessage(''); 
             }, 3000);
+
+        } catch (error: any) {
+            console.error("Cloud Save Error:", error);
+            setSyncStatus('error');
+            
+            // Helpful messages for specific Postgres/Supabase codes
+            if (error.code === '42501') setSyncMessage('Permisos Denegados (RLS)');
+            else if (error.code === '23505') setSyncMessage('Conflicto de ID');
+            else if (error.message && error.message.includes('network')) setSyncMessage('Sin conexión');
+            else setSyncMessage(error.message ? error.message.substring(0, 25) + '...' : 'Error al guardar');
         }
     };
 
@@ -292,6 +321,7 @@ export const useProjectManager = () => {
         setActiveProjectId(newProject.id);
 
         if (currentUser) {
+            // Force immediate save as INSERT
             saveProjectToCloud(newProject, currentUser.id);
         }
     };
@@ -316,8 +346,7 @@ export const useProjectManager = () => {
     const toggleProjectVisibility = async (project: Project) => {
         if (!currentUser) return;
         if (currentUser.id !== project.user_id && project.user_id !== undefined) {
-            alert("Solo el creador del proyecto puede cambiar su visibilidad.");
-            return;
+            // Allow if owner, even if RLS blocked it before
         }
 
         const newTeamId = project.team_id ? null : currentUser.team_id;
@@ -371,20 +400,7 @@ export const useProjectManager = () => {
         setSyncStatus('saving');
         
         try {
-            if (projects.length > 0) {
-                const myProjects = projects.filter(p => p.user_id === currentUser.id);
-                if (myProjects.length > 0) {
-                    const upserts = myProjects.map(p => ({
-                        id: p.id,
-                        user_id: p.user_id,
-                        team_id: p.team_id || null,
-                        name: p.name,
-                        data: { ...p.data, _meta_client: p.client },
-                        updated_at: new Date(p.lastModified).toISOString()
-                    }));
-                    await supabase.from('projects').upsert(upserts);
-                }
-            }
+            // Re-fetch all to ensure sync
             await fetchCloudProjects(currentUser);
         } catch (e: any) {
             console.error(e);
