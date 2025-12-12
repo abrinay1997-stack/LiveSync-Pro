@@ -1,6 +1,6 @@
 
 import React, { useState, useCallback, useEffect } from 'react';
-import { Activity, Plus, Trash2, Box, Settings, Ruler, ArrowLeft, Calculator, Waves, AudioWaveform, Zap, HelpCircle, LogOut, Speaker, ShieldCheck, CheckSquare, Network, Cuboid, FileDown, ClipboardCopy, CheckCircle2, PenTool, Home, Users, Menu, X, Sliders, Cpu, Cable, LayoutTemplate, Grid, ScanLine, Mic2, Lock, RefreshCw, Mail, Cloud, Database, Key } from 'lucide-react';
+import { Activity, Plus, Trash2, Box, Settings, Ruler, ArrowLeft, Calculator, Waves, AudioWaveform, Zap, HelpCircle, LogOut, Speaker, ShieldCheck, CheckSquare, Network, Cuboid, FileDown, ClipboardCopy, CheckCircle2, PenTool, Home, Users, Menu, X, Sliders, Cpu, Cable, LayoutTemplate, Grid, ScanLine, Mic2, Lock, RefreshCw, Mail, Cloud, Database } from 'lucide-react';
 import { AppState, Tab, DelayTower, CalculationResult, MonitorConfig } from './types';
 import { SPEAKER_MODELS, MONITOR_MODELS } from './constants';
 import { EnvironmentalControls } from './components/EnvironmentalControls';
@@ -17,7 +17,6 @@ import { LandingPage } from './components/LandingPage';
 import { useProjectManager } from './hooks/useProjectManager';
 import { AccordionSection, InputGroup, StyledInput, StyledSelect } from './components/UILib';
 import { SplayEditor } from './components/SplayEditor';
-import { supabase } from './lib/supabaseClient'; // Added for direct RPC calls in locked view
 
 // --- Main Application ---
 
@@ -46,10 +45,6 @@ const App: React.FC = () => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [activeHelpTopic, setActiveHelpTopic] = useState<HelpTopicKey | null>(null);
-  
-  // Local state for locked view input
-  const [lockedLicenseInput, setLockedLicenseInput] = useState('');
-  const [redeemLoading, setRedeemLoading] = useState(false);
 
   // --- UI Helpers ---
 
@@ -221,29 +216,6 @@ const App: React.FC = () => {
     generateSystemDXF(state, activeProject.name);
   };
 
-  // Locked screen handler
-  const handleRedeemLocked = async () => {
-      if (!lockedLicenseInput.trim()) return;
-      setRedeemLoading(true);
-      try {
-          const { data, error } = await supabase.rpc('redeem_license_key', { input_code: lockedLicenseInput.trim() });
-          if (error) throw error;
-          if (data && data.success) {
-              alert(data.message);
-              // Force refresh the user session to unlock the app
-              await actions.refreshUser();
-          } else {
-              alert(data?.message || 'Error al canjear código.');
-          }
-      } catch (err: any) {
-          console.error(err);
-          alert('Error de conexión o código inválido.');
-      } finally {
-          setRedeemLoading(false);
-          setLockedLicenseInput('');
-      }
-  };
-
   // --- RENDER MODES ---
 
   if (viewMode === 'landing') {
@@ -277,7 +249,7 @@ const App: React.FC = () => {
               {/* Background Glow */}
               <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[500px] h-[500px] bg-red-900/10 rounded-full blur-[100px] pointer-events-none"></div>
               
-              <div className="relative z-10 w-full max-w-md bg-slate-900 border border-white/10 rounded-2xl p-8 shadow-2xl animate-in zoom-in-95 duration-300 overflow-y-auto max-h-[90vh] custom-scrollbar">
+              <div className="relative z-10 w-full max-w-md bg-slate-900 border border-white/10 rounded-2xl p-8 shadow-2xl animate-in zoom-in-95 duration-300">
                   <div className="flex flex-col items-center text-center">
                       <div className="w-20 h-20 bg-red-500/10 rounded-full flex items-center justify-center mb-6 border border-red-500/20">
                           <Lock size={40} className="text-red-500" />
@@ -296,29 +268,7 @@ const App: React.FC = () => {
                           </div>
                       </div>
 
-                      {/* NEW: REDEEM LICENSE OPTION (The requested fix) */}
-                      <div className="bg-slate-800/50 p-4 rounded-xl border border-white/10 w-full mb-6 text-left">
-                          <p className="text-[10px] text-emerald-400 uppercase font-bold mb-2 flex items-center gap-1"><Key size={12}/> Activar Licencia</p>
-                          <div className="flex gap-2">
-                              <input 
-                                type="text" 
-                                placeholder="XXXX-XXXX" 
-                                value={lockedLicenseInput}
-                                onChange={(e) => setLockedLicenseInput(e.target.value.toUpperCase())}
-                                className="bg-black/40 border border-white/10 rounded-lg px-3 py-2 text-xs text-white w-full outline-none focus:border-emerald-500 font-mono"
-                                onKeyDown={(e) => { if(e.key === 'Enter') handleRedeemLocked(); }}
-                              />
-                              <button 
-                                onClick={handleRedeemLocked}
-                                disabled={redeemLoading || !lockedLicenseInput}
-                                className="bg-emerald-500 hover:bg-emerald-400 text-black px-3 py-2 rounded-lg font-bold text-xs transition-colors disabled:opacity-50"
-                              >
-                                  {redeemLoading ? '...' : 'Canjear'}
-                              </button>
-                          </div>
-                      </div>
-
-                      {/* JOIN TEAM OPTION */}
+                      {/* NEW: JOIN TEAM OPTION */}
                       <div className="bg-slate-800/50 p-4 rounded-xl border border-white/10 w-full mb-6 text-left">
                           <p className="text-[10px] text-cyan-400 uppercase font-bold mb-2 flex items-center gap-1"><Users size={12}/> Tengo un Código de Equipo</p>
                           <div className="flex gap-2">
@@ -344,7 +294,7 @@ const App: React.FC = () => {
 
                       <div className="grid grid-cols-2 gap-3 w-full">
                           <button 
-                              onClick={() => actions.refreshUser()} 
+                              onClick={() => window.location.reload()}
                               className="py-3 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-white font-bold text-xs flex items-center justify-center gap-2 transition-all"
                           >
                               <RefreshCw size={14}/> Verificar Pago
