@@ -22,7 +22,7 @@ export const AccessGate: React.FC<AccessGateProps> = ({ onLogin, onBack, onJoinT
 
   const handleLogin = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    const inputPin = pin.trim().toLowerCase();
+    const inputPin = pin.trim().toUpperCase(); // Keys often uppercase in SQL
     
     if (!inputPin) return;
 
@@ -31,9 +31,9 @@ export const AccessGate: React.FC<AccessGateProps> = ({ onLogin, onBack, onJoinT
 
     try {
         // CALL SUPABASE RPC (Secure Server-Side Validation)
-        // This checks the 'license_keys' table you created in the DB
+        // MATCHED TO SQL PARAMETER: p_license_code
         const { data, error } = await supabase.rpc('redeem_license_key', { 
-            input_code: inputPin 
+            p_license_code: inputPin 
         });
 
         if (error) throw error;
@@ -50,9 +50,8 @@ export const AccessGate: React.FC<AccessGateProps> = ({ onLogin, onBack, onJoinT
 
     } catch (err: any) {
         console.error('License Check Error:', err);
-        // FALLBACK: If RPC fails or doesn't exist yet, check hardcoded for backward compatibility
-        // (Optional: remove this block once DB is 100% live)
-        if (inputPin === 'avalon') {
+        // FALLBACK for legacy codes (remove in production if strict)
+        if (inputPin.toLowerCase() === 'avalon') {
              onLogin(inputPin);
              return;
         }

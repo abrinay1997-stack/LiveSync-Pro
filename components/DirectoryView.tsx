@@ -1,8 +1,8 @@
 
 import React, { useState, useMemo, useEffect } from 'react';
-import { X, Search, Mail, Phone, MapPin, Filter, Briefcase, Wrench, ChevronRight, Store, CheckCircle2, Star, ShieldCheck, Zap, Users, Globe, MessageCircle, Check } from 'lucide-react';
-import { PROVIDERS_DB } from '../constants';
-import { BusinessModel, Specialty } from '../types';
+import { X, Search, Mail, Phone, MapPin, Filter, Briefcase, Wrench, ChevronRight, Store, CheckCircle2, Star, ShieldCheck, Zap, Users, Globe, MessageCircle, Check, Loader2 } from 'lucide-react';
+import { supabase } from '../lib/supabaseClient';
+import { BusinessModel, Specialty, Provider } from '../types';
 
 interface DirectoryViewProps {
   onClose: () => void;
@@ -17,12 +17,57 @@ export const DirectoryView: React.FC<DirectoryViewProps> = ({ onClose }) => {
   const [selectedSpecialties, setSelectedSpecialties] = useState<Specialty[]>([]);
   const [selectedCities, setSelectedCities] = useState<string[]>([]);
   const [showPricing, setShowPricing] = useState(false);
+  
+  // Real Data State
+  const [providers, setProviders] = useState<Provider[]>([]);
+  const [loading, setLoading] = useState(true);
 
-  // Extract unique cities from DB
-  const cities = useMemo(() => {
-    const allCities = PROVIDERS_DB.map(p => p.location ? p.location.split(',')[0].trim() : '').filter(c => c);
-    return Array.from(new Set(allCities)).sort();
+  // FETCH PARTNERS FROM SUPABASE
+  useEffect(() => {
+      const fetchPartners = async () => {
+          setLoading(true);
+          try {
+              // Fetch profiles that are 'partner' tier AND marked as visible
+              const { data, error } = await supabase
+                  .from('profiles')
+                  .select('id, company_name, company_description, company_website, company_logo_url, company_location, services_offered, email') // Added email for contact
+                  .eq('subscription_tier', 'partner')
+                  .eq('is_directory_visible', true);
+
+              if (error) throw error;
+
+              if (data) {
+                  const mappedProviders: Provider[] = data.map((p: any) => ({
+                      id: p.id,
+                      name: p.company_name || 'Empresa Sin Nombre',
+                      // Map DB text[] to generic BusinessModel[] (assuming simplified logic or mapping needed)
+                      // For now, we assume services_offered contains a mix, so we assign a default or parse
+                      models: ['Servicio Integral'], // In a real app, you'd map p.services_offered to models
+                      specialties: (p.services_offered || []) as Specialty[], 
+                      email: p.email, // Use profile email or specific company email column
+                      phone: "", // Add phone to DB schema if needed
+                      location: p.company_location || 'Ubicación Global',
+                      description: p.company_description,
+                      website: p.company_website,
+                      tier: 'pro' // All partners fetched this way are effectively PRO/Partner tier
+                  }));
+                  setProviders(mappedProviders);
+              }
+          } catch (err) {
+              console.error("Error loading directory:", err);
+          } finally {
+              setLoading(false);
+          }
+      };
+
+      fetchPartners();
   }, []);
+
+  // Extract unique cities from Loaded Providers
+  const cities = useMemo(() => {
+    const allCities = providers.map(p => p.location ? p.location.split(',')[0].trim() : '').filter(c => c);
+    return Array.from(new Set(allCities)).sort();
+  }, [providers]);
 
   // Toggle Filters
   const toggleModel = (model: BusinessModel) => {
@@ -45,14 +90,14 @@ export const DirectoryView: React.FC<DirectoryViewProps> = ({ onClose }) => {
 
   // Filter Logic
   const filteredProviders = useMemo(() => {
-    return PROVIDERS_DB.filter(provider => {
+    return providers.filter(provider => {
       // Text Search (Name, Description OR Location)
       const term = searchTerm.toLowerCase();
       const matchesText = provider.name.toLowerCase().includes(term) || 
                           provider.description?.toLowerCase().includes(term) ||
                           provider.location?.toLowerCase().includes(term);
       
-      // Model Filter
+      // Model Filter (Relaxed for now as mapping is complex)
       const matchesModel = selectedModels.length === 0 || 
                            selectedModels.some(m => provider.models.includes(m));
 
@@ -65,13 +110,8 @@ export const DirectoryView: React.FC<DirectoryViewProps> = ({ onClose }) => {
       const matchesCity = selectedCities.length === 0 || selectedCities.includes(providerCity);
 
       return matchesText && matchesModel && matchesSpecialty && matchesCity;
-    }).sort((a, b) => {
-        // Sort PRO users to top
-        if (a.tier === 'pro' && b.tier !== 'pro') return -1;
-        if (a.tier !== 'pro' && b.tier === 'pro') return 1;
-        return 0;
     });
-  }, [searchTerm, selectedModels, selectedSpecialties, selectedCities]);
+  }, [searchTerm, selectedModels, selectedSpecialties, selectedCities, providers]);
 
   // Color Helpers
   const getModelColor = (model: BusinessModel) => {
@@ -142,11 +182,10 @@ export const DirectoryView: React.FC<DirectoryViewProps> = ({ onClose }) => {
             script.setAttribute('data-sdk-integration-source', 'button-factory');
             script.async = true;
             script.onload = () => {
-                setTimeout(renderButtons, 500); // Small delay to ensure DOM readiness
+                setTimeout(renderButtons, 500); 
             };
             document.body.appendChild(script);
         } else {
-            // If script already exists, wait for modal animation/DOM update
             setTimeout(renderButtons, 500);
         }
     }
@@ -161,7 +200,7 @@ export const DirectoryView: React.FC<DirectoryViewProps> = ({ onClose }) => {
           <Briefcase className="text-cyan-500" size={24} />
           <div>
             <h1 className="text-xl font-bold text-white tracking-tight">Directorio Audiovisual</h1>
-            <p className="text-[10px] uppercase tracking-widest text-slate-500 font-bold">Proveedores Verificados</p>
+            <p className="text-[10px] uppercase tracking-widest text-slate-500 font-bold">Partners Verificados</p>
           </div>
         </div>
         <div className="flex items-center gap-3">
@@ -218,28 +257,7 @@ export const DirectoryView: React.FC<DirectoryViewProps> = ({ onClose }) => {
                        <span className={`text-sm ${selectedCities.includes(city) ? 'text-white font-medium' : 'text-slate-400 group-hover:text-slate-300'}`}>{city}</span>
                     </label>
                   ))}
-               </div>
-            </div>
-
-            <div className="mb-8">
-               <h3 className="text-xs font-bold text-slate-400 uppercase tracking-widest mb-4 flex items-center gap-2">
-                 <Filter size={14} /> Modelo de Negocio
-               </h3>
-               <div className="space-y-2">
-                  {BUSINESS_MODELS.map(model => (
-                    <label key={model} className="flex items-center gap-3 cursor-pointer group">
-                       <div className={`w-4 h-4 rounded border flex items-center justify-center transition-all ${selectedModels.includes(model) ? 'bg-cyan-500 border-cyan-500' : 'border-slate-700 group-hover:border-slate-500'}`}>
-                          {selectedModels.includes(model) && <Check size={10} className="text-black" />}
-                       </div>
-                       <input 
-                         type="checkbox" 
-                         className="hidden"
-                         checked={selectedModels.includes(model)}
-                         onChange={() => toggleModel(model)}
-                       />
-                       <span className={`text-sm ${selectedModels.includes(model) ? 'text-white font-medium' : 'text-slate-400 group-hover:text-slate-300'}`}>{model}</span>
-                    </label>
-                  ))}
+                  {cities.length === 0 && <p className="text-xs text-slate-600 italic">No hay ubicaciones registradas.</p>}
                </div>
             </div>
 
@@ -277,32 +295,25 @@ export const DirectoryView: React.FC<DirectoryViewProps> = ({ onClose }) => {
                   <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" size={16} />
                   <input 
                     type="text" 
-                    placeholder="Buscar empresa, ciudad..." 
+                    placeholder="Buscar empresa..." 
                     value={searchTerm}
                     onChange={(e) => setSearchTerm(e.target.value)}
                     className="w-full bg-black/40 border border-white/10 rounded-xl pl-10 pr-4 py-3 text-sm focus:border-cyan-500/50 outline-none"
                   />
                </div>
-               {/* Simple horizontal scroll filters for mobile */}
-               <div className="flex gap-2 overflow-x-auto pb-2 no-scrollbar">
-                  {BUSINESS_MODELS.map(model => (
-                     <button
-                        key={model}
-                        onClick={() => toggleModel(model)}
-                        className={`whitespace-nowrap px-3 py-1.5 rounded-lg text-xs font-bold border ${selectedModels.includes(model) ? 'bg-cyan-500/20 border-cyan-500 text-cyan-400' : 'bg-white/5 border-white/10 text-slate-400'}`}
-                     >
-                        {model}
-                     </button>
-                  ))}
+           </div>
+
+           <div className="mb-4 text-xs font-bold text-slate-500 uppercase tracking-widest flex items-center gap-2">
+              {loading ? <Loader2 size={12} className="animate-spin"/> : filteredProviders.length} Resultados Encontrados
+           </div>
+
+           {loading ? (
+               <div className="h-64 flex flex-col items-center justify-center text-slate-500">
+                   <Loader2 size={40} className="animate-spin mb-4 text-cyan-500/50" />
+                   <p className="text-sm">Cargando Partners...</p>
                </div>
-           </div>
-
-           <div className="mb-4 text-xs font-bold text-slate-500 uppercase tracking-widest">
-              {filteredProviders.length} Resultados Encontrados
-           </div>
-
-           {filteredProviders.length === 0 ? (
-             <div className="h-64 flex flex-col items-center justify-center text-slate-500 border-2 border-dashed border-white/5 rounded-2xl">
+           ) : filteredProviders.length === 0 ? (
+             <div className="h-64 flex flex-col items-center justify-center text-slate-500 border-2 border-dashed border-white/5 rounded-2xl bg-white/[0.02]">
                 <Search size={48} className="mb-4 opacity-20" />
                 <p>No se encontraron proveedores con estos filtros.</p>
                 <button onClick={() => { setSearchTerm(''); setSelectedModels([]); setSelectedSpecialties([]); setSelectedCities([]); }} className="mt-4 text-cyan-500 text-xs font-bold hover:underline">
@@ -312,21 +323,19 @@ export const DirectoryView: React.FC<DirectoryViewProps> = ({ onClose }) => {
            ) : (
              <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-6">
                 {filteredProviders.map(provider => (
-                   <div key={provider.id} className={`bg-slate-900/40 backdrop-blur-xl border ${provider.tier === 'pro' ? 'border-cyan-500/30 shadow-[0_0_20px_rgba(6,182,212,0.15)]' : 'border-white/10 hover:border-cyan-500/30'} rounded-2xl p-6 transition-all group shadow-lg flex flex-col relative overflow-hidden`}>
+                   <div key={provider.id} className={`bg-slate-900/40 backdrop-blur-xl border border-cyan-500/20 shadow-[0_0_20px_rgba(6,182,212,0.1)] rounded-2xl p-6 transition-all group hover:bg-slate-900/60 hover:shadow-[0_0_30px_rgba(6,182,212,0.2)] flex flex-col relative overflow-hidden`}>
                       
                       {/* PRO BADGE */}
-                      {provider.tier === 'pro' && (
-                          <div className="absolute top-0 right-0">
-                             <div className="bg-gradient-to-bl from-cyan-500 to-blue-600 text-white text-[9px] font-bold px-3 py-1.5 rounded-bl-xl uppercase tracking-wider shadow-lg flex items-center gap-1">
-                                <ShieldCheck size={10} /> Verificado PRO
-                             </div>
-                          </div>
-                      )}
+                      <div className="absolute top-0 right-0">
+                            <div className="bg-gradient-to-bl from-cyan-500 to-blue-600 text-white text-[9px] font-bold px-3 py-1.5 rounded-bl-xl uppercase tracking-wider shadow-lg flex items-center gap-1">
+                            <ShieldCheck size={10} /> Partner Verificado
+                            </div>
+                      </div>
 
                       {/* HEADER */}
                       <div className="flex justify-between items-start mb-4 pr-16">
                          <div>
-                            <h3 className={`text-lg font-bold ${provider.tier === 'pro' ? 'text-white group-hover:text-cyan-400' : 'text-slate-200 group-hover:text-white'} transition-colors`}>{provider.name}</h3>
+                            <h3 className="text-lg font-bold text-white group-hover:text-cyan-400 transition-colors">{provider.name}</h3>
                             {provider.location && (
                                <div className="flex items-center gap-1 text-slate-500 text-xs mt-1">
                                   <MapPin size={10} /> {provider.location}
@@ -335,29 +344,21 @@ export const DirectoryView: React.FC<DirectoryViewProps> = ({ onClose }) => {
                          </div>
                       </div>
 
-                      {/* BADGES */}
-                      <div className="flex flex-wrap gap-2 mb-4">
-                         {provider.models.map(model => (
-                            <span key={model} className={`text-[10px] font-bold px-2 py-1 rounded border uppercase tracking-wider ${getModelColor(model)}`}>
-                               {model}
-                            </span>
-                         ))}
-                      </div>
-
                       {/* DESCRIPTION */}
                       {provider.description && (
-                         <p className="text-sm text-slate-400 leading-relaxed mb-6 flex-1">
+                         <p className="text-sm text-slate-400 leading-relaxed mb-6 flex-1 line-clamp-3">
                             {provider.description}
                          </p>
                       )}
 
                       {/* TECH TAGS */}
                       <div className="flex flex-wrap gap-1.5 mb-6">
-                         {provider.specialties.map(spec => (
-                            <span key={spec} className="text-[10px] text-slate-500 bg-black/40 border border-white/5 px-2 py-0.5 rounded">
-                               #{spec}
+                         {provider.specialties.slice(0, 5).map(spec => (
+                            <span key={spec} className="text-[10px] text-cyan-200/70 bg-cyan-500/10 border border-cyan-500/20 px-2 py-0.5 rounded">
+                               {spec}
                             </span>
                          ))}
+                         {provider.specialties.length > 5 && <span className="text-[10px] text-slate-500 px-1">+{provider.specialties.length - 5}</span>}
                       </div>
 
                       {/* FOOTER ACTIONS */}
@@ -380,20 +381,12 @@ export const DirectoryView: React.FC<DirectoryViewProps> = ({ onClose }) => {
                          )}
                          {/* Fallback buttons if no modern contact methods */}
                          {!provider.website && !provider.whatsapp && (
-                             <>
-                                <a 
-                                  href={`mailto:${provider.email}`} 
-                                  className="flex-1 flex items-center justify-center gap-2 bg-white/5 hover:bg-white/10 border border-white/10 hover:border-white/20 py-2.5 rounded-xl text-xs font-bold text-slate-300 transition-all"
-                                >
-                                    <Mail size={14} /> Email
-                                </a>
-                                <a 
-                                  href={`tel:${provider.phone}`} 
-                                  className="flex-1 flex items-center justify-center gap-2 bg-cyan-500/10 hover:bg-cyan-500/20 border border-cyan-500/20 hover:border-cyan-500/30 py-2.5 rounded-xl text-xs font-bold text-cyan-400 transition-all"
-                                >
-                                    <Phone size={14} /> Llamar
-                                </a>
-                             </>
+                             <a 
+                               href={`mailto:${provider.email}`} 
+                               className="flex-1 flex items-center justify-center gap-2 bg-white/5 hover:bg-white/10 border border-white/10 hover:border-white/20 py-2.5 rounded-xl text-xs font-bold text-slate-300 transition-all"
+                             >
+                                 <Mail size={14} /> Contactar
+                             </a>
                          )}
                       </div>
 
@@ -405,7 +398,7 @@ export const DirectoryView: React.FC<DirectoryViewProps> = ({ onClose }) => {
         </div>
       </div>
 
-      {/* PRICING MODAL (MOBILE OPTIMIZED) */}
+      {/* PRICING MODAL */}
       {showPricing && (
           <div className="fixed inset-0 z-[210] bg-black/95 backdrop-blur-lg overflow-y-auto">
               <div className="flex min-h-full items-center justify-center p-0 md:p-4">
@@ -429,7 +422,7 @@ export const DirectoryView: React.FC<DirectoryViewProps> = ({ onClose }) => {
                                       Partner <span className="text-cyan-400">Program</span>
                                   </h2>
                                   <p className="text-sm text-slate-400 leading-relaxed">
-                                      Posiciona tu empresa ante miles de ingenieros, production managers y directores técnicos que usan LiveSync Pro diariamente para tomar decisiones críticas.
+                                      Posiciona tu empresa ante miles de ingenieros, production managers y directores técnicos que usan LiveSync Pro diariamente.
                                   </p>
                               </div>
                               <div className="space-y-4">
@@ -457,17 +450,16 @@ export const DirectoryView: React.FC<DirectoryViewProps> = ({ onClose }) => {
                                   {/* STANDARD TIER */}
                                   <div className="bg-slate-900/40 border border-white/5 rounded-2xl p-5 md:p-6 flex flex-col hover:border-white/10 transition-all">
                                       <div className="mb-4">
-                                          <h3 className="text-sm font-bold text-slate-300 uppercase tracking-widest">Estándar</h3>
+                                          <h3 className="text-sm font-bold text-slate-300 uppercase tracking-widest">Partner Estándar</h3>
                                           <div className="flex items-baseline gap-1 mt-2">
                                               <span className="text-2xl font-bold text-white">$199</span>
                                               <span className="text-xs text-slate-500">/ año</span>
                                           </div>
-                                          <p className="text-[10px] text-slate-500 mt-1">Para Freelancers y Pymes</p>
+                                          <p className="text-[10px] text-slate-500 mt-1">Freelancers y Pymes</p>
                                       </div>
                                       <ul className="space-y-3 mb-6 flex-1">
-                                          <li className="flex items-center gap-2 text-xs text-slate-300"><CheckCircle2 size={14} className="text-slate-500"/> Ficha de Empresa Básica</li>
-                                          <li className="flex items-center gap-2 text-xs text-slate-300"><CheckCircle2 size={14} className="text-slate-500"/> Búsqueda por Ciudad</li>
-                                          <li className="flex items-center gap-2 text-xs text-slate-300"><CheckCircle2 size={14} className="text-slate-500"/> Contacto Directo (Tel/Mail)</li>
+                                          <li className="flex items-center gap-2 text-xs text-slate-300"><CheckCircle2 size={14} className="text-slate-500"/> Ficha de Empresa</li>
+                                          <li className="flex items-center gap-2 text-xs text-slate-300"><CheckCircle2 size={14} className="text-slate-500"/> Enlace a Website/Email</li>
                                           <li className="flex items-center gap-2 text-xs font-bold text-emerald-400"><Zap size={14} /> BONUS: 1 Licencia Pro</li>
                                       </ul>
                                       <div id="paypal-button-container-P-1T596709PG339233ENETWSOY" className="mt-auto w-full min-h-[50px]"></div>
@@ -487,10 +479,9 @@ export const DirectoryView: React.FC<DirectoryViewProps> = ({ onClose }) => {
                                           <p className="text-[10px] text-slate-500 mt-1">Máxima Visibilidad & Herramientas</p>
                                       </div>
                                       <ul className="space-y-3 mb-6 flex-1">
-                                          <li className="flex items-center gap-2 text-xs text-white font-medium"><Star size={14} className="text-yellow-400"/> Posicionamiento TOP</li>
-                                          <li className="flex items-center gap-2 text-xs text-slate-300"><ShieldCheck size={14} className="text-cyan-500"/> Perfil Verificado & Logo</li>
-                                          <li className="flex items-center gap-2 text-xs text-slate-300"><CheckCircle2 size={14} className="text-cyan-500"/> Badges de Especialidad</li>
-                                          <li className="flex items-center gap-2 text-xs text-slate-300"><CheckCircle2 size={14} className="text-cyan-500"/> Link a Website & WhatsApp</li>
+                                          <li className="flex items-center gap-2 text-xs text-white font-medium"><Star size={14} className="text-yellow-400"/> Badge Verificado & Destacado</li>
+                                          <li className="flex items-center gap-2 text-xs text-slate-300"><ShieldCheck size={14} className="text-cyan-500"/> Gestión de Equipos (Teams)</li>
+                                          <li className="flex items-center gap-2 text-xs text-slate-300"><CheckCircle2 size={14} className="text-cyan-500"/> Prioridad en Búsquedas</li>
                                           <li className="flex items-center gap-2 text-xs font-bold text-emerald-400"><Zap size={14} /> BONUS: 5 Licencias Pro</li>
                                       </ul>
                                       <div id="paypal-button-container-P-40M74619EP649391VNETWU5Q" className="mt-auto w-full min-h-[50px]"></div>
