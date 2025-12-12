@@ -242,17 +242,19 @@ export const useProjectManager = () => {
         if (!userId) return;
         const payloadData = { ...project.data, _meta_client: project.client };
         
-        // Debug
-        // console.log("Saving project:", project.id, userId);
-
-        const { error } = await supabase.from('projects').upsert({
+        // IMPORTANT FIX: Ensure user_id is explicitly set for the INSERT policy to work
+        // RLS policy: CHECK (auth.uid() = user_id)
+        
+        const payload = {
             id: project.id,
-            user_id: userId,
+            user_id: userId, // Explicitly match authorized user
             team_id: project.team_id || null, 
             name: project.name,
             data: payloadData,
             updated_at: new Date().toISOString()
-        });
+        };
+
+        const { error } = await supabase.from('projects').upsert(payload);
         
         if (error) console.error("Cloud Auto-Save Error:", error.message);
     };
@@ -422,14 +424,14 @@ export const useProjectManager = () => {
 
     const leaveTeam = async () => {
         if (!currentUser) return;
-        if (!confirm("¿Seguro que deseas salir del equipo?")) return;
+        // Logic moved to ProjectHub modal, this function executes the final action
         try {
             if (currentUser.role === 'owner') {
                 alert("El dueño no puede abandonar el equipo. Contacte a soporte para disolver el equipo.");
                 return;
             }
             await supabase.from('profiles').update({ team_id: null, role: 'member', subscription_status: 'expired' }).eq('id', currentUser.id);
-            alert("Has salido del equipo. Tu licencia ha expirado.");
+            // Refresh to lock the app
             refreshUser();
         } catch (e) {
             console.error("Leave error", e);

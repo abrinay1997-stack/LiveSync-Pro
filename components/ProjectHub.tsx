@@ -1,7 +1,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { Project, AppState, UserProfile } from '../types';
-import { FolderOpen, Plus, Trash2, Calendar, MapPin, Speaker, Mic2, Search, Edit2, Copy, MoreVertical, Layout, Box, AlertTriangle, RefreshCw, Loader2, Users, Crown, LogOut, Lock, Star, ShieldCheck, UserMinus, Globe, Unlock } from 'lucide-react';
+import { FolderOpen, Plus, Trash2, Calendar, MapPin, Speaker, Mic2, Search, Edit2, Copy, MoreVertical, Layout, Box, AlertTriangle, RefreshCw, Loader2, Users, Crown, LogOut, Lock, Star, ShieldCheck, UserMinus, Globe, Unlock, AlertOctagon } from 'lucide-react';
 
 interface ProjectHubProps {
   projects: Project[];
@@ -48,6 +48,9 @@ export const ProjectHub: React.FC<ProjectHubProps> = ({
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [showUpgradeModal, setShowUpgradeModal] = useState(false);
   const [showTeamManagement, setShowTeamManagement] = useState(false);
+  
+  // New: Warning Modal for Leaving Team
+  const [showLeaveWarning, setShowLeaveWarning] = useState(false);
 
   // Filter projects
   const filteredProjects = projects.filter(p => 
@@ -105,6 +108,15 @@ export const ProjectHub: React.FC<ProjectHubProps> = ({
     }
   };
 
+  // Confirm Leave Team
+  const handleLeaveConfirm = () => {
+      if (onLeaveTeam) {
+          onLeaveTeam();
+          setShowLeaveWarning(false);
+          setShowTeamManagement(false);
+      }
+  };
+
   return (
     <div className="min-h-screen pt-24 pb-12 px-4 md:px-8 max-w-7xl mx-auto animate-in fade-in duration-500">
        
@@ -146,7 +158,11 @@ export const ProjectHub: React.FC<ProjectHubProps> = ({
                               )}
                               
                               {onLeaveTeam && currentUser.role !== 'owner' && (
-                                  <button onClick={onLeaveTeam} className="text-slate-500 hover:text-red-400 transition-colors ml-2 border-l border-white/10 pl-3" title="Salir del Equipo">
+                                  <button 
+                                    onClick={() => setShowLeaveWarning(true)} 
+                                    className="text-slate-500 hover:text-red-400 transition-colors ml-2 border-l border-white/10 pl-3" 
+                                    title="Salir del Equipo"
+                                  >
                                       <LogOut size={14}/>
                                   </button>
                               )}
@@ -226,8 +242,8 @@ export const ProjectHub: React.FC<ProjectHubProps> = ({
                                        <div className="text-[10px] text-slate-500 uppercase">{member.role}</div>
                                    </div>
                                </div>
-                               {/* SHOW KICK BUTTON IF NOT OWNER */}
-                               {member.role !== 'owner' && (
+                               {/* ALWAYS SHOW KICK BUTTON UNLESS IT'S THE OWNER THEMSELVES */}
+                               {member.id !== currentUser.id && (
                                    <button 
                                        onClick={() => onKickMember && onKickMember(member.id)}
                                        className="p-2 bg-red-500/10 hover:bg-red-500/20 text-red-400 hover:text-red-300 rounded-lg transition-all border border-red-500/20"
@@ -400,6 +416,42 @@ export const ProjectHub: React.FC<ProjectHubProps> = ({
                             Eliminar Definitivamente
                         </button>
                     </div>
+                 </div>
+             </div>
+          </div>
+       )}
+
+       {/* LEAVE TEAM WARNING MODAL (NEW) */}
+       {showLeaveWarning && (
+          <div className="fixed inset-0 z-[60] bg-black/90 backdrop-blur-md flex items-center justify-center p-4">
+             <div className="bg-[#0f172a] border border-red-500/40 rounded-3xl p-8 w-full max-w-md shadow-[0_0_50px_rgba(239,68,68,0.2)] relative animate-in zoom-in-95 duration-300">
+                 
+                 <div className="flex flex-col items-center text-center">
+                     <div className="w-16 h-16 bg-red-500/10 rounded-2xl flex items-center justify-center mb-6 border border-red-500/20 shadow-lg animate-pulse">
+                         <AlertOctagon size={32} className="text-red-500" />
+                     </div>
+                     
+                     <h2 className="text-2xl font-bold text-white mb-2 tracking-tight">¿Salir del Equipo?</h2>
+                     <p className="text-slate-300 text-sm mb-6 leading-relaxed">
+                         <strong className="text-red-400">ADVERTENCIA:</strong> Al salir del equipo, perderás inmediatamente el acceso a la licencia Corporativa.
+                         <br/><br/>
+                         Tu cuenta volverá al estado "Expirado" y tendrás que adquirir una licencia individual para usar la plataforma.
+                     </p>
+
+                     <div className="flex gap-3 w-full">
+                         <button 
+                            onClick={() => setShowLeaveWarning(false)}
+                            className="flex-1 py-3 rounded-xl bg-white/5 hover:bg-white/10 text-slate-300 font-bold transition-colors"
+                         >
+                             Cancelar
+                         </button>
+                         <button 
+                            onClick={handleLeaveConfirm}
+                            className="flex-1 py-3 rounded-xl bg-red-600 hover:bg-red-500 text-white font-bold transition-colors shadow-lg shadow-red-900/40"
+                         >
+                             Sí, Salir y Perder Acceso
+                         </button>
+                     </div>
                  </div>
              </div>
           </div>
