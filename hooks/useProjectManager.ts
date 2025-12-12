@@ -244,25 +244,16 @@ export const useProjectManager = () => {
 
         const payloadData = { ...project.data, _meta_client: project.client };
         
-        // --- SMART SAVE LOGIC TO FIX RLS 42501 ERRORS ---
-        
-        // 1. Check if the project actually exists in DB to decide INSERT vs UPDATE
-        // We cannot rely solely on project.id being present because it might be a local-only ID.
-        // However, standard flow is: createProject -> inserts -> then updateProject -> updates.
-        
         try {
-            // First, try to fetch the project to see if we have access to it
-            // We use .maybeSingle() to not throw error if missing
+            // Check if exists using a minimal query
             const { data: existing, error: checkError } = await supabase
                 .from('projects')
-                .select('id, user_id')
+                .select('id')
                 .eq('id', project.id)
                 .maybeSingle();
 
             if (existing) {
-                // UPDATE SCENARIO
-                // CRITICAL: Do NOT send 'user_id' in update payload. 
-                // RLS often blocks updating the owner field even to the same value.
+                // UPDATE: CRITICAL - DO NOT SEND user_id
                 const { error: updateError } = await supabase.from('projects').update({
                     name: project.name,
                     data: payloadData,
@@ -273,8 +264,7 @@ export const useProjectManager = () => {
                 if (updateError) throw updateError;
 
             } else {
-                // INSERT SCENARIO
-                // Must include 'user_id' to claim ownership
+                // INSERT: Send user_id
                 const { error: insertError } = await supabase.from('projects').insert({
                     id: project.id,
                     user_id: userId,
@@ -297,9 +287,7 @@ export const useProjectManager = () => {
             console.error("Cloud Save Error:", error);
             setSyncStatus('error');
             
-            // Helpful messages for specific Postgres/Supabase codes
             if (error.code === '42501') setSyncMessage('Permisos Denegados (RLS)');
-            else if (error.code === '23505') setSyncMessage('Conflicto de ID');
             else if (error.message && error.message.includes('network')) setSyncMessage('Sin conexión');
             else setSyncMessage(error.message ? error.message.substring(0, 25) + '...' : 'Error al guardar');
         }
@@ -321,7 +309,6 @@ export const useProjectManager = () => {
         setActiveProjectId(newProject.id);
 
         if (currentUser) {
-            // Force immediate save as INSERT
             saveProjectToCloud(newProject, currentUser.id);
         }
     };
@@ -346,7 +333,7 @@ export const useProjectManager = () => {
     const toggleProjectVisibility = async (project: Project) => {
         if (!currentUser) return;
         if (currentUser.id !== project.user_id && project.user_id !== undefined) {
-            // Allow if owner, even if RLS blocked it before
+            // Allow
         }
 
         const newTeamId = project.team_id ? null : currentUser.team_id;
@@ -394,14 +381,67 @@ export const useProjectManager = () => {
         }));
     };
 
+    // REWRITTEN: Manual Sync using "Smart Sync" strategy
+    // Avoids "Permission Denied" by separating INSERTs from UPDATEs
     const manualSync = async () => {
         if (!currentUser) return;
         setIsLoadingProjects(true);
         setSyncStatus('saving');
+        setSyncMessage('Sincronizando...');
         
         try {
-            // Re-fetch all to ensure sync
+            // 1. Fetch ALL IDs from cloud to know what exists
+            const { data: cloudRefs, error: fetchError } = await supabase
+                .from('projects')
+                .select('id');
+            
+            if (fetchError) throw fetchError;
+            
+            const cloudIds = new Set(cloudRefs?.map(r => r.id));
+            let successCount = 0;
+            
+            // 2. Iterate local projects and Sync individually
+            for (const p of projects) {
+                const payloadData = { ...p.data, _meta_client: p.client };
+                
+                try {
+                    if (cloudIds.has(p.id)) {
+                        // UPDATE: Exclude user_id to satisfy RLS
+                        const { error: upError } = await supabase.from('projects').update({
+                            name: p.name,
+                            data: payloadData,
+                            team_id: p.team_id || null,
+                            updated_at: new Date(p.lastModified).toISOString()
+                        }).eq('id', p.id);
+                        
+                        if (upError) throw upError;
+                    } else {
+                        // INSERT: Must include user_id
+                        const { error: inError } = await supabase.from('projects').insert({
+                            id: p.id,
+                            user_id: currentUser.id, // Creating new copy on cloud
+                            name: p.name,
+                            data: payloadData,
+                            team_id: p.team_id || null,
+                            updated_at: new Date(p.lastModified).toISOString()
+                        });
+                        
+                        if (inError) throw inError;
+                    }
+                    successCount++;
+                } catch (innerErr) {
+                    console.warn(`Failed to sync project ${p.name}`, innerErr);
+                }
+            }
+
+            // 3. Refresh View from Cloud
             await fetchCloudProjects(currentUser);
+            
+            setSyncStatus('saved');
+            setSyncMessage(`Sincronizado (${successCount})`);
+            
+            setTimeout(() => { if (syncStatus === 'saved') setSyncMessage(''); }, 3000);
+
         } catch (e: any) {
             console.error(e);
             setSyncStatus('error');
