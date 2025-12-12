@@ -485,6 +485,25 @@ export const useProjectManager = () => {
         }
     };
 
+    // --- NEW: REDEEM LICENSE (For Authenticated Users) ---
+    const redeemLicense = async (code: string) => {
+        if (!currentUser) return;
+        try {
+            const { data, error } = await supabase.rpc('redeem_license_key', { input_code: code.trim().toUpperCase() });
+            if (error) throw error;
+            
+            if (data && data.success) {
+                alert("Licencia activada con éxito.");
+                await checkSubscription(currentUser.id, currentUser.email, false);
+            } else {
+                alert(data?.message || "Código inválido o expirado.");
+            }
+        } catch (e: any) {
+            console.error("Redeem Error", e);
+            alert("Error: " + e.message);
+        }
+    };
+
     const createTeam = async () => {
         if (!currentUser) return;
         try {
@@ -563,6 +582,7 @@ export const useProjectManager = () => {
             closeProject: () => setActiveProjectId(null),
             resetProject: () => updateProjectData(DEFAULT_STATE),
             joinTeam,
+            redeemLicense,
             createTeam,
             leaveTeam,
             kickMember,
