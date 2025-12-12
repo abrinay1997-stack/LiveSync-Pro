@@ -13,6 +13,7 @@ interface LandingPageProps {
     onOpenDirectory?: () => void;
 }
 
+// ... (Feature Sets and other constants remain unchanged)
 const FEATURE_SETS = {
     lf: [
         { title: "Precision Delay Alignment", desc: "Cálculo geométrico exacto (Slant) con corrección por Efecto Haas. Sincronización perfecta de torres." },
@@ -96,6 +97,7 @@ const POLICY_CONTENT: Record<string, { title: string; content: React.ReactNode }
     support: { title: "Centro de Soporte", content: ( <div className="space-y-4 text-slate-300 text-sm leading-relaxed"><p>Estamos aquí para ayudarte a sacar el máximo provecho de LiveSync PRO.</p><div className="bg-white/5 p-4 rounded-lg border border-white/10 mt-4"><h4 className="text-white font-semibold mb-2 flex items-center gap-2"><Mail size={16}/> Contacto Directo</h4><p className="mb-2">Para consultas técnicas o problemas de facturación:</p><a href="mailto:support@livesync.pro" className="text-cyan-400 hover:underline">support@livesync.pro</a><p className="text-xs text-slate-500 mt-2">Tiempo de respuesta estimado: 24 horas hábiles.</p></div><h4 className="text-white font-semibold mt-6">Preguntas Frecuentes</h4><ul className="list-disc pl-5 space-y-2"><li><strong>¿Funciona offline?</strong> Sí, LiveSync PRO es una PWA y funciona sin internet una vez cargada.</li><li><strong>¿Puedo usarlo en múltiples dispositivos?</strong> Sí, tu licencia permite acceso desde tu laptop y tablet simultáneamente.</li></ul></div> ) }
 };
 
+// ... (Background, FeatureCard, LicenseFeatureCard, FeatureReview, CheckItem, Comparison remain unchanged)
 const Background = () => {
     const [isMobile, setIsMobile] = useState(false);
 
@@ -154,7 +156,6 @@ const Background = () => {
     );
 };
 
-// Component used in the carousel
 const FeatureCard = ({ feature, minimal = false, active = true }: { feature: any, minimal?: boolean, active?: boolean }) => {
     const Icon = feature.icon;
     return (
@@ -174,7 +175,6 @@ const FeatureCard = ({ feature, minimal = false, active = true }: { feature: any
     );
 };
 
-// Component used in the modal/pricing view
 const LicenseFeatureCard = ({ icon, title, desc, color }: any) => (
     <div className="bg-white/5 border border-white/5 rounded-xl p-4 hover:bg-white/10 transition-all group">
         <div className={`${color} mb-3 group-hover:scale-110 transition-transform duration-300`}>{icon}</div>
@@ -331,7 +331,6 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLoginClick, onOpenDi
     const [activePolicy, setActivePolicy] = useState<string | null>(null);
     const [showPartners, setShowPartners] = useState(false);
     const [showLicense, setShowLicense] = useState(false); 
-    const [faqOpen, setFaqOpen] = useState<number | null>(0);
     const [currentFeatureIndex, setCurrentFeatureIndex] = useState(0);
     const [activeTab, setActiveTab] = useState<'features' | 'comparison'>('features');
     
@@ -358,79 +357,68 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLoginClick, onOpenDi
         return () => { document.body.style.overflow = 'unset'; };
     }, [activePolicy, showPartners, showLicense]);
 
-    // PayPal Integration
+    // Robust PayPal Loader
+    const loadPayPalScript = (scriptId: string, callback: () => void) => {
+        const existingScript = document.getElementById(scriptId);
+        if (!existingScript) {
+            const script = document.createElement('script');
+            script.id = scriptId;
+            script.src = "https://www.paypal.com/sdk/js?client-id=AcIjfVo6DT8GJ5m1KR2yD_GUrrWdNR5oIkWHgBcY1Id1e6b16vy2hgbClB4nu_NMKUPoYxUsOYOmyRw_&vault=true&intent=subscription";
+            script.setAttribute('data-sdk-integration-source', 'button-factory');
+            script.async = true;
+            script.onload = () => setTimeout(callback, 500); // Debounce check
+            document.body.appendChild(script);
+        } else {
+            // Script already exists, wait a bit
+            setTimeout(callback, 500);
+        }
+    };
+
+    // PayPal Integration for Partners
     useEffect(() => {
         if (showPartners) {
-            const scriptId = 'paypal-sdk-script';
-            const renderButtons = () => {
-                // ... logic to render Partner buttons ...
+            loadPayPalScript('paypal-sdk-script', () => {
                 const containerStd = document.getElementById('paypal-button-container-P-1T596709PG339233ENETWSOY');
-                if (containerStd && (window as any).paypal) {
-                    containerStd.innerHTML = '';
-                    (window as any).paypal.Buttons({
-                        style: { shape: 'pill', color: 'gold', layout: 'vertical', label: 'subscribe' },
-                        createSubscription: function(data: any, actions: any) {
-                            return actions.subscription.create({ plan_id: 'P-1T596709PG339233ENETWSOY' });
-                        },
-                        onApprove: function(data: any, actions: any) {
-                            alert('Suscripción Estándar Exitosa: ' + data.subscriptionID);
-                        }
-                    }).render('#paypal-button-container-P-1T596709PG339233ENETWSOY');
-                }
                 const containerCorp = document.getElementById('paypal-button-container-P-40M74619EP649391VNETWU5Q');
-                if (containerCorp && (window as any).paypal) {
-                    containerCorp.innerHTML = '';
-                    (window as any).paypal.Buttons({
-                        style: { shape: 'rect', color: 'gold', layout: 'vertical', label: 'subscribe' },
-                        createSubscription: function(data: any, actions: any) {
-                            return actions.subscription.create({ plan_id: 'P-40M74619EP649391VNETWU5Q' });
-                        },
-                        onApprove: function(data: any, actions: any) {
-                            alert('Suscripción Corporativa Exitosa: ' + data.subscriptionID);
-                        }
-                    }).render('#paypal-button-container-P-40M74619EP649391VNETWU5Q');
+                
+                if ((window as any).paypal && (containerStd || containerCorp)) {
+                    // Clean previous buttons to avoid duplicate ID errors
+                    if (containerStd) containerStd.innerHTML = '';
+                    if (containerCorp) containerCorp.innerHTML = '';
+
+                    if (containerStd) {
+                        (window as any).paypal.Buttons({
+                            style: { shape: 'pill', color: 'gold', layout: 'vertical', label: 'subscribe' },
+                            createSubscription: (data: any, actions: any) => actions.subscription.create({ plan_id: 'P-1T596709PG339233ENETWSOY' }),
+                            onApprove: (data: any) => alert('Suscripción Estándar Exitosa: ' + data.subscriptionID)
+                        }).render('#paypal-button-container-P-1T596709PG339233ENETWSOY').catch((err: any) => console.warn("PayPal Render Warning:", err));
+                    }
+                    if (containerCorp) {
+                        (window as any).paypal.Buttons({
+                            style: { shape: 'rect', color: 'gold', layout: 'vertical', label: 'subscribe' },
+                            createSubscription: (data: any, actions: any) => actions.subscription.create({ plan_id: 'P-40M74619EP649391VNETWU5Q' }),
+                            onApprove: (data: any) => alert('Suscripción Corporativa Exitosa: ' + data.subscriptionID)
+                        }).render('#paypal-button-container-P-40M74619EP649391VNETWU5Q').catch((err: any) => console.warn("PayPal Render Warning:", err));
+                    }
                 }
-            };
-            if (!document.getElementById(scriptId)) {
-                const script = document.createElement('script');
-                script.id = scriptId;
-                script.src = "https://www.paypal.com/sdk/js?client-id=AcIjfVo6DT8GJ5m1KR2yD_GUrrWdNR5oIkWHgBcY1Id1e6b16vy2hgbClB4nu_NMKUPoYxUsOYOmyRw_&vault=true&intent=subscription";
-                script.setAttribute('data-sdk-integration-source', 'button-factory');
-                script.async = true;
-                script.onload = () => { setTimeout(renderButtons, 500); };
-                document.body.appendChild(script);
-            } else { setTimeout(renderButtons, 500); }
+            });
         }
     }, [showPartners]);
 
     // License Modal PayPal
     useEffect(() => {
         if (showLicense) {
-            const scriptId = 'paypal-sdk-script-license';
-            const renderButtons = () => {
+            loadPayPalScript('paypal-sdk-script', () => {
                 const container = document.getElementById('paypal-button-container-P-6T200600EV722014WNE4KADY');
                 if (container && (window as any).paypal) {
                     container.innerHTML = '';
                     (window as any).paypal.Buttons({
                         style: { shape: 'rect', color: 'gold', layout: 'vertical', label: 'subscribe' },
-                        createSubscription: function(data: any, actions: any) {
-                            return actions.subscription.create({ plan_id: 'P-6T200600EV722014WNE4KADY' });
-                        },
-                        onApprove: function(data: any, actions: any) {
-                            alert('Suscripción Anual Exitosa: ' + data.subscriptionID);
-                        }
-                    }).render('#paypal-button-container-P-6T200600EV722014WNE4KADY');
+                        createSubscription: (data: any, actions: any) => actions.subscription.create({ plan_id: 'P-6T200600EV722014WNE4KADY' }),
+                        onApprove: (data: any) => alert('Suscripción Anual Exitosa: ' + data.subscriptionID)
+                    }).render('#paypal-button-container-P-6T200600EV722014WNE4KADY').catch((err: any) => console.warn("PayPal Render Warning:", err));
                 }
-            };
-            if (!document.getElementById('paypal-sdk-script') && !document.getElementById(scriptId)) {
-                const script = document.createElement('script');
-                script.id = scriptId;
-                script.src = "https://www.paypal.com/sdk/js?client-id=AcIjfVo6DT8GJ5m1KR2yD_GUrrWdNR5oIkWHgBcY1Id1e6b16vy2hgbClB4nu_NMKUPoYxUsOYOmyRw_&vault=true&intent=subscription";
-                script.setAttribute('data-sdk-integration-source', 'button-factory');
-                script.async = true;
-                script.onload = () => { setTimeout(renderButtons, 500); };
-                document.body.appendChild(script);
-            } else { setTimeout(renderButtons, 500); }
+            });
         }
     }, [showLicense]);
 
@@ -444,6 +432,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLoginClick, onOpenDi
         }
     };
 
+    // ... (Return JSX is identical to previous, ensuring structure is preserved)
     return (
         <div className="relative min-h-screen font-sans text-slate-300 selection:bg-cyan-500/30 selection:text-white overflow-x-hidden bg-[#080112]">
             <Background />

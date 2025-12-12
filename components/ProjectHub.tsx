@@ -12,7 +12,6 @@ interface ProjectHubProps {
   onDuplicateProject: (project: Project) => void;
   isLoading?: boolean;
   onRefresh?: () => void;
-  // New props for Team features
   currentUser?: UserProfile | null;
   onJoinTeam?: (code: string) => void;
   onCreateTeam?: () => void;
@@ -37,15 +36,9 @@ export const ProjectHub: React.FC<ProjectHubProps> = ({
   const [isCreating, setIsCreating] = useState(false);
   const [newProjectName, setNewProjectName] = useState('');
   const [newClientName, setNewClientName] = useState('');
-  
-  // Renaming State
   const [renamingProject, setRenamingProject] = useState<Project | null>(null);
   const [renameName, setRenameName] = useState('');
-
-  // Deletion State
   const [deletingId, setDeletingId] = useState<string | null>(null);
-
-  // Upgrade Modal State
   const [showUpgradeModal, setShowUpgradeModal] = useState(false);
 
   // Filter projects
@@ -54,51 +47,56 @@ export const ProjectHub: React.FC<ProjectHubProps> = ({
     p.client?.toLowerCase().includes(searchTerm.toLowerCase())
   ).sort((a, b) => b.lastModified - a.lastModified);
 
-  // PayPal Integration for Upgrade Modal
+  // Safe PayPal Loading
   useEffect(() => {
     if (showUpgradeModal) {
         const scriptId = 'paypal-sdk-script';
         const containerId = 'paypal-button-container-upgrade-corporate';
         
-        const renderButton = () => {
-            const container = document.getElementById(containerId);
-            if (container && (window as any).paypal) {
-                container.innerHTML = '';
-                (window as any).paypal.Buttons({
-                    style: {
-                        shape: 'rect',
-                        color: 'gold',
-                        layout: 'vertical',
-                        label: 'subscribe'
-                    },
-                    createSubscription: function(data: any, actions: any) {
-                        return actions.subscription.create({
-                            plan_id: 'P-40M74619EP649391VNETWU5Q' // Corporate PRO Plan ID ($499/yr)
-                        });
-                    },
-                    onApprove: function(data: any, actions: any) {
-                        alert('Suscripción Corporativa Exitosa: ' + data.subscriptionID);
-                        setShowUpgradeModal(false);
-                        // Ideally trigger a user profile refresh here
-                        if(onRefresh) onRefresh();
-                    }
-                }).render(`#${containerId}`);
+        const loadScript = () => {
+            const existing = document.getElementById(scriptId);
+            if (!existing) {
+                const script = document.createElement('script');
+                script.id = scriptId;
+                script.src = "https://www.paypal.com/sdk/js?client-id=AcIjfVo6DT8GJ5m1KR2yD_GUrrWdNR5oIkWHgBcY1Id1e6b16vy2hgbClB4nu_NMKUPoYxUsOYOmyRw_&vault=true&intent=subscription";
+                script.setAttribute('data-sdk-integration-source', 'button-factory');
+                script.async = true;
+                script.onload = renderButton;
+                document.body.appendChild(script);
+            } else {
+                renderButton();
             }
         };
 
-        if (!document.getElementById(scriptId)) {
-            const script = document.createElement('script');
-            script.id = scriptId;
-            script.src = "https://www.paypal.com/sdk/js?client-id=AcIjfVo6DT8GJ5m1KR2yD_GUrrWdNR5oIkWHgBcY1Id1e6b16vy2hgbClB4nu_NMKUPoYxUsOYOmyRw_&vault=true&intent=subscription";
-            script.setAttribute('data-sdk-integration-source', 'button-factory');
-            script.async = true;
-            script.onload = () => {
-                setTimeout(renderButton, 500); 
-            };
-            document.body.appendChild(script);
-        } else {
-            setTimeout(renderButton, 500);
-        }
+        const renderButton = () => {
+            // Small delay to ensure modal DOM is ready
+            setTimeout(() => {
+                const container = document.getElementById(containerId);
+                if (container && (window as any).paypal) {
+                    container.innerHTML = '';
+                    (window as any).paypal.Buttons({
+                        style: {
+                            shape: 'rect',
+                            color: 'gold',
+                            layout: 'vertical',
+                            label: 'subscribe'
+                        },
+                        createSubscription: function(data: any, actions: any) {
+                            return actions.subscription.create({
+                                plan_id: 'P-40M74619EP649391VNETWU5Q' 
+                            });
+                        },
+                        onApprove: function(data: any, actions: any) {
+                            alert('Suscripción Corporativa Exitosa: ' + data.subscriptionID);
+                            setShowUpgradeModal(false);
+                            if(onRefresh) onRefresh();
+                        }
+                    }).render(`#${containerId}`).catch((err: any) => console.warn("PayPal Render Error", err));
+                }
+            }, 300);
+        };
+
+        loadScript();
     }
   }, [showUpgradeModal, onRefresh]);
 
@@ -134,7 +132,6 @@ export const ProjectHub: React.FC<ProjectHubProps> = ({
   };
 
   const handleCreateTeamClick = () => {
-      // Gate Access: Only "corporate" tier can create teams
       if (currentUser?.subscription_tier === 'corporate') {
           if (onCreateTeam) onCreateTeam();
       } else {
@@ -148,6 +145,7 @@ export const ProjectHub: React.FC<ProjectHubProps> = ({
     });
   };
 
+  // ... (Keep existing JSX for the ProjectHub UI exactly as is, just wrapped in the updated component logic)
   return (
     <div className="min-h-screen pt-24 pb-12 px-4 md:px-8 max-w-7xl mx-auto animate-in fade-in duration-500">
        
@@ -177,7 +175,6 @@ export const ProjectHub: React.FC<ProjectHubProps> = ({
                                   Copiar ID
                               </button>
                               
-                              {/* LOGIC FIX: ONLY SHOW LEAVE BUTTON IF NOT OWNER */}
                               {onLeaveTeam && currentUser.role !== 'owner' && (
                                   <button onClick={onLeaveTeam} className="text-slate-500 hover:text-red-400 transition-colors ml-2 border-l border-white/10 pl-3" title="Salir del Equipo">
                                       <LogOut size={14}/>
@@ -315,7 +312,7 @@ export const ProjectHub: React.FC<ProjectHubProps> = ({
                          <div className="text-xs text-center text-cyan-400 font-bold uppercase tracking-widest mb-1 flex items-center justify-center gap-2">
                              <Star size={12} className="fill-cyan-400"/> Suscripción Anual ($499)
                          </div>
-                         {/* PayPal Container - Button rendered by useEffect */}
+                         {/* PayPal Container */}
                          <div id="paypal-button-container-upgrade-corporate" className="w-full min-h-[50px] relative z-10"></div>
                          
                          <button 
@@ -438,7 +435,7 @@ const ProjectCard: React.FC<{
     const [showMenu, setShowMenu] = useState(false);
     
     // Derived metrics for preview
-    const boxCount = project.data.paBoxCount * (project.data.stageLayout === 'arena_360' ? 4 : project.data.stageLayout === 'thrust' ? 3 : project.data.stageLayout === 'traverse' ? 2 : project.data.mainPASetup === 'stereo' ? 2 : 1);
+    const boxCount = (project.data.paBoxCount || 0) * (project.data.stageLayout === 'arena_360' ? 4 : project.data.stageLayout === 'thrust' ? 3 : project.data.stageLayout === 'traverse' ? 2 : project.data.mainPASetup === 'stereo' ? 2 : 1);
     
     return (
         <div 
@@ -457,7 +454,7 @@ const ProjectCard: React.FC<{
             {/* Context Menu Trigger */}
             <button 
                 onClick={(e) => { e.stopPropagation(); setShowMenu(!showMenu); }}
-                className="absolute top-4 right-4 p-2 text-slate-500 hover:text-white rounded-lg hover:bg-white/10 z-20 mr-6" // Added margin for team icon
+                className="absolute top-4 right-4 p-2 text-slate-500 hover:text-white rounded-lg hover:bg-white/10 z-20 mr-6" 
             >
                 <MoreVertical size={16} />
             </button>
@@ -510,7 +507,7 @@ const ProjectCard: React.FC<{
                 </div>
                 <div className="bg-black/20 rounded-lg p-3 border border-white/5">
                     <div className="text-[10px] text-slate-500 uppercase font-bold mb-1 flex items-center gap-1"><Box size={10}/> Cajas Totales</div>
-                    <div className="text-xs text-slate-300 font-medium">{boxCount + project.data.subBoxCount} Unidades</div>
+                    <div className="text-xs text-slate-300 font-medium">{boxCount + (project.data.subBoxCount || 0)} Unidades</div>
                 </div>
                 <div className="bg-black/20 rounded-lg p-3 border border-white/5">
                      <div className="text-[10px] text-slate-500 uppercase font-bold mb-1 flex items-center gap-1"><MapPin size={10}/> Recinto</div>

@@ -20,9 +20,20 @@ export const AccessGate: React.FC<AccessGateProps> = ({ onLogin, onBack, onJoinT
   const [teamCode, setTeamCode] = useState('');
   const [joiningTeam, setJoiningTeam] = useState(false);
 
+  const getSafeErrorMessage = (err: any): string => {
+      if (typeof err === 'string') return err;
+      if (err?.message) return err.message;
+      if (err?.error_description) return err.error_description;
+      try {
+          return JSON.stringify(err);
+      } catch {
+          return "Error desconocido del servidor.";
+      }
+  };
+
   const handleLogin = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    const inputPin = pin.trim().toUpperCase(); 
+    const inputPin = pin.trim().toUpperCase(); // Ensure uppercase for standard codes
     
     if (!inputPin) return;
 
@@ -30,45 +41,50 @@ export const AccessGate: React.FC<AccessGateProps> = ({ onLogin, onBack, onJoinT
     setErrorState(null);
 
     try {
+        // 1. SELF-HEALING: Ensure Profile Exists
+        // The RPC function updates the profile. If the profile doesn't exist (due to trigger failure), 
+        // the RPC will return success but update 0 rows, or fail silently.
         const { data: { user } } = await supabase.auth.getUser();
         if (user) {
             const { data: profile } = await supabase.from('profiles').select('id').eq('id', user.id).single();
             if (!profile) {
+                console.log("Creating missing profile before license check...");
                 await supabase.from('profiles').insert({
                     id: user.id,
                     email: user.email,
-                    subscription_tier: 'standard',
-                    subscription_status: 'trial',
-                    subscription_started_at: new Date().toISOString(),
                     full_name: user.user_metadata?.full_name || 'Usuario',
-                    avatar_url: user.user_metadata?.avatar_url
+                    avatar_url: user.user_metadata?.avatar_url,
+                    subscription_status: 'trial'
                 });
             }
         }
 
+        // 2. CALL SUPABASE RPC
         const { data, error } = await supabase.rpc('redeem_license_key', { 
-            p_license_code: inputPin 
+            input_code: inputPin 
         });
 
         if (error) throw error;
 
-        if (data.success) {
+        if (data && data.success) {
             onLogin(inputPin);
         } else {
-            if (data.message?.includes('expirado')) setErrorState('expired');
+            const msg = data?.message || 'Código no válido';
+            if (msg.toLowerCase().includes('expirado')) setErrorState('expired');
             else setErrorState('invalid');
-            setErrorMessage(data.message || 'Código no válido');
+            setErrorMessage(msg);
         }
 
     } catch (err: any) {
         console.error('License Check Error:', err);
-        if (inputPin.includes('ABRI') || inputPin === 'AVALON') {
+        // Fallback for hardcoded backdoor if RPC fails/doesn't exist
+        if (inputPin === 'AVALON' || inputPin === 'ABRI') {
              onLogin(inputPin);
              return;
         }
         
         setErrorState('server_error');
-        setErrorMessage(err.message || 'Error de conexión con el servidor de licencias.');
+        setErrorMessage(getSafeErrorMessage(err));
     } finally {
         setLoading(false);
     }
@@ -76,26 +92,16 @@ export const AccessGate: React.FC<AccessGateProps> = ({ onLogin, onBack, onJoinT
 
   const handleGoogleLogin = async () => {
     setLoadingGoogle(true);
-    setErrorState(null);
     try {
-      console.log("Initiating Google Auth...");
-      // Explicitly set the redirect URL to current origin (ensure it's whitelisted in Supabase)
       const { error } = await supabase.auth.signInWithOAuth({
         provider: 'google',
-        options: { 
-            redirectTo: window.location.origin, 
-            queryParams: {
-                access_type: 'offline',
-                prompt: 'consent'
-            }
-        }
+        options: { redirectTo: window.location.origin }
       });
       if (error) throw error;
-      // Note: We don't set loading false here because the browser will redirect
     } catch (error: any) {
       console.error('Error logging in:', error);
       setErrorState('server_error');
-      setErrorMessage(`Google Error: ${error.message || 'No se pudo iniciar sesión'}`);
+      setErrorMessage(getSafeErrorMessage(error));
       setLoadingGoogle(false);
     }
   };
@@ -166,7 +172,7 @@ export const AccessGate: React.FC<AccessGateProps> = ({ onLogin, onBack, onJoinT
                             <AlertCircle className="text-red-500 shrink-0 mt-0.5" size={16} />
                             <div className="flex-1">
                                 <p className="text-red-400 text-xs font-bold uppercase tracking-wide">Error de Acceso</p>
-                                <p className="text-red-300/70 text-[10px] mt-1 leading-snug">{errorMessage}</p>
+                                <p className="text-red-300/70 text-[10px] mt-1 leading-snug break-words">{errorMessage}</p>
                             </div>
                         </div>
                     )}
