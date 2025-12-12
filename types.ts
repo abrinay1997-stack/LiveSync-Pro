@@ -59,8 +59,6 @@ export interface AcousticAnalysis {
   offAxisColoration: boolean; // True if HF loss > 6dB
 }
 
-// ... rest of the file stays exactly the same ...
-// Keep existing interfaces below AcousticAnalysis (PatchLine, FohValidation, etc.)
 export interface PatchLine {
   id: string;
   zone: string;
@@ -186,7 +184,7 @@ export interface Provider {
   whatsapp?: string; // New
   tier?: 'standard' | 'pro'; // New
 }
-// Add missing types that might be relied upon by other files but weren't in the snippet
+
 export interface SpeakerModel {
   name: string;
   category: 'top' | 'sub';
@@ -348,11 +346,12 @@ export interface Project {
   team_id?: string; 
 }
 
+// ALIGNED WITH DB SCHEMA V1.2
 export interface UserProfile {
   id: string;
   email: string;
-  subscription_status: 'active' | 'expired' | 'partner' | 'trial';
-  subscription_tier?: 'standard' | 'corporate'; 
+  subscription_status: 'active' | 'expired' | 'trial'; // 'partner' removed as status
+  subscription_tier: 'standard' | 'partner' | 'corporate'; // 'partner' added
   team_id?: string | null; 
   role?: 'owner' | 'member' | 'admin'; 
 }

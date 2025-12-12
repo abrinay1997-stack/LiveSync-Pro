@@ -175,8 +175,7 @@ export const useProjectManager = () => {
             } else if (result.error || !result.data) {
                 console.warn("Profile missing/error, using fallback:", result.error);
                 accessError = result.error?.message || "Profile not found";
-                // NOTE: We don't auto-heal here to avoid slowing down startup, 
-                // but we do it in redeemLicense/joinTeam actions where critical.
+                // Fallback for missing profile
                 profile = { id: userId, email: email, subscription_status: 'expired', subscription_tier: 'standard', user_role: 'member' };
             } else {
                 profile = result.data;
@@ -195,12 +194,12 @@ export const useProjectManager = () => {
                         .eq('user_role', 'owner')
                         .single();
                     
-                    if (ownerError || !ownerProfile) {
-                        // If owner not found, we don't block immediately
-                    } else {
-                        if (ownerProfile.subscription_status === 'active' || ownerProfile.subscription_status === 'partner') {
+                    if (!ownerError && ownerProfile) {
+                        // Inherit owner's active status
+                        if (ownerProfile.subscription_status === 'active') {
                             calculatedStatus = 'active';
                         } else {
+                            // If owner expired, member expires
                             calculatedStatus = 'expired';
                             if (!accessError) accessError = "Owner License Expired";
                         }
@@ -222,7 +221,7 @@ export const useProjectManager = () => {
             (userProfile as any)._debug_error = accessError;
             setCurrentUser(userProfile);
 
-            if (calculatedStatus === 'active' || calculatedStatus === 'partner') {
+            if (calculatedStatus === 'active') {
                 setViewMode('app');
                 fetchCloudProjects(userProfile); 
             } else {
