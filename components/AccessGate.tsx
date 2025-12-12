@@ -30,8 +30,23 @@ export const AccessGate: React.FC<AccessGateProps> = ({ onLogin, onBack, onJoinT
     setErrorState(null);
 
     try {
-        // CALL SUPABASE RPC (Secure Server-Side Validation)
-        // MATCHED TO SQL PARAMETER: p_license_code
+        // 0. AUTO-HEAL PROFILE (If using Login Screen to redeem)
+        const { data: { user } } = await supabase.auth.getUser();
+        if (user) {
+            const { data: profile } = await supabase.from('profiles').select('id').eq('id', user.id).single();
+            if (!profile) {
+                // If profile missing, create it first to avoid FK constraint error
+                await supabase.from('profiles').insert({
+                    id: user.id,
+                    email: user.email,
+                    subscription_tier: 'standard',
+                    subscription_status: 'trial',
+                    subscription_started_at: new Date().toISOString()
+                });
+            }
+        }
+
+        // 1. CALL SUPABASE RPC (Secure Server-Side Validation)
         const { data, error } = await supabase.rpc('redeem_license_key', { 
             p_license_code: inputPin 
         });

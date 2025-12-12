@@ -175,6 +175,8 @@ export const useProjectManager = () => {
             } else if (result.error || !result.data) {
                 console.warn("Profile missing/error, using fallback:", result.error);
                 accessError = result.error?.message || "Profile not found";
+                // NOTE: We don't auto-heal here to avoid slowing down startup, 
+                // but we do it in redeemLicense/joinTeam actions where critical.
                 profile = { id: userId, email: email, subscription_status: 'expired', subscription_tier: 'standard', user_role: 'member' };
             } else {
                 profile = result.data;
@@ -425,10 +427,25 @@ export const useProjectManager = () => {
         }
     };
 
-    // --- NEW: REDEEM LICENSE ACTION ---
+    // --- NEW: REDEEM LICENSE ACTION (With Auto-Heal) ---
     const redeemLicense = async (code: string) => {
         if (!currentUser) return;
         try {
+            // STEP 1: Auto-heal Profile if missing (Fixes FK Constraint Error)
+            // If the user was deleted from 'profiles' but exists in 'auth.users', this restores them.
+            const { data: profileCheck } = await supabase.from('profiles').select('id').eq('id', currentUser.id).single();
+            if (!profileCheck) {
+                console.log("Auto-healing missing profile...");
+                await supabase.from('profiles').insert({
+                    id: currentUser.id,
+                    email: currentUser.email,
+                    subscription_tier: 'standard',
+                    subscription_status: 'trial',
+                    subscription_started_at: new Date().toISOString()
+                });
+            }
+
+            // STEP 2: Execute RPC
             const { data, error } = await supabase.rpc('redeem_license_key', { p_license_code: code.trim().toUpperCase() });
             
             if (error) throw error;
@@ -440,13 +457,27 @@ export const useProjectManager = () => {
             checkSubscription(currentUser.id, currentUser.email);
         } catch (e: any) {
             console.error("Redeem Error", e);
-            alert("Error al canjear: " + e.message);
+            let msg = e.message;
+            if (e.message.includes('foreign key constraint')) msg = "Error de Integridad: Perfil no encontrado (Auto-fix falló). Intente cerrar sesión.";
+            alert("Error al canjear: " + msg);
         }
     };
 
     const joinTeam = async (teamCode: string) => {
         if (!currentUser) return;
         try {
+            // Auto-heal Profile for Join Team as well
+            const { data: profileCheck } = await supabase.from('profiles').select('id').eq('id', currentUser.id).single();
+            if (!profileCheck) {
+                await supabase.from('profiles').insert({
+                    id: currentUser.id,
+                    email: currentUser.email,
+                    subscription_tier: 'standard',
+                    subscription_status: 'trial',
+                    subscription_started_at: new Date().toISOString()
+                });
+            }
+
             const cleanCode = teamCode.trim();
             const { error } = await supabase.rpc('join_team_secure', { p_team_code: cleanCode });
             
@@ -484,10 +515,7 @@ export const useProjectManager = () => {
             
             if (error) throw error;
             
-            // Note: SQL RLS/Trigger logic might handle profile update, but we do it here for client state consistency immediately if needed, 
-            // though RLS usually blocks writing to other's profile. The INSERT into teams is what matters.
-            // Wait, previous code had profile update. RLS policy "Team owners can update their team" exists.
-            // Profile update logic:
+            // Trigger profile update to reflect new role
             await supabase.from('profiles').update({ team_id: newTeam.id, user_role: 'owner' }).eq('id', currentUser.id);
 
             setCurrentUser(prev => prev ? { ...prev, team_id: newTeam.id, role: 'owner' } : null);
