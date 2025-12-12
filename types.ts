@@ -1,5 +1,3 @@
-// types.ts
-//
 
 export interface AcousticAnalysis {
   maxTheoreticalSPL: number;
@@ -8,49 +6,61 @@ export interface AcousticAnalysis {
   paRequiredSPLAt1m: number;
   lineArrayTransitionDist: number;
   
+  // Updated Ground Effect Structure
   groundEffect: {
     notches: { freq: number; depth: number }[];
     reflectionCoeff: number;
   } | null;
 
   splayTotalCoverage: number;
-  structuralWarnings: string[]; 
+  structuralWarnings: string[]; // Critical safety warnings
   
-  predictedCoherence: number; 
+  // New Engineering Metrics
+  predictedCoherence: number; // 0 to 1 score based on distance/wind
   subArrayStats: {
     rearRejectionDB: number;
-    requiredSpacing: number; 
-    requiredDelay: number; 
+    requiredSpacing: number; // Meters
+    requiredDelay: number; // ms
     description: string;
   } | null;
   
-  rt60: number; 
-  criticalDistance: number; 
-  phaseShiftAtXover: number; 
-
+  // New Acoustics
+  rt60: number; // Reverberation Time
+  criticalDistance: number; // Dc point
+  phaseShiftAtXover: number; // Degrees
+  
+  // Headroom & Dynamics (NEW)
   systemHeadroom: number;
   crestFactor: number;
 
-  coverageDepth: number; 
-  estimatedCapacity: number; 
+  // Coverage & Capacity (NEW)
+  coverageDepth: number; // -6dB point
+  estimatedCapacity: number; // Pax
 
+  // New Array Fingerprint
   arrayCoupling: ArrayCouplingResult | null;
   
+  // NEW: Advanced Smaart-like Data
   frequencyResponse: FrequencyPoint[];
   impulseResponse: ImpulsePoint[];
   
+  // NEW: Complex Phase Data
   phaseAlignment: PhaseAlignmentResult;
 
+  // --- EXPERT MODULES (NEW) ---
   roomModes: RoomMode[];
   reflections: ImageSourceReflection[];
   wstAnalysis: WSTAnalysis;
-  sti: number; 
+  sti: number; // Speech Transmission Index (0-1)
   refraction: RefractionAnalysis;
   
-  verticalCoveragePenalty: number; 
-  offAxisColoration: boolean; 
+  // --- PHYSICS V2 METRICS (Harry Olson / Bessel) ---
+  verticalCoveragePenalty: number; // dB loss due to Line Source Directivity (Olson)
+  offAxisColoration: boolean; // True if HF loss > 6dB
 }
 
+// ... rest of the file stays exactly the same ...
+// Keep existing interfaces below AcousticAnalysis (PatchLine, FohValidation, etc.)
 export interface PatchLine {
   id: string;
   zone: string;
@@ -84,25 +94,26 @@ export interface LogisticsReport {
     phase: string;
     generatorRecommend: string;
     groundWarning: boolean;
-    phaseLoad: { l1: number; l2: number; l3: number; neutral: number };
+    phaseLoad: { l1: number; l2: number; l3: number; neutral: number }; // New Phase Balance
     phaseBalanced: boolean;
-    powerFactorUsed: number;
+    powerFactorUsed: number; // New
   };
   riggingAnalysis: {
     weightPerMainArray: number;
     loadPerPoint: number;
     capacityPerPoint: number;
     safetyStatus: 'safe' | 'warning' | 'critical';
-    safetyMargin: number; 
-    bridleDetails?: RiggingVectorResult; 
+    safetyMargin: number; // Percentage used
+    bridleDetails?: RiggingVectorResult; // NEW: Advanced Vector Math
   };
   electricalAnalysis: {
     cableResistance: number;
     voltageDropPct: number;
-    effectiveDampingFactor: number; 
+    effectiveDampingFactor: number; // The critical "muddy bass" metric
     status: 'excellent' | 'good' | 'poor' | 'critical';
-    advice: string; 
+    advice: string; // Specific recommendation
   };
+  // NEW: Dynamics
   powerDynamics: ElectricalDynamics; 
   
   networkAnalysis: {
@@ -110,9 +121,9 @@ export interface LogisticsReport {
     linkStatus: '100Mbps OK' | '1Gbps Required' | 'Critical';
     description: string;
   };
-  fohValidation: FohValidation; 
+  fohValidation: FohValidation; // NEW
   powerRequirements: string;
-  patchList: PatchLine[]; 
+  patchList: PatchLine[]; // New: Automated IO List
 }
 
 export interface DriftAnalysis {
@@ -120,11 +131,11 @@ export interface DriftAnalysis {
   soundSpeedShow: number;
   deltaSpeed: number;
   critical: boolean;
-  tonalDrift: number; 
+  tonalDrift: number; // New: dB difference at HF
   towers: {
     id: string;
     originalDelay: number;
-    driftMs: number; 
+    driftMs: number; // How many ms the signal will be late/early
     newDelayRequired: number;
   }[];
 }
@@ -134,7 +145,7 @@ export interface CalculationResult {
   localTemp: number;
   
   subAlignmentDelay: number;
-  subPolarityInvert: boolean; 
+  subPolarityInvert: boolean; // Legacy flag, kept for UI backward compatibility
   
   acousticAnalysis: AcousticAnalysis;
   logistics: LogisticsReport;
@@ -144,9 +155,9 @@ export interface CalculationResult {
     id: string;
     delayTime: number;
     distanceMeters: number;
-    slantDistanceMeters: number; 
+    slantDistanceMeters: number; // NEW: Actual hypotenuse distance
     splAtTarget: number;
-    gainTrim: number; 
+    gainTrim: number; // NEW: Level Alignment (Gain Shading)
     headroomWarning: boolean;
     atmosphericLoss: { [freq: number]: number };
   }[];
@@ -158,6 +169,7 @@ export enum Tab {
   VENUE = 'VENUE'
 }
 
+// --- DIRECTORY TYPES ---
 export type BusinessModel = 'Venta' | 'Alquiler' | 'Producción' | 'Servicio Integral';
 export type Specialty = 'Main PA' | 'Infraestructura' | 'Red y Seguridad' | 'Rigging' | 'Electricidad' | 'Dante/AVB' | 'Sub Array' | 'FOH' | 'Line Array';
 
@@ -170,11 +182,11 @@ export interface Provider {
   phone: string;
   location?: string;
   description?: string;
-  website?: string; 
-  whatsapp?: string; 
-  tier?: 'standard' | 'pro'; 
+  website?: string; // New
+  whatsapp?: string; // New
+  tier?: 'standard' | 'pro'; // New
 }
-
+// Add missing types that might be relied upon by other files but weren't in the snippet
 export interface SpeakerModel {
   name: string;
   category: 'top' | 'sub';
@@ -336,17 +348,13 @@ export interface Project {
   team_id?: string; 
 }
 
-// UPDATE: Aligned with Supabase DB Schema
 export interface UserProfile {
   id: string;
   email: string;
-  subscription_status: 'active' | 'expired' | 'trial';
-  subscription_tier: 'standard' | 'partner' | 'corporate';
+  subscription_status: 'active' | 'expired' | 'partner' | 'trial';
+  subscription_tier?: 'standard' | 'corporate'; 
   team_id?: string | null; 
-  role?: 'owner' | 'member' | 'admin';
-  full_name?: string; // New
-  avatar_url?: string; // New
-  company_name?: string; // New
+  role?: 'owner' | 'member' | 'admin'; 
 }
 
 export interface ArrayCouplingResult {
