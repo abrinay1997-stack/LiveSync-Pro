@@ -49,7 +49,6 @@ export const ProjectHub: React.FC<ProjectHubProps> = ({
   const [showUpgradeModal, setShowUpgradeModal] = useState(false);
   const [showTeamManagement, setShowTeamManagement] = useState(false);
   
-  // New: Warning Modal for Leaving Team
   const [showLeaveWarning, setShowLeaveWarning] = useState(false);
 
   // Filter projects
@@ -70,10 +69,8 @@ export const ProjectHub: React.FC<ProjectHubProps> = ({
   };
 
   const handleCreateTeamClick = () => {
-      // Normalize tier check
       const tier = currentUser?.subscription_tier?.toLowerCase() || '';
       const isCorporate = tier === 'corporate';
-      
       if (isCorporate) {
           if (onCreateTeam) onCreateTeam();
       } else {
@@ -108,7 +105,6 @@ export const ProjectHub: React.FC<ProjectHubProps> = ({
     }
   };
 
-  // Confirm Leave Team
   const handleLeaveConfirm = () => {
       if (onLeaveTeam) {
           onLeaveTeam();
@@ -242,8 +238,9 @@ export const ProjectHub: React.FC<ProjectHubProps> = ({
                                        <div className="text-[10px] text-slate-500 uppercase">{member.role}</div>
                                    </div>
                                </div>
-                               {/* ALWAYS SHOW KICK BUTTON UNLESS IT'S THE OWNER THEMSELVES */}
-                               {member.id !== currentUser.id && (
+                               
+                               {/* FORCE KICK BUTTON: Show if the current user (owner) is NOT the member being rendered */}
+                               {currentUser.id !== member.id && (
                                    <button 
                                        onClick={() => onKickMember && onKickMember(member.id)}
                                        className="p-2 bg-red-500/10 hover:bg-red-500/20 text-red-400 hover:text-red-300 rounded-lg transition-all border border-red-500/20"
