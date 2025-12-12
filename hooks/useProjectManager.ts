@@ -12,7 +12,7 @@ export type ViewMode = 'landing' | 'login' | 'checking' | 'locked' | 'app';
 export const useProjectManager = () => {
     const [viewMode, setViewMode] = useState<ViewMode>('landing');
     const [currentUser, setCurrentUser] = useState<UserProfile | null>(null);
-    const [teamMembers, setTeamMembers] = useState<any[]>([]); // Almacena lista de miembros
+    const [teamMembers, setTeamMembers] = useState<any[]>([]); 
     const [projects, setProjects] = useState<Project[]>([]);
     const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
     const [isLoadingProjects, setIsLoadingProjects] = useState(false);
@@ -44,18 +44,16 @@ export const useProjectManager = () => {
         } catch (e) { console.error("Fetch members error", e); }
     };
 
+    // FIX 1: Robust Fetch - Doesn't wipe data on failure
     const fetchCloudProjects = async (user: UserProfile) => {
         try {
-            setProjects([]); 
             let query = supabase
                 .from('projects')
                 .select('*')
                 .order('updated_at', { ascending: false });
 
-            // Lógica de Proyectos:
-            // 1. Proyectos propios (user_id = yo)
-            // 2. Proyectos de equipo (team_id = mi equipo)
             if (user.team_id) {
+                // Fetch my projects OR projects shared with my team
                 query = query.or(`user_id.eq.${user.id},team_id.eq.${user.team_id}`);
             } else {
                 query = query.eq('user_id', user.id);
@@ -64,7 +62,7 @@ export const useProjectManager = () => {
             const { data, error } = await query;
             if (error) throw error;
 
-            if (data) {
+            if (data && data.length > 0) {
                 const mappedProjects: Project[] = data.map(p => ({
                     id: p.id,
                     name: p.name,
@@ -72,13 +70,19 @@ export const useProjectManager = () => {
                     createdAt: new Date(p.created_at).getTime(),
                     lastModified: new Date(p.updated_at).getTime(),
                     team_id: p.team_id, 
+                    user_id: p.user_id, // Important for ownership check
                     data: p.data || DEFAULT_STATE
                 }));
+                // Only update if we got data back
                 setProjects(mappedProjects);
                 localStorage.removeItem('livesync_projects');
+            } else if (data && data.length === 0) {
+                // If cloud is genuinely empty but we are logged in, effectively clear
+                setProjects([]);
             }
         } catch (err) {
             console.error("Error fetching cloud projects:", err);
+            // Don't clear projects on error to prevent data loss feeling
         }
     };
 
@@ -108,7 +112,6 @@ export const useProjectManager = () => {
             if (data) {
                 profile = data;
             } else {
-                // Auto-crear si no existe
                 const { data: newProfile } = await supabase
                     .from('profiles')
                     .insert({ id: userId, email: email, subscription_status: 'trial', role: 'member' })
@@ -118,7 +121,7 @@ export const useProjectManager = () => {
 
             let finalStatus = profile?.subscription_status || 'expired';
             
-            // Verificar expiración
+            // Check expiry date locally first
             if (profile?.subscription_end_date) {
                 const expiry = new Date(profile.subscription_end_date).getTime();
                 if (expiry < Date.now() && finalStatus !== 'partner') {
@@ -126,28 +129,19 @@ export const useProjectManager = () => {
                 }
             }
 
-            // Lógica de Equipo (Herencia)
+            // FIX 3: Robust Team Access Check via RPC (Bypasses RLS)
             if (profile?.team_id && profile?.role === 'member') {
-                const { data: owner } = await supabase
-                    .from('profiles')
-                    .select('subscription_status, subscription_end_date')
-                    .eq('team_id', profile.team_id)
-                    .eq('role', 'owner')
-                    .maybeSingle();
+                const { data: ownerStatus, error: rpcError } = await supabase
+                    .rpc('get_team_owner_status', { check_team_id: profile.team_id });
                 
-                if (owner) {
-                    const ownerExpiry = owner.subscription_end_date ? new Date(owner.subscription_end_date).getTime() : 0;
-                    if ((owner.subscription_status === 'active' && ownerExpiry > Date.now()) || owner.subscription_status === 'partner') {
-                        finalStatus = 'active'; 
-                    } else {
-                        finalStatus = 'expired'; 
-                    }
+                if (!rpcError && (ownerStatus === 'active' || ownerStatus === 'partner')) {
+                    finalStatus = 'active';
                 } else {
-                    finalStatus = 'expired'; // Equipo huérfano
+                    console.log("Team check failed or expired:", ownerStatus);
+                    finalStatus = 'expired';
                 }
             }
 
-            // Normalizar Tier (resolver problema de mayúsculas 'Corporate')
             const tierLower = profile?.subscription_tier ? profile.subscription_tier.toLowerCase() : 'standard';
 
             const userProfile: UserProfile = {
@@ -164,7 +158,6 @@ export const useProjectManager = () => {
             if (finalStatus === 'active' || finalStatus === 'partner') {
                 setViewMode('app');
                 fetchCloudProjects(userProfile);
-                // Si es dueño, cargar miembros del equipo
                 if (userProfile.team_id && userProfile.role === 'owner') {
                     fetchTeamMembers(userProfile.team_id);
                 }
@@ -255,7 +248,6 @@ export const useProjectManager = () => {
         if (error) console.error("Cloud Auto-Save Error:", error);
     };
 
-    // Crear Proyecto: Soporta flag 'isTeamProject'
     const createProject = async (name: string, client: string, isTeamProject: boolean) => {
         const newProject: Project = {
             id: crypto.randomUUID(),
@@ -264,10 +256,11 @@ export const useProjectManager = () => {
             createdAt: Date.now(),
             lastModified: Date.now(),
             data: DEFAULT_STATE,
-            // Solo asignar team_id si el usuario lo pidió Y pertenece a un equipo
-            team_id: (isTeamProject && currentUser?.team_id) ? currentUser.team_id : undefined
+            team_id: (isTeamProject && currentUser?.team_id) ? currentUser.team_id : undefined,
+            user_id: currentUser?.id // Ensure creator is tracked locally
         };
 
+        // Add to state instantly
         setProjects(prev => [newProject, ...prev]);
         setActiveProjectId(newProject.id);
 
@@ -299,6 +292,28 @@ export const useProjectManager = () => {
         }
     };
 
+    // FIX 2: Toggle Visibility
+    const toggleProjectVisibility = async (project: Project) => {
+        if (!currentUser) return;
+        // Only creator can toggle
+        if (currentUser.id !== project.user_id && project.user_id !== undefined) {
+            alert("Solo el creador del proyecto puede cambiar su visibilidad.");
+            return;
+        }
+
+        const newTeamId = project.team_id ? null : currentUser.team_id;
+        if (!newTeamId && !project.team_id) {
+             alert("No perteneces a un equipo para compartir este proyecto.");
+             return;
+        }
+
+        // Update local
+        setProjects(prev => prev.map(p => p.id === project.id ? { ...p, team_id: newTeamId || undefined } : p));
+
+        // Update cloud
+        await supabase.from('projects').update({ team_id: newTeamId }).eq('id', project.id);
+    };
+
     const duplicateProject = async (project: Project) => {
         const newId = crypto.randomUUID();
         const newProject: Project = {
@@ -306,7 +321,8 @@ export const useProjectManager = () => {
             id: newId,
             name: `${project.name} (Copia)`,
             createdAt: Date.now(),
-            lastModified: Date.now()
+            lastModified: Date.now(),
+            user_id: currentUser?.id // I am the owner of the copy
         };
         setProjects(prev => [newProject, ...prev]);
 
@@ -339,9 +355,25 @@ export const useProjectManager = () => {
         }));
     };
 
+    // FIX 1: Improved Sync
     const manualSync = async () => {
         if (!currentUser) return;
         setIsLoadingProjects(true);
+        
+        // 1. Push current changes first to ensure nothing is lost
+        if (projects.length > 0) {
+            const upserts = projects.map(p => ({
+                id: p.id,
+                user_id: currentUser.id,
+                team_id: p.team_id || null,
+                name: p.name,
+                data: { ...p.data, _meta_client: p.client },
+                updated_at: new Date(p.lastModified).toISOString()
+            }));
+            await supabase.from('projects').upsert(upserts);
+        }
+
+        // 2. Then Fetch
         await fetchCloudProjects(currentUser);
         setIsLoadingProjects(false);
     };
@@ -359,7 +391,6 @@ export const useProjectManager = () => {
         }
     };
 
-    // NUEVO: Crear Equipo Corporativo (RPC)
     const createTeam = async () => {
         if (!currentUser) return;
         try {
@@ -393,16 +424,13 @@ export const useProjectManager = () => {
         }
     };
 
-    // NUEVO: Expulsar Miembro
     const kickMember = async (memberId: string) => {
         if (!currentUser || currentUser.role !== 'owner') return;
         if (!confirm("¿Eliminar a este usuario del equipo? Perderá acceso inmediatamente.")) return;
-        
         try {
             const { data, error } = await supabase.rpc('remove_team_member', { target_user_id: memberId });
             if (error) throw error;
             if (data.success) {
-                // Actualizar lista local
                 setTeamMembers(prev => prev.filter(m => m.id !== memberId));
             } else {
                 alert(data.message);
@@ -416,7 +444,7 @@ export const useProjectManager = () => {
         viewMode,
         setViewMode,
         currentUser,
-        teamMembers, // Exportado para UI
+        teamMembers,
         projects,
         activeProject,
         activeProjectId,
@@ -429,6 +457,7 @@ export const useProjectManager = () => {
             deleteProject,
             renameProject,
             duplicateProject,
+            toggleProjectVisibility, // NEW ACTION
             updateProjectData,
             manualSync,
             openProject: setActiveProjectId,

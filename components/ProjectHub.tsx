@@ -1,6 +1,7 @@
+
 import React, { useState, useEffect } from 'react';
 import { Project, AppState, UserProfile } from '../types';
-import { FolderOpen, Plus, Trash2, Calendar, MapPin, Speaker, Mic2, Search, Edit2, Copy, MoreVertical, Layout, Box, AlertTriangle, RefreshCw, Loader2, Users, Crown, LogOut, Lock, Star, ShieldCheck, UserMinus, Globe } from 'lucide-react';
+import { FolderOpen, Plus, Trash2, Calendar, MapPin, Speaker, Mic2, Search, Edit2, Copy, MoreVertical, Layout, Box, AlertTriangle, RefreshCw, Loader2, Users, Crown, LogOut, Lock, Star, ShieldCheck, UserMinus, Globe, Unlock } from 'lucide-react';
 
 interface ProjectHubProps {
   projects: Project[];
@@ -9,6 +10,7 @@ interface ProjectHubProps {
   onDeleteProject: (id: string) => void;
   onRenameProject: (id: string, newName: string) => void;
   onDuplicateProject: (project: Project) => void;
+  onTogglePrivacy?: (project: Project) => void; // New prop
   isLoading?: boolean;
   onRefresh?: () => void;
   currentUser?: UserProfile | null;
@@ -26,6 +28,7 @@ export const ProjectHub: React.FC<ProjectHubProps> = ({
   onDeleteProject,
   onRenameProject,
   onDuplicateProject,
+  onTogglePrivacy,
   isLoading = false,
   onRefresh,
   currentUser,
@@ -340,7 +343,6 @@ export const ProjectHub: React.FC<ProjectHubProps> = ({
           </div>
        )}
 
-       {/* RENAME & DELETE MODALS REMAIN SIMILAR */}
        {/* RENAME MODAL OVERLAY */}
        {renamingProject && (
           <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
@@ -427,6 +429,7 @@ export const ProjectHub: React.FC<ProjectHubProps> = ({
                     onDelete={() => setDeletingId(project.id)}
                     onDuplicate={() => onDuplicateProject(project)}
                     onRename={() => startRenaming(project)}
+                    onTogglePrivacy={onTogglePrivacy}
                     formatDate={formatDate}
                     currentUser={currentUser}
                  />
@@ -443,18 +446,22 @@ const ProjectCard: React.FC<{
     onDelete: () => void,
     onDuplicate: () => void,
     onRename: () => void,
+    onTogglePrivacy?: (project: Project) => void;
     formatDate: (ts: number) => string,
     currentUser?: UserProfile | null
-}> = ({ project, onOpen, onDelete, onDuplicate, onRename, formatDate, currentUser }) => {
+}> = ({ project, onOpen, onDelete, onDuplicate, onRename, onTogglePrivacy, formatDate, currentUser }) => {
     const [showMenu, setShowMenu] = useState(false);
     
     const isShared = !!project.team_id;
+    // Only creator can change privacy
+    const canTogglePrivacy = currentUser && project.user_id === currentUser.id && currentUser.team_id;
     
     return (
         <div 
             className={`group bg-slate-900/40 border ${isShared ? 'border-purple-500/20' : 'border-white/5'} hover:border-cyan-500/30 rounded-2xl p-6 transition-all hover:bg-slate-900/60 hover:shadow-[0_0_30px_rgba(6,182,212,0.1)] relative flex flex-col`}
             onClick={onOpen}
         >
+            {/* Project Type Indicator */}
             <div className="absolute top-0 right-0 p-2 flex gap-1">
                 {isShared ? (
                     <div className="bg-purple-500/20 text-purple-400 p-1.5 rounded-lg flex items-center gap-1 text-[9px] font-bold uppercase tracking-wider" title="Compartido con Equipo">
@@ -467,6 +474,7 @@ const ProjectCard: React.FC<{
                 )}
             </div>
 
+            {/* Context Menu Trigger */}
             <button 
                 onClick={(e) => { e.stopPropagation(); setShowMenu(!showMenu); }}
                 className="absolute top-4 right-14 p-2 text-slate-500 hover:text-white rounded-lg hover:bg-white/10 z-20" 
@@ -474,16 +482,29 @@ const ProjectCard: React.FC<{
                 <MoreVertical size={16} />
             </button>
 
+            {/* Context Menu */}
             {showMenu && (
                 <>
                     <div className="fixed inset-0 z-10" onClick={(e) => { e.stopPropagation(); setShowMenu(false); }} />
-                    <div className="absolute top-12 right-4 bg-slate-900 border border-white/10 rounded-xl shadow-xl z-30 w-40 overflow-hidden py-1 animate-in fade-in zoom-in-95 duration-100">
+                    <div className="absolute top-12 right-4 bg-slate-900 border border-white/10 rounded-xl shadow-xl z-30 w-44 overflow-hidden py-1 animate-in fade-in zoom-in-95 duration-100">
                         <button 
                             onClick={(e) => { e.stopPropagation(); onRename(); setShowMenu(false); }}
                             className="w-full text-left px-4 py-3 text-xs font-bold text-slate-300 hover:bg-white/10 hover:text-white flex items-center gap-2"
                         >
                             <Edit2 size={14} /> Renombrar
                         </button>
+                        
+                        {/* TOGGLE PRIVACY */}
+                        {canTogglePrivacy && onTogglePrivacy && (
+                            <button 
+                                onClick={(e) => { e.stopPropagation(); onTogglePrivacy(project); setShowMenu(false); }}
+                                className="w-full text-left px-4 py-3 text-xs font-bold text-slate-300 hover:bg-white/10 hover:text-white flex items-center gap-2"
+                            >
+                                {isShared ? <Lock size={14}/> : <Users size={14}/>} 
+                                {isShared ? "Hacer Privado" : "Compartir con Equipo"}
+                            </button>
+                        )}
+
                         <button 
                             onClick={(e) => { e.stopPropagation(); onDuplicate(); setShowMenu(false); }}
                             className="w-full text-left px-4 py-3 text-xs font-bold text-slate-300 hover:bg-white/10 hover:text-white flex items-center gap-2"
@@ -505,6 +526,7 @@ const ProjectCard: React.FC<{
                 {project.client && <div className="text-xs font-bold text-slate-500 uppercase tracking-widest">{project.client}</div>}
             </div>
 
+            {/* Quick Stats Grid */}
             <div className="grid grid-cols-2 gap-3 mb-6 cursor-pointer">
                 <div className="bg-black/20 rounded-lg p-3 border border-white/5">
                     <div className="text-[10px] text-slate-500 uppercase font-bold mb-1 flex items-center gap-1"><Speaker size={10}/> Sistema</div>

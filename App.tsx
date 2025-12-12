@@ -17,7 +17,7 @@ import { LandingPage } from './components/LandingPage';
 import { useProjectManager } from './hooks/useProjectManager';
 import { AccordionSection, InputGroup, StyledInput, StyledSelect } from './components/UILib';
 import { SplayEditor } from './components/SplayEditor';
-import { supabase } from './lib/supabaseClient'; // Import supabase for direct RPC call
+import { supabase } from './lib/supabaseClient'; 
 
 // --- Main Application ---
 
@@ -32,7 +32,8 @@ const App: React.FC = () => {
       viewMode, 
       isLoadingProjects,
       actions,
-      setViewMode 
+      setViewMode,
+      teamMembers
   } = useProjectManager();
 
   const [activeTab, setActiveTab] = useState<Tab>(Tab.BASIC);
@@ -447,12 +448,15 @@ const App: React.FC = () => {
                 onDeleteProject={actions.deleteProject}
                 onRenameProject={actions.renameProject}
                 onDuplicateProject={actions.duplicateProject}
+                onTogglePrivacy={actions.toggleProjectVisibility}
                 isLoading={isLoadingProjects}
                 onRefresh={actions.manualSync}
                 currentUser={currentUser}
                 onCreateTeam={actions.createTeam}
                 onLeaveTeam={actions.leaveTeam}
                 onJoinTeam={actions.joinTeam}
+                teamMembers={teamMembers}
+                onKickMember={actions.kickMember}
             />
           ) : (
             <div className="py-8 md:py-12">

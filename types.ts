@@ -345,7 +345,8 @@ export interface Project {
   createdAt: number;
   lastModified: number;
   data: AppState;
-  team_id?: string; 
+  team_id?: string;
+  user_id?: string;
 }
 
 export interface UserProfile {
