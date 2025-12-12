@@ -134,6 +134,26 @@ export const useProjectManager = () => {
         }
     };
 
+    // Helper to manually insert a profile if it's missing (The "Self-Heal")
+    const createProfileIfMissing = async (user: any) => {
+        const { error } = await supabase.from('profiles').insert({
+            id: user.id,
+            email: user.email,
+            full_name: user.user_metadata?.full_name || user.user_metadata?.name || 'Usuario',
+            avatar_url: user.user_metadata?.avatar_url || user.user_metadata?.picture,
+            subscription_tier: 'standard',
+            subscription_status: 'trial',
+            subscription_started_at: new Date().toISOString(),
+            user_role: 'member'
+        });
+        
+        if (error) {
+            console.error("Failed to create missing profile via Frontend:", error);
+            // Even if insert fails (maybe it exists?), we continue to try fetching
+        }
+        return true;
+    };
+
     const checkSubscription = async (userId: string, email: string) => {
         if (isCheckingRef.current) return;
         isCheckingRef.current = true;
@@ -146,7 +166,7 @@ export const useProjectManager = () => {
             let profile: any = null;
             let attempts = 0;
             
-            // Wait loop for Trigger latency
+            // Fast loop to wait for trigger
             while (!profile && attempts < 3) {
                 const { data, error } = await supabase
                     .from('profiles')
@@ -157,33 +177,43 @@ export const useProjectManager = () => {
                 if (data) {
                     profile = data;
                 } else {
-                    await new Promise(r => setTimeout(r, 1000));
+                    await new Promise(r => setTimeout(r, 500));
                     attempts++;
                 }
             }
 
-            // 2. SELF-HEALING (If profile missing after OAuth)
+            // 2. SELF-HEALING (Aggressive)
+            // If profile is STILL missing after 1.5s, the trigger probably failed.
+            // We force an insert from the frontend.
             if (!profile) {
-                console.warn("Profile missing. Attempting self-healing...");
-                const { data: newProfile, error: createError } = await supabase
-                    .from('profiles')
-                    .insert({
-                        id: userId,
-                        email: email,
-                        subscription_tier: 'standard',
-                        subscription_status: 'trial',
-                        subscription_started_at: new Date().toISOString(),
-                        user_role: 'member'
-                    })
-                    .select()
-                    .single();
+                console.warn("Profile missing after wait. Executing Frontend Self-Heal...");
                 
-                if (createError || !newProfile) {
-                    // Critical Failure Fallback (In-Memory only to allow app usage)
-                    console.error("Self-healing failed:", createError);
-                    profile = { id: userId, email: email, subscription_status: 'trial', subscription_tier: 'standard', user_role: 'member' };
-                } else {
-                    profile = newProfile;
+                // Get fresh user metadata for the insert
+                const { data: { user } } = await supabase.auth.getUser();
+                if (user) {
+                    await createProfileIfMissing(user);
+                    
+                    // Try fetch one last time
+                    const { data: retryData } = await supabase
+                        .from('profiles')
+                        .select('*')
+                        .eq('id', userId)
+                        .single();
+                        
+                    if (retryData) {
+                        profile = retryData;
+                    } else {
+                        // Critical Failure Fallback (Memory Mode)
+                        console.error("Self-healing failed (RLS or DB Error). Using In-Memory Fallback.");
+                        profile = { 
+                            id: userId, 
+                            email: email, 
+                            subscription_status: 'trial', 
+                            subscription_tier: 'standard', 
+                            user_role: 'member',
+                            full_name: user.user_metadata?.full_name 
+                        };
+                    }
                 }
             }
 
@@ -231,6 +261,9 @@ export const useProjectManager = () => {
 
         } catch (err: any) {
             console.error("Critical Auth Error:", err);
+            // If completely failed, go to landing, but user might be logged in on Supabase side
+            // Ideally we logout to clean state
+            await supabase.auth.signOut();
             setViewMode('landing'); 
         } finally {
             isCheckingRef.current = false;
@@ -256,11 +289,11 @@ export const useProjectManager = () => {
         });
 
         const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
-            if (session) {
+            if (event === 'SIGNED_IN' && session) {
                 checkSubscription(session.user.id, session.user.email || '');
-            } else if (!localStorage.getItem('livesync_auth_token')) {
-                // Only redirect to landing if strictly logged out and no PIN token
-                if (event === 'SIGNED_OUT') setViewMode('landing');
+            } else if (event === 'SIGNED_OUT') {
+                setViewMode('landing');
+                setCurrentUser(null);
             }
         });
 
@@ -427,21 +460,25 @@ export const useProjectManager = () => {
     const redeemLicense = async (code: string) => {
         if (!currentUser) return;
         try {
-            // Pre-Redeem Self-Heal
-            const { data: profileCheck } = await supabase.from('profiles').select('id').eq('id', currentUser.id).single();
-            if (!profileCheck) {
-                await supabase.from('profiles').insert({
+            // Pre-Redeem Self-Heal: Ensure profile exists before calling RPC
+            let profileExists = false;
+            const { data } = await supabase.from('profiles').select('id').eq('id', currentUser.id).single();
+            if (data) profileExists = true;
+            
+            if (!profileExists) {
+                const { error } = await supabase.from('profiles').insert({
                     id: currentUser.id,
                     email: currentUser.email,
                     subscription_tier: 'standard',
                     subscription_status: 'trial',
                     subscription_started_at: new Date().toISOString()
                 });
+                if (error) throw error;
             }
 
-            const { data, error } = await supabase.rpc('redeem_license_key', { p_license_code: code.trim().toUpperCase() });
+            const { data: rpcData, error } = await supabase.rpc('redeem_license_key', { p_license_code: code.trim().toUpperCase() });
             if (error) throw error;
-            if (!data.success) throw new Error(data.message);
+            if (!rpcData.success) throw new Error(rpcData.message);
             alert("¡Licencia activada con éxito!");
             isCheckingRef.current = false;
             checkSubscription(currentUser.id, currentUser.email);
