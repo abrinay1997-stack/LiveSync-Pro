@@ -643,7 +643,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLoginClick, onOpenDi
                 <div className="max-w-6xl mx-auto px-4">
                     <div className={`relative rounded-full px-6 h-16 flex items-center justify-between transition-all duration-500 ${scrolled ? 'bg-[#080112]/80 backdrop-blur-xl border border-white/15 shadow-[0_10px_30px_-10px_rgba(0,0,0,0.5)]' : 'bg-transparent border border-transparent'}`}>
                         <div className="flex items-center gap-3">
-                            <img src="https://hostedimages-cdn.aweber-static.com/MjM0MTQ0NQ==/thumbnail/188302f5ca5241bd9111d44862883f63.png" alt="LiveSync PRO Logo" className="h-8 w-auto object-contain brightness-125 drop-shadow-[0_0_10px_rgba(6,182,212,0.5)]" />
+                            <img src="https://hostedimages-cdn.aweber-static.com/MjM0MTQ0NQ==/optimized/20657f92efa544489526caee3beef9d2.png" alt="LiveSync PRO Logo" className="h-8 w-auto object-contain brightness-125 drop-shadow-[0_0_10px_rgba(6,182,212,0.5)]" />
                             <span className="text-lg font-bold text-white tracking-tight hidden sm:block">LiveSync <span className="text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 to-purple-400 font-extrabold ml-1">PRO</span></span>
                         </div>
                         <div className="hidden md:flex items-center gap-6 text-sm font-medium text-slate-300">
@@ -846,7 +846,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLoginClick, onOpenDi
             <footer className="relative z-10 bg-[#0f1115] py-16 px-6 border-t border-white/10 text-center md:text-left flex flex-col md:flex-row justify-between items-center gap-8 shadow-[0_-10px_40px_-10px_rgba(0,0,0,0.5)]">
                 <div className="flex flex-col gap-4 items-center md:items-start">
                     <div className="flex items-center gap-3 opacity-80 hover:opacity-100 transition-opacity">
-                        <img src="https://hostedimages-cdn.aweber-static.com/MjM0MTQ0NQ==/thumbnail/188302f5ca5241bd9111d44862883f63.png" alt="LiveSync PRO Logo" className="h-6 w-auto grayscale brightness-200" />
+                        <img src="https://hostedimages-cdn.aweber-static.com/MjM0MTQ0NQ==/optimized/20657f92efa544489526caee3beef9d2.png" alt="LiveSync PRO Logo" className="h-6 w-auto grayscale brightness-200" />
                         <span className="text-sm font-bold text-white tracking-wider">LiveSync <span className="text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 to-purple-400 font-extrabold ml-1">PRO</span></span>
                     </div>
                     <div className="text-xs text-slate-400 font-mono text-center md:text-left">&copy; {new Date().getFullYear()} LIVE SYNC AUDIO ENGINEERING.<br/>ALL RIGHTS RESERVED.</div>
