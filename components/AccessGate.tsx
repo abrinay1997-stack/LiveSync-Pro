@@ -7,9 +7,10 @@ interface AccessGateProps {
   onLogin: (pinUsed: string) => void;
   onBack: () => void;
   onJoinTeam?: (code: string) => void;
+  onPurchase: () => void;
 }
 
-export const AccessGate: React.FC<AccessGateProps> = ({ onLogin, onBack, onJoinTeam }) => {
+export const AccessGate: React.FC<AccessGateProps> = ({ onLogin, onBack, onJoinTeam, onPurchase }) => {
   const [pin, setPin] = useState('');
   const [errorState, setErrorState] = useState<'invalid' | 'expired' | 'server_error' | null>(null);
   const [errorMessage, setErrorMessage] = useState('');
@@ -165,7 +166,7 @@ export const AccessGate: React.FC<AccessGateProps> = ({ onLogin, onBack, onJoinT
                  <div className="mt-6 pt-6 border-t border-[#222] text-center">
                     <p className="text-[#555] text-xs mb-3">¿No tienes una licencia?</p>
                     <button 
-                      onClick={onBack}
+                      onClick={onPurchase}
                       className="text-cyan-400 text-xs font-bold hover:text-cyan-300 hover:underline transition-all uppercase tracking-wide"
                     >
                       Obtener Licencia PRO

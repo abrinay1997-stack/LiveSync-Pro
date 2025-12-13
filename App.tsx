@@ -1,3 +1,4 @@
+
 import React, { useState, useCallback, useEffect } from 'react';
 import { Activity, Plus, Trash2, Box, Settings, Ruler, ArrowLeft, Calculator, Waves, AudioWaveform, Zap, HelpCircle, LogOut, Speaker, ShieldCheck, CheckSquare, Network, Cuboid, FileDown, ClipboardCopy, CheckCircle2, PenTool, Home, Users, Menu, X, Sliders, Cpu, Cable, LayoutTemplate, Grid, ScanLine, Mic2, Lock, RefreshCw, Mail, Cloud, Database } from 'lucide-react';
 import { AppState, Tab, DelayTower, CalculationResult, MonitorConfig } from './types';
@@ -45,9 +46,12 @@ const App: React.FC = () => {
   const [helpOpen, setHelpOpen] = useState(false);
   const [activeHelpTopic, setActiveHelpTopic] = useState<HelpTopicKey | null>(null);
   
-  // State for License Redemption (Imported from Source 2)
+  // State for License Redemption
   const [licenseKey, setLicenseKey] = useState('');
   const [isRedeeming, setIsRedeeming] = useState(false);
+
+  // State to handle auto-opening the pricing modal on landing page
+  const [landingAction, setLandingAction] = useState<'pricing' | null>(null);
 
   // --- UI Helpers ---
 
@@ -89,7 +93,7 @@ const App: React.FC = () => {
     });
   };
 
-  // Handler for License Redemption (Imported from Source 2)
+  // Handler for License Redemption
   const handleRedeem = async () => {
       if(!licenseKey) return;
       setIsRedeeming(true);
@@ -227,13 +231,28 @@ const App: React.FC = () => {
       return (
         <>
             {showDirectory && <DirectoryView onClose={() => setShowDirectory(false)} />}
-            <LandingPage onLoginClick={() => setViewMode('login')} onOpenDirectory={() => setShowDirectory(true)} />
+            <LandingPage 
+                onLoginClick={() => setViewMode('login')} 
+                onOpenDirectory={() => setShowDirectory(true)} 
+                initialAction={landingAction}
+                onClearAction={() => setLandingAction(null)}
+            />
         </>
       );
   }
 
   if (viewMode === 'login') {
-      return <AccessGate onLogin={actions.loginWithPin} onBack={() => setViewMode('landing')} onJoinTeam={actions.joinTeam} />;
+      return (
+        <AccessGate 
+            onLogin={actions.loginWithPin} 
+            onBack={() => setViewMode('landing')} 
+            onJoinTeam={actions.joinTeam} 
+            onPurchase={() => {
+                setViewMode('landing');
+                setLandingAction('pricing');
+            }}
+        />
+      );
   }
 
   if (viewMode === 'checking') {
@@ -273,7 +292,7 @@ const App: React.FC = () => {
                           </div>
                       </div>
                       
-                      {/* REDEEM LICENSE SECTION (Merged from Source 2) */}
+                      {/* REDEEM LICENSE SECTION */}
                       <div className="bg-slate-800/50 p-4 rounded-xl border border-white/10 w-full mb-4 text-left">
                           <p className="text-[10px] text-emerald-400 uppercase font-bold mb-2 flex items-center gap-1"><Zap size={12}/> Tengo una Licencia</p>
                           <div className="flex gap-2">

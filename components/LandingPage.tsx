@@ -11,6 +11,8 @@ import {
 interface LandingPageProps {
     onLoginClick: () => void;
     onOpenDirectory?: () => void;
+    initialAction?: 'pricing' | null;
+    onClearAction?: () => void;
 }
 
 // ... (Feature Sets and other constants remain unchanged)
@@ -325,7 +327,7 @@ const Comparison = () => {
     );
 };
 
-export const LandingPage: React.FC<LandingPageProps> = ({ onLoginClick, onOpenDirectory }) => {
+export const LandingPage: React.FC<LandingPageProps> = ({ onLoginClick, onOpenDirectory, initialAction, onClearAction }) => {
     const [scrolled, setScrolled] = useState(false);
     const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
     const [activePolicy, setActivePolicy] = useState<string | null>(null);
@@ -336,6 +338,14 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLoginClick, onOpenDi
     
     const allFeatures = [...coreFeatures, ...secondaryFeatures];
     const featureLength = allFeatures.length;
+
+    // Handle Initial Action (e.g., from AccessGate redirect)
+    useEffect(() => {
+        if (initialAction === 'pricing') {
+            setShowLicense(true);
+            if (onClearAction) onClearAction();
+        }
+    }, [initialAction, onClearAction]);
 
     useEffect(() => {
         const handleScroll = () => setScrolled(window.scrollY > 20);
@@ -469,7 +479,11 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLoginClick, onOpenDi
                                 <div className="mb-8 z-10">
                                     <div className="flex items-center justify-between mb-6">
                                         <div className="flex items-center gap-3">
-                                            <Activity className="text-cyan-500" size={24}/>
+                                            <img 
+                                                src="https://hostedimages-cdn.aweber-static.com/MjM0MTQ0NQ==/optimized/20657f92efa544489526caee3beef9d2.png" 
+                                                alt="LiveSync Logo" 
+                                                className="h-8 w-auto object-contain brightness-125 drop-shadow-[0_0_10px_rgba(6,182,212,0.5)]" 
+                                            />
                                             <h2 className="text-2xl font-bold text-white tracking-tight">LiveSync <span className="text-cyan-400">PRO</span></h2>
                                         </div>
                                         <div className="px-3 py-1 bg-purple-500/10 border border-purple-500/20 rounded-full text-[10px] font-bold text-purple-400 uppercase tracking-wider hidden md:block">
