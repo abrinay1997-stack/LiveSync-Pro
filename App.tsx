@@ -366,7 +366,7 @@ const App: React.FC = () => {
                 // --- VISTA HUB (Branding Completo) ---
                 <>
                     <div className="relative w-8 h-8 md:w-10 md:h-10 group cursor-pointer" onClick={handleBackToHub}>
-                        <img alt="Logo" className="relative w-full h-full object-contain brightness-125 drop-shadow-[0_0_15px_rgba(6,182,212,0.8)]" src="https://hostedimages-cdn.aweber-static.com/MjM0MTQ0NQ==/thumbnail/188302f5ca5241bd9111d44862883f63.png"/>
+                        <img alt="Logo" className="relative w-full h-full object-contain brightness-125 drop-shadow-[0_0_15px_rgba(6,182,212,0.8)]" src="https://hostedimages-cdn.aweber-static.com/MjM0MTQ0NQ==/optimized/20657f92efa544489526caee3beef9d2.png"/>
                     </div>
                     <div>
                         <h1 className="text-lg md:text-2xl font-bold text-white tracking-tight leading-none">LiveSync <span className="text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 to-purple-400">Pro</span></h1>
