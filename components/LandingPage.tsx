@@ -865,10 +865,10 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLoginClick, onOpenDi
                     </div>
                     <div className="text-xs text-slate-400 font-mono text-center md:text-left">&copy; {new Date().getFullYear()} LIVE SYNC AUDIO ENGINEERING.<br/>ALL RIGHTS RESERVED.</div>
                     <div className="flex gap-4 mt-2">
-                        <a href="#" className="text-slate-300 hover:text-cyan-400 hover:shadow-[0_0_15px_#06b6d4] transition-all p-2 rounded-full hover:bg-white/5"><Instagram size={18} /></a>
-                        <a href="#" className="text-slate-300 hover:text-cyan-400 hover:shadow-[0_0_15px_#06b6d4] transition-all p-2 rounded-full hover:bg-white/5"><Facebook size={18} /></a>
-                        <a href="#" className="text-slate-300 hover:text-cyan-400 hover:shadow-[0_0_15px_#06b6d4] transition-all p-2 rounded-full hover:bg-white/5"><Youtube size={18} /></a>
-                        <a href="#" className="text-slate-300 hover:text-cyan-400 hover:shadow-[0_0_15px_#06b6d4] transition-all p-2 rounded-full hover:bg-white/5"><Twitter size={18} /></a>
+                        <a href="https://www.instagram.com/livesyncpro/" target="_blank" rel="noopener noreferrer" className="text-slate-300 hover:text-cyan-400 hover:shadow-[0_0_15px_#06b6d4] transition-all p-2 rounded-full hover:bg-white/5"><Instagram size={18} /></a>
+                        <a href="https://www.instagram.com/livesyncpro/" target="_blank" rel="noopener noreferrer" className="text-slate-300 hover:text-cyan-400 hover:shadow-[0_0_15px_#06b6d4] transition-all p-2 rounded-full hover:bg-white/5"><Facebook size={18} /></a>
+                        <a href="https://www.instagram.com/livesyncpro/" target="_blank" rel="noopener noreferrer" className="text-slate-300 hover:text-cyan-400 hover:shadow-[0_0_15px_#06b6d4] transition-all p-2 rounded-full hover:bg-white/5"><Youtube size={18} /></a>
+                        <a href="https://www.instagram.com/livesyncpro/" target="_blank" rel="noopener noreferrer" className="text-slate-300 hover:text-cyan-400 hover:shadow-[0_0_15px_#06b6d4] transition-all p-2 rounded-full hover:bg-white/5"><Twitter size={18} /></a>
                     </div>
                 </div>
                 <div className="flex flex-wrap justify-center gap-8 text-xs text-slate-500 font-mono tracking-wide">
