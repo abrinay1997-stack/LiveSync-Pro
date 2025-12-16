@@ -126,19 +126,19 @@ export const FREQUENCIES = [500, 1000, 2000, 4000, 8000, 12000, 16000];
 
 // --- PROVIDERS DIRECTORY MOCK DB ---
 export const PROVIDERS_DB: Provider[] = [
-  {
-    id: "8",
-    name: "Audio Concept",
-    models: ["Venta", "Producción", "Alquiler", "Servicio Integral"],
-    specialties: ["Main PA", "Line Array", "Sub Array", "FOH", "Rigging", "Infraestructura", "Red y Seguridad", "Electricidad", "Dante/AVB"], 
-    email: "https://docs.google.com/forms/d/e/1FAIpQLSc9DEf3UVq9sj_SBD6Stxvqp2ZF7BTMDfirifsKBjBzdHi75g/viewform",
-    phone: "+507 6411-9673",
-    website: "https://audioconcept.com.pa/",
-    whatsapp: "50764119673", // Clean number for API
-    location: "Panamá, Calle 61, Plaza 61, Locales 12 y 13, Obarrio, Bella Vista.",
-    description: "Empresa líder en el mercado de audio, iluminación y vídeo, tanto profesiónal como de consumo de alta gama, con gran rénombre por su amplia trayectoria y desempeño en el mercado Panameño.",
-    tier: 'pro'
-  }, 
+// ---  {
+// ---    id: "8",
+// ---    name: "Audio Concept",
+// ---    models: ["Venta", "Producción", "Alquiler", "Servicio Integral"],
+// ---    specialties: ["Main PA", "Line Array", "Sub Array", "FOH", "Rigging", "Infraestructura", "Red y Seguridad", "Electricidad", "Dante/AVB"], 
+// ---    email: "https://docs.google.com/forms/d/e/1FAIpQLSc9DEf3UVq9sj_SBD6Stxvqp2ZF7BTMDfirifsKBjBzdHi75g/viewform",
+// ---    phone: "+507 6411-9673",
+// ---    website: "https://audioconcept.com.pa/",
+// ---    whatsapp: "50764119673", // Clean number for API
+// ---    location: "Panamá, Calle 61, Plaza 61, Locales 12 y 13, Obarrio, Bella Vista.",
+// ---    description: "Empresa líder en el mercado de audio, iluminación y vídeo, tanto profesiónal como de consumo de alta gama, con gran rénombre por su amplia trayectoria y desempeño en el mercado Panameño.",
+// ---    tier: 'pro'
+// ---  }, 
   {
     id: "6",
     name: "MusicShop PTY",
