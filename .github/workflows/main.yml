@@ -1,11 +1,26 @@
-# Test básico (watch mode)
-npm test
+name: Tests
 
-# Con UI visual
-npm run test:ui
+on: [push, pull_request]
 
-# Con cobertura
-npm run test:coverage
-
-# Una vez (para CI/CD)
-npm run test:run
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v3
+      - uses: actions/setup-node@v3
+        with:
+          node-version: '18'
+      
+      - name: Install dependencies
+        run: npm install
+      
+      - name: Run tests
+        run: npm run test:run
+      
+      - name: Generate coverage
+        run: npm run test:coverage
+      
+      - name: Upload coverage
+        uses: codecov/codecov-action@v3
+        with:
+          files: ./coverage/lcov.info
