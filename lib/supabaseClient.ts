@@ -1,37 +1,64 @@
 import { createClient } from '@supabase/supabase-js';
 
-// Setup Supabase Connection
-// We use a dual check for environment variables to support both 
-// local development/Google Studio (process.env) and Vite/Netlify (import.meta.env)
+/**
+ * Supabase Client Configuration
+ *
+ * SECURITY: This file now requires environment variables to be set.
+ * Credentials are NO LONGER hardcoded for security reasons.
+ *
+ * For local development:
+ *   - Copy .env.example to .env
+ *   - Fill in your Supabase credentials
+ *
+ * For production (Netlify):
+ *   - Set environment variables in: Site Settings > Environment Variables
+ *   - VITE_SUPABASE_URL
+ *   - VITE_SUPABASE_ANON_KEY
+ */
 
-const getEnvVar = (key: string, defaultValue: string = ''): string => {
-    // Check standard Vite/Netlify env
-    if (typeof import.meta !== 'undefined' && (import.meta as any).env && (import.meta as any).env[key]) {
-        return (import.meta as any).env[key];
-    }
-    // Check traditional process.env (fallback)
-    if (typeof process !== 'undefined' && process.env && process.env[key]) {
-        return process.env[key];
-    }
-    return defaultValue;
-};
+// Get Supabase URL from environment variables
+const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
+const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
 
-// HARDCODED FALLBACKS FOR DEVELOPMENT
-// In Production (Netlify), set these inside "Site Settings > Environment Variables"
-const SUPABASE_URL = 'https://ggxghpvfdbvhikvszuuk.supabase.co';
-
-// ⚠️ IMPORTANTE: Aquí debes pegar la clave 'anon' 'public' de Supabase (Settings > API).
-// Debe empezar por "ey..." (es un token JWT). NO uses la que empieza por "sb_publishable".
-const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImdneGdocHZmZGJ2aGlrdnN6dXVrIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjQ5NDQ1MjksImV4cCI6MjA4MDUyMDUyOX0.On2TbvZ4IPuubxtbUtpWti151j-D6u_PG2ypfa0PNaU';
-
-const supabaseUrl = getEnvVar('VITE_SUPABASE_URL', SUPABASE_URL);
-const supabaseAnonKey = getEnvVar('VITE_SUPABASE_ANON_KEY', SUPABASE_ANON_KEY);
-
-if (!supabaseUrl || !supabaseAnonKey || supabaseAnonKey.startsWith('sb_')) {
-    console.warn(
-        '⚠️ Supabase credentials might be incorrect.\n' +
-        'Make sure to use the ANON PUBLIC key (starts with "ey...") not the publishable key.'
-    );
+// Validate environment variables
+if (!supabaseUrl) {
+  throw new Error(
+    '❌ Missing VITE_SUPABASE_URL environment variable.\n\n' +
+    'For local development:\n' +
+    '  1. Copy .env.example to .env\n' +
+    '  2. Add your Supabase URL\n\n' +
+    'For production (Netlify):\n' +
+    '  1. Go to Site Settings > Environment Variables\n' +
+    '  2. Add VITE_SUPABASE_URL with your project URL'
+  );
 }
 
+if (!supabaseAnonKey) {
+  throw new Error(
+    '❌ Missing VITE_SUPABASE_ANON_KEY environment variable.\n\n' +
+    'For local development:\n' +
+    '  1. Copy .env.example to .env\n' +
+    '  2. Add your Supabase anon key (starts with "ey...")\n\n' +
+    'For production (Netlify):\n' +
+    '  1. Go to Site Settings > Environment Variables\n' +
+    '  2. Add VITE_SUPABASE_ANON_KEY with your anon public key'
+  );
+}
+
+// Additional validation: Check if using wrong key type
+if (supabaseAnonKey.startsWith('sb_')) {
+  throw new Error(
+    '❌ Invalid Supabase key type.\n\n' +
+    'You are using a "publishable" key (starts with "sb_").\n' +
+    'You need the "anon public" key (starts with "ey...").\n\n' +
+    'Get it from: Supabase Dashboard > Settings > API > anon public'
+  );
+}
+
+// Create and export Supabase client
 export const supabase = createClient(supabaseUrl, supabaseAnonKey);
+
+// Export a helper to check if Supabase is properly configured
+export const isSupabaseConfigured = (): boolean => {
+  return !!(supabaseUrl && supabaseAnonKey);
+};
