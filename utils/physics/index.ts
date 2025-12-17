@@ -1,0 +1,822 @@
+import { FREQUENCIES, GROUND_ABSORPTION, SAFETY_CONSTANTS, CABLE_RESISTANCE_OHMS_PER_M, AMP_DAMPING_FACTOR, MATERIAL_ABSORPTION, DIGITAL_AUDIO, DRIVE_PROCESSOR_CAPS, SNAKE_LIMITS, SPEAKER_MODELS, MONITOR_MODELS } from '../../constants';
+import { LogisticsReport, AppState, AcousticAnalysis, SpeakerModel, DriftAnalysis, ArrayCouplingResult, PatchLine, FrequencyPoint, ImpulsePoint, FohValidation, PhaseAlignmentResult, RiggingVectorResult, RoomMode, ImageSourceReflection, WSTAnalysis, RefractionAnalysis, ElectricalDynamics } from '../../types';
+
+// --- SUB-MODULE IMPORTS ---
+import { calculateRoomModes, calculateImageSourceReflections, analyzeWSTCriteria, calculateRefraction, calculateSTI, calculateRoomAcoustics } from './acoustics';
+import { calculateComplexAlignment } from './alignment';
+import { calculateElectricalDynamics } from './electrical';
+import { calculateRiggingVectors } from './rigging';
+import { calculateLineSourceDirectivity, getLayoutMultiplier, getZoneLabel } from './helpers';
+import { attenuationCoefficient, calculateAtmosphericLoss } from './atmospheric';
+
+// --- EXPORTS ---
+export * from './acoustics';
+export * from './alignment';
+export * from './atmospheric';
+export * from './electrical';
+export * from './rigging';
+export * from './helpers';
+
+// --- ORCHESTRATOR & ANALYTICS LOGIC ---
+
+const KELVIN_C = 273.15;
+
+// --- Improved Ground Effect (Comb Filtering) ---
+export const calculateGroundEffect = (
+    hs: number, // Source Height
+    hr: number, // Receiver Height (typ 1.7m)
+    d: number,  // Distance
+    groundType: string,
+    speedOfSound: number
+) => {
+    const r1 = Math.sqrt(d*d + Math.pow(hs - hr, 2)); // Direct Path
+    const r2 = Math.sqrt(d*d + Math.pow(hs + hr, 2)); // Reflected Path
+    const pathDiff = r2 - r1;
+
+    if (pathDiff <= 0.01) return null; // Too far or same height
+
+    const firstNotchFreq = speedOfSound / (2 * pathDiff);
+    const R = 1 - (GROUND_ABSORPTION[groundType] || 0.5); // Reflection Coefficient
+
+    const notches = [];
+    // Calculate first 3 odd harmonics (1st, 3rd, 5th)
+    for (let n = 1; n <= 5; n += 2) {
+        const freq = firstNotchFreq * n;
+        if (freq > 20000) break;
+
+        const k = (2 * Math.PI * freq) / speedOfSound;
+        const phaseDiff = k * pathDiff;
+        // Interference Magnitude: sqrt(1 + R^2 + 2R*cos(delta))
+        // Since we want the NOTCH (destructive), cos(delta) is -1.
+        // Simplified depth calculation based on ideal cancellation offset by R
+        const magnitude = Math.sqrt(1 + R*R + 2*R*Math.cos(Math.PI)); // Max cancellation
+        const depth = -20 * Math.log10(magnitude); // dB drop
+
+        notches.push({ freq, depth: Math.min(depth, 30) }); // Cap at 30dB for realism
+    }
+
+    return { notches, reflectionCoeff: R };
+};
+
+// --- Array Fingerprint Analysis ---
+export const analyzeArrayCoupling = (
+    splayAnglesStr: string, 
+    boxCount: number, 
+    modelDispersion: number
+): ArrayCouplingResult | null => {
+    if (!splayAnglesStr || boxCount <= 0) return null;
+    
+    const angles = splayAnglesStr.split(',').map(s => parseFloat(s.trim())).filter(n => !isNaN(n));
+    
+    if (angles.length === 0) return null;
+
+    const segments = [];
+    let score = 100;
+    const issues: string[] = [];
+
+    for (let i = 0; i < Math.min(angles.length, boxCount - 1); i++) {
+        const angle = angles[i];
+        let status: 'optimal' | 'gap' | 'overlap' = 'optimal';
+        
+        // Check for Broken Line Source (Gap > Dispersion)
+        // Most line arrays allow splays up to their dispersion, but best coupling is < dispersion/2
+        if (angle > modelDispersion) {
+            status = 'gap';
+            score -= 15;
+            if (!issues.includes("Broken Line Source (Gap > Nominal Dispersion)")) {
+                issues.push("Broken Line Source (Gap > Nominal Dispersion)");
+            }
+        }
+        
+        // Check for abrupt progression change (> 5 deg)
+        if (i > 0) {
+            const prev = angles[i-1];
+            if (Math.abs(angle - prev) > 5) {
+                 score -= 10;
+                 if (!issues.includes("Progresión de splay inconsistente (Cambio > 5°)")) {
+                    issues.push("Progresión de splay inconsistente (Cambio > 5°)");
+                 }
+            }
+        }
+
+        segments.push({ index: i, angle, status });
+    }
+
+    if (angles.length < boxCount - 1) {
+        issues.push(`Faltan ángulos: ${boxCount-1} requeridos, ${angles.length} definidos.`);
+        score -= 20;
+    }
+
+    let recommendation = "Acoplamiento geométrico óptimo.";
+    if (score < 60) recommendation = "CRÍTICO: El arreglo tiene 'roturas' (Broken Line). Revise los ángulos mayores a la dispersión nominal.";
+    else if (score < 90) recommendation = "Aceptable, pero verifique la progresión suave de ángulos (J-Shape).";
+
+    return {
+        score: Math.max(0, score),
+        issues,
+        segmentMap: segments,
+        recommendation
+    };
+};
+
+// --- Automated Patch Generator ---
+export const generatePatchList = (state: AppState, towers: AppState['towers']): PatchLine[] => {
+    const patch: PatchLine[] = [];
+    let ampCounter = 1;
+    
+    // Helper to distribute boxes to channels
+    const addAmpLoad = (zoneName: string, boxType: string, totalBoxes: number, boxesPerChannel: number) => {
+        let boxCursor = 1;
+        let channelCursor = 0; // 0=A, 1=B, 2=C, 3=D
+        const channels = ['A', 'B', 'C', 'D'];
+        let currentAmp = ampCounter;
+        
+        if (totalBoxes <= 0) return;
+
+        while (boxCursor <= totalBoxes) {
+            const boxesInThisChannel = Math.min(boxesPerChannel, (totalBoxes - boxCursor) + 1);
+            const endBox = boxCursor + boxesInThisChannel - 1;
+            const deviceLabel = boxesInThisChannel > 1 ? `${boxType} #${boxCursor}-${endBox}` : `${boxType} #${boxCursor}`;
+            
+            patch.push({
+                id: `patch-${patch.length}`,
+                zone: zoneName,
+                ampId: `AMP ${currentAmp}`,
+                channel: channels[channelCursor],
+                device: deviceLabel
+            });
+            
+            boxCursor += boxesInThisChannel;
+            channelCursor++;
+            
+            if (channelCursor > 3) {
+                channelCursor = 0;
+                currentAmp++;
+                ampCounter++;
+            }
+        }
+        if (channelCursor !== 0) ampCounter++; 
+    };
+
+    const multiplier = getLayoutMultiplier(state.stageLayout);
+
+    // 1. Main PA
+    if (state.stageLayout === 'proscenium') {
+        if (state.mainPASetup === 'stereo') {
+            addAmpLoad('Main PA (Left)', state.paModel, state.paBoxCount, 2); 
+            addAmpLoad('Main PA (Right)', state.paModel, state.paBoxCount, 2);
+        } else {
+            addAmpLoad('Main PA (Mono)', state.paModel, state.paBoxCount, 2);
+        }
+    } else {
+        // Multi-zone layouts
+        for(let i=0; i<multiplier; i++) {
+             const zoneName = `Main PA (${getZoneLabel(state.stageLayout, i)})`;
+             addAmpLoad(zoneName, state.paModel, state.paBoxCount, 2);
+        }
+    }
+
+    // 2. Subs
+    addAmpLoad('Sub Array', state.subModel, state.subBoxCount, 2); 
+
+    // 3. Fills (New)
+    if (state.frontFill && state.frontFill.enabled) {
+        addAmpLoad('Frontfill Zone', state.frontFill.model, state.frontFill.count, 4); // usually passive or small
+    }
+    if (state.outFill && state.outFill.enabled) {
+        addAmpLoad('Outfill (Left)', state.outFill.model, state.outFill.count, 2);
+        addAmpLoad('Outfill (Right)', state.outFill.model, state.outFill.count, 2);
+    }
+
+    // 4. Monitors (New)
+    if (state.monitorConfig) {
+        if (state.monitorConfig.wedges?.enabled) {
+            // Treat wedges as individual mixes or pairs
+            const count = state.monitorConfig.wedges.count;
+            // Simplified patch: e.g. 2 wedges per channel or 1 per channel depending on mixes
+            addAmpLoad('Stage Wedges', state.monitorConfig.wedges.model, count, 2);
+        }
+        if (state.monitorConfig.sidefills?.enabled) {
+            addAmpLoad('Sidefill L', state.monitorConfig.sidefills.model, state.monitorConfig.sidefills.count/2, 2);
+            addAmpLoad('Sidefill R', state.monitorConfig.sidefills.model, state.monitorConfig.sidefills.count/2, 2);
+        }
+    }
+
+    // 5. Delays
+    towers.forEach((t, i) => {
+        const totalDelayBoxes = t.boxCount; 
+        
+        if (state.stageLayout === 'proscenium') {
+             if (t.count > 1) {
+                  addAmpLoad(`Delay ${t.id} (Left)`, t.model, totalDelayBoxes, 3);
+                  addAmpLoad(`Delay ${t.id} (Right)`, t.model, totalDelayBoxes, 3);
+             } else {
+                  addAmpLoad(`Delay ${t.id} (Mono)`, t.model, totalDelayBoxes, 3);
+             }
+        } else {
+             // For Arena/Thrust/Traverse, we use multiplier * towersPerZone
+             for (let z=0; z < multiplier; z++) {
+                 const zoneLabel = getZoneLabel(state.stageLayout, z);
+                 // We apply t.count per zone
+                 for(let c=0; c < t.count; c++) {
+                     addAmpLoad(`Delay ${t.id} ${zoneLabel} #${c+1}`, t.model, totalDelayBoxes, 3);
+                 }
+             }
+        }
+    });
+
+    return patch;
+};
+
+// --- SIMULATION HELPERS ---
+
+const calculateFrequencyResponse = (
+    dist: number,
+    tempK: number,
+    humidity: number,
+    pressure: number
+): FrequencyPoint[] => {
+    const points: FrequencyPoint[] = [];
+    const freqs = [31.5, 63, 125, 250, 500, 1000, 2000, 4000, 8000, 10000, 12000, 16000];
+    const distanceLoss = 20 * Math.log10(dist);
+
+    freqs.forEach(f => {
+        const alpha = attenuationCoefficient(pressure, tempK, humidity, f);
+        const airLoss = alpha * dist;
+        const totalLoss = distanceLoss + airLoss;
+        points.push({
+            freq: f,
+            mainMag: -totalLoss, 
+            airLoss: -airLoss,
+            distanceLoss: -distanceLoss
+        });
+    });
+    return points;
+};
+
+const calculateImpulseResponse = (
+    mainDist: number,
+    subDist: number, 
+    delayTowerDist: number,
+    speedOfSound: number
+): ImpulsePoint[] => {
+    const mainTimeMs = (mainDist / speedOfSound) * 1000;
+    const subTimeMs = (subDist / speedOfSound) * 1000;
+    const delayTimeMs = (delayTowerDist / speedOfSound) * 1000;
+
+    const points: ImpulsePoint[] = [];
+    const windowStart = Math.min(mainTimeMs, subTimeMs) - 10;
+    const windowEnd = Math.max(mainTimeMs, subTimeMs, delayTimeMs) + 20;
+    
+    const gaussian = (t: number, peakTime: number, width: number) => {
+        return Math.exp(-Math.pow(t - peakTime, 2) / (2 * Math.pow(width, 2)));
+    };
+
+    for (let t = windowStart; t <= windowEnd; t += 0.5) {
+        const mainE = gaussian(t, mainTimeMs, 0.5);
+        const subE = gaussian(t, subTimeMs, 1.5);
+        const delayE = delayTowerDist > 0 ? gaussian(t, delayTimeMs, 0.5) : 0;
+
+        points.push({
+            timeMs: parseFloat(t.toFixed(1)),
+            mainEnergy: parseFloat(mainE.toFixed(3)),
+            subEnergy: parseFloat(subE.toFixed(3)),
+            delayEnergy: parseFloat(delayE.toFixed(3))
+        });
+    }
+    return points;
+};
+
+// --- Advanced Acoustic Analysis (AGGREGATOR) ---
+
+export const calculateAcousticAnalysis = (
+  state: AppState,
+  speedOfSound: number,
+  totalPABoxes: number, 
+  paModelData: SpeakerModel,
+  subModelData: SpeakerModel
+): AcousticAnalysis => {
+  
+  const lfCouplingGain = totalPABoxes > 1 ? 20 * Math.log10(totalPABoxes) : 0; 
+  const maxTheoreticalSPL = paModelData.spl + lfCouplingGain;
+
+  const subCouplingGain = state.subBoxCount > 1 ? 20 * Math.log10(state.subBoxCount) : 0;
+  const maxSubSPL = subModelData.spl + subCouplingGain;
+
+  // Power Alley Logic
+  let powerAlleySPL = maxTheoreticalSPL;
+  if (state.mainPASetup === 'stereo' && state.stageLayout === 'proscenium') {
+      powerAlleySPL = (maxTheoreticalSPL - 3) + 6; // +6dB summation on center axis
+  } else if (state.stageLayout === 'arena_360' || state.stageLayout === 'circular') {
+      powerAlleySPL = maxTheoreticalSPL + 12; 
+  }
+
+  const distLoss = 20 * Math.log10(state.targetDistance);
+  const paRequiredSPLAt1m = state.targetSPL + distLoss;
+
+  // HEADROOM CALCULATION
+  const systemHeadroom = maxTheoreticalSPL - paRequiredSPLAt1m;
+  const crestFactor = 18; 
+
+  const arrayHeight = state.paBoxCount * 0.35; 
+  const freqRef = 1000; 
+  const lineArrayTransitionDist = (Math.pow(arrayHeight, 2) * freqRef) / (2 * speedOfSound);
+
+  const hs = state.paHeight; 
+  const hr = 1.7; 
+  
+  // New Ground Effect Calculation
+  const groundEffect = calculateGroundEffect(hs, hr, state.targetDistance, state.groundType, speedOfSound);
+
+  let splayTotalCoverage = 0;
+  if (state.splayAngles && state.splayAngles.trim().length > 0) {
+      const angles = state.splayAngles.split(',').map(s => parseFloat(s.trim())).filter(n => !isNaN(n));
+      const sumAngles = angles.reduce((a, b) => a + b, 0);
+      splayTotalCoverage = sumAngles + paModelData.verticalDispersion;
+  } else {
+      splayTotalCoverage = paModelData.verticalDispersion;
+  }
+
+  const structuralWarnings: string[] = [];
+  
+  // --- EXPERT ACOUSTIC ANALYSES (USING IMPORTS) ---
+  const roomModes: RoomMode[] = [];
+  const reflections: ImageSourceReflection[] = [];
+  let sti = 0.5; // Default
+
+  if (state.venueType === 'indoor' && state.roomDimensions) {
+      state.towers.forEach(t => {
+          const tDist = t.distanceUnit === 'ft' ? t.distance * 0.3048 : t.distance;
+          if (tDist > state.roomDimensions!.length) {
+              structuralWarnings.push(`ERROR GEOMÉTRICO: Torre "${t.id}" a ${tDist.toFixed(1)}m excede la longitud del recinto (${state.roomDimensions!.length}m).`);
+          }
+      });
+      if (state.subArrayMode === 'omni') {
+          structuralWarnings.push("ALERTA ACÚSTICA: Subs OMNIDIRECCIONALES en recinto cerrado causarán acumulación masiva de graves. Considere CARDIOIDE (CSA).");
+      }
+
+      // Calculate Modes
+      const modes = calculateRoomModes(state.roomDimensions.length, state.roomDimensions.width, state.roomDimensions.height);
+      roomModes.push(...modes);
+      
+      // Check XOver collision
+      const problemMode = modes.find(m => Math.abs(m.freq - state.crossoverFreq) < 5);
+      if (problemMode) {
+          structuralWarnings.push(`RESONANCIA CRÍTICA: Frecuencia de Crossover (${state.crossoverFreq}Hz) coincide con Modo ${problemMode.type} en ${problemMode.freq.toFixed(1)}Hz.`);
+      }
+
+      // Calculate Reflections
+      const refs = calculateImageSourceReflections(state.roomDimensions.length, state.roomDimensions.width, state.roomDimensions.height, state.paHeight, state.targetDistance);
+      reflections.push(...refs);
+      
+      const highImpactRef = refs.filter(r => r.intelligibilityImpact === 'High');
+      if (highImpactRef.length > 0) {
+          structuralWarnings.push(`${highImpactRef.length} Reflexiones tempranas fuertes detectadas. Inteligibilidad (STI) degradada.`);
+      }
+  }
+
+  // --- SAFETY WARNINGS (WIND & FOH) ---
+  if (state.venueType === 'outdoor') {
+      if (state.windSpeed > 10) structuralWarnings.push(`PELIGRO ESTRUCTURAL: Viento de ${(state.windSpeed * 3.6).toFixed(0)} km/h excede límites de operación segura.`);
+      if (state.windSpeed > 15) structuralWarnings.push(`CRÍTICO: DETENER SHOW. Viento de ${(state.windSpeed * 3.6).toFixed(0)} km/h requiere bajar el PA inmediatamente.`);
+      
+      const isHeadwind = state.windDirection > 135 && state.windDirection < 225;
+      const isCrosswind = (state.windDirection > 45 && state.windDirection < 135) || (state.windDirection > 225 && state.windDirection < 315);
+      const acousticThreshold = 5.5; 
+
+      if (state.windSpeed > acousticThreshold) {
+          if (isHeadwind) structuralWarnings.push("CRÍTICO: REFRACCIÓN ASCENDENTE (Headwind). El viento está curvando el sonido hacia arriba.");
+          else if (isCrosswind) structuralWarnings.push("VIENTO CRUZADO CRÍTICO: La alineación de fase en HF será imposible/inestable.");
+      }
+  }
+
+  // --- FOH POSITION & TARGET SPL WARNINGS ---
+  const minSafeFoh = Math.max(15, state.paHeight * 1.2);
+  const maxSafeFoh = 50; 
+
+  if (state.fohDistance < minSafeFoh) {
+      structuralWarnings.push(`FOH DEMASIADO CERCA: A ${state.fohDistance}m estás debajo del PA. Mínimo recomendado: ${minSafeFoh.toFixed(0)}m.`);
+  } else if (state.fohDistance > maxSafeFoh) {
+      structuralWarnings.push(`FOH DEMASIADO LEJOS: A ${state.fohDistance}m la absorción de HF es crítica.`);
+  }
+  
+  if (state.targetSPL > 108) {
+      structuralWarnings.push(`OBJETIVO SPL PELIGROSO: ${state.targetSPL}dB LEQ sostenido causará daño auditivo.`);
+  }
+
+  if (state.paBoxCount > 16) structuralWarnings.push(`Warning: Longitud de arreglo (${state.paBoxCount} cajas) extrema. Verifique rigging.`);
+  if (maxTheoreticalSPL < paRequiredSPLAt1m) structuralWarnings.push(`ALERTA HEADROOM: El PA Principal no alcanza el objetivo de ${state.targetSPL}dB.`);
+  
+  if (state.stageLayout === 'arena_360' || state.stageLayout === 'circular') {
+      structuralWarnings.push("ALERTA ACÚSTICA: 'Power Flower' central. Exceso masivo de graves (+12dB) en el centro.");
+  }
+
+  const criticalDistanceOutdoor = 25; 
+  const distanceRatio = Math.min(1, criticalDistanceOutdoor / state.targetDistance);
+  const windFactor = Math.max(0, 1 - (state.windSpeed / 20)); 
+  const predictedCoherence = parseFloat((distanceRatio * windFactor).toFixed(2));
+
+  let subArrayStats = null;
+  const subFreq = 63; 
+  const lambda = speedOfSound / subFreq;
+
+  if (state.subArrayMode === 'cardioid') {
+      const spacing = lambda / 4;
+      const delayMs = (spacing / speedOfSound) * 1000;
+      subArrayStats = {
+          rearRejectionDB: 15, 
+          requiredSpacing: spacing,
+          requiredDelay: delayMs,
+          description: "Configuración CSA (Cardioid Subwoofer Array). 1 caja invertida por cada 2 frontales."
+      };
+  } else if (state.subArrayMode === 'end-fire') {
+      const spacing = lambda / 4;
+      const delayMs = (spacing / speedOfSound) * 1000;
+      subArrayStats = {
+          rearRejectionDB: 12,
+          requiredSpacing: spacing,
+          requiredDelay: delayMs,
+          description: "Configuración End-Fire. Línea de subs espaciados λ/4."
+      };
+  }
+
+  const { rt60, criticalDistance } = calculateRoomAcoustics(state, state.paBoxCount, state.splayAngles);
+  
+  sti = calculateSTI(rt60, 105 - 85);
+
+  let phaseShiftAtXover = 0;
+  if (state.crossoverFilterType.includes('LR24')) phaseShiftAtXover = 360; 
+  else if (state.crossoverFilterType.includes('BW24')) phaseShiftAtXover = 180; 
+  else if (state.crossoverFilterType.includes('BW12')) phaseShiftAtXover = 90;
+  else if (state.crossoverFilterType.includes('LR48')) phaseShiftAtXover = 720;
+
+  const arrayCoupling = analyzeArrayCoupling(state.splayAngles, state.paBoxCount, paModelData.verticalDispersion);
+  
+  const tempK = state.temperature + KELVIN_C;
+  const pressureKPa = 101.325 * Math.pow(1 - 2.25577e-5 * state.altitude, 5.25588);
+  const frequencyResponse = calculateFrequencyResponse(state.targetDistance, tempK, state.humidity, pressureKPa);
+
+  const mainSlant = Math.sqrt(Math.pow(state.targetDistance, 2) + Math.pow(hs - hr, 2));
+  const subSlant = Math.sqrt(Math.pow(state.targetDistance + state.subDistance, 2) + Math.pow(0.5 - hr, 2));
+
+  let delaySlant = 0;
+  if (state.towers.length > 0) {
+      const t = state.towers[0];
+      const hM = t.distanceUnit === 'ft' ? t.distance * 0.3048 : t.distance;
+      delaySlant = Math.sqrt(Math.pow(hM, 2) + Math.pow(t.height || 0, 2));
+  }
+
+  const impulseResponse = calculateImpulseResponse(mainSlant, subSlant, delaySlant, speedOfSound);
+
+  const coverageArea = state.stageWidth * state.targetDistance * (state.stageLayout === 'arena_360' ? 4 : 1);
+  const density = state.groundType === 'crowd' || state.venueType === 'outdoor' ? 2.5 : 1.0;
+  const estimatedCapacity = Math.floor(coverageArea * density);
+  const coverageDepth = state.targetDistance; 
+  
+  const phaseAlignment = calculateComplexAlignment(state.subDistance, state.crossoverFreq, speedOfSound, state.crossoverFilterType);
+
+  const wstAnalysis = analyzeWSTCriteria(state.paBoxCount, state.splayAngles);
+  if (!wstAnalysis.isWSTCompliant) {
+      structuralWarnings.push("FALLO WST: Splay angles excesivos rompen el acoplamiento de línea en HF.");
+  }
+
+  const refraction = calculateRefraction(state.temperature, state.showtimeTemperature, state.targetDistance);
+
+  // --- Harry Olson Line Directivity Penalty ---
+  const dy = state.paHeight - 1.7;
+  const offAxisAngleRad = Math.atan(dy / state.targetDistance);
+  const offAxisAngleDeg = offAxisAngleRad * (180 / Math.PI);
+  
+  const length = state.paBoxCount * (paModelData.elementHeight || 0.3);
+  const verticalCoveragePenalty = calculateLineSourceDirectivity(length, 8000, offAxisAngleDeg, speedOfSound);
+  const offAxisColoration = verticalCoveragePenalty > 6;
+
+  if (offAxisColoration) {
+      structuralWarnings.push(`ALERTA DE COBERTURA: El punto objetivo está fuera del eje vertical (${offAxisAngleDeg.toFixed(1)}°). Pérdida HF: ${verticalCoveragePenalty.toFixed(1)}dB.`);
+  }
+
+  return {
+    maxTheoreticalSPL,
+    maxSubSPL,
+    powerAlleySPL,
+    paRequiredSPLAt1m,
+    lineArrayTransitionDist,
+    groundEffect,
+    splayTotalCoverage,
+    structuralWarnings,
+    predictedCoherence,
+    subArrayStats,
+    rt60,
+    criticalDistance,
+    phaseShiftAtXover,
+    systemHeadroom,
+    crestFactor,
+    arrayCoupling,
+    frequencyResponse,
+    impulseResponse,
+    estimatedCapacity, 
+    coverageDepth,
+    phaseAlignment, 
+    roomModes,
+    reflections,
+    wstAnalysis,
+    sti,
+    refraction,
+    verticalCoveragePenalty,
+    offAxisColoration
+  };
+};
+
+// --- Logistics Generator (AGGREGATOR) ---
+
+export const generateLogisticsReport = (
+  state: AppState,
+  towers: AppState['towers'],
+  rawWeightOfBoxes: number, 
+  totalBoxes: number,
+  mainArraySingleWeight: number 
+): LogisticsReport => {
+  
+  const multiplier = getLayoutMultiplier(state.stageLayout);
+
+  const mainChannels = state.stageLayout === 'proscenium' ? (state.mainPASetup === 'stereo' ? 2 : 1) : multiplier;
+  const subChannels = 1; 
+  
+  let fillChannels = 0;
+  let fillAmps = 0;
+  let fillWeight = 0;
+  let fillBoxes = 0;
+
+  if (state.frontFill && state.frontFill.enabled) {
+      const ffModel = Object.values(SPEAKER_MODELS).flat().find(m => m.name === state.frontFill.model);
+      fillBoxes += state.frontFill.count;
+      fillWeight += (ffModel?.weight || 20) * state.frontFill.count;
+      fillChannels += 1;
+      fillAmps += Math.ceil(state.frontFill.count / 4);
+  }
+
+  if (state.outFill && state.outFill.enabled) {
+      const ofModel = Object.values(SPEAKER_MODELS).flat().find(m => m.name === state.outFill.model);
+      const totalOutfills = state.outFill.count * 2;
+      fillBoxes += totalOutfills;
+      fillWeight += (ofModel?.weight || 30) * totalOutfills;
+      fillChannels += 2;
+      fillAmps += Math.ceil(totalOutfills / 4);
+  }
+
+  let monAmps = 0;
+  let monWeight = 0;
+  if (state.monitorConfig) {
+      if (state.monitorConfig.wedges?.enabled) {
+          const wModel = Object.values(MONITOR_MODELS).flat().find(m => m.name === state.monitorConfig.wedges.model);
+          const wCount = state.monitorConfig.wedges.count;
+          monWeight += (wModel?.weight || 25) * wCount;
+          monAmps += Math.ceil(wCount / 4);
+      }
+      if (state.monitorConfig.sidefills?.enabled) {
+          const sModel = Object.values(MONITOR_MODELS).flat().find(m => m.name === state.monitorConfig.sidefills.model);
+          const sCount = state.monitorConfig.sidefills.count;
+          monWeight += (sModel?.weight || 30) * sCount;
+          monAmps += Math.ceil(sCount / 2);
+      }
+  }
+
+  const delayChannels = towers.reduce((acc, t) => acc + (t.count * multiplier * 2), 0); 
+  const dspChannels = mainChannels + subChannels + fillChannels + delayChannels;
+
+  const mainAmps = Math.ceil((state.paBoxCount * mainChannels) / 4);
+  const subAmps = Math.ceil(state.subBoxCount / 2); 
+  
+  const delayAmps = towers.reduce((acc, t) => acc + Math.ceil((t.boxCount * t.count * multiplier) / 4), 0);
+  
+  const amplifiers = mainAmps + subAmps + fillAmps + delayAmps + monAmps;
+  const finalTotalBoxes = totalBoxes + fillBoxes;
+  const finalTotalWeight = rawWeightOfBoxes + fillWeight + monWeight;
+
+  const isDistributed = ['arena_360', 'circular', 'thrust', 'traverse'].includes(state.stageLayout);
+  const fohRunLength = Math.ceil((state.fohDistance + state.stageWidth/2) * 1.2); 
+  
+  const xlrMainRuns = [];
+  if (isDistributed) {
+       xlrMainRuns.push({ count: 2, length: fohRunLength, type: "Fiber Backbone / Redundant Ring" });
+       xlrMainRuns.push({ count: multiplier, length: 50, type: "Zone Interconnects (CAT6/AES)" });
+  } else {
+       xlrMainRuns.push({ count: mainChannels + subChannels + fillChannels, length: fohRunLength, type: "Main Snake / Drive Lines" });
+  }
+  
+  const xlrInterconnects: any[] = [];
+  towers.forEach((t, i) => {
+      const cableSlack = t.height ? t.height * 1.5 : 0;
+      const baseRun = isDistributed ? 30 : t.distance * 1.1 + 20; 
+      const run = Math.ceil(baseRun + cableSlack); 
+      xlrInterconnects.push({ count: t.count * multiplier, length: run, type: `Delay Zone ${i+1} (${t.id})` });
+  });
+
+  const isLargeFormat = state.paModel.toLowerCase().includes('k1') || state.paModel.toLowerCase().includes('k2') || state.paModel.toLowerCase().includes('leo') || state.paModel.toLowerCase().includes('gsl');
+  const bumperWeight = isLargeFormat ? SAFETY_CONSTANTS.BUMPER_WEIGHT_LARGE : SAFETY_CONSTANTS.BUMPER_WEIGHT_MEDIUM;
+  
+  const numMainArrays = mainChannels;
+  const numDelayArrays = towers.reduce((acc, t) => acc + (t.count * multiplier), 0);
+  const totalArrays = numMainArrays + numDelayArrays + (state.outFill?.enabled ? 2 : 0);
+  
+  const totalBumperWeight = totalArrays * bumperWeight;
+  const verticalRuns = (state.paBoxCount * 0.4 * numMainArrays) + towers.reduce((acc, t) => acc + (t.boxCount * 0.3 * t.count * multiplier), 0); 
+  const totalCableWeight = (verticalRuns + (finalTotalBoxes * 2)) * SAFETY_CONSTANTS.CABLE_WEIGHT_PER_M; 
+  
+  const safeTotalWeight = finalTotalWeight + totalBumperWeight + totalCableWeight;
+
+  // --- RIGGING ANALYSIS (Basic + Expert) ---
+  const DYNAMIC_LOAD_FACTOR = 1.25; 
+  const mainCableWeight = (state.paBoxCount * 0.4) * SAFETY_CONSTANTS.CABLE_WEIGHT_PER_M;
+  const singleArrayTotalWeight = mainArraySingleWeight + bumperWeight + mainCableWeight;
+  const loadPerPoint = (singleArrayTotalWeight * DYNAMIC_LOAD_FACTOR) / state.riggingPointsPerArray;
+  
+  const capacity = state.riggingCapPerPoint || 1000; 
+  const usagePercent = (loadPerPoint / capacity) * 100;
+  
+  let safetyStatus: 'safe' | 'warning' | 'critical' = 'safe';
+  if (usagePercent > 90) safetyStatus = 'critical';
+  else if (usagePercent > 75) safetyStatus = 'warning';
+
+  const arrayArea = state.paBoxCount * 0.15; 
+  
+  let bridleResult: RiggingVectorResult | undefined = undefined;
+  if (state.bridleConfig && state.bridleConfig.enabled) {
+      bridleResult = calculateRiggingVectors(singleArrayTotalWeight, state.bridleConfig, state.windSpeed, arrayArea);
+      if (bridleResult?.safetyStatus === 'critical') safetyStatus = 'critical';
+  }
+
+  // --- POWER ANALYSIS ---
+  const avgWattsPerAmp = 3500;
+  const totalWatts = amplifiers * avgWattsPerAmp;
+  const pf = state.ampTopology === 'legacy_ab' ? 0.7 : 0.95;
+  const volts = state.powerVoltage || 230;
+  
+  let requiredAmps = 0;
+  let generatorRecommend = "";
+  
+  let l1 = 0, l2 = 0, l3 = 0;
+  const ampsPerPhase = Math.floor(amplifiers / 3);
+  const remainder = amplifiers % 3;
+  l1 = ampsPerPhase + (remainder > 0 ? 1 : 0);
+  l2 = ampsPerPhase + (remainder > 1 ? 1 : 0);
+  l3 = ampsPerPhase;
+  
+  const currentL1 = (l1 * avgWattsPerAmp) / (volts * pf);
+  const currentL2 = (l2 * avgWattsPerAmp) / (volts * pf);
+  const currentL3 = (l3 * avgWattsPerAmp) / (volts * pf);
+  
+  const maxImbalance = Math.max(Math.abs(currentL1 - currentL2), Math.abs(currentL2 - currentL3), Math.abs(currentL3 - currentL1));
+  const neutralCurrent = maxImbalance; 
+
+  if (state.powerPhase === 'three') {
+      requiredAmps = Math.max(currentL1, currentL2, currentL3); 
+      generatorRecommend = `${Math.ceil(totalWatts/1000 * 1.25)} kVA Generator (3-Phase)`;
+  } else {
+      requiredAmps = totalWatts / (volts * pf);
+      generatorRecommend = `${Math.ceil(totalWatts/1000 * 1.25)} kVA Generator (Single Phase)`;
+      l1 = requiredAmps; l2 = 0; l3 = 0;
+  }
+
+  // New Dynamics using Exponential Model
+  const electricalDynamics = calculateElectricalDynamics(requiredAmps, 2); // Assume 2h show
+
+  // --- ELECTRICAL CABLE ---
+  const speakerImpedance = 4;
+  const cableLength = state.cableLengthMeters || 25; 
+  const resistancePerM = CABLE_RESISTANCE_OHMS_PER_M[state.speakerCableGauge];
+  const totalCableResistance = resistancePerM * cableLength * 2; 
+  const voltageDropPct = (totalCableResistance / (totalCableResistance + speakerImpedance)) * 100;
+  const ampOutputZ = speakerImpedance / AMP_DAMPING_FACTOR;
+  const totalSourceZ = ampOutputZ + totalCableResistance;
+  const effectiveDampingFactor = speakerImpedance / totalSourceZ;
+
+  let electricalStatus: 'excellent' | 'good' | 'poor' | 'critical' = 'excellent';
+  let electricalAdvice = "Sistema eléctrico optimizado.";
+
+  if (effectiveDampingFactor < 20) {
+      electricalStatus = 'critical';
+      electricalAdvice = "CRÍTICO: Damping Factor < 20. Graves sin control. Sube a cable 8AWG.";
+  }
+  else if (effectiveDampingFactor < 50) {
+      electricalStatus = 'poor';
+      electricalAdvice = "PRECAUCIÓN: Damping Factor bajo (<50). Pérdida de definición.";
+  }
+  else if (effectiveDampingFactor < 100) electricalStatus = 'good';
+
+  // --- NETWORK ANALYSIS ---
+  const { sampleRate, bitDepth, channelCount, protocol } = state.networkConfig || { sampleRate: 48000, bitDepth: 24, channelCount: 64, protocol: 'dante' };
+  const protocolMultiplier = protocol === 'dante' ? DIGITAL_AUDIO.DANTE_OVERHEAD : DIGITAL_AUDIO.AVB_OVERHEAD;
+  
+  const rawMbps = (sampleRate * bitDepth * channelCount) / 1000000;
+  const totalMbps = rawMbps * protocolMultiplier;
+  
+  let linkStatus: '100Mbps OK' | '1Gbps Required' | 'Critical' = '100Mbps OK';
+  if (totalMbps > 90) linkStatus = '1Gbps Required';
+  if (totalMbps > 900) linkStatus = 'Critical';
+
+  // --- FOH AUDIT ---
+  const fohMessages: string[] = [];
+  let fohStatus: 'safe' | 'warning' | 'critical' = 'safe';
+
+  let matrixOutputsNeeded = 0;
+  if (state.stageLayout === 'proscenium') {
+      matrixOutputsNeeded += state.mainPASetup === 'stereo' ? 2 : 1; 
+  } else {
+      matrixOutputsNeeded += multiplier; 
+  }
+  matrixOutputsNeeded += 1; // Subs
+  matrixOutputsNeeded += towers.length; 
+  if (state.frontFill?.enabled) matrixOutputsNeeded += 1;
+  if (state.outFill?.enabled) matrixOutputsNeeded += 2;
+
+  const processorName = state.fohConfig.driveProcessor || 'Lake LM44';
+  const processorCaps = DRIVE_PROCESSOR_CAPS[processorName] || { inputs: 4, outputs: 4 };
+
+  if (matrixOutputsNeeded > processorCaps.outputs) {
+      fohStatus = 'critical';
+      fohMessages.push(`FOH ALERT: Se requieren ${matrixOutputsNeeded} salidas, ${processorName} solo tiene ${processorCaps.outputs}.`);
+  }
+
+  const snakeType = state.fohConfig.snakeType;
+  if (snakeType === 'analog_copper' && state.fohDistance > SNAKE_LIMITS.ANALOG_COPPER_MAX_M) {
+      fohStatus = 'warning';
+      fohMessages.push(`SNAKE ALERT: Manguera analógica de ${state.fohDistance}m causará pérdida HF.`);
+  } else if (snakeType === 'digital_cat6' && state.fohDistance > SNAKE_LIMITS.DIGITAL_CAT6_MAX_M) {
+      fohStatus = 'critical';
+      fohMessages.push(`DATA ALERT: Manguera CAT6 de ${state.fohDistance}m excede límite Ethernet.`);
+  }
+
+  const crew: string[] = ["1x FOH Engineer", "1x System Engineer (SE)"];
+  if (finalTotalBoxes > 16) crew.push("1x Monitor Engineer");
+  if (finalTotalBoxes > 24 || towers.length > 2) crew.push("1x RF/Comms Tech");
+  const totalMotors = totalArrays * 2;
+  crew.push("1x Head Rigger");
+  if (totalMotors > 4) {
+      const upRiggers = Math.ceil(totalMotors / 6); 
+      const downRiggers = Math.ceil(upRiggers * 1.5);
+      crew.push(`${upRiggers}x Up Riggers`);
+      crew.push(`${downRiggers}x Down Riggers`);
+  } else {
+      crew.push("2x General Riggers");
+  }
+  const paTechs = Math.ceil(totalArrays / 2);
+  crew.push(`${Math.max(2, paTechs)}x PA Fly Techs`);
+  const hands = Math.ceil(finalTotalBoxes / 6) + 4; 
+  crew.push(`${hands}x Stagehands (Load/Unload)`);
+  
+  const patchList = generatePatchList(state, towers);
+
+  return {
+    totalWeight: Math.ceil(safeTotalWeight),
+    totalBoxes: finalTotalBoxes,
+    dspChannels,
+    amplifiers,
+    cabling: {
+      xlrMainRuns,
+      xlrInterconnects,
+      speakerRuns: finalTotalBoxes
+    },
+    crew,
+    powerAnalysis: {
+        totalWatts,
+        totalAmps: Math.ceil(requiredAmps),
+        voltage: volts,
+        phase: state.powerPhase,
+        generatorRecommend,
+        groundWarning: !state.powerGroundCheck,
+        phaseLoad: { l1: Math.ceil(currentL1), l2: Math.ceil(currentL2), l3: Math.ceil(currentL3), neutral: Math.ceil(neutralCurrent) },
+        phaseBalanced: neutralCurrent < (requiredAmps * 0.2),
+        powerFactorUsed: pf
+    },
+    riggingAnalysis: {
+        weightPerMainArray: Math.ceil(singleArrayTotalWeight),
+        loadPerPoint: Math.ceil(loadPerPoint), 
+        capacityPerPoint: capacity,
+        safetyStatus,
+        safetyMargin: parseFloat(usagePercent.toFixed(1)),
+        bridleDetails: bridleResult 
+    },
+    electricalAnalysis: {
+        cableResistance: totalCableResistance,
+        voltageDropPct,
+        effectiveDampingFactor,
+        status: electricalStatus,
+        advice: electricalAdvice 
+    },
+    powerDynamics: electricalDynamics, 
+    networkAnalysis: {
+        bandwidthMbps: parseFloat(totalMbps.toFixed(2)),
+        linkStatus,
+        description: `Using ${protocol.toUpperCase()} @ ${sampleRate/1000}kHz/${bitDepth}bit.`
+    },
+    fohValidation: {
+        status: fohStatus,
+        matrixOutputsNeeded,
+        matrixOutputsAvailable: processorCaps.outputs,
+        messages: fohMessages
+    },
+    powerRequirements: `${(totalWatts / 1000).toFixed(1)}kW @ ${volts}V (${state.powerPhase === 'three' ? '3-Phase' : '1-Phase'})`,
+    patchList
+  };
+};

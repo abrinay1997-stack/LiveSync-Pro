@@ -1,0 +1,141 @@
+const KELVIN_C = 273.15;
+const GAMMA = 1.4;
+const R_GAS = 287.05;
+
+// --- MATH HELPERS ---
+export const sinc = (x: number): number => {
+    if (Math.abs(x) < 0.0001) return 1.0;
+    return Math.sin(x) / x;
+};
+
+// Bessel J1 Approximation (Polynomial)
+// Sufficient for audio polar pattern calculation without heavy libraries
+export const besselJ1 = (x: number): number => {
+    // Polynomial approximation for small x, could use standard expansion
+    if (Math.abs(x) < 0.01) return x / 2;
+    // Simple damped sine approximation for wave prop visualization
+    // J1(x) ~ sqrt(2/pi*x) * cos(x - 3pi/4)
+    return Math.sqrt(2 / (Math.PI * x)) * Math.cos(x - 2.35619);
+};
+
+// --- EXPERT RADIATORS: Harry Olson's Line Source ---
+// Calculates attenuation at a specific angle for a line source of length L
+export const calculateLineSourceDirectivity = (
+    length: number, 
+    freq: number, 
+    angleDeg: number,
+    speedOfSound: number
+): number => {
+    const lambda = speedOfSound / freq;
+    const angleRad = (angleDeg * Math.PI) / 180;
+    
+    // R(alpha) = sin(x)/x, where x = (pi * L / lambda) * sin(alpha)
+    const x = (Math.PI * length / lambda) * Math.sin(angleRad);
+    const ratio = Math.abs(sinc(x));
+    
+    // Convert to dB
+    const attenuation = -20 * Math.log10(Math.max(ratio, 0.0001));
+    return attenuation;
+};
+
+// --- EXPERT RADIATORS: Circular Piston (Bessel) ---
+export const calculatePistonDirectivity = (
+    diameter: number,
+    freq: number,
+    angleDeg: number,
+    speedOfSound: number
+): number => {
+    const k = (2 * Math.PI * freq) / speedOfSound;
+    const radius = diameter / 2;
+    const theta = (angleDeg * Math.PI) / 180;
+    
+    const x = k * radius * Math.sin(theta);
+    
+    // D(theta) = 2 * J1(x) / x
+    // Note: We need a real J1 function or a better approximation for low X
+    // For now, let's use a simpler heuristic for Subs since they are mostly omni
+    // unless x is large.
+    
+    // If ka < 1, omni.
+    if (Math.abs(x) < 0.1) return 0;
+    
+    // Simplified Bessel-like falloff
+    const val = (2 * Math.sin(x)) / (x * x); // Rough shape substitute if J1 missing
+    const db = -20 * Math.log10(Math.max(Math.abs(val), 0.001));
+    return Math.min(db, 30);
+};
+
+// --- EXPERT DIFFRACTION: Maekawa ---
+export const calculateDiffractionLoss = (
+    pathDirect: number,
+    pathObstructed: number,
+    freq: number,
+    speedOfSound: number
+): number => {
+    const delta = Math.abs(pathObstructed - pathDirect);
+    const lambda = speedOfSound / freq;
+    // Fresnel Number N
+    const N = (2 * delta) / lambda;
+    
+    // Maekawa Formula: Loss = 10 * log10(3 + 20*N)
+    const loss = 10 * Math.log10(3 + 20 * N);
+    return Math.max(0, loss);
+};
+
+// --- Helper: Layout Multiplier ---
+export const getLayoutMultiplier = (layout: string): number => {
+  switch (layout) {
+    case 'arena_360':
+    case 'circular': return 4; // N, S, E, W
+    case 'thrust': return 3; // L, C, R
+    case 'traverse': return 2; // Side A, Side B
+    default: return 1; // Proscenium
+  }
+};
+
+export const getZoneLabel = (layout: string, index: number): string => {
+    if (layout === 'arena_360' || layout === 'circular') {
+        const zones = ['North', 'South', 'East', 'West'];
+        return zones[index] || `Zone ${index+1}`;
+    }
+    if (layout === 'thrust') {
+        const zones = ['Left', 'Center', 'Right'];
+        return zones[index] || `Zone ${index+1}`;
+    }
+    if (layout === 'traverse') {
+        const zones = ['Side A', 'Side B'];
+        return zones[index] || `Zone ${index+1}`;
+    }
+    return ''; // Proscenium usually handles itself
+};
+
+// --- Basic Physics ---
+
+export const calculatePhysics = (
+  tempC: number,
+  humidity: number,
+  altitudeM: number,
+  windSpeed: number,
+  windDir: number
+) => {
+  // CRITICAL FIX: We do NOT subtract Lapse Rate anymore.
+  // We assume the engineer is measuring temperature AT the venue (On Site).
+  const tempK = tempC + KELVIN_C;
+  
+  // Speed of Sound (c) depends primarily on Temperature.
+  let c = Math.sqrt(GAMMA * R_GAS * tempK);
+  c *= 1 + 0.0016 * (humidity / 100) * (tempK / 293.15);
+  
+  // Calculate Barometric Pressure based on Altitude (International Barometric Formula)
+  const pressureKPa = 101.325 * Math.pow(1 - 2.25577e-5 * altitudeM, 5.25588);
+
+  // Wind vector component
+  const effectiveSpeed = c + (windSpeed * Math.cos(windDir * Math.PI / 180));
+  
+  return {
+    speedOfSound: effectiveSpeed,
+    localTemp: tempC, 
+    tempK,
+    pressure: pressureKPa
+  };
+};
