@@ -1,12 +1,12 @@
 import React from 'react';
 import { Grid, HelpCircle, Trash2, ArrowLeft, LogOut, Menu, X, Cloud, Users } from 'lucide-react';
 import { HelpTopicKey } from '../HelpSystem';
-import { User } from '../../types';
+import { UserProfile } from '../../types';
 
 interface AppHeaderProps {
   activeProjectId: string | null;
   activeProject: { name: string; client?: string } | null;
-  currentUser: User | null;
+  currentUser: UserProfile | null;
   view: 'input' | 'results';
   mobileMenuOpen: boolean;
   onBackToHub: () => void;

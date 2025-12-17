@@ -1,9 +1,9 @@
 import React from 'react';
 import { Cloud, Users } from 'lucide-react';
-import { User } from '../../types';
+import { UserProfile } from '../../types';
 
 interface CloudSyncIndicatorProps {
-  currentUser: User | null;
+  currentUser: UserProfile | null;
 }
 
 export const CloudSyncIndicator: React.FC<CloudSyncIndicatorProps> = ({ currentUser }) => {
