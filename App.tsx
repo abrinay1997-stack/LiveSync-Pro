@@ -198,7 +198,7 @@ ${JSON.stringify(result, null, 2)}
     if (!result) return;
     setGeneratingPdf(true);
     try {
-      await generateSystemReportPDF(result, state, activeProject?.name || 'Project');
+      await generateSystemReportPDF(state, activeProject, result);
     } catch (error) {
       console.error('PDF generation failed:', error);
     }
@@ -207,7 +207,7 @@ ${JSON.stringify(result, null, 2)}
 
   const handleDownloadDXF = () => {
     if (!result) return;
-    generateSystemDXF(result, state);
+    generateSystemDXF(state, activeProject?.name || 'Project');
   };
 
   if (viewMode === 'landing') {

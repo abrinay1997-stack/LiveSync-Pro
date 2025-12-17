@@ -289,6 +289,7 @@ export interface AppState {
   humidity: number;
   altitude: number;
   altitudeUnit: 'm' | 'ft';
+  distanceUnit: 'm' | 'ft'; 
   tempAtAltitude: boolean;
   windSpeed: number;
   windDirection: number;
