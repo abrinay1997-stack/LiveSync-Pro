@@ -3,16 +3,16 @@
 
 import { AppState, CalculationResult, SpeakerModel } from '../types';
 import { SPEAKER_MODELS } from '../constants';
-import { 
-  calculatePhysics, 
-  calculateComplexAlignment, 
-  calculateGainShading, 
-  calculateAtmosphericLoss, 
-  getLayoutMultiplier, 
-  calculateAcousticAnalysis, 
-  generateLogisticsReport, 
-  calculateTemporalDrift 
-} from './physics';
+import {
+  calculatePhysics,
+  calculateComplexAlignment,
+  calculateGainShading,
+  calculateAtmosphericLoss,
+  getLayoutMultiplier,
+  calculateAcousticAnalysis,
+  generateLogisticsReport,
+  calculateTemporalDrift
+} from './physics/index';
 
 export const runSystemSimulation = (currentState: AppState): CalculationResult => {
     const altM = currentState.altitudeUnit === 'ft' ? currentState.altitude * 0.3048 : currentState.altitude;

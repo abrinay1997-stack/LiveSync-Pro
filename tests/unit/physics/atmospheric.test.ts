@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { calculateAtmosphericLoss } from '../../../utils/physics';
+import { calculateAtmosphericLoss } from '../../../utils/physics/index';
 
 describe('Atmospheric Loss Calculations (ISO 9613)', () => {
 

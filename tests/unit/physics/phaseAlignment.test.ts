@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { calculateComplexAlignment } from '../../../utils/physics';
+import { calculateComplexAlignment } from '../../../utils/physics/index';
 
 describe('Phase Alignment Calculations (Crossover)', () => {
 

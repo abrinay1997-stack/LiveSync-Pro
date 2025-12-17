@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { calculateGainShading } from '../../../utils/physics';
+import { calculateGainShading } from '../../../utils/physics/index';
 
 describe('Gain Shading Calculations (Level Alignment)', () => {
 

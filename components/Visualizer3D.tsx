@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { AppState } from '../types';
 import { MousePointer2, Lock, Unlock, Waves, Loader2 } from 'lucide-react';
-import { getLayoutMultiplier } from '../utils/physics';
+import { getLayoutMultiplier } from '../utils/physics/index';
 import { generateHeatmapTexture } from '../utils/heatmapEngine';
 
 interface Props {

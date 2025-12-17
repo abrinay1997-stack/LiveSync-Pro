@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { calculateElectricalDynamics } from '../../../utils/physics';
+import { calculateElectricalDynamics } from '../../../utils/physics/index';
 
 describe('Electrical Safety Calculations (calculateElectricalDynamics)', () => {
 

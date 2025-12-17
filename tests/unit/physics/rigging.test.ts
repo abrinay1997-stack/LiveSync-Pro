@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { calculateRiggingVectors } from '../../../utils/physics';
+import { calculateRiggingVectors } from '../../../utils/physics/index';
 import { BridleConfig } from '../../../types';
 
 describe('Rigging Safety Calculations (calculateRiggingVectors)', () => {
