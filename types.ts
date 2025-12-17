@@ -285,10 +285,11 @@ export type StageLayout = 'proscenium' | 'arena_360' | 'circular' | 'thrust' | '
 
 export interface AppState {
   temperature: number;
-  showtimeTemperature: number; 
+  showtimeTemperature: number;
   humidity: number;
   altitude: number;
   altitudeUnit: 'm' | 'ft';
+  distanceUnit: 'm' | 'ft';
   tempAtAltitude: boolean;
   windSpeed: number;
   windDirection: number;
