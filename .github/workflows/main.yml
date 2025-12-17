@@ -1,39 +1,11 @@
-name: LiveSync Pro Tests
+# Test básico (watch mode)
+npm test
 
-# Esto define cuándo se ejecutan las pruebas
-on:
-  push:
-    branches: [ "main", "master" ]
-  pull_request:
-    branches: [ "main", "master" ]
+# Con UI visual
+npm run test:ui
 
-jobs:
-  test-and-build:
-    runs-on: ubuntu-latest
+# Con cobertura
+npm run test:coverage
 
-    steps:
-    # 1. GitHub "baja" tu código al servidor de pruebas
-    - name: Checkout del código
-      uses: actions/checkout@v4
-
-    # 2. Instalamos Node.js v20 (compatible con tus dependencias)
-    - name: Instalar Node.js
-      uses: actions/setup-node@v4
-      with:
-        node-version: 20
-        cache: 'npm'
-
-    # 3. Instalación limpia de dependencias (más rápido y seguro que npm install)
-    - name: Instalar dependencias
-      run: npm ci
-
-    # 4. EJECUTAR LAS PRUEBAS
-    # Usamos "test:run" porque en tu package.json tienes configurado: "vitest run"
-    # Esto corre los tests una vez y termina (no se queda esperando cambios)
-    - name: Ejecutar Vitest
-      run: npm run test:run
-
-    # 5. Verificar que el proyecto compila (Build)
-    # Esto asegura que no falten archivos o importaciones en el código de producción
-    - name: Verificar Build de Producción
-      run: npm run build
+# Una vez (para CI/CD)
+npm run test:run
