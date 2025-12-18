@@ -96,6 +96,24 @@ export const MATERIAL_ABSORPTION: Record<string, number> = {
     glass: 0.03
 };
 
+// Absorption Coefficients by Frequency Band (ISO 354 / ASTM C423)
+// Used for frequency-dependent RT60 calculation and Room EQ correction
+export const MATERIAL_ABSORPTION_BY_FREQ: Record<string, Record<number, number>> = {
+    concrete: { 63: 0.01, 125: 0.01, 250: 0.02, 500: 0.02, 1000: 0.03, 2000: 0.04, 4000: 0.05, 8000: 0.06 },
+    brick: { 63: 0.02, 125: 0.02, 250: 0.03, 500: 0.04, 1000: 0.04, 2000: 0.05, 4000: 0.05, 8000: 0.05 },
+    drywall: { 63: 0.29, 125: 0.10, 250: 0.05, 500: 0.04, 1000: 0.05, 2000: 0.07, 4000: 0.09, 8000: 0.09 },
+    wood: { 63: 0.15, 125: 0.11, 250: 0.10, 500: 0.08, 1000: 0.10, 2000: 0.11, 4000: 0.11, 8000: 0.11 },
+    carpet: { 63: 0.02, 125: 0.05, 250: 0.10, 500: 0.20, 1000: 0.35, 2000: 0.50, 4000: 0.60, 8000: 0.65 },
+    curtain: { 63: 0.03, 125: 0.10, 250: 0.25, 500: 0.45, 1000: 0.60, 2000: 0.70, 4000: 0.75, 8000: 0.75 },
+    acoustic_tile: { 63: 0.08, 125: 0.25, 250: 0.55, 500: 0.70, 1000: 0.70, 2000: 0.75, 4000: 0.80, 8000: 0.85 },
+    metal: { 63: 0.02, 125: 0.02, 250: 0.03, 500: 0.04, 1000: 0.05, 2000: 0.05, 4000: 0.05, 8000: 0.06 },
+    glass: { 63: 0.35, 125: 0.25, 250: 0.18, 500: 0.12, 1000: 0.07, 2000: 0.04, 4000: 0.03, 8000: 0.02 },
+    tile: { 63: 0.01, 125: 0.01, 250: 0.01, 500: 0.02, 1000: 0.02, 2000: 0.02, 4000: 0.02, 8000: 0.02 }
+};
+
+// EQ Frequency Bands for Room Correction (Octave bands)
+export const EQ_BANDS = [63, 125, 250, 500, 1000, 2000, 4000, 8000];
+
 // Safety constants
 export const SAFETY_CONSTANTS = {
   BUMPER_WEIGHT_LARGE: 100, // kg (e.g., K2 bumper)

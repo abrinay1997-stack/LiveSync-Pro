@@ -1,0 +1,294 @@
+import { AppState, RoomEQCorrection, EQPoint, RoomMode, ImageSourceReflection } from '../../types';
+import { MATERIAL_ABSORPTION_BY_FREQ, EQ_BANDS } from '../../constants';
+import { calculateSTI } from './acoustics';
+
+/**
+ * ROOM EQ CORRECTION MODULE
+ *
+ * Generates corrective EQ suggestions for problematic indoor spaces.
+ * Uses reverse acoustic engineering to compensate for room issues.
+ *
+ * Key Principles:
+ * 1. Only apply CUTS, never boosts (preserves headroom)
+ * 2. Target frequency-dependent RT60 issues
+ * 3. Notch out strong room modes
+ * 4. Integrate ground effect comb filtering
+ * 5. Consider distance critical (Dc) for field type
+ */
+
+/**
+ * Calculate RT60 per frequency band using Sabine/Eyring
+ */
+const calculateRT60ByFrequency = (
+    volume: number,
+    totalSurfaceArea: number,
+    avgAlphaByFreq: Record<number, number>
+): Record<number, number> => {
+    const rt60ByFreq: Record<number, number> = {};
+
+    for (const freq of EQ_BANDS) {
+        const alpha = avgAlphaByFreq[freq] || 0.1;
+
+        // Use Eyring for high absorption (>0.3), Sabine for live rooms
+        if (alpha > 0.3) {
+            rt60ByFreq[freq] = (0.161 * volume) / (-totalSurfaceArea * Math.log(1 - alpha));
+        } else {
+            rt60ByFreq[freq] = (0.161 * volume) / (totalSurfaceArea * alpha);
+        }
+    }
+
+    return rt60ByFreq;
+};
+
+/**
+ * Main function: Generate Room EQ Correction
+ */
+export const generateRoomEQCorrection = (
+    state: AppState,
+    rt60: number,
+    modes: RoomMode[],
+    reflections: ImageSourceReflection[],
+    groundEffect: { notches: { freq: number; depth: number }[]; reflectionCoeff: number } | null,
+    criticalDistance: number
+): RoomEQCorrection | null => {
+    // Only for indoor venues
+    if (state.venueType !== 'indoor' || !state.roomDimensions) {
+        return null;
+    }
+
+    const { length, width, height, wallMaterial, ceilingMaterial, floorMaterial } = state.roomDimensions;
+    const volume = length * width * height;
+
+    // Calculate surface areas
+    const wallArea = (length * height * 2) + (width * height * 2);
+    const ceilingArea = length * width;
+    const floorArea = length * width;
+    const totalSurfaceArea = wallArea + ceilingArea + floorArea;
+
+    // Calculate average absorption per frequency band
+    const avgAlphaByFreq: Record<number, number> = {};
+    for (const freq of EQ_BANDS) {
+        const wallAlpha = MATERIAL_ABSORPTION_BY_FREQ[wallMaterial]?.[freq] || 0.05;
+        const ceilingAlpha = MATERIAL_ABSORPTION_BY_FREQ[ceilingMaterial]?.[freq] || 0.05;
+        const floorAlpha = MATERIAL_ABSORPTION_BY_FREQ[floorMaterial]?.[freq] || 0.05;
+
+        avgAlphaByFreq[freq] = (
+            (wallArea * wallAlpha) +
+            (ceilingArea * ceilingAlpha) +
+            (floorArea * floorAlpha)
+        ) / totalSurfaceArea;
+    }
+
+    // Get RT60 per frequency band
+    const rt60ByFreq = calculateRT60ByFrequency(volume, totalSurfaceArea, avgAlphaByFreq);
+
+    // Initialize EQ points array
+    const points: EQPoint[] = [];
+    const recommendations: string[] = [];
+
+    // --- ANALYSIS 1: LOW FREQUENCY ISSUES (< 200Hz) ---
+
+    // 1.1: Small room HPF (prevent boom)
+    if (volume < 500) {
+        const cutoffFreq = volume < 200 ? 50 : 45;
+        points.push({
+            frequency: cutoffFreq,
+            gain: 0, // HPF doesn't have gain, but slope
+            filterType: 'HPF',
+            slope: 18, // dB/oct
+            reason: `Sala pequeña (${volume.toFixed(0)}m³) - Evitar acumulación de graves`,
+            priority: 'Important'
+        });
+        recommendations.push(`🔹 Aplicar HPF @ ${cutoffFreq}Hz para evitar boom en sala pequeña`);
+    }
+
+    // 1.2: High RT60 in low frequencies
+    const rt60_125 = rt60ByFreq[125] || rt60;
+    if (rt60_125 > 1.0) {
+        const cutAmount = Math.min(-6, -(rt60_125 - 0.8) * 2); // Max -6dB
+        points.push({
+            frequency: 100,
+            gain: cutAmount,
+            filterType: 'Low Shelf',
+            Q: 0.7,
+            reason: `RT60 alto en graves (${rt60_125.toFixed(2)}s) - Reducir acumulación`,
+            priority: 'Important'
+        });
+        recommendations.push(`🔹 Low Shelf @ 100Hz ${cutAmount.toFixed(1)}dB para controlar reverb de graves`);
+    }
+
+    // 1.3: Room Modes (Notch filters for strong axial modes)
+    const axialModes = modes.filter(m => m.type === 'Axial' && m.freq < 200);
+    axialModes.slice(0, 3).forEach(mode => {
+        const cutDepth = Math.min(-8, -mode.dangerLevel * 2); // Max -8dB for strong modes
+        points.push({
+            frequency: mode.freq,
+            gain: cutDepth,
+            filterType: 'Notch',
+            Q: 3.0, // Narrow notch
+            reason: `Modo ${mode.type} ${mode.axis} - Resonancia fuerte`,
+            priority: 'Critical'
+        });
+        recommendations.push(`🔴 Notch crítico @ ${mode.freq.toFixed(0)}Hz Q=3.0 ${cutDepth.toFixed(1)}dB`);
+    });
+
+    // --- ANALYSIS 2: MID-FREQUENCY INTELLIGIBILITY (500Hz - 2kHz) ---
+
+    const rt60_1k = rt60ByFreq[1000] || rt60;
+    if (rt60_1k > 0.8) {
+        // Cut midrange to improve intelligibility
+        const cutAmount = Math.min(-4, -(rt60_1k - 0.6) * 3); // Max -4dB
+        points.push({
+            frequency: 800,
+            gain: cutAmount,
+            filterType: 'Bell',
+            Q: 1.5,
+            reason: `RT60 alto en medios (${rt60_1k.toFixed(2)}s) - Mejorar inteligibilidad`,
+            priority: 'Important'
+        });
+        recommendations.push(`🔹 Bell @ 800Hz ${cutAmount.toFixed(1)}dB Q=1.5 para mejorar claridad vocal`);
+    }
+
+    // --- ANALYSIS 3: HIGH FREQUENCY ISSUES (> 4kHz) ---
+
+    // 3.1: Reflective ceiling/walls
+    const rt60_4k = rt60ByFreq[4000] || rt60;
+    if (rt60_4k > 0.6 && (ceilingMaterial === 'concrete' || ceilingMaterial === 'metal' || wallMaterial === 'concrete')) {
+        const cutAmount = Math.min(-3, -(rt60_4k - 0.4) * 4); // Max -3dB
+        points.push({
+            frequency: 8000,
+            gain: cutAmount,
+            filterType: 'High Shelf',
+            Q: 0.7,
+            reason: `Techo/paredes reflectivas (${ceilingMaterial}) - Reducir brillo excesivo`,
+            priority: 'Optional'
+        });
+        recommendations.push(`🔹 High Shelf @ 8kHz ${cutAmount.toFixed(1)}dB para suavizar agudos reflectivos`);
+    }
+
+    // --- ANALYSIS 4: GROUND EFFECT INTEGRATION ---
+
+    if (groundEffect && groundEffect.notches.length > 0) {
+        // Only add the first 2-3 most significant notches to avoid phase issues
+        groundEffect.notches.slice(0, 2).forEach(notch => {
+            if (notch.freq < 300 && notch.depth > 3) { // Only significant low-freq notches
+                const cutAmount = Math.min(-6, -notch.depth * 0.7); // Attenuate 70% of theoretical depth
+                points.push({
+                    frequency: notch.freq,
+                    gain: cutAmount,
+                    filterType: 'Notch',
+                    Q: 2.0,
+                    reason: `Comb filtering por reflexión de suelo @ ${notch.freq.toFixed(0)}Hz`,
+                    priority: 'Important'
+                });
+                recommendations.push(`🔹 Notch @ ${notch.freq.toFixed(0)}Hz Q=2.0 ${cutAmount.toFixed(1)}dB (ground bounce)`);
+            }
+        });
+    }
+
+    // --- ANALYSIS 5: FIELD TYPE (Direct vs Reverberant) ---
+
+    const targetDistance = state.targetDistance || 20;
+    const inReverberantField = targetDistance > criticalDistance;
+
+    if (inReverberantField && rt60_1k > 1.0) {
+        recommendations.push(`⚠️ Audiencia en campo reverberante (> ${criticalDistance.toFixed(1)}m Dc). EQ ayudará pero considere delay towers.`);
+    }
+
+    // --- CALCULATE FREQUENCY RESPONSE CURVE ---
+
+    const frequencyResponse = EQ_BANDS.map(freq => {
+        let totalGain = 0;
+
+        // Sum all applicable filters at this frequency
+        points.forEach(point => {
+            if (point.filterType === 'Bell' || point.filterType === 'Notch') {
+                // Bell/Notch filter response (always cuts, gain is negative)
+                const Q = point.Q || 1.0;
+                const fc = point.frequency;
+                const x = freq / fc;
+                const response = point.gain / (1 + Math.pow(Q * (x - 1/x), 2));
+                totalGain += response;
+            } else if (point.filterType === 'Low Shelf') {
+                // Low Shelf: full cut below fc, no cut above fc*2, transition in between
+                if (freq <= point.frequency) {
+                    totalGain += point.gain; // Full cut
+                } else if (freq < point.frequency * 2) {
+                    // Linear transition from full cut to 0dB
+                    const ratio = (freq - point.frequency) / point.frequency;
+                    totalGain += point.gain * (1 - ratio);
+                } // else: no effect above fc*2
+            } else if (point.filterType === 'High Shelf') {
+                // High Shelf: full cut above fc, no cut below fc/2, transition in between
+                if (freq >= point.frequency) {
+                    totalGain += point.gain; // Full cut
+                } else if (freq > point.frequency / 2) {
+                    // Linear transition from 0dB to full cut
+                    const ratio = (freq - point.frequency / 2) / (point.frequency / 2);
+                    totalGain += point.gain * ratio;
+                } // else: no effect below fc/2
+            } else if (point.filterType === 'HPF' && freq < point.frequency * 2) {
+                // Approximate HPF slope (attenuation below cutoff)
+                const octavesBelow = Math.log2(point.frequency / freq);
+                if (octavesBelow > 0) {
+                    totalGain -= Math.min(40, octavesBelow * (point.slope || 18));
+                }
+            }
+        });
+
+        return { freq, db: Math.min(0, totalGain) }; // Cap at 0dB (never boost)
+    });
+
+    // --- SEVERITY ASSESSMENT ---
+
+    let severity: RoomEQCorrection['severity'] = 'Problemas Menores';
+    const criticalFilters = points.filter(p => p.priority === 'Critical').length;
+    const totalCutDB = points.reduce((sum, p) => sum + Math.abs(p.gain), 0);
+
+    if (rt60 > 2.0 || criticalFilters > 3 || totalCutDB > 20) {
+        severity = 'Sala Muy Problemática';
+        recommendations.unshift('❌ ADVERTENCIA: Esta sala requiere corrección extrema. Considere tratamiento acústico físico.');
+    } else if (rt60 > 1.2 || criticalFilters > 1 || totalCutDB > 10) {
+        severity = 'Problemas Moderados';
+    }
+
+    // --- OVERALL STRATEGY ---
+
+    let strategy = '';
+    if (rt60_125 > rt60_4k) {
+        strategy = 'Reducir acumulación de graves y controlar reverberación en medios para mejorar inteligibilidad.';
+    } else if (rt60_4k > rt60_125) {
+        strategy = 'Atenuar agudos reflectivos y suavizar respuesta en alta frecuencia.';
+    } else {
+        strategy = 'Corregir modos específicos y optimizar balance tonal general.';
+    }
+
+    // --- STI IMPROVEMENT (Theoretical) ---
+
+    const stiBefore = calculateSTI(rt60_1k, 15); // Assume SNR=15dB
+    const rt60AfterEQ = rt60_1k * 0.85; // Assume EQ reduces perceived reverb by ~15%
+    const stiAfter = calculateSTI(rt60AfterEQ, 15);
+    const percentImprovement = ((stiAfter - stiBefore) / stiBefore) * 100;
+
+    // Add final recommendations
+    if (points.length > 5) {
+        recommendations.push('⚠️ Múltiples filtros pueden causar distorsión de fase. Aplicar con precaución y verificar con mediciones.');
+    }
+
+    if (points.length === 0) {
+        recommendations.push('✅ Esta sala tiene buena acústica natural. No se requiere corrección EQ significativa.');
+    }
+
+    return {
+        points,
+        frequencyResponse,
+        overallStrategy: strategy,
+        severity,
+        recommendations,
+        stiImprovement: {
+            before: stiBefore,
+            after: stiAfter,
+            percentImprovement: parseFloat(percentImprovement.toFixed(1))
+        }
+    };
+};

@@ -57,6 +57,9 @@ export interface AcousticAnalysis {
   // --- PHYSICS V2 METRICS (Harry Olson / Bessel) ---
   verticalCoveragePenalty: number; // dB loss due to Line Source Directivity (Olson)
   offAxisColoration: boolean; // True if HF loss > 6dB
+
+  // --- ROOM EQ CORRECTION (Indoor Only) ---
+  roomEQCorrection: RoomEQCorrection | null;
 }
 
 // ... rest of the file stays exactly the same ...
@@ -419,9 +422,28 @@ export interface RefractionAnalysis {
   shadowZoneStart?: number;
 }
 
+export interface EQPoint {
+  frequency: number;      // Hz
+  gain: number;          // dB (negativo = cut)
+  filterType: 'Bell' | 'HPF' | 'LPF' | 'Notch' | 'High Shelf' | 'Low Shelf';
+  Q?: number;            // Factor de calidad (para Bell y Notch)
+  slope?: number;        // dB/oct para filtros HPF/LPF
+  reason: string;        // "Modo axial 63Hz", "RT60 alto en graves", etc.
+  priority: 'Critical' | 'Important' | 'Optional';
+}
+
+export interface RoomEQCorrection {
+  points: EQPoint[];
+  frequencyResponse: { freq: number; db: number }[]; // Para graficar
+  overallStrategy: string;
+  severity: 'Problemas Menores' | 'Problemas Moderados' | 'Sala Muy Problemática';
+  recommendations: string[];
+  stiImprovement?: { before: number; after: number; percentImprovement: number };
+}
+
 export interface ElectricalDynamics {
-  powerCompressionDB: number; 
-  voiceCoilTemp: number; 
-  inrushCurrentAmps: number; 
+  powerCompressionDB: number;
+  voiceCoilTemp: number;
+  inrushCurrentAmps: number;
   continuousCurrentAmps: number;
 }
