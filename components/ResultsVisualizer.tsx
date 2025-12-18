@@ -118,347 +118,6 @@ export const ResultsVisualizer: React.FC<Props> = ({ result, state, onOpenHelp }
            </div>
         </div>
       )}
-
-      {/* 1. DELAY ALIGNMENT TABLE */}
-      <div className="bg-slate-950/40 backdrop-blur-xl rounded-3xl border border-white/10 overflow-hidden shadow-2xl">
-        <div className="px-8 py-6 border-b border-white/5 flex justify-between items-center bg-black/20">
-          <h3 className="flex items-center gap-3 text-lg font-bold text-white">
-            <div className="bg-emerald-500/20 p-2 rounded-lg text-emerald-400"><AlignLeft size={18}/></div>
-            Tabla de Alineación
-          </h3>
-          <div className="flex items-center gap-4">
-             <HelpTrigger topic="RES_ALIGNMENT" onOpen={onOpenHelp} />
-             <span className="text-[10px] font-bold text-emerald-400 bg-emerald-500/10 px-3 py-1 rounded-full border border-emerald-500/20 uppercase tracking-wider">Target: {state.targetSPL}dB</span>
-          </div>
-        </div>
-        <div className="overflow-x-auto">
-          <table className="w-full text-left">
-            <thead className="bg-white/5 text-slate-400 text-[10px] uppercase tracking-widest font-bold">
-              <tr>
-                <th className="px-8 py-4">ID</th>
-                <th className="px-8 py-4">Dist. Real (Slant)</th>
-                <th className="px-8 py-4 text-emerald-400">
-                   Delay Time
-                   <span className="block text-[9px] text-emerald-600 normal-case font-medium">Incl. {state.precedenceMs}ms Haas</span>
-                </th>
-                <th className="px-8 py-4">Predicción SPL</th>
-                <th className="px-8 py-4 text-cyan-400 flex items-center gap-1">
-                    Gain Trim
-                    <HelpTrigger topic="DELAY_GAIN" onOpen={onOpenHelp} className="w-3 h-3 ml-1 bg-cyan-500/20 text-cyan-400" />
-                </th>
-                <th className="px-8 py-4">Air Loss (12k)</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-white/5 text-sm">
-              {result.towers.map((tower) => (
-                <tr key={tower.id} className="hover:bg-white/5 transition-colors">
-                  <td className="px-8 py-5 font-bold text-white">
-                    {tower.id}
-                    {!tower.id.includes('Main PA') && state.mainPASetup === 'stereo' ? ' (L/R)' : ''}
-                    {tower.id.includes('Main PA') && <span className="ml-2 text-[9px] bg-cyan-500 text-black px-1.5 py-0.5 rounded font-bold">MAIN</span>}
-                  </td>
-                  <td className="px-8 py-5 text-slate-300 font-mono">
-                      {tower.slantDistanceMeters > 0 ? tower.slantDistanceMeters.toFixed(1) : '-'} m
-                  </td>
-                  <td className="px-8 py-5 font-mono text-emerald-400 font-bold text-base bg-emerald-500/5">{tower.delayTime.toFixed(2)} ms</td>
-                  <td className="px-8 py-5">
-                    <span className={`font-mono font-bold ${tower.splAtTarget < 85 ? 'text-orange-400' : 'text-white'}`}>
-                      {tower.splAtTarget.toFixed(1)} dB
-                    </span>
-                    {tower.headroomWarning && <span className="ml-2 text-orange-400 text-xs" title="Low Headroom">⚠️</span>}
-                  </td>
-                  <td className="px-8 py-5 font-mono">
-                      {tower.id.includes('Main') ? '-' : (
-                          <span className={`font-bold ${tower.gainTrim > 0 ? 'text-orange-400' : 'text-cyan-400'}`}>
-                              {tower.gainTrim > 0 ? 'MAX' : `${tower.gainTrim.toFixed(1)} dB`}
-                          </span>
-                      )}
-                  </td>
-                  <td className="px-8 py-5 text-slate-400 font-mono">
-                    {tower.id.includes('Main') ? '-' : `+${tower.atmosphericLoss[12000]?.toFixed(1) || 0} dB`}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      {/* 2. ADVANCED PHYSICS MODULES (NEW) */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-          
-          {/* WST & ACOUSTIC PHYSICS */}
-          <div className="bg-slate-950/40 backdrop-blur-xl rounded-3xl border border-white/10 overflow-hidden shadow-2xl p-8">
-              <div className="flex items-center justify-between mb-6 border-b border-white/5 pb-4">
-                  <div className="flex items-center gap-3">
-                      <div className="bg-purple-500/20 p-2 rounded-lg text-purple-400"><Microscope size={18}/></div>
-                      <div>
-                          <h3 className="text-lg font-bold text-white">Física Avanzada (WST & Olson)</h3>
-                          <p className="text-xs text-slate-500 uppercase font-bold">Análisis de Fuente Lineal y Refracción</p>
-                      </div>
-                  </div>
-                  <HelpTrigger topic="RES_WST" onOpen={onOpenHelp} />
-              </div>
-              
-              <div className="space-y-6">
-                  <div className="grid grid-cols-2 gap-4">
-                      <MetricCard 
-                          label="Criterio Heil (WST)" 
-                          value={wstAnalysis.maxCouplingFreq.toFixed(0)} 
-                          unit="Hz" 
-                          colorClass={wstAnalysis.isWSTCompliant ? "text-emerald-400" : "text-red-400"} 
-                          subtext="Frecuencia Max de Acoplamiento"
-                          helpTopic="RES_WST" onOpenHelp={onOpenHelp}
-                      />
-                      <MetricCard 
-                          label="Grating Lobes" 
-                          value={wstAnalysis.gratingLobeFreq.toFixed(0)} 
-                          unit="Hz" 
-                          colorClass="text-orange-400" 
-                          subtext="Inicio de Lóbulos Espurios"
-                      />
-                  </div>
-
-                  {/* Olson Penalty */}
-                  <div className="bg-black/30 p-4 rounded-xl border border-white/5 group relative">
-                      <div className="flex justify-between items-center mb-2">
-                          <div className="flex items-center gap-2">
-                              <span className="text-[10px] uppercase text-slate-500 font-bold">Penalización Off-Axis (Modelo Harry Olson)</span>
-                              <div className="opacity-0 group-hover:opacity-100 transition-opacity">
-                                  <HelpTrigger topic="RES_OLSON" onOpen={onOpenHelp} className="w-4 h-4"/>
-                              </div>
-                          </div>
-                          <span className={`text-xs font-bold ${acousticAnalysis.offAxisColoration ? 'text-red-400' : 'text-emerald-400'}`}>
-                              {acousticAnalysis.verticalCoveragePenalty.toFixed(1)} dB Loss @ 8kHz
-                          </span>
-                      </div>
-                      <div className="w-full bg-slate-800 h-1.5 rounded-full overflow-hidden">
-                          <div className={`h-full ${acousticAnalysis.offAxisColoration ? 'bg-red-500' : 'bg-emerald-500'}`} style={{ width: `${Math.min(100, (acousticAnalysis.verticalCoveragePenalty / 12) * 100)}%` }}></div>
-                      </div>
-                      <p className="text-[10px] text-slate-500 mt-2 italic">
-                          Pérdida de HF por estar fuera del eje vertical del arreglo. Si es &gt;6dB, el FOH está mal ubicado.
-                      </p>
-                  </div>
-
-                  {/* Refraction */}
-                  {acousticAnalysis.refraction.gradientType !== 'Neutral' && (
-                      <div className={`p-4 rounded-xl border flex gap-3 ${acousticAnalysis.refraction.gradientType === 'Normal' ? 'bg-orange-500/10 border-orange-500/20' : 'bg-blue-500/10 border-blue-500/20'}`}>
-                          <Waves size={18} className={acousticAnalysis.refraction.gradientType === 'Normal' ? 'text-orange-400' : 'text-blue-400'}/>
-                          <div>
-                              <h4 className="text-xs font-bold text-white uppercase tracking-wider mb-1">Refracción Atmosférica ({acousticAnalysis.refraction.gradientType})</h4>
-                              <p className="text-[11px] text-slate-300 leading-tight">{acousticAnalysis.refraction.effectDescription}</p>
-                              <div className="mt-2 text-[10px] font-mono text-slate-500">Radio Curvatura: {acousticAnalysis.refraction.curvatureRadiusKm.toFixed(1)} km</div>
-                          </div>
-                      </div>
-                  )}
-              </div>
-          </div>
-
-          {/* ROOM MODES (Indoor Only) OR THERMAL (Outdoor) */}
-          <div className="bg-slate-950/40 backdrop-blur-xl rounded-3xl border border-white/10 overflow-hidden shadow-2xl p-8">
-              {state.venueType === 'indoor' ? (
-                  <>
-                      <div className="flex items-center justify-between mb-6 border-b border-white/5 pb-4">
-                          <div className="flex items-center gap-3">
-                              <div className="bg-cyan-500/20 p-2 rounded-lg text-cyan-400"><Home size={18}/></div>
-                              <div>
-                                  <h3 className="text-lg font-bold text-white">Modos Propios (Room Modes)</h3>
-                                  <p className="text-xs text-slate-500 uppercase font-bold">Resonancias Estacionarias &lt; 200Hz</p>
-                              </div>
-                          </div>
-                          <HelpTrigger topic="RES_ROOM_MODES" onOpen={onOpenHelp} />
-                      </div>
-                      <div className="overflow-y-auto max-h-60 custom-scrollbar">
-                          <table className="w-full text-left text-xs">
-                              <thead className="text-slate-500 border-b border-white/10 sticky top-0 bg-[#0c0c14]">
-                                  <tr>
-                                      <th className="pb-2">Freq</th>
-                                      <th className="pb-2">Tipo</th>
-                                      <th className="pb-2">Eje</th>
-                                      <th className="pb-2 text-right">Energía</th>
-                                  </tr>
-                              </thead>
-                              <tbody className="divide-y divide-white/5 text-slate-300">
-                                  {roomModes.slice(0, 8).map((mode, i) => (
-                                      <tr key={i} className={Math.abs(mode.freq - state.crossoverFreq) < 5 ? "bg-red-500/20 text-white font-bold" : ""}>
-                                          <td className="py-2 font-mono">{mode.freq.toFixed(1)} Hz</td>
-                                          <td className="py-2">{mode.type}</td>
-                                          <td className="py-2 text-[10px] text-slate-500">{mode.axis}</td>
-                                          <td className="py-2 text-right">
-                                              <div className="flex justify-end gap-0.5">
-                                                  {[...Array(mode.dangerLevel)].map((_, j) => <div key={j} className="w-1 h-3 bg-cyan-500 rounded-sm"></div>)}
-                                              </div>
-                                          </td>
-                                      </tr>
-                                  ))}
-                              </tbody>
-                          </table>
-                          {roomModes.length === 0 && <p className="text-slate-500 text-xs py-4 text-center">Dimensiones de sala no definidas.</p>}
-                      </div>
-                  </>
-              ) : (
-                  <>
-                      <div className="flex items-center justify-between mb-6 border-b border-white/5 pb-4">
-                          <div className="flex items-center gap-3">
-                              <div className="bg-orange-500/20 p-2 rounded-lg text-orange-400"><Flame size={18}/></div>
-                              <div>
-                                  <h3 className="text-lg font-bold text-white">Dinámica Térmica & Eléctrica</h3>
-                                  <p className="text-xs text-slate-500 uppercase font-bold">Modelo Exponencial de Calentamiento</p>
-                              </div>
-                          </div>
-                          <HelpTrigger topic="RES_THERMAL" onOpen={onOpenHelp} />
-                      </div>
-                      <div className="space-y-6">
-                          <div className="grid grid-cols-2 gap-4">
-                              <MetricCard 
-                                  label="Temp. Bobina Estimada" 
-                                  value={logistics.powerDynamics.voiceCoilTemp.toFixed(0)} 
-                                  unit="°C" 
-                                  colorClass={logistics.powerDynamics.voiceCoilTemp > 100 ? "text-red-400" : "text-orange-400"} 
-                                  subtext="Tras 2h @ Max Power"
-                              />
-                              <MetricCard 
-                                  label="Compresión Térmica" 
-                                  value={logistics.powerDynamics.powerCompressionDB.toFixed(1)} 
-                                  unit="dB" 
-                                  colorClass="text-yellow-400" 
-                                  subtext="Pérdida de SPL por calor"
-                              />
-                          </div>
-                          <div className="bg-white/5 p-4 rounded-xl border border-white/5">
-                              <div className="flex justify-between items-center mb-2">
-                                  <span className="text-[10px] uppercase text-slate-500 font-bold">Corriente de Irrupción (Inrush Current)</span>
-                                  <span className="text-xs font-mono font-bold text-white">{logistics.powerDynamics.inrushCurrentAmps} A</span>
-                              </div>
-                              <div className="w-full bg-slate-800 h-1.5 rounded-full overflow-hidden mb-2">
-                                  <div className="h-full bg-red-500" style={{ width: '80%' }}></div>
-                              </div>
-                              <p className="text-[10px] text-slate-500 leading-tight">
-                                  Pico de corriente estimado al encender amplificadores (carga de capacitores). 
-                                  <strong> No encender todo el sistema a la vez. Use secuencias de 2s.</strong>
-                              </p>
-                          </div>
-                      </div>
-                  </>
-              )}
-          </div>
-      </div>
-
-      {/* 2. EQ & IMPULSE VISUALIZATION */}
-      <div className="bg-slate-950/40 backdrop-blur-xl rounded-3xl border border-white/10 overflow-hidden shadow-2xl p-8">
-          <div className="flex items-center justify-between mb-8 border-b border-white/5 pb-4">
-             <div className="flex items-center gap-3">
-                <div className="bg-pink-500/20 p-2 rounded-lg text-pink-400"><Waves size={18}/></div>
-                <div>
-                    <h3 className="text-lg font-bold text-white">Compensación Atmosférica</h3>
-                    <p className="text-xs text-slate-500 uppercase tracking-wider mt-0.5">
-                         Visualización de Pérdida HF por Distancia (ISO 9613)
-                    </p>
-                </div>
-             </div>
-             
-             {/* Tabs */}
-             <div className="flex bg-black/40 p-1 rounded-lg">
-                <button 
-                    onClick={() => setActiveAnalysisTab('eq')}
-                    className={`px-4 py-1.5 rounded-md text-[10px] font-bold uppercase tracking-wider transition-all ${activeAnalysisTab === 'eq' ? 'bg-pink-500 text-white' : 'text-slate-400 hover:text-white'}`}
-                >
-                    EQ Correction (Per Tower)
-                </button>
-                <button 
-                    onClick={() => setActiveAnalysisTab('impulse')}
-                    className={`px-4 py-1.5 rounded-md text-[10px] font-bold uppercase tracking-wider transition-all ${activeAnalysisTab === 'impulse' ? 'bg-cyan-500 text-white' : 'text-slate-400 hover:text-white'}`}
-                >
-                    Impulse (Time)
-                </button>
-             </div>
-          </div>
-
-          {activeAnalysisTab === 'eq' && (
-              <div className="h-96 w-full relative animate-in fade-in duration-300">
-                 <div className="absolute top-2 right-2 text-[10px] text-slate-500 bg-black/50 px-2 py-1 rounded z-10">
-                    Boost necesario para respuesta plana
-                 </div>
-                 <ResponsiveContainer width="100%" height="100%">
-                    <LineChart data={eqData} margin={{ top: 10, right: 30, left: 10, bottom: 20 }}>
-                        <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.05)" vertical={false} />
-                        <XAxis 
-                          dataKey="freq" 
-                          stroke="#94a3b8" 
-                          tick={{fontSize: 12}} 
-                          axisLine={false} 
-                          tickLine={false} 
-                          dy={10} 
-                          type="category" // Use categorical for clean labeling of 1k, 2k, etc
-                          tickFormatter={(val) => val >= 1000 ? `${val/1000}k` : val} 
-                        />
-                        <YAxis 
-                          stroke="#94a3b8" 
-                          tick={{fontSize: 12}} 
-                          axisLine={false} 
-                          tickLine={false} 
-                          dx={-10} 
-                          label={{ value: 'HF Boost Needed (dB)', angle: -90, position: 'insideLeft', style: {fill: '#64748b'} }} 
-                          tickFormatter={(value) => `${Number(value).toFixed(0)}`}
-                        />
-                        <Tooltip 
-                            contentStyle={{ backgroundColor: '#0f172a', borderColor: '#1e293b', color: '#f1f5f9', borderRadius: '12px', padding: '12px' }}
-                            itemStyle={{ fontSize: '12px', fontWeight: 'bold' }}
-                            cursor={{stroke: 'rgba(255,255,255,0.1)', strokeWidth: 1}}
-                            labelFormatter={(label) => `${label} Hz`}
-                            formatter={(value: number) => [`+${Number(value).toFixed(1)} dB`]}
-                        />
-                        
-                        {result.towers.map((tower, i) => (
-                          <Line 
-                            key={tower.id}
-                            type="monotone" 
-                            dataKey={tower.id} 
-                            name={tower.id} 
-                            stroke={lineColors[i % lineColors.length]} 
-                            strokeWidth={3} 
-                            dot={{ fill: lineColors[i % lineColors.length], r: 4 }}
-                            activeDot={{ r: 6 }}
-                          />
-                        ))}
-                        
-                        <Legend wrapperStyle={{paddingTop: '20px'}} />
-                    </LineChart>
-                 </ResponsiveContainer>
-              </div>
-          )}
-
-          {activeAnalysisTab === 'impulse' && (
-              <div className="h-96 w-full relative animate-in fade-in duration-300">
-                  <div className="absolute top-2 right-2 text-[10px] text-slate-500 bg-black/50 px-2 py-1 rounded border border-white/5">
-                    Visualización de Arribo Temporal (Simulado)
-                 </div>
-                 <ResponsiveContainer width="100%" height="100%">
-                    <AreaChart data={impulseResponse} margin={{ top: 10, right: 30, left: 0, bottom: 0 }}>
-                        <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.05)" vertical={false} />
-                        <XAxis dataKey="timeMs" stroke="#94a3b8" tick={{fontSize: 12}} axisLine={false} tickLine={false} dy={15} label={{ value: 'Time (ms)', position: 'insideBottom', offset: -5, style: {fill: '#64748b'} }} />
-                        <YAxis stroke="#94a3b8" tick={{fontSize: 0}} axisLine={false} tickLine={false} width={10} />
-                        <Tooltip 
-                             contentStyle={{ backgroundColor: '#0f172a', borderColor: '#1e293b', color: '#f1f5f9', borderRadius: '12px', padding: '12px' }}
-                             labelFormatter={(label) => `${label} ms`}
-                        />
-                        
-                        {/* Main Arrival */}
-                        <Area type="monotone" dataKey="mainEnergy" name="Main PA" stroke="#06b6d4" fill="#06b6d4" fillOpacity={0.6} />
-                        
-                        {/* Sub Arrival */}
-                        <Area type="monotone" dataKey="subEnergy" name="Subwoofers" stroke="#a855f7" fill="#a855f7" fillOpacity={0.6} />
-
-                        {/* Delay Arrival (If exists) */}
-                        <Area type="monotone" dataKey="delayEnergy" name="Delay Tower" stroke="#f59e0b" fill="#f59e0b" fillOpacity={0.6} />
-                        
-                        <Legend />
-                    </AreaChart>
-                 </ResponsiveContainer>
-              </div>
-          )}
-      </div>
-
       {/* 2.5 ROOM ACOUSTICS DASHBOARD (New) - Only show if data present */}
       {acousticAnalysis.rt60 > 0 && (
          <div className="bg-slate-950/40 backdrop-blur-xl rounded-3xl border border-white/10 overflow-hidden shadow-2xl p-8">
@@ -644,6 +303,348 @@ export const ResultsVisualizer: React.FC<Props> = ({ result, state, onOpenHelp }
              </div>
          </div>
       )}
+
+      {/* 2. ADVANCED PHYSICS MODULES (NEW) */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+          
+          {/* WST & ACOUSTIC PHYSICS */}
+          <div className="bg-slate-950/40 backdrop-blur-xl rounded-3xl border border-white/10 overflow-hidden shadow-2xl p-8">
+              <div className="flex items-center justify-between mb-6 border-b border-white/5 pb-4">
+                  <div className="flex items-center gap-3">
+                      <div className="bg-purple-500/20 p-2 rounded-lg text-purple-400"><Microscope size={18}/></div>
+                      <div>
+                          <h3 className="text-lg font-bold text-white">Física Avanzada (WST & Olson)</h3>
+                          <p className="text-xs text-slate-500 uppercase font-bold">Análisis de Fuente Lineal y Refracción</p>
+                      </div>
+                  </div>
+                  <HelpTrigger topic="RES_WST" onOpen={onOpenHelp} />
+              </div>
+              
+              <div className="space-y-6">
+                  <div className="grid grid-cols-2 gap-4">
+                      <MetricCard 
+                          label="Criterio Heil (WST)" 
+                          value={wstAnalysis.maxCouplingFreq.toFixed(0)} 
+                          unit="Hz" 
+                          colorClass={wstAnalysis.isWSTCompliant ? "text-emerald-400" : "text-red-400"} 
+                          subtext="Frecuencia Max de Acoplamiento"
+                          helpTopic="RES_WST" onOpenHelp={onOpenHelp}
+                      />
+                      <MetricCard 
+                          label="Grating Lobes" 
+                          value={wstAnalysis.gratingLobeFreq.toFixed(0)} 
+                          unit="Hz" 
+                          colorClass="text-orange-400" 
+                          subtext="Inicio de Lóbulos Espurios"
+                      />
+                  </div>
+
+                  {/* Olson Penalty */}
+                  <div className="bg-black/30 p-4 rounded-xl border border-white/5 group relative">
+                      <div className="flex justify-between items-center mb-2">
+                          <div className="flex items-center gap-2">
+                              <span className="text-[10px] uppercase text-slate-500 font-bold">Penalización Off-Axis (Modelo Harry Olson)</span>
+                              <div className="opacity-0 group-hover:opacity-100 transition-opacity">
+                                  <HelpTrigger topic="RES_OLSON" onOpen={onOpenHelp} className="w-4 h-4"/>
+                              </div>
+                          </div>
+                          <span className={`text-xs font-bold ${acousticAnalysis.offAxisColoration ? 'text-red-400' : 'text-emerald-400'}`}>
+                              {acousticAnalysis.verticalCoveragePenalty.toFixed(1)} dB Loss @ 8kHz
+                          </span>
+                      </div>
+                      <div className="w-full bg-slate-800 h-1.5 rounded-full overflow-hidden">
+                          <div className={`h-full ${acousticAnalysis.offAxisColoration ? 'bg-red-500' : 'bg-emerald-500'}`} style={{ width: `${Math.min(100, (acousticAnalysis.verticalCoveragePenalty / 12) * 100)}%` }}></div>
+                      </div>
+                      <p className="text-[10px] text-slate-500 mt-2 italic">
+                          Pérdida de HF por estar fuera del eje vertical del arreglo. Si es &gt;6dB, el FOH está mal ubicado.
+                      </p>
+                  </div>
+
+                  {/* Refraction */}
+                  {acousticAnalysis.refraction.gradientType !== 'Neutral' && (
+                      <div className={`p-4 rounded-xl border flex gap-3 ${acousticAnalysis.refraction.gradientType === 'Normal' ? 'bg-orange-500/10 border-orange-500/20' : 'bg-blue-500/10 border-blue-500/20'}`}>
+                          <Waves size={18} className={acousticAnalysis.refraction.gradientType === 'Normal' ? 'text-orange-400' : 'text-blue-400'}/>
+                          <div>
+                              <h4 className="text-xs font-bold text-white uppercase tracking-wider mb-1">Refracción Atmosférica ({acousticAnalysis.refraction.gradientType})</h4>
+                              <p className="text-[11px] text-slate-300 leading-tight">{acousticAnalysis.refraction.effectDescription}</p>
+                              <div className="mt-2 text-[10px] font-mono text-slate-500">Radio Curvatura: {acousticAnalysis.refraction.curvatureRadiusKm.toFixed(1)} km</div>
+                          </div>
+                      </div>
+                  )}
+              </div>
+          </div>
+
+          {/* ROOM MODES (Indoor Only) OR THERMAL (Outdoor) */}
+          <div className="bg-slate-950/40 backdrop-blur-xl rounded-3xl border border-white/10 overflow-hidden shadow-2xl p-8">
+              {state.venueType === 'indoor' ? (
+                  <>
+                      <div className="flex items-center justify-between mb-6 border-b border-white/5 pb-4">
+                          <div className="flex items-center gap-3">
+                              <div className="bg-cyan-500/20 p-2 rounded-lg text-cyan-400"><Home size={18}/></div>
+                              <div>
+                                  <h3 className="text-lg font-bold text-white">Modos Propios (Room Modes)</h3>
+                                  <p className="text-xs text-slate-500 uppercase font-bold">Resonancias Estacionarias &lt; 200Hz</p>
+                              </div>
+                          </div>
+                          <HelpTrigger topic="RES_ROOM_MODES" onOpen={onOpenHelp} />
+                      </div>
+                      <div className="overflow-y-auto max-h-60 custom-scrollbar">
+                          <table className="w-full text-left text-xs">
+                              <thead className="text-slate-500 border-b border-white/10 sticky top-0 bg-[#0c0c14]">
+                                  <tr>
+                                      <th className="pb-2">Freq</th>
+                                      <th className="pb-2">Tipo</th>
+                                      <th className="pb-2">Eje</th>
+                                      <th className="pb-2 text-right">Energía</th>
+                                  </tr>
+                              </thead>
+                              <tbody className="divide-y divide-white/5 text-slate-300">
+                                  {roomModes.slice(0, 8).map((mode, i) => (
+                                      <tr key={i} className={Math.abs(mode.freq - state.crossoverFreq) < 5 ? "bg-red-500/20 text-white font-bold" : ""}>
+                                          <td className="py-2 font-mono">{mode.freq.toFixed(1)} Hz</td>
+                                          <td className="py-2">{mode.type}</td>
+                                          <td className="py-2 text-[10px] text-slate-500">{mode.axis}</td>
+                                          <td className="py-2 text-right">
+                                              <div className="flex justify-end gap-0.5">
+                                                  {[...Array(mode.dangerLevel)].map((_, j) => <div key={j} className="w-1 h-3 bg-cyan-500 rounded-sm"></div>)}
+                                              </div>
+                                          </td>
+                                      </tr>
+                                  ))}
+                              </tbody>
+                          </table>
+                          {roomModes.length === 0 && <p className="text-slate-500 text-xs py-4 text-center">Dimensiones de sala no definidas.</p>}
+                      </div>
+                  </>
+              ) : (
+                  <>
+                      <div className="flex items-center justify-between mb-6 border-b border-white/5 pb-4">
+                          <div className="flex items-center gap-3">
+                              <div className="bg-orange-500/20 p-2 rounded-lg text-orange-400"><Flame size={18}/></div>
+                              <div>
+                                  <h3 className="text-lg font-bold text-white">Dinámica Térmica & Eléctrica</h3>
+                                  <p className="text-xs text-slate-500 uppercase font-bold">Modelo Exponencial de Calentamiento</p>
+                              </div>
+                          </div>
+                          <HelpTrigger topic="RES_THERMAL" onOpen={onOpenHelp} />
+                      </div>
+                      <div className="space-y-6">
+                          <div className="grid grid-cols-2 gap-4">
+                              <MetricCard 
+                                  label="Temp. Bobina Estimada" 
+                                  value={logistics.powerDynamics.voiceCoilTemp.toFixed(0)} 
+                                  unit="°C" 
+                                  colorClass={logistics.powerDynamics.voiceCoilTemp > 100 ? "text-red-400" : "text-orange-400"} 
+                                  subtext="Tras 2h @ Max Power"
+                              />
+                              <MetricCard 
+                                  label="Compresión Térmica" 
+                                  value={logistics.powerDynamics.powerCompressionDB.toFixed(1)} 
+                                  unit="dB" 
+                                  colorClass="text-yellow-400" 
+                                  subtext="Pérdida de SPL por calor"
+                              />
+                          </div>
+                          <div className="bg-white/5 p-4 rounded-xl border border-white/5">
+                              <div className="flex justify-between items-center mb-2">
+                                  <span className="text-[10px] uppercase text-slate-500 font-bold">Corriente de Irrupción (Inrush Current)</span>
+                                  <span className="text-xs font-mono font-bold text-white">{logistics.powerDynamics.inrushCurrentAmps} A</span>
+                              </div>
+                              <div className="w-full bg-slate-800 h-1.5 rounded-full overflow-hidden mb-2">
+                                  <div className="h-full bg-red-500" style={{ width: '80%' }}></div>
+                              </div>
+                              <p className="text-[10px] text-slate-500 leading-tight">
+                                  Pico de corriente estimado al encender amplificadores (carga de capacitores). 
+                                  <strong> No encender todo el sistema a la vez. Use secuencias de 2s.</strong>
+                              </p>
+                          </div>
+                      </div>
+                  </>
+              )}
+          </div>
+      </div>
+
+      {/* 1. DELAY ALIGNMENT TABLE */}
+      <div className="bg-slate-950/40 backdrop-blur-xl rounded-3xl border border-white/10 overflow-hidden shadow-2xl">
+        <div className="px-8 py-6 border-b border-white/5 flex justify-between items-center bg-black/20">
+          <h3 className="flex items-center gap-3 text-lg font-bold text-white">
+            <div className="bg-emerald-500/20 p-2 rounded-lg text-emerald-400"><AlignLeft size={18}/></div>
+            Tabla de Alineación
+          </h3>
+          <div className="flex items-center gap-4">
+             <HelpTrigger topic="RES_ALIGNMENT" onOpen={onOpenHelp} />
+             <span className="text-[10px] font-bold text-emerald-400 bg-emerald-500/10 px-3 py-1 rounded-full border border-emerald-500/20 uppercase tracking-wider">Target: {state.targetSPL}dB</span>
+          </div>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-left">
+            <thead className="bg-white/5 text-slate-400 text-[10px] uppercase tracking-widest font-bold">
+              <tr>
+                <th className="px-8 py-4">ID</th>
+                <th className="px-8 py-4">Dist. Real (Slant)</th>
+                <th className="px-8 py-4 text-emerald-400">
+                   Delay Time
+                   <span className="block text-[9px] text-emerald-600 normal-case font-medium">Incl. {state.precedenceMs}ms Haas</span>
+                </th>
+                <th className="px-8 py-4">Predicción SPL</th>
+                <th className="px-8 py-4 text-cyan-400 flex items-center gap-1">
+                    Gain Trim
+                    <HelpTrigger topic="DELAY_GAIN" onOpen={onOpenHelp} className="w-3 h-3 ml-1 bg-cyan-500/20 text-cyan-400" />
+                </th>
+                <th className="px-8 py-4">Air Loss (12k)</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-white/5 text-sm">
+              {result.towers.map((tower) => (
+                <tr key={tower.id} className="hover:bg-white/5 transition-colors">
+                  <td className="px-8 py-5 font-bold text-white">
+                    {tower.id}
+                    {!tower.id.includes('Main PA') && state.mainPASetup === 'stereo' ? ' (L/R)' : ''}
+                    {tower.id.includes('Main PA') && <span className="ml-2 text-[9px] bg-cyan-500 text-black px-1.5 py-0.5 rounded font-bold">MAIN</span>}
+                  </td>
+                  <td className="px-8 py-5 text-slate-300 font-mono">
+                      {tower.slantDistanceMeters > 0 ? tower.slantDistanceMeters.toFixed(1) : '-'} m
+                  </td>
+                  <td className="px-8 py-5 font-mono text-emerald-400 font-bold text-base bg-emerald-500/5">{tower.delayTime.toFixed(2)} ms</td>
+                  <td className="px-8 py-5">
+                    <span className={`font-mono font-bold ${tower.splAtTarget < 85 ? 'text-orange-400' : 'text-white'}`}>
+                      {tower.splAtTarget.toFixed(1)} dB
+                    </span>
+                    {tower.headroomWarning && <span className="ml-2 text-orange-400 text-xs" title="Low Headroom">⚠️</span>}
+                  </td>
+                  <td className="px-8 py-5 font-mono">
+                      {tower.id.includes('Main') ? '-' : (
+                          <span className={`font-bold ${tower.gainTrim > 0 ? 'text-orange-400' : 'text-cyan-400'}`}>
+                              {tower.gainTrim > 0 ? 'MAX' : `${tower.gainTrim.toFixed(1)} dB`}
+                          </span>
+                      )}
+                  </td>
+                  <td className="px-8 py-5 text-slate-400 font-mono">
+                    {tower.id.includes('Main') ? '-' : `+${tower.atmosphericLoss[12000]?.toFixed(1) || 0} dB`}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      
+      {/* 2. EQ & IMPULSE VISUALIZATION */}
+      <div className="bg-slate-950/40 backdrop-blur-xl rounded-3xl border border-white/10 overflow-hidden shadow-2xl p-8">
+          <div className="flex items-center justify-between mb-8 border-b border-white/5 pb-4">
+             <div className="flex items-center gap-3">
+                <div className="bg-pink-500/20 p-2 rounded-lg text-pink-400"><Waves size={18}/></div>
+                <div>
+                    <h3 className="text-lg font-bold text-white">Compensación Atmosférica</h3>
+                    <p className="text-xs text-slate-500 uppercase tracking-wider mt-0.5">
+                         Visualización de Pérdida HF por Distancia (ISO 9613)
+                    </p>
+                </div>
+             </div>
+             
+             {/* Tabs */}
+             <div className="flex bg-black/40 p-1 rounded-lg">
+                <button 
+                    onClick={() => setActiveAnalysisTab('eq')}
+                    className={`px-4 py-1.5 rounded-md text-[10px] font-bold uppercase tracking-wider transition-all ${activeAnalysisTab === 'eq' ? 'bg-pink-500 text-white' : 'text-slate-400 hover:text-white'}`}
+                >
+                    EQ Correction (Per Tower)
+                </button>
+                <button 
+                    onClick={() => setActiveAnalysisTab('impulse')}
+                    className={`px-4 py-1.5 rounded-md text-[10px] font-bold uppercase tracking-wider transition-all ${activeAnalysisTab === 'impulse' ? 'bg-cyan-500 text-white' : 'text-slate-400 hover:text-white'}`}
+                >
+                    Impulse (Time)
+                </button>
+             </div>
+          </div>
+
+          {activeAnalysisTab === 'eq' && (
+              <div className="h-96 w-full relative animate-in fade-in duration-300">
+                 <div className="absolute top-2 right-2 text-[10px] text-slate-500 bg-black/50 px-2 py-1 rounded z-10">
+                    Boost necesario para respuesta plana
+                 </div>
+                 <ResponsiveContainer width="100%" height="100%">
+                    <LineChart data={eqData} margin={{ top: 10, right: 30, left: 10, bottom: 20 }}>
+                        <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.05)" vertical={false} />
+                        <XAxis 
+                          dataKey="freq" 
+                          stroke="#94a3b8" 
+                          tick={{fontSize: 12}} 
+                          axisLine={false} 
+                          tickLine={false} 
+                          dy={10} 
+                          type="category" // Use categorical for clean labeling of 1k, 2k, etc
+                          tickFormatter={(val) => val >= 1000 ? `${val/1000}k` : val} 
+                        />
+                        <YAxis 
+                          stroke="#94a3b8" 
+                          tick={{fontSize: 12}} 
+                          axisLine={false} 
+                          tickLine={false} 
+                          dx={-10} 
+                          label={{ value: 'HF Boost Needed (dB)', angle: -90, position: 'insideLeft', style: {fill: '#64748b'} }} 
+                          tickFormatter={(value) => `${Number(value).toFixed(0)}`}
+                        />
+                        <Tooltip 
+                            contentStyle={{ backgroundColor: '#0f172a', borderColor: '#1e293b', color: '#f1f5f9', borderRadius: '12px', padding: '12px' }}
+                            itemStyle={{ fontSize: '12px', fontWeight: 'bold' }}
+                            cursor={{stroke: 'rgba(255,255,255,0.1)', strokeWidth: 1}}
+                            labelFormatter={(label) => `${label} Hz`}
+                            formatter={(value: number) => [`+${Number(value).toFixed(1)} dB`]}
+                        />
+                        
+                        {result.towers.map((tower, i) => (
+                          <Line 
+                            key={tower.id}
+                            type="monotone" 
+                            dataKey={tower.id} 
+                            name={tower.id} 
+                            stroke={lineColors[i % lineColors.length]} 
+                            strokeWidth={3} 
+                            dot={{ fill: lineColors[i % lineColors.length], r: 4 }}
+                            activeDot={{ r: 6 }}
+                          />
+                        ))}
+                        
+                        <Legend wrapperStyle={{paddingTop: '20px'}} />
+                    </LineChart>
+                 </ResponsiveContainer>
+              </div>
+          )}
+
+          {activeAnalysisTab === 'impulse' && (
+              <div className="h-96 w-full relative animate-in fade-in duration-300">
+                  <div className="absolute top-2 right-2 text-[10px] text-slate-500 bg-black/50 px-2 py-1 rounded border border-white/5">
+                    Visualización de Arribo Temporal (Simulado)
+                 </div>
+                 <ResponsiveContainer width="100%" height="100%">
+                    <AreaChart data={impulseResponse} margin={{ top: 10, right: 30, left: 0, bottom: 0 }}>
+                        <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.05)" vertical={false} />
+                        <XAxis dataKey="timeMs" stroke="#94a3b8" tick={{fontSize: 12}} axisLine={false} tickLine={false} dy={15} label={{ value: 'Time (ms)', position: 'insideBottom', offset: -5, style: {fill: '#64748b'} }} />
+                        <YAxis stroke="#94a3b8" tick={{fontSize: 0}} axisLine={false} tickLine={false} width={10} />
+                        <Tooltip 
+                             contentStyle={{ backgroundColor: '#0f172a', borderColor: '#1e293b', color: '#f1f5f9', borderRadius: '12px', padding: '12px' }}
+                             labelFormatter={(label) => `${label} ms`}
+                        />
+                        
+                        {/* Main Arrival */}
+                        <Area type="monotone" dataKey="mainEnergy" name="Main PA" stroke="#06b6d4" fill="#06b6d4" fillOpacity={0.6} />
+                        
+                        {/* Sub Arrival */}
+                        <Area type="monotone" dataKey="subEnergy" name="Subwoofers" stroke="#a855f7" fill="#a855f7" fillOpacity={0.6} />
+
+                        {/* Delay Arrival (If exists) */}
+                        <Area type="monotone" dataKey="delayEnergy" name="Delay Tower" stroke="#f59e0b" fill="#f59e0b" fillOpacity={0.6} />
+                        
+                        <Legend />
+                    </AreaChart>
+                 </ResponsiveContainer>
+              </div>
+          )}
+      </div>
+
 
       {/* 2.6 ARRAY FINGERPRINT (NEW) */}
       {arrayCoupling && (
@@ -974,4 +975,5 @@ export const ResultsVisualizer: React.FC<Props> = ({ result, state, onOpenHelp }
 
     </div>
   );
+
 };
