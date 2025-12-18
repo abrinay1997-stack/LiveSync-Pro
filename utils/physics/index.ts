@@ -8,6 +8,7 @@ import { calculateElectricalDynamics } from './electrical';
 import { calculateRiggingVectors } from './rigging';
 import { calculateLineSourceDirectivity, getLayoutMultiplier, getZoneLabel } from './helpers';
 import { attenuationCoefficient, calculateAtmosphericLoss } from './atmospheric';
+import { generateRoomEQCorrection } from './roomEQ';
 
 // --- EXPORTS ---
 export * from './acoustics';
@@ -16,6 +17,7 @@ export * from './atmospheric';
 export * from './electrical';
 export * from './rigging';
 export * from './helpers';
+export * from './roomEQ';
 
 // --- ORCHESTRATOR & ANALYTICS LOGIC ---
 
@@ -495,6 +497,16 @@ export const calculateAcousticAnalysis = (
       structuralWarnings.push(`ALERTA DE COBERTURA: El punto objetivo está fuera del eje vertical (${offAxisAngleDeg.toFixed(1)}°). Pérdida HF: ${verticalCoveragePenalty.toFixed(1)}dB.`);
   }
 
+  // --- ROOM EQ CORRECTION (Indoor Only) ---
+  const roomEQCorrection = generateRoomEQCorrection(
+    state,
+    rt60,
+    roomModes,
+    reflections,
+    groundEffect,
+    criticalDistance
+  );
+
   return {
     maxTheoreticalSPL,
     maxSubSPL,
@@ -514,16 +526,17 @@ export const calculateAcousticAnalysis = (
     arrayCoupling,
     frequencyResponse,
     impulseResponse,
-    estimatedCapacity, 
+    estimatedCapacity,
     coverageDepth,
-    phaseAlignment, 
+    phaseAlignment,
     roomModes,
     reflections,
     wstAnalysis,
     sti,
     refraction,
     verticalCoveragePenalty,
-    offAxisColoration
+    offAxisColoration,
+    roomEQCorrection
   };
 };
 
