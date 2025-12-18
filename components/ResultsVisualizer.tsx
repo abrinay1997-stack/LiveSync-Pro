@@ -937,6 +937,325 @@ export const ResultsVisualizer: React.FC<Props> = ({ result, state, onOpenHelp }
         </div>
       </div>
 
+      {/* 4.5. SIGNAL FLOW & SYSTEM ARCHITECTURE */}
+      <div className="bg-gradient-to-br from-slate-950/60 to-slate-900/40 backdrop-blur-xl rounded-3xl border border-cyan-500/20 overflow-hidden shadow-2xl">
+          <div className="px-8 py-6 border-b border-cyan-500/20 bg-cyan-500/5">
+              <div className="flex items-center gap-3">
+                  <div className="bg-cyan-500/20 p-2 rounded-lg text-cyan-400"><GitMerge size={18}/></div>
+                  <div>
+                      <h3 className="text-lg font-bold text-white">Flujo de Señal & Arquitectura del Sistema</h3>
+                      <p className="text-xs text-cyan-400 uppercase font-bold">Power Flow + Signal Flow + Processing Chain</p>
+                  </div>
+              </div>
+          </div>
+
+          <div className="p-8 space-y-8">
+              {/* POWER FLOW */}
+              <div className="bg-black/40 rounded-2xl p-6 border border-orange-500/20">
+                  <div className="flex items-center gap-2 mb-4">
+                      <Zap size={16} className="text-orange-400"/>
+                      <h4 className="text-sm font-bold text-orange-400 uppercase tracking-wider">1. Power Flow (Suministro Eléctrico)</h4>
+                  </div>
+                  <div className="font-mono text-xs text-slate-300 space-y-1 leading-relaxed bg-black/60 p-4 rounded-lg border border-white/5">
+                      <div className="flex items-center gap-2">
+                          <span className="text-orange-500">┌─</span>
+                          <span className="text-white font-bold">GENERADOR / ACOMETIDA</span>
+                          <span className="text-slate-500">({logistics.powerAnalysis.generatorRecommend})</span>
+                      </div>
+                      <div className="flex items-center gap-2 ml-2">
+                          <span className="text-orange-500">│</span>
+                          <span className="text-slate-400">• Voltage: <span className="text-cyan-400">{logistics.powerAnalysis.voltage}V</span></span>
+                      </div>
+                      <div className="flex items-center gap-2 ml-2">
+                          <span className="text-orange-500">│</span>
+                          <span className="text-slate-400">• Phase: <span className="text-cyan-400">{logistics.powerAnalysis.phase === 'three' ? '3-Phase' : 'Single Phase'}</span></span>
+                      </div>
+                      <div className="flex items-center gap-2 ml-2">
+                          <span className="text-orange-500">│</span>
+                          <span className="text-slate-400">• Total Power: <span className="text-cyan-400">{(logistics.powerAnalysis.totalWatts / 1000).toFixed(1)}kW</span></span>
+                      </div>
+                      <div className="flex items-center gap-2 ml-2">
+                          <span className="text-orange-500">↓</span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                          <span className="text-orange-500">├─</span>
+                          <span className="text-white font-bold">DISTRIBUCIÓN DE FASES</span>
+                      </div>
+                      <div className="flex items-center gap-2 ml-2">
+                          <span className="text-orange-500">│</span>
+                          <span className="text-slate-400">• L1: <span className="text-purple-400">{logistics.powerAnalysis.phaseLoad.l1}A</span></span>
+                      </div>
+                      <div className="flex items-center gap-2 ml-2">
+                          <span className="text-orange-500">│</span>
+                          <span className="text-slate-400">• L2: <span className="text-purple-400">{logistics.powerAnalysis.phaseLoad.l2}A</span></span>
+                      </div>
+                      <div className="flex items-center gap-2 ml-2">
+                          <span className="text-orange-500">│</span>
+                          <span className="text-slate-400">• L3: <span className="text-purple-400">{logistics.powerAnalysis.phaseLoad.l3}A</span></span>
+                      </div>
+                      <div className="flex items-center gap-2 ml-2">
+                          <span className="text-orange-500">│</span>
+                          <span className="text-slate-400">• Neutral: <span className={logistics.powerAnalysis.phaseBalanced ? 'text-emerald-400' : 'text-red-400'}>{logistics.powerAnalysis.phaseLoad.neutral}A {logistics.powerAnalysis.phaseBalanced ? '✓' : '⚠️'}</span></span>
+                      </div>
+                      <div className="flex items-center gap-2 ml-2">
+                          <span className="text-orange-500">↓</span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                          <span className="text-orange-500">├─</span>
+                          <span className="text-white font-bold">AMPLIFICADORES</span>
+                          <span className="text-slate-500">({logistics.amplifiers} units)</span>
+                      </div>
+                      <div className="flex items-center gap-2 ml-2">
+                          <span className="text-orange-500">│</span>
+                          <span className="text-slate-400">• Main PA: {Math.ceil((state.paBoxCount * (state.mainPASetup === 'stereo' ? 2 : 1)) / 4)} amps</span>
+                      </div>
+                      <div className="flex items-center gap-2 ml-2">
+                          <span className="text-orange-500">│</span>
+                          <span className="text-slate-400">• Subs: {Math.ceil(state.subBoxCount / 2)} amps</span>
+                      </div>
+                      {state.towers.length > 0 && (
+                          <div className="flex items-center gap-2 ml-2">
+                              <span className="text-orange-500">│</span>
+                              <span className="text-slate-400">• Delays: {state.towers.reduce((acc, t) => acc + Math.ceil((t.boxCount * t.count) / 4), 0)} amps</span>
+                          </div>
+                      )}
+                      <div className="flex items-center gap-2 ml-2">
+                          <span className="text-orange-500">↓</span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                          <span className="text-orange-500">└─</span>
+                          <span className="text-white font-bold">SPEAKER CABLES</span>
+                      </div>
+                      <div className="flex items-center gap-2 ml-4">
+                          <span className="text-slate-400">• Gauge: <span className="text-cyan-400">{state.speakerCableGauge} AWG</span></span>
+                      </div>
+                      <div className="flex items-center gap-2 ml-4">
+                          <span className="text-slate-400">• Damping Factor: <span className={logistics.electricalAnalysis.effectiveDampingFactor > 50 ? 'text-emerald-400' : 'text-red-400'}>{logistics.electricalAnalysis.effectiveDampingFactor.toFixed(0)}</span></span>
+                      </div>
+                      <div className="flex items-center gap-2 ml-4">
+                          <span className="text-slate-400">• Voltage Drop: <span className={logistics.electricalAnalysis.voltageDropPct < 5 ? 'text-emerald-400' : 'text-red-400'}>{logistics.electricalAnalysis.voltageDropPct.toFixed(2)}%</span></span>
+                      </div>
+                      <div className="flex items-center gap-2 ml-6">
+                          <span className="text-orange-500">↓</span>
+                      </div>
+                      <div className="flex items-center gap-2 ml-4">
+                          <Speaker size={12} className="text-cyan-400 inline"/>
+                          <span className="text-white font-bold">SPEAKERS</span>
+                          <span className="text-slate-500">({logistics.totalBoxes} boxes total)</span>
+                      </div>
+                  </div>
+              </div>
+
+              {/* SIGNAL FLOW */}
+              <div className="bg-black/40 rounded-2xl p-6 border border-cyan-500/20">
+                  <div className="flex items-center gap-2 mb-4">
+                      <Activity size={16} className="text-cyan-400"/>
+                      <h4 className="text-sm font-bold text-cyan-400 uppercase tracking-wider">2. Signal Flow (Ruta de Audio)</h4>
+                  </div>
+                  <div className="font-mono text-xs text-slate-300 space-y-1 leading-relaxed bg-black/60 p-4 rounded-lg border border-white/5">
+                      <div className="flex items-center gap-2">
+                          <span className="text-cyan-500">┌─</span>
+                          <span className="text-white font-bold">CONSOLA FOH</span>
+                          <span className="text-slate-500">(DiGiCo, Avid, Yamaha, etc.)</span>
+                      </div>
+                      <div className="flex items-center gap-2 ml-2">
+                          <span className="text-cyan-500">│</span>
+                          <span className="text-slate-400">• Channels Mix → Master Bus</span>
+                      </div>
+                      <div className="flex items-center gap-2 ml-2">
+                          <span className="text-cyan-500">↓</span>
+                      </div>
+                      {state.venueType === 'indoor' && state.roomDimensions && (
+                          <>
+                              <div className="flex items-center gap-2 bg-purple-500/10 border border-purple-500/20 rounded p-2">
+                                  <span className="text-purple-500">├─</span>
+                                  <span className="text-purple-400 font-bold">🎚️ ROOM EQ CORRECTION</span>
+                                  <span className="text-slate-500">(Master Insert/EQ)</span>
+                              </div>
+                              <div className="flex items-center gap-2 ml-2 bg-purple-500/5 border-l-2 border-purple-500/20 pl-2">
+                                  <span className="text-purple-400">│</span>
+                                  <span className="text-slate-400">• Corrige problemas de SALA (modos, RT60)</span>
+                              </div>
+                              {acousticAnalysis.roomEQCorrection && acousticAnalysis.roomEQCorrection.points.slice(0, 3).map((point, i) => (
+                                  <div key={i} className="flex items-center gap-2 ml-2 bg-purple-500/5 border-l-2 border-purple-500/20 pl-2">
+                                      <span className="text-purple-400">│</span>
+                                      <span className="text-slate-400 text-[10px]">• {point.filterType} @ {point.frequency.toFixed(0)}Hz {point.gain !== 0 ? `${point.gain.toFixed(1)}dB` : ''}</span>
+                                  </div>
+                              ))}
+                              <div className="flex items-center gap-2 ml-2">
+                                  <span className="text-cyan-500">↓</span>
+                              </div>
+                          </>
+                      )}
+                      <div className="flex items-center gap-2">
+                          <span className="text-cyan-500">├─</span>
+                          <span className="text-white font-bold">MATRIX OUTPUTS</span>
+                          <span className="text-slate-500">(Separados por zona)</span>
+                      </div>
+                      <div className="flex items-center gap-2 ml-2">
+                          <span className="text-cyan-500">│</span>
+                          <span className="text-slate-400">• Output 1 → Main PA {state.mainPASetup === 'stereo' ? 'Left' : 'Mono'}</span>
+                      </div>
+                      {state.mainPASetup === 'stereo' && (
+                          <div className="flex items-center gap-2 ml-2">
+                              <span className="text-cyan-500">│</span>
+                              <span className="text-slate-400">• Output 2 → Main PA Right</span>
+                          </div>
+                      )}
+                      {state.towers.map((tower, i) => (
+                          <div key={i} className="flex items-center gap-2 ml-2">
+                              <span className="text-cyan-500">│</span>
+                              <span className="text-slate-400">• Output {(state.mainPASetup === 'stereo' ? 2 : 1) + i + 1} → Delay Tower "{tower.id}"</span>
+                          </div>
+                      ))}
+                      <div className="flex items-center gap-2 ml-2">
+                          <span className="text-cyan-500">│</span>
+                          <span className="text-slate-400">• Output {(state.mainPASetup === 'stereo' ? 2 : 1) + state.towers.length + 1} → Subs</span>
+                      </div>
+                      <div className="flex items-center gap-2 ml-2">
+                          <span className="text-cyan-500">↓</span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                          <span className="text-cyan-500">├─</span>
+                          <span className="text-white font-bold">DRIVE PROCESSOR / DSP</span>
+                          <span className="text-slate-500">({state.fohConfig.driveProcessor || 'Lake LM44'})</span>
+                      </div>
+                      <div className="flex items-center gap-2 ml-2">
+                          <span className="text-cyan-500">│</span>
+                      </div>
+
+                      {/* Main PA Processing */}
+                      <div className="flex items-center gap-2 bg-emerald-500/10 border border-emerald-500/20 rounded p-2">
+                          <span className="text-emerald-500">├─</span>
+                          <span className="text-emerald-400 font-bold">Input 1 (Main PA - {state.targetDistance}m)</span>
+                      </div>
+                      <div className="flex items-center gap-2 ml-2 bg-emerald-500/5 border-l-2 border-emerald-500/20 pl-2">
+                          <span className="text-emerald-400">│</span>
+                          <span className="text-slate-400 text-[10px]">├─ 📊 ATMOSPHERIC EQ (compensa pérdida de aire)</span>
+                      </div>
+                      {acousticAnalysis.frequencyResponse.slice(-3).map((point, i) => (
+                          <div key={i} className="flex items-center gap-2 ml-2 bg-emerald-500/5 border-l-2 border-emerald-500/20 pl-2">
+                              <span className="text-emerald-400">│</span>
+                              <span className="text-slate-400 text-[10px]">│  • {point.freq >= 1000 ? `${point.freq/1000}kHz` : `${point.freq}Hz`}: {point.airLoss > 0 ? `+${Math.abs(point.airLoss).toFixed(1)}dB` : `${point.airLoss.toFixed(1)}dB`}</span>
+                          </div>
+                      ))}
+                      <div className="flex items-center gap-2 ml-2 bg-emerald-500/5 border-l-2 border-emerald-500/20 pl-2">
+                          <span className="text-emerald-400">│</span>
+                          <span className="text-slate-400 text-[10px]">├─ ⏱️ Delay: 0ms (referencia)</span>
+                      </div>
+                      <div className="flex items-center gap-2 ml-2 bg-emerald-500/5 border-l-2 border-emerald-500/20 pl-2">
+                          <span className="text-emerald-400">│</span>
+                          <span className="text-slate-400 text-[10px]">├─ 🔊 Gain: 0dB</span>
+                      </div>
+                      <div className="flex items-center gap-2 ml-2 bg-emerald-500/5 border-l-2 border-emerald-500/20 pl-2">
+                          <span className="text-emerald-400">│</span>
+                          <span className="text-slate-400 text-[10px]">└─ Output → Amp → Main PA</span>
+                      </div>
+                      <div className="flex items-center gap-2 ml-2">
+                          <span className="text-cyan-500">│</span>
+                      </div>
+
+                      {/* Delay Towers Processing */}
+                      {state.towers.map((tower, idx) => {
+                          const towerDist = tower.distanceUnit === 'ft' ? tower.distance * 0.3048 : tower.distance;
+                          const delayMs = ((towerDist - state.targetDistance) / 343) * 1000;
+                          return (
+                              <React.Fragment key={idx}>
+                                  <div className="flex items-center gap-2 bg-blue-500/10 border border-blue-500/20 rounded p-2">
+                                      <span className="text-blue-500">├─</span>
+                                      <span className="text-blue-400 font-bold">Input {idx + 2} (Delay "{tower.id}" - {towerDist.toFixed(0)}m)</span>
+                                  </div>
+                                  <div className="flex items-center gap-2 ml-2 bg-blue-500/5 border-l-2 border-blue-500/20 pl-2">
+                                      <span className="text-blue-400">│</span>
+                                      <span className="text-slate-400 text-[10px]">├─ 📊 ATMOSPHERIC EQ (MÁS boost que Main PA)</span>
+                                  </div>
+                                  <div className="flex items-center gap-2 ml-2 bg-blue-500/5 border-l-2 border-blue-500/20 pl-2">
+                                      <span className="text-blue-400">│</span>
+                                      <span className="text-slate-400 text-[10px]">│  • ~{((Math.abs(acousticAnalysis.frequencyResponse[acousticAnalysis.frequencyResponse.length-1].airLoss) * (towerDist/state.targetDistance))).toFixed(1)}dB más @ HF</span>
+                                  </div>
+                                  <div className="flex items-center gap-2 ml-2 bg-blue-500/5 border-l-2 border-blue-500/20 pl-2">
+                                      <span className="text-blue-400">│</span>
+                                      <span className="text-slate-400 text-[10px]">├─ ⏱️ Delay: {delayMs > 0 ? `${delayMs.toFixed(1)}ms` : '0ms'}</span>
+                                  </div>
+                                  <div className="flex items-center gap-2 ml-2 bg-blue-500/5 border-l-2 border-blue-500/20 pl-2">
+                                      <span className="text-blue-400">│</span>
+                                      <span className="text-slate-400 text-[10px]">├─ 🔊 Gain: {tower.level || 0}dB</span>
+                                  </div>
+                                  <div className="flex items-center gap-2 ml-2 bg-blue-500/5 border-l-2 border-blue-500/20 pl-2">
+                                      <span className="text-blue-400">│</span>
+                                      <span className="text-slate-400 text-[10px]">└─ Output → Amp → Delay Tower</span>
+                                  </div>
+                                  <div className="flex items-center gap-2 ml-2">
+                                      <span className="text-cyan-500">│</span>
+                                  </div>
+                              </React.Fragment>
+                          );
+                      })}
+
+                      {/* Subs Processing */}
+                      <div className="flex items-center gap-2 bg-red-500/10 border border-red-500/20 rounded p-2">
+                          <span className="text-red-500">└─</span>
+                          <span className="text-red-400 font-bold">Input {state.towers.length + 2} (Subs)</span>
+                      </div>
+                      <div className="flex items-center gap-2 ml-4 bg-red-500/5 border-l-2 border-red-500/20 pl-2">
+                          <span className="text-red-400">│</span>
+                          <span className="text-slate-400 text-[10px]">├─ 🎚️ HPF @ {state.crossoverFreq - 10}Hz (protection)</span>
+                      </div>
+                      <div className="flex items-center gap-2 ml-4 bg-red-500/5 border-l-2 border-red-500/20 pl-2">
+                          <span className="text-red-400">│</span>
+                          <span className="text-slate-400 text-[10px]">├─ ⏱️ Delay: {acousticAnalysis.phaseAlignment.recommendedSubDelay.toFixed(2)}ms (phase align @ {state.crossoverFreq}Hz)</span>
+                      </div>
+                      <div className="flex items-center gap-2 ml-4 bg-red-500/5 border-l-2 border-red-500/20 pl-2">
+                          <span className="text-red-400">│</span>
+                          <span className="text-slate-400 text-[10px]">├─ 🔄 Polarity: {acousticAnalysis.phaseAlignment.recommendedPolarity}</span>
+                      </div>
+                      <div className="flex items-center gap-2 ml-4 bg-red-500/5 border-l-2 border-red-500/20 pl-2">
+                          <span className="text-red-400">│</span>
+                          <span className="text-slate-400 text-[10px]">└─ Output → Amp → Subs</span>
+                      </div>
+                      <div className="flex items-center gap-2 ml-6 mt-2">
+                          <span className="text-cyan-500">↓</span>
+                      </div>
+                      <div className="flex items-center gap-2 ml-4">
+                          <Speaker size={12} className="text-cyan-400 inline"/>
+                          <span className="text-white font-bold">SPEAKERS</span>
+                          <span className="text-slate-500">→ Audiencia</span>
+                      </div>
+                  </div>
+              </div>
+
+              {/* KEY CONCEPTS */}
+              <div className="bg-gradient-to-r from-blue-500/10 to-purple-500/10 rounded-xl p-4 border border-blue-500/20">
+                  <div className="flex items-center gap-2 mb-3">
+                      <Microscope size={14} className="text-blue-400"/>
+                      <h4 className="text-xs font-bold text-blue-400 uppercase">Conceptos Clave</h4>
+                  </div>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-[11px]">
+                      <div className="bg-black/40 rounded-lg p-3 border border-purple-500/10">
+                          <div className="text-purple-400 font-bold mb-1">🎚️ Room EQ (Consola - Master)</div>
+                          <div className="text-slate-400">Corrige problemas de la SALA (modos, RT60). Aplica a TODO por igual. Solo CUTS.</div>
+                      </div>
+                      <div className="bg-black/40 rounded-lg p-3 border border-emerald-500/10">
+                          <div className="text-emerald-400 font-bold mb-1">📊 Atmospheric EQ (DSP - Per Tower)</div>
+                          <div className="text-slate-400">Compensa pérdida por DISTANCIA. Diferente para cada torre. Solo HF boosts.</div>
+                      </div>
+                      <div className="bg-black/40 rounded-lg p-3 border border-blue-500/10">
+                          <div className="text-blue-400 font-bold mb-1">⏱️ Delay Alignment (DSP)</div>
+                          <div className="text-slate-400">Alinea tiempo de arribo. Delay Tower debe llegar simultáneo con Main PA.</div>
+                      </div>
+                      <div className="bg-black/40 rounded-lg p-3 border border-red-500/10">
+                          <div className="text-red-400 font-bold mb-1">🔄 Phase Alignment (DSP - Subs)</div>
+                          <div className="text-slate-400">Alinea fase en crossover. Evita cancelación entre Main PA y Subs.</div>
+                      </div>
+                  </div>
+              </div>
+
+              <div className="text-center text-[10px] text-slate-500 bg-black/20 rounded-lg p-3 border border-white/5">
+                  💡 <span className="font-bold">Regla de oro:</span> SALA = CONSOLA (una vez) | AIRE = DSP (diferente por torre)
+              </div>
+          </div>
+      </div>
+
       {/* 5. NEW: AUTOMATED PATCH LIST */}
       <div className="bg-slate-900/40 backdrop-blur-xl rounded-3xl border border-white/10 overflow-hidden shadow-2xl p-8">
           <div className="flex items-center justify-between mb-6 border-b border-white/5 pb-4">
