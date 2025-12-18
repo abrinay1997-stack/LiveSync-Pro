@@ -482,6 +482,169 @@ export const ResultsVisualizer: React.FC<Props> = ({ result, state, onOpenHelp }
          </div>
       )}
 
+      {/* 2.55 ROOM EQ CORRECTION (NEW - Indoor Only) */}
+      {acousticAnalysis.roomEQCorrection && (
+         <div className="bg-slate-950/40 backdrop-blur-xl rounded-3xl border border-purple-500/20 overflow-hidden shadow-2xl">
+             <div className="px-8 py-6 border-b border-purple-500/20 bg-purple-500/5 flex justify-between items-center">
+                 <div className="flex items-center gap-3">
+                     <div className="bg-purple-500/20 p-2 rounded-lg text-purple-400"><Activity size={18}/></div>
+                     <div>
+                         <h3 className="text-lg font-bold text-white">Corrección EQ Master (Indoor)</h3>
+                         <p className="text-xs text-purple-400 uppercase font-bold">Compensación acústica de sala</p>
+                     </div>
+                 </div>
+                 <div className="flex items-center gap-3">
+                     <div className={`px-3 py-1 rounded-full border text-xs font-bold uppercase ${
+                         acousticAnalysis.roomEQCorrection.severity === 'Problemas Menores' ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400' :
+                         acousticAnalysis.roomEQCorrection.severity === 'Problemas Moderados' ? 'bg-orange-500/10 border-orange-500/20 text-orange-400' :
+                         'bg-red-500/10 border-red-500/20 text-red-400'
+                     }`}>
+                         {acousticAnalysis.roomEQCorrection.severity}
+                     </div>
+                 </div>
+             </div>
+
+             <div className="p-8 space-y-6">
+                 {/* EQ Curve Visualization */}
+                 <div className="h-80 w-full relative">
+                     <div className="absolute top-2 right-2 text-[10px] text-slate-500 bg-black/50 px-2 py-1 rounded z-10 border border-white/5">
+                        Solo CORTES (cuts) - Preserva headroom
+                     </div>
+                     <ResponsiveContainer width="100%" height="100%">
+                        <LineChart data={acousticAnalysis.roomEQCorrection.frequencyResponse} margin={{ top: 10, right: 30, left: 20, bottom: 30 }}>
+                            <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.05)" vertical={false} />
+                            <XAxis
+                              dataKey="freq"
+                              stroke="#94a3b8"
+                              tick={{fontSize: 12}}
+                              axisLine={false}
+                              tickLine={false}
+                              dy={10}
+                              label={{ value: 'Frecuencia (Hz)', position: 'insideBottom', offset: -20, style: {fill: '#64748b'} }}
+                            />
+                            <YAxis
+                              stroke="#94a3b8"
+                              tick={{fontSize: 12}}
+                              axisLine={false}
+                              tickLine={false}
+                              dx={-10}
+                              label={{ value: 'Gain (dB)', angle: -90, position: 'insideLeft', style: {fill: '#64748b'} }}
+                              domain={['auto', 0]}
+                            />
+                            <Tooltip
+                                contentStyle={{ backgroundColor: '#0f172a', borderColor: '#1e293b', color: '#f1f5f9', borderRadius: '12px', padding: '12px' }}
+                                itemStyle={{ fontSize: '12px', fontWeight: 'bold' }}
+                                cursor={{stroke: 'rgba(255,255,255,0.1)', strokeWidth: 1}}
+                                labelFormatter={(label) => `${label} Hz`}
+                                formatter={(value: number) => [`${Number(value).toFixed(1)} dB`]}
+                            />
+                            <ReferenceLine y={0} stroke="rgba(255,255,255,0.2)" strokeDasharray="3 3" />
+                            <Line
+                              type="monotone"
+                              dataKey="db"
+                              name="EQ Correctiva"
+                              stroke="#8b5cf6"
+                              strokeWidth={3}
+                              dot={{ fill: '#8b5cf6', r: 5 }}
+                              activeDot={{ r: 7 }}
+                            />
+                        </LineChart>
+                     </ResponsiveContainer>
+                 </div>
+
+                 {/* STI Improvement */}
+                 {acousticAnalysis.roomEQCorrection.stiImprovement && (
+                     <div className="bg-emerald-500/10 border border-emerald-500/20 rounded-xl p-4 flex items-center justify-between">
+                         <div>
+                             <div className="text-xs text-emerald-400 font-bold uppercase mb-1">Mejora de inteligibilidad (STI)</div>
+                             <div className="flex items-center gap-4">
+                                 <span className="text-slate-400 text-sm">Sin EQ: <span className="font-mono text-white">{acousticAnalysis.roomEQCorrection.stiImprovement.before.toFixed(2)}</span></span>
+                                 <ArrowRight size={16} className="text-slate-600"/>
+                                 <span className="text-emerald-400 text-sm">Con EQ: <span className="font-mono text-white">{acousticAnalysis.roomEQCorrection.stiImprovement.after.toFixed(2)}</span></span>
+                             </div>
+                         </div>
+                         <div className="text-right">
+                             <div className="text-2xl font-bold text-emerald-400">+{acousticAnalysis.roomEQCorrection.stiImprovement.percentImprovement.toFixed(0)}%</div>
+                             <div className="text-xs text-slate-500">Mejora</div>
+                         </div>
+                     </div>
+                 )}
+
+                 {/* Strategy */}
+                 <div className="bg-white/5 border border-white/5 rounded-xl p-4">
+                     <div className="text-xs text-purple-400 font-bold uppercase mb-2">Estrategia de corrección</div>
+                     <p className="text-sm text-slate-300 leading-relaxed">{acousticAnalysis.roomEQCorrection.overallStrategy}</p>
+                 </div>
+
+                 {/* Filter List */}
+                 <div className="bg-black/30 border border-white/5 rounded-xl overflow-hidden">
+                     <div className="px-4 py-3 bg-white/5 border-b border-white/5">
+                         <h4 className="text-sm font-bold text-white uppercase tracking-wider">Filtros sugeridos ({acousticAnalysis.roomEQCorrection.points.length})</h4>
+                     </div>
+                     <div className="divide-y divide-white/5 max-h-64 overflow-y-auto custom-scrollbar">
+                         {acousticAnalysis.roomEQCorrection.points.map((point, i) => (
+                             <div key={i} className={`px-4 py-3 flex items-center justify-between hover:bg-white/5 transition-colors ${
+                                 point.priority === 'Critical' ? 'bg-red-500/5' : ''
+                             }`}>
+                                 <div className="flex items-center gap-3">
+                                     <div className={`w-1.5 h-1.5 rounded-full ${
+                                         point.priority === 'Critical' ? 'bg-red-500' :
+                                         point.priority === 'Important' ? 'bg-orange-500' :
+                                         'bg-emerald-500'
+                                     }`}></div>
+                                     <div>
+                                         <div className="font-mono text-white font-bold text-sm">
+                                             {point.filterType} @ {point.frequency.toFixed(0)}Hz
+                                             {point.Q && ` Q=${point.Q.toFixed(1)}`}
+                                             {point.slope && ` (${point.slope}dB/oct)`}
+                                             {point.gain !== 0 && <span className="text-purple-400 ml-2">{point.gain.toFixed(1)}dB</span>}
+                                         </div>
+                                         <div className="text-xs text-slate-500 mt-0.5">{point.reason}</div>
+                                     </div>
+                                 </div>
+                                 <div className={`text-[10px] font-bold uppercase px-2 py-1 rounded ${
+                                     point.priority === 'Critical' ? 'bg-red-500/20 text-red-400' :
+                                     point.priority === 'Important' ? 'bg-orange-500/20 text-orange-400' :
+                                     'bg-emerald-500/20 text-emerald-400'
+                                 }`}>
+                                     {point.priority}
+                                 </div>
+                             </div>
+                         ))}
+                     </div>
+                 </div>
+
+                 {/* Recommendations */}
+                 {acousticAnalysis.roomEQCorrection.recommendations.length > 0 && (
+                     <div className="bg-blue-500/10 border border-blue-500/20 rounded-xl p-4">
+                         <div className="text-xs text-blue-400 font-bold uppercase mb-3 flex items-center gap-2">
+                             <Clock size={14}/> Recomendaciones
+                         </div>
+                         <ul className="space-y-2 text-sm text-slate-300">
+                             {acousticAnalysis.roomEQCorrection.recommendations.map((rec, i) => (
+                                 <li key={i} className="leading-relaxed">{rec}</li>
+                             ))}
+                         </ul>
+                     </div>
+                 )}
+
+                 {/* Copy Button */}
+                 <button
+                     onClick={() => {
+                         const filterList = acousticAnalysis.roomEQCorrection!.points.map((p, i) =>
+                             `${i+1}. ${p.filterType} @ ${p.frequency.toFixed(0)}Hz${p.Q ? ` Q=${p.Q.toFixed(1)}` : ''}${p.slope ? ` (${p.slope}dB/oct)` : ''}${p.gain !== 0 ? ` ${p.gain.toFixed(1)}dB` : ''} - ${p.reason}`
+                         ).join('\n');
+                         const text = `🎚️ EQ MASTER SUGERIDA - ${state.roomDimensions?.length}x${state.roomDimensions?.width}x${state.roomDimensions?.height}m\n\n${filterList}\n\nEstrategia: ${acousticAnalysis.roomEQCorrection!.overallStrategy}`;
+                         navigator.clipboard.writeText(text);
+                     }}
+                     className="w-full bg-purple-500/20 hover:bg-purple-500/30 border border-purple-500/40 text-purple-300 px-4 py-3 rounded-xl font-bold text-sm uppercase tracking-wider transition-all flex items-center justify-center gap-2"
+                 >
+                     <FileText size={16}/> Copiar lista de filtros
+                 </button>
+             </div>
+         </div>
+      )}
+
       {/* 2.6 ARRAY FINGERPRINT (NEW) */}
       {arrayCoupling && (
           <div className="bg-slate-950/40 backdrop-blur-xl rounded-3xl border border-white/10 overflow-hidden shadow-2xl p-8">
