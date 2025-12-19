@@ -442,6 +442,7 @@ export const generateSystemReportPDF = async (state: AppState, activeProject: Pr
     }
 
     // --- SIGNAL FLOW & SYSTEM ARCHITECTURE ---
+    
     if (patchY > 200) {
         doc.addPage();
         patchY = 20;
