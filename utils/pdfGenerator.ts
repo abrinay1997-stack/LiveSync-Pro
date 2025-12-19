@@ -439,21 +439,20 @@ export const generateSystemReportPDF = async (state: AppState, activeProject: Pr
             patchY = (doc as any).lastAutoTable.finalY + 5;
         }
 
-        // Recommendations
+        // Recommendations (simple text list)
         if (eqCorrection.recommendations.length > 0) {
-            autoTable(doc, {
-                startY: patchY,
-                head: [['RECOMENDACIONES']],
-                body: eqCorrection.recommendations.map(rec => [rec]),
-                theme: 'plain',
-                headStyles: { fillColor: [234, 88, 12], textColor: 255, fontSize: 9 },
-                bodyStyles: { fontSize: 8 },
-                margin: { left: 14, right: 14 },
-                columnStyles: {
-                    0: { cellWidth: 182 }
-                }
+            doc.setFontSize(10);
+            doc.setTextColor(234, 88, 12); // Orange
+            doc.text("RECOMENDACIONES", 14, patchY);
+            patchY += 6;
+
+            doc.setFontSize(8);
+            doc.setTextColor(0, 0, 0);
+            eqCorrection.recommendations.forEach(rec => {
+                doc.text(rec, 18, patchY);
+                patchY += 5;
             });
-            patchY = (doc as any).lastAutoTable.finalY + 10;
+            patchY += 5;
         }
     }
 
