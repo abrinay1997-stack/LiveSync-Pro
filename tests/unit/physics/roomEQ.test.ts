@@ -311,7 +311,7 @@ describe('Room EQ Correction Module', () => {
 
     // Should have at least one recommendation
     const hasWarning = result!.recommendations.some(rec =>
-      rec.includes('[!]') || rec.includes('>') || rec.includes('[i]')
+      rec.includes('(!)') || rec.includes('*') || rec.includes('(i)')
     );
     expect(hasWarning).toBe(true);
   });

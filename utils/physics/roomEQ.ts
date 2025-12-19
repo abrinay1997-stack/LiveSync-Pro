@@ -99,7 +99,7 @@ export const generateRoomEQCorrection = (
             reason: `Sala pequeña (${volume.toFixed(0)}m³) - Evitar acumulación de graves`,
             priority: 'Important'
         });
-        recommendations.push(`> Aplicar HPF @ ${cutoffFreq}Hz para evitar boom en sala pequena`);
+        recommendations.push(`* Aplicar HPF @ ${cutoffFreq}Hz para evitar boom en sala pequena`);
     }
 
     // 1.2: High RT60 in low frequencies
@@ -114,7 +114,7 @@ export const generateRoomEQCorrection = (
             reason: `RT60 alto en graves (${rt60_125.toFixed(2)}s) - Reducir acumulación`,
             priority: 'Important'
         });
-        recommendations.push(`> Low Shelf @ 100Hz ${cutAmount.toFixed(1)}dB para controlar reverb de graves`);
+        recommendations.push(`* Low Shelf @ 100Hz ${cutAmount.toFixed(1)}dB para controlar reverb de graves`);
     }
 
     // 1.3: Room Modes (Notch filters for strong axial modes)
@@ -129,7 +129,7 @@ export const generateRoomEQCorrection = (
             reason: `Modo ${mode.type} ${mode.axis} - Resonancia fuerte`,
             priority: 'Critical'
         });
-        recommendations.push(`[!] Notch critico @ ${mode.freq.toFixed(0)}Hz Q=3.0 ${cutDepth.toFixed(1)}dB`);
+        recommendations.push(`(!) Notch critico @ ${mode.freq.toFixed(0)}Hz Q=3.0 ${cutDepth.toFixed(1)}dB`);
     });
 
     // --- ANALYSIS 2: MID-FREQUENCY INTELLIGIBILITY (500Hz - 2kHz) ---
@@ -146,7 +146,7 @@ export const generateRoomEQCorrection = (
             reason: `RT60 alto en medios (${rt60_1k.toFixed(2)}s) - Mejorar inteligibilidad`,
             priority: 'Important'
         });
-        recommendations.push(`> Bell @ 800Hz ${cutAmount.toFixed(1)}dB Q=1.5 para mejorar claridad vocal`);
+        recommendations.push(`* Bell @ 800Hz ${cutAmount.toFixed(1)}dB Q=1.5 para mejorar claridad vocal`);
     }
 
     // --- ANALYSIS 3: HIGH FREQUENCY ISSUES (> 4kHz) ---
@@ -163,7 +163,7 @@ export const generateRoomEQCorrection = (
             reason: `Techo/paredes reflectivas (${ceilingMaterial}) - Reducir brillo excesivo`,
             priority: 'Optional'
         });
-        recommendations.push(`> High Shelf @ 8kHz ${cutAmount.toFixed(1)}dB para suavizar agudos reflectivos`);
+        recommendations.push(`* High Shelf @ 8kHz ${cutAmount.toFixed(1)}dB para suavizar agudos reflectivos`);
     }
 
     // --- ANALYSIS 4: GROUND EFFECT INTEGRATION ---
@@ -181,7 +181,7 @@ export const generateRoomEQCorrection = (
                     reason: `Comb filtering por reflexión de suelo @ ${notch.freq.toFixed(0)}Hz`,
                     priority: 'Important'
                 });
-                recommendations.push(`> Notch @ ${notch.freq.toFixed(0)}Hz Q=2.0 ${cutAmount.toFixed(1)}dB (ground bounce)`);
+                recommendations.push(`* Notch @ ${notch.freq.toFixed(0)}Hz Q=2.0 ${cutAmount.toFixed(1)}dB (ground bounce)`);
             }
         });
     }
@@ -192,7 +192,7 @@ export const generateRoomEQCorrection = (
     const inReverberantField = targetDistance > criticalDistance;
 
     if (inReverberantField && rt60_1k > 1.0) {
-        recommendations.push(`[i] Audiencia en campo reverberante (> ${criticalDistance.toFixed(1)}m Dc). EQ ayudara pero considere delay towers.`);
+        recommendations.push(`(i) Audiencia en campo reverberante (> ${criticalDistance.toFixed(1)}m Dc). EQ ayudara pero considere delay towers.`);
     }
 
     // --- CALCULATE FREQUENCY RESPONSE CURVE ---
@@ -247,7 +247,7 @@ export const generateRoomEQCorrection = (
 
     if (rt60 > 2.0 || criticalFilters > 3 || totalCutDB > 20) {
         severity = 'Sala Muy Problemática';
-        recommendations.unshift('[!] ADVERTENCIA: Esta sala requiere correccion extrema. Considere tratamiento acustico fisico.');
+        recommendations.unshift('(!) ADVERTENCIA: Esta sala requiere correccion extrema. Considere tratamiento acustico fisico.');
     } else if (rt60 > 1.2 || criticalFilters > 1 || totalCutDB > 10) {
         severity = 'Problemas Moderados';
     }
@@ -272,11 +272,11 @@ export const generateRoomEQCorrection = (
 
     // Add final recommendations
     if (points.length > 5) {
-        recommendations.push('[i] Multiples filtros pueden causar distorsion de fase. Aplicar con precaucion y verificar con mediciones.');
+        recommendations.push('(i) Multiples filtros pueden causar distorsion de fase. Aplicar con precaucion y verificar con mediciones.');
     }
 
     if (points.length === 0) {
-        recommendations.push('[OK] Esta sala tiene buena acustica natural. No se requiere correccion EQ significativa.');
+        recommendations.push('(OK) Esta sala tiene buena acustica natural. No se requiere correccion EQ significativa.');
     }
 
     return {
