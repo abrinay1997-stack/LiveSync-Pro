@@ -4,7 +4,7 @@ import { LogisticsReport, AppState, AcousticAnalysis, SpeakerModel, DriftAnalysi
 // --- SUB-MODULE IMPORTS ---
 import { calculateRoomModes, calculateImageSourceReflections, analyzeWSTCriteria, calculateRefraction, calculateSTI, calculateRoomAcoustics } from './acoustics';
 import { calculateComplexAlignment } from './alignment';
-import { calculateElectricalDynamics } from './electrical';
+import { calculateElectricalDynamics, generateElectricalDistribution } from './electrical';
 import { calculateRiggingVectors } from './rigging';
 import { calculateLineSourceDirectivity, getLayoutMultiplier, getZoneLabel } from './helpers';
 import { attenuationCoefficient, calculateAtmosphericLoss } from './atmospheric';
@@ -846,6 +846,15 @@ export const generateLogisticsReport = (
   
   const patchList = generatePatchList(state, towers);
 
+  // Generate professional electrical distribution
+  const electricalDistribution = generateElectricalDistribution(
+    state,
+    patchList,
+    amplifiers,
+    avgWattsPerAmp,
+    { l1: currentL1, l2: currentL2, l3: currentL3 }
+  );
+
   return {
     totalWeight: Math.ceil(safeTotalWeight),
     totalBoxes: finalTotalBoxes,
@@ -896,6 +905,7 @@ export const generateLogisticsReport = (
         messages: fohMessages
     },
     powerRequirements: `${(totalWatts / 1000).toFixed(1)}kW @ ${volts}V (${state.powerPhase === 'three' ? '3-Phase' : '1-Phase'})`,
-    patchList
+    patchList,
+    electricalDistribution
   };
 };

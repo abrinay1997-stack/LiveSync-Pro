@@ -281,6 +281,89 @@ export const generateSystemReportPDF = async (state: AppState, activeProject: Pr
         headStyles: { fillColor: [59, 130, 246] } // Blue
     });
 
+    // --- PROFESSIONAL ELECTRICAL DISTRIBUTION ---
+    if (logistics.electricalDistribution) {
+        const elec = logistics.electricalDistribution;
+        let elecY = (doc as any).lastAutoTable.finalY + 10;
+
+        // Check if we need a new page
+        if (elecY > 200) {
+            doc.addPage();
+            elecY = 20;
+        }
+
+        doc.setFontSize(12);
+        doc.setTextColor(0, 0, 0);
+        doc.text("DISTRIBUCION ELECTRICA PROFESIONAL", 14, elecY);
+        elecY += 5;
+
+        // Main Breaker & Inrush
+        autoTable(doc, {
+            startY: elecY,
+            head: [['PARAMETRO', 'VALOR', 'DETALLES']],
+            body: [
+                ['Breaker Principal', `${elec.mainBreaker.rating}A ${elec.mainBreaker.type}`, `Busbar: ${elec.mainBreaker.busbarRating}A`],
+                ['Inrush Current', `${elec.inrushCurrent.peak}A pico`, `Duracion: ${elec.inrushCurrent.duration}ms (${elec.inrushCurrent.generatorCanHandle ? 'OK' : 'CRITICO'})`],
+                ['Cable Principal', elec.cableSpecs.mainFeeder.size, `${elec.cableSpecs.mainFeeder.length}m - ${elec.cableSpecs.mainFeeder.type}`],
+                ['Sistema Tierra', elec.earthing.system, `${elec.earthing.earthStakeRequired ? 'Requiere estaca' : 'Tierra existente'} - Cable: ${elec.earthing.earthCableSize}`]
+            ],
+            theme: 'grid',
+            headStyles: { fillColor: [245, 158, 11], fontSize: 9 },
+            bodyStyles: { fontSize: 8 },
+            columnStyles: {
+                0: { fontStyle: 'bold', cellWidth: 45 },
+                1: { cellWidth: 40, halign: 'center' },
+                2: { cellWidth: 100 }
+            }
+        });
+        elecY = (doc as any).lastAutoTable.finalY + 8;
+
+        // Breakers by Zone
+        doc.setFontSize(10);
+        doc.setTextColor(245, 158, 11);
+        doc.text("BREAKERS POR ZONA", 14, elecY);
+        elecY += 3;
+
+        autoTable(doc, {
+            startY: elecY,
+            head: [['ZONA', 'BREAKER', 'CORRIENTE', 'CABLE', 'FASE', 'PROTECCION']],
+            body: elec.breakers.map((b: any) => [
+                b.zone,
+                `${b.rating}A ${b.type} (${b.curve})`,
+                `${b.estimatedCurrent.toFixed(1)}A (${b.utilization.toFixed(0)}%)`,
+                b.cableSize,
+                b.phase,
+                b.protectionType
+            ]),
+            theme: 'striped',
+            headStyles: { fillColor: [107, 33, 168], fontSize: 8 },
+            bodyStyles: { fontSize: 7 },
+            columnStyles: {
+                0: { cellWidth: 50, fontStyle: 'bold' },
+                1: { cellWidth: 30, halign: 'center' },
+                2: { cellWidth: 28, halign: 'center' },
+                3: { cellWidth: 32, fontSize: 6.5 },
+                4: { cellWidth: 18, halign: 'center' },
+                5: { cellWidth: 24, fontSize: 7 }
+            }
+        });
+        elecY = (doc as any).lastAutoTable.finalY + 6;
+
+        // Protection Notes
+        doc.setFontSize(8);
+        doc.setTextColor(100, 100, 100);
+        const notes = [
+            `* MCB = Miniature Circuit Breaker (proteccion termica/magnetica)`,
+            `* RCD = Residual Current Device (proteccion diferencial 30mA)`,
+            `* RCBO = RCD + MCB combinado (proteccion personal + sobrecarga)`,
+            `* Curva B: Electronica (3-5x In) | Curva C: Motores/Amps (5-10x In)`
+        ];
+        notes.forEach(note => {
+            doc.text(note, 16, elecY);
+            elecY += 4;
+        });
+    }
+
     // --- PATCH LIST (New Page) ---
     doc.addPage();
     doc.text("LISTA DE PATCH & RUTEO", 14, 20);
