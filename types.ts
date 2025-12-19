@@ -127,6 +127,7 @@ export interface LogisticsReport {
   fohValidation: FohValidation; // NEW
   powerRequirements: string;
   patchList: PatchLine[]; // New: Automated IO List
+  electricalDistribution?: any; // Professional electrical distribution plan (breakers, protections, inrush)
 }
 
 export interface DriftAnalysis {
