@@ -446,9 +446,12 @@ export const generateSystemReportPDF = async (state: AppState, activeProject: Pr
                 head: [['RECOMENDACIONES']],
                 body: eqCorrection.recommendations.map(rec => [rec]),
                 theme: 'plain',
-                headStyles: { fillColor: [234, 88, 12], textColor: 255 },
+                headStyles: { fillColor: [234, 88, 12], textColor: 255, fontSize: 9 },
                 bodyStyles: { fontSize: 8 },
-                margin: { left: 14, right: 14 }
+                margin: { left: 14, right: 14 },
+                columnStyles: {
+                    0: { cellWidth: 182 }
+                }
             });
             patchY = (doc as any).lastAutoTable.finalY + 10;
         }
