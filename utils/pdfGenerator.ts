@@ -439,21 +439,6 @@ export const generateSystemReportPDF = async (state: AppState, activeProject: Pr
             patchY = (doc as any).lastAutoTable.finalY + 5;
         }
 
-        // Recommendations (simple text list)
-        if (eqCorrection.recommendations.length > 0) {
-            doc.setFontSize(10);
-            doc.setTextColor(234, 88, 12); // Orange
-            doc.text("RECOMENDACIONES", 14, patchY);
-            patchY += 6;
-
-            doc.setFontSize(8);
-            doc.setTextColor(0, 0, 0);
-            eqCorrection.recommendations.forEach(rec => {
-                doc.text(rec, 18, patchY);
-                patchY += 5;
-            });
-            patchY += 5;
-        }
     }
 
     // --- SIGNAL FLOW & SYSTEM ARCHITECTURE ---
