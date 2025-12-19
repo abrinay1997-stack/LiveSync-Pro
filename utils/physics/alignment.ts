@@ -56,13 +56,21 @@ export const calculateTemporalDrift = (
 
 // --- EXPERT LEVEL: Complex Phase Alignment (Crossover) ---
 export const calculateComplexAlignment = (
-  subDistance: number, 
-  crossoverFreq: number, 
+  subDistance: number,
+  crossoverFreq: number,
   speedOfSound: number,
   filterType: string = 'LR24'
 ): PhaseAlignmentResult => {
   if (subDistance === 0 || crossoverFreq === 0) {
-      return { phaseDelta: 0, timeOffset: 0, summationDB: 6, polarityInvert: false, filterGroupDelay: 0 };
+      return {
+        phaseDelta: 0,
+        timeOffset: 0,
+        summationDB: 6,
+        polarityInvert: false,
+        filterGroupDelay: 0,
+        recommendedSubDelay: 0,
+        recommendedPolarity: 'normal'
+      };
   }
   
   const wavelength = speedOfSound / crossoverFreq;
@@ -113,13 +121,19 @@ export const calculateComplexAlignment = (
   if (finalSum < 3) warning = "Poor Coupling (Comb Filtering)";
   if (finalSum < -3) warning = "Destructive Interference (Cancellation)";
 
+  // Calculate recommended sub delay (physical time + group delay compensation)
+  const recommendedSubDelay = timeFlight + groupDelayMs;
+  const recommendedPolarity = recommendInvert ? 'inverted' : 'normal';
+
   return {
       phaseDelta: parseFloat(totalRelativePhase.toFixed(1)),
       timeOffset: parseFloat(timeFlight.toFixed(2)),
       summationDB: parseFloat(finalSum.toFixed(1)),
       polarityInvert: recommendInvert,
       filterGroupDelay: parseFloat(groupDelayMs.toFixed(2)),
-      warning: warning || undefined
+      warning: warning || undefined,
+      recommendedSubDelay: parseFloat(recommendedSubDelay.toFixed(2)),
+      recommendedPolarity: recommendedPolarity as 'normal' | 'inverted'
   };
 };
 

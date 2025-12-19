@@ -211,11 +211,12 @@ export interface DelayTower {
   id: string;
   distance: number;
   distanceUnit: 'm' | 'ft';
-  height: number; 
+  height: number;
   model: string;
   boxCount: number;
   count: number;
   width: number;
+  level?: number; // Gain adjustment in dB (optional)
 }
 
 export interface RoomDimensions {
@@ -384,12 +385,14 @@ export interface ImpulsePoint {
 }
 
 export interface PhaseAlignmentResult {
-  phaseDelta: number; 
-  timeOffset: number; 
-  summationDB: number; 
-  polarityInvert: boolean; 
-  warning?: string; 
-  filterGroupDelay: number; 
+  phaseDelta: number;
+  timeOffset: number;
+  summationDB: number;
+  polarityInvert: boolean;
+  warning?: string;
+  filterGroupDelay: number;
+  recommendedSubDelay: number; // Recommended delay for subs in ms
+  recommendedPolarity: 'normal' | 'inverted'; // Recommended polarity
 }
 
 export interface RoomMode {
