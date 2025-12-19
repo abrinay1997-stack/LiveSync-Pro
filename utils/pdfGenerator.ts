@@ -418,8 +418,8 @@ export const generateSystemReportPDF = async (state: AppState, activeProject: Pr
                 head: [['TIPO', 'FREQ', 'GAIN', 'Q / SLOPE', 'MOTIVO', 'PRIORIDAD']],
                 body: eqCorrection.points.map(p => [
                     p.filterType,
-                    `${p.frequency} Hz`,
-                    p.filterType === 'HPF' || p.filterType === 'LPF' ? '-' : `${p.gain.toFixed(1)} dB`,
+                    `${Math.round(p.frequency)}Hz`,
+                    p.filterType === 'HPF' || p.filterType === 'LPF' ? '-' : `${p.gain.toFixed(1)}dB`,
                     p.slope ? `${p.slope}dB/oct` : p.Q ? `Q=${p.Q}` : '-',
                     p.reason,
                     p.priority
@@ -472,16 +472,19 @@ export const generateSystemReportPDF = async (state: AppState, activeProject: Pr
     patchY += 5;
 
     const powerFlowDiagram = [
-        `🔌 GENERADOR (${logistics.powerAnalysis.generatorRecommend}) @ ${state.powerVoltage}V ${state.powerPhase.toUpperCase()}`,
-        `   ↓`,
-        `📊 DISTRIBUCIÓN DE FASES:`,
-        `   L1: ${logistics.powerAnalysis.phaseLoad.l1}A | L2: ${logistics.powerAnalysis.phaseLoad.l2}A | L3: ${logistics.powerAnalysis.phaseLoad.l3}A`,
-        `   ↓`,
-        `🔊 AMPLIFICADORES (${logistics.patchList.filter(p => p.ampId.includes('AMP')).length} canales activos)`,
-        `   Cable: ${state.cableLengthMeters}m @ ${state.speakerCableGauge}AWG (Caída: ${logistics.electricalAnalysis.voltageDropPct.toFixed(1)}%)`,
-        `   ↓`,
-        `🎵 SPEAKERS (PA + Subs + Fills)`,
-        `   Consumo Total: ${(logistics.powerAnalysis.totalWatts/1000).toFixed(1)}kW | ${logistics.powerAnalysis.totalAmps}A`
+        `[=>] GENERADOR (${logistics.powerAnalysis.generatorRecommend}) @ ${state.powerVoltage}V ${state.powerPhase.toUpperCase()}`,
+        `        |`,
+        `        v`,
+        `[===] DISTRIBUCION DE FASES:`,
+        `        L1: ${logistics.powerAnalysis.phaseLoad.l1}A | L2: ${logistics.powerAnalysis.phaseLoad.l2}A | L3: ${logistics.powerAnalysis.phaseLoad.l3}A`,
+        `        |`,
+        `        v`,
+        `[AMP] AMPLIFICADORES (${logistics.patchList.filter(p => p.ampId.includes('AMP')).length} canales activos)`,
+        `        Cable: ${state.cableLengthMeters}m @ ${state.speakerCableGauge}AWG (Caida: ${logistics.electricalAnalysis.voltageDropPct.toFixed(1)}%)`,
+        `        |`,
+        `        v`,
+        `[SPK] SPEAKERS (PA + Subs + Fills)`,
+        `        Consumo Total: ${(logistics.powerAnalysis.totalWatts/1000).toFixed(1)}kW | ${logistics.powerAnalysis.totalAmps}A`
     ];
 
     autoTable(doc, {
@@ -500,33 +503,36 @@ export const generateSystemReportPDF = async (state: AppState, activeProject: Pr
     patchY += 5;
 
     const signalFlowDiagram = [
-        `🎛️  CONSOLA FOH (${state.fohConfig.consoleModel})`,
-        `   ↓`
+        `[==] CONSOLA FOH (${state.fohConfig.consoleModel})`,
+        `        |`,
+        `        v`
     ];
 
     // Add Room EQ if indoor
     if (state.venueType === 'indoor' && acousticAnalysis.roomEQCorrection) {
         signalFlowDiagram.push(
-            `🎚️  ROOM EQ CORRECTION (Master Insert / Global EQ)`,
-            `   → Corrección: ${acousticAnalysis.roomEQCorrection.severity}`,
-            `   → ${acousticAnalysis.roomEQCorrection.points.length} filtros aplicados`,
-            `   ↓`
+            `[EQ] ROOM EQ CORRECTION (Master Insert / Global EQ)`,
+            `        > Correccion: ${acousticAnalysis.roomEQCorrection.severity}`,
+            `        > ${acousticAnalysis.roomEQCorrection.points.length} filtros aplicados`,
+            `        |`,
+            `        v`
         );
     }
 
     signalFlowDiagram.push(
-        `📡 MATRIX OUTPUTS (Separados por zona)`,
-        `   ↓`,
-        `🖥️  DRIVE PROCESSOR / DSP (${state.fohConfig.driveProcessor})`,
+        `[>>] MATRIX OUTPUTS (Separados por zona)`,
+        `        |`,
+        `        v`,
+        `[DSP] DRIVE PROCESSOR / DSP (${state.fohConfig.driveProcessor})`,
         ``
     );
 
     // Main PA Input
     signalFlowDiagram.push(
-        `   ├─ Input 1: MAIN PA (${state.paModel})`,
-        `   │   ├─ 📊 ATMOSPHERIC EQ: Compensación por distancia`,
-        `   │   ├─ ⏱️  Delay: 0ms (Referencia)`,
-        `   │   └─ 🔊 Gain: 0dB`,
+        `     +-- Input 1: MAIN PA (${state.paModel})`,
+        `     |       +-- ATMOSPHERIC EQ: Compensacion por distancia`,
+        `     |       +-- Delay: 0ms (Referencia)`,
+        `     |       +-- Gain: 0dB`,
         ``
     );
 
@@ -534,26 +540,27 @@ export const generateSystemReportPDF = async (state: AppState, activeProject: Pr
     if (result.towers.length > 1) {
         result.towers.slice(1).forEach((tower, idx) => {
             const isLast = idx === result.towers.length - 2;
-            const prefix = isLast ? '└─' : '├─';
+            const prefix = isLast ? '+--' : '+--';
+            const connector = isLast ? ' ' : '|';
             signalFlowDiagram.push(
-                `   ${prefix} Input ${idx + 2}: ${tower.id}`,
-                `   ${isLast ? ' ' : '│'}   ├─ 📊 ATMOSPHERIC EQ: +${Object.values(tower.atmosphericLoss).reduce((a,b) => a+b, 0).toFixed(1)}dB boost promedio`,
-                `   ${isLast ? ' ' : '│'}   ├─ ⏱️  Delay: ${tower.delayTime.toFixed(2)}ms`,
-                `   ${isLast ? ' ' : '│'}   └─ 🔊 Gain: ${tower.gainTrim.toFixed(1)}dB`,
+                `     ${prefix} Input ${idx + 2}: ${tower.id}`,
+                `     ${connector}       +-- ATMOSPHERIC EQ: +${Object.values(tower.atmosphericLoss).reduce((a,b) => a+b, 0).toFixed(1)}dB boost promedio`,
+                `     ${connector}       +-- Delay: ${tower.delayTime.toFixed(2)}ms`,
+                `     ${connector}       +-- Gain: ${tower.gainTrim.toFixed(1)}dB`,
                 ``
             );
         });
     } else {
-        signalFlowDiagram.push(`   │`);
+        signalFlowDiagram.push(`     |`);
     }
 
     // Subwoofer Input
     if (acousticAnalysis.phaseAlignment) {
         signalFlowDiagram.push(
-            `   └─ Input N: SUBWOOFERS (${state.subModel})`,
-            `       ├─ 🎚️  HPF @ ${state.crossoverFreq}Hz (${state.crossoverFilterType})`,
-            `       ├─ ⏱️  Phase Align Delay: ${acousticAnalysis.phaseAlignment.recommendedSubDelay.toFixed(2)}ms`,
-            `       └─ 🔄 Polarity: ${acousticAnalysis.phaseAlignment.recommendedPolarity.toUpperCase()}`
+            `     +-- Input N: SUBWOOFERS (${state.subModel})`,
+            `             +-- HPF @ ${state.crossoverFreq}Hz (${state.crossoverFilterType})`,
+            `             +-- Phase Align Delay: ${acousticAnalysis.phaseAlignment.recommendedSubDelay.toFixed(2)}ms`,
+            `             +-- Polarity: ${acousticAnalysis.phaseAlignment.recommendedPolarity.toUpperCase()}`
         );
     }
 
