@@ -84,23 +84,23 @@ export const calculateComplexAlignment = (
   switch(filterType) {
       case 'LR24':
           filterPhaseDeg = 360;
-          groupDelayMs = (1000 / crossoverFreq) * 0.6;
+          groupDelayMs = (1000 / crossoverFreq) * 0.5; // Theoretical LR24 group delay
           break;
       case 'LR48':
           filterPhaseDeg = 720;
-          groupDelayMs = (1000 / crossoverFreq) * 1.2;
+          groupDelayMs = (1000 / crossoverFreq) * 1.0; // Theoretical LR48 group delay
           break;
       case 'BW24':
           filterPhaseDeg = 360;
-          groupDelayMs = (1000 / crossoverFreq) * 0.6;
+          groupDelayMs = (1000 / crossoverFreq) * 0.5; // Theoretical BW24 group delay
           break;
       case 'BW18':
           filterPhaseDeg = 270;
-          groupDelayMs = (1000 / crossoverFreq) * 0.45;
+          groupDelayMs = (1000 / crossoverFreq) * 0.375; // Theoretical BW18 group delay
           break;
       case 'BW12':
           filterPhaseDeg = 180;
-          groupDelayMs = (1000 / crossoverFreq) * 0.3;
+          groupDelayMs = (1000 / crossoverFreq) * 0.25; // Theoretical BW12 group delay
           break;
       default: filterPhaseDeg = 360;
   }
@@ -108,9 +108,9 @@ export const calculateComplexAlignment = (
   // Handle perfect alignment case (zero distance)
   if (subDistance === 0) {
       return {
-        phaseDelta: 0,
+        phaseDelta: filterPhaseDeg % 360,
         timeOffset: 0,
-        summationDB: 6, // Perfect coherent summation
+        summationDB: 6, // Perfect coherent summation (physical), filter phase may affect at crossover
         polarityInvert: false,
         filterGroupDelay: parseFloat(groupDelayMs.toFixed(2)), // Still calculate filter delay
         recommendedSubDelay: parseFloat(groupDelayMs.toFixed(2)), // Only filter delay, no physical distance
@@ -118,7 +118,9 @@ export const calculateComplexAlignment = (
       };
   }
 
-  const totalRelativePhase = physicalPhaseDeg % 360; 
+  // Include BOTH physical phase AND filter phase in coherent summation
+  // This is critical for accurate sub/main alignment predictions
+  const totalRelativePhase = (physicalPhaseDeg + filterPhaseDeg) % 360; 
   
   const deltaRad = (totalRelativePhase * Math.PI) / 180;
   let magnitude = Math.sqrt(2 + 2 * Math.cos(deltaRad));

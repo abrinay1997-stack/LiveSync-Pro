@@ -10,7 +10,9 @@ export function attenuationCoefficient(pressure: number, tempK: number, humidity
   
   const C = -6.8346 * Math.pow(tr / tempK, 1.261) + 4.6151;
   const psat = pr * Math.pow(10, C);
-  const h = (humidity * Math.pow(psat / pressure, -1)) / 100; 
+  // ISO 9613-1: Molar concentration of water vapor
+  // h = (RH% / 100) * (psat / pressure)
+  const h = (humidity / 100) * (psat / pressure);
   const frO = pressureRatio * (24 + 4.04e4 * h * ((0.02 + h) / (0.391 + h)));
   const frN = pressureRatio * Math.pow(T_Tr, -0.5) * (9 + 280 * h * Math.exp(-4.17 * (Math.pow(T_Tr, -1/3) - 1)));
   
