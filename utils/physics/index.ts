@@ -470,10 +470,76 @@ export const calculateAcousticAnalysis = (
 
   const impulseResponse = calculateImpulseResponse(mainSlant, subSlant, delaySlant, speedOfSound);
 
-  const coverageArea = state.stageWidth * state.targetDistance * (state.stageLayout === 'arena_360' ? 4 : 1);
-  const density = state.groundType === 'crowd' || state.venueType === 'outdoor' ? 2.5 : 1.0;
-  const estimatedCapacity = Math.floor(coverageArea * density);
-  const coverageDepth = state.targetDistance; 
+  // --- REALISTIC CAPACITY CALCULATION ---
+  // Factor 1: SPL Coverage Real (hasta donde realmente llega el audio con calidad)
+  // Estimar pérdida atmosférica aproximada (ISO 9613: ~0.5dB/100m @ 2kHz en condiciones típicas)
+  const estimatedAtmosphericLoss = (state.targetDistance / 100) * 0.5;
+  const splAtTarget = maxTheoreticalSPL - (20 * Math.log10(state.targetDistance)) - estimatedAtmosphericLoss - 6; // -6dB safety margin
+  const effectiveCoverageDistance = splAtTarget >= state.targetSPL ? state.targetDistance : state.targetDistance * 0.75;
+
+  // Factor 2: Geometric Area (base calculation)
+  const geometricArea = state.stageWidth * effectiveCoverageDistance * (state.stageLayout === 'arena_360' ? 4 : 1);
+
+  // Factor 3: Usable Area Factor (descuenta pasillos, FOH, backstage, zonas técnicas)
+  let usableAreaFactor = 1.0;
+  if (state.venueType === 'outdoor') {
+    usableAreaFactor = 0.75; // 25% para pasillos, FOH, barricadas, accesos
+  } else if (state.venueType === 'indoor') {
+    usableAreaFactor = state.groundType === 'crowd' ? 0.70 : 0.65; // Indoor tiene más restricciones
+  }
+
+  // Factor 4: Densidad realista por tipo de configuración
+  let density = 1.0;
+  if (state.venueType === 'outdoor') {
+    // Outdoor: generalmente standing
+    if (state.groundType === 'crowd') {
+      density = 2.2; // Festival/Concert standing (reducido de 2.5 por realismo)
+    } else {
+      density = 1.0; // Seated outdoor (raro, pero posible)
+    }
+  } else {
+    // Indoor
+    if (state.groundType === 'crowd') {
+      density = 2.0; // Club/venue standing (más conservador)
+    } else {
+      // Determinar tipo de asientos
+      const hasRoomDimensions = state.roomDimensions?.length && state.roomDimensions?.width;
+      if (hasRoomDimensions) {
+        // Si tiene dimensiones de sala, asumir teatro/corporativo
+        density = 1.2; // Theater seating con pasillos
+      } else {
+        density = 0.9; // Corporate tables/chairs
+      }
+    }
+  }
+
+  // Factor 5: Ajuste por layout
+  let layoutFactor = 1.0;
+  if (state.stageLayout === 'arena_360') {
+    layoutFactor = 0.85; // Arena 360 tiene más pasillos radiales y zonas técnicas
+  } else if (state.stageLayout === 'thrust') {
+    layoutFactor = 0.90; // Thrust tiene pasillos laterales
+  }
+
+  // Cálculo final de capacidad acústica
+  const usableArea = geometricArea * usableAreaFactor * layoutFactor;
+  let acousticCapacity = Math.floor(usableArea * density);
+
+  // Factor 6: Validación por normativa de seguridad (estimación)
+  // Capacidad máxima basada en salidas de emergencia y distancia de evacuación
+  const assumedExits = state.venueType === 'outdoor' ? Math.ceil(geometricArea / 500) : Math.ceil(geometricArea / 300);
+  const exitCapacity = assumedExits * 250; // 250 personas por salida (estándar NFPA)
+
+  // Factor 7: Limitación por SPL coverage (validación técnica)
+  // Si el SPL cae más de -6dB antes de targetDistance, reducir capacidad
+  if (splAtTarget < state.targetSPL) {
+    const splPenalty = 0.7; // Reducir 30% si no llegamos al SPL objetivo
+    acousticCapacity = Math.floor(acousticCapacity * splPenalty);
+  }
+
+  // Capacidad final: mínimo entre acústica y normativa
+  const estimatedCapacity = Math.min(acousticCapacity, exitCapacity);
+  const coverageDepth = effectiveCoverageDistance; 
   
   const phaseAlignment = calculateComplexAlignment(state.subDistance, state.crossoverFreq, speedOfSound, state.crossoverFilterType);
 
