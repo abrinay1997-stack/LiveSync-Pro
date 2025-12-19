@@ -292,5 +292,305 @@ export const generateSystemReportPDF = async (state: AppState, activeProject: Pr
         headStyles: { fillColor: [0, 0, 0] }
     });
 
+    let patchY = (doc as any).lastAutoTable.finalY + 10;
+
+    // --- ROOM EQ CORRECTION (Indoor Only) ---
+    if (state.venueType === 'indoor' && acousticAnalysis.roomEQCorrection) {
+        const eqCorrection = acousticAnalysis.roomEQCorrection;
+
+        // Check if we need a new page
+        if (patchY > 200) {
+            doc.addPage();
+            patchY = 20;
+        }
+
+        doc.setFontSize(12);
+        doc.setTextColor(0, 0, 0);
+        doc.text("CORRECCIÓN EQ MASTER (Indoor)", 14, patchY);
+        patchY += 5;
+
+        // Severity Badge
+        const severityColors: Record<string, [number, number, number]> = {
+            'Problemas Menores': [34, 197, 94],      // Green
+            'Problemas Moderados': [234, 179, 8],    // Yellow
+            'Sala Muy Problemática': [239, 68, 68]   // Red
+        };
+        const color = severityColors[eqCorrection.severity] || [100, 100, 100] as [number, number, number];
+
+        autoTable(doc, {
+            startY: patchY,
+            head: [['SEVERIDAD', 'ESTRATEGIA DE CORRECCIÓN']],
+            body: [[eqCorrection.severity, eqCorrection.overallStrategy]],
+            theme: 'grid',
+            headStyles: { fillColor: [147, 51, 234] }, // Purple
+            bodyStyles: { cellPadding: 3 },
+            columnStyles: {
+                0: { fontStyle: 'bold', fillColor: color, textColor: 255, halign: 'center' },
+                1: { cellWidth: 130 }
+            }
+        });
+        patchY = (doc as any).lastAutoTable.finalY + 5;
+
+        // STI Improvement (if available)
+        if (eqCorrection.stiImprovement) {
+            const { before, after, percentImprovement } = eqCorrection.stiImprovement;
+            autoTable(doc, {
+                startY: patchY,
+                head: [['MEJORA DE INTELIGIBILIDAD (STI)']],
+                body: [[`Antes: ${before.toFixed(2)} → Después: ${after.toFixed(2)} (Mejora: +${percentImprovement.toFixed(1)}%)`]],
+                theme: 'plain',
+                headStyles: { fillColor: [16, 185, 129], textColor: 255, halign: 'center', fontSize: 10 },
+                bodyStyles: { halign: 'center', fontStyle: 'bold', fontSize: 10 }
+            });
+            patchY = (doc as any).lastAutoTable.finalY + 5;
+        }
+
+        // EQ Curve Graph (Simple visualization using lines)
+        if (eqCorrection.frequencyResponse.length > 0) {
+            const graphHeight = 40;
+            const graphWidth = 180;
+            const graphX = 15;
+            const graphY = patchY;
+
+            // Background
+            doc.setFillColor(250, 250, 250);
+            doc.rect(graphX, graphY, graphWidth, graphHeight, 'F');
+
+            // Grid lines
+            doc.setDrawColor(200, 200, 200);
+            doc.setLineWidth(0.1);
+            for (let i = 0; i <= 4; i++) {
+                const y = graphY + (graphHeight / 4) * i;
+                doc.line(graphX, y, graphX + graphWidth, y);
+            }
+
+            // 0dB reference line (middle)
+            doc.setDrawColor(100, 100, 100);
+            doc.setLineWidth(0.3);
+            const zeroY = graphY + graphHeight / 2;
+            doc.line(graphX, zeroY, graphX + graphWidth, zeroY);
+
+            // Plot EQ curve
+            doc.setDrawColor(147, 51, 234); // Purple
+            doc.setLineWidth(1.5);
+            const points = eqCorrection.frequencyResponse;
+            const xStep = graphWidth / (points.length - 1);
+            const minDb = Math.min(...points.map(p => p.db));
+            const maxDb = 0; // Never boost, so max is always 0
+            const dbRange = Math.max(Math.abs(minDb), 3); // Minimum 3dB range for visibility
+
+            for (let i = 0; i < points.length - 1; i++) {
+                const x1 = graphX + i * xStep;
+                const x2 = graphX + (i + 1) * xStep;
+
+                // Normalize to graph height (0dB at top, negative below)
+                const y1 = zeroY - (points[i].db / dbRange) * (graphHeight / 2);
+                const y2 = zeroY - (points[i + 1].db / dbRange) * (graphHeight / 2);
+
+                doc.line(x1, y1, x2, y2);
+            }
+
+            // Axis labels
+            doc.setFontSize(7);
+            doc.setTextColor(100, 100, 100);
+            points.forEach((p, i) => {
+                const x = graphX + i * xStep;
+                const label = p.freq >= 1000 ? `${(p.freq/1000).toFixed(0)}k` : `${p.freq}`;
+                doc.text(label, x - 3, graphY + graphHeight + 4);
+            });
+
+            // dB labels
+            doc.text('0dB', graphX - 8, zeroY + 1);
+            doc.text(`${minDb.toFixed(0)}dB`, graphX - 12, graphY + graphHeight);
+
+            // Title
+            doc.setFontSize(9);
+            doc.setTextColor(0, 0, 0);
+            doc.text('Curva de Respuesta EQ', graphX, graphY - 2);
+
+            patchY = graphY + graphHeight + 10;
+        }
+
+        // Filters Table
+        if (eqCorrection.points.length > 0) {
+            autoTable(doc, {
+                startY: patchY,
+                head: [['TIPO', 'FREQ', 'GAIN', 'Q / SLOPE', 'MOTIVO', 'PRIORIDAD']],
+                body: eqCorrection.points.map(p => [
+                    p.filterType,
+                    `${p.frequency} Hz`,
+                    p.filterType === 'HPF' || p.filterType === 'LPF' ? '-' : `${p.gain.toFixed(1)} dB`,
+                    p.slope ? `${p.slope}dB/oct` : p.Q ? `Q=${p.Q}` : '-',
+                    p.reason,
+                    p.priority
+                ]),
+                theme: 'striped',
+                headStyles: { fillColor: [107, 33, 168], fontSize: 8 },
+                bodyStyles: { fontSize: 7 },
+                columnStyles: {
+                    0: { cellWidth: 22, fontStyle: 'bold' },
+                    1: { cellWidth: 20, halign: 'center' },
+                    2: { cellWidth: 18, halign: 'center' },
+                    3: { cellWidth: 20, halign: 'center' },
+                    4: { cellWidth: 75 },
+                    5: { cellWidth: 22, halign: 'center', fontSize: 7 }
+                }
+            });
+            patchY = (doc as any).lastAutoTable.finalY + 5;
+        }
+
+        // Recommendations
+        if (eqCorrection.recommendations.length > 0) {
+            autoTable(doc, {
+                startY: patchY,
+                head: [['RECOMENDACIONES']],
+                body: eqCorrection.recommendations.map(rec => [rec]),
+                theme: 'plain',
+                headStyles: { fillColor: [234, 88, 12], textColor: 255 },
+                bodyStyles: { fontSize: 8 },
+                margin: { left: 14, right: 14 }
+            });
+            patchY = (doc as any).lastAutoTable.finalY + 10;
+        }
+    }
+
+    // --- SIGNAL FLOW & SYSTEM ARCHITECTURE ---
+    if (patchY > 200) {
+        doc.addPage();
+        patchY = 20;
+    }
+
+    doc.setFontSize(12);
+    doc.setTextColor(0, 0, 0);
+    doc.text("FLUJO DE SEÑAL & ARQUITECTURA DEL SISTEMA", 14, patchY);
+    patchY += 5;
+
+    // POWER FLOW SECTION
+    doc.setFontSize(10);
+    doc.setTextColor(245, 158, 11); // Amber
+    doc.text("1. DISTRIBUCIÓN DE ENERGÍA", 14, patchY);
+    patchY += 5;
+
+    const powerFlowDiagram = [
+        `🔌 GENERADOR (${logistics.powerAnalysis.generatorRecommend}) @ ${state.powerVoltage}V ${state.powerPhase.toUpperCase()}`,
+        `   ↓`,
+        `📊 DISTRIBUCIÓN DE FASES:`,
+        `   L1: ${logistics.powerAnalysis.phaseLoad.l1}A | L2: ${logistics.powerAnalysis.phaseLoad.l2}A | L3: ${logistics.powerAnalysis.phaseLoad.l3}A`,
+        `   ↓`,
+        `🔊 AMPLIFICADORES (${logistics.patchList.filter(p => p.ampId.includes('AMP')).length} canales activos)`,
+        `   Cable: ${state.cableLengthMeters}m @ ${state.speakerCableGauge}AWG (Caída: ${logistics.electricalAnalysis.voltageDropPct.toFixed(1)}%)`,
+        `   ↓`,
+        `🎵 SPEAKERS (PA + Subs + Fills)`,
+        `   Consumo Total: ${(logistics.powerAnalysis.totalWatts/1000).toFixed(1)}kW | ${logistics.powerAnalysis.totalAmps}A`
+    ];
+
+    autoTable(doc, {
+        startY: patchY,
+        body: powerFlowDiagram.map(line => [line]),
+        theme: 'plain',
+        bodyStyles: { fontSize: 8, cellPadding: 1 },
+        margin: { left: 18 }
+    });
+    patchY = (doc as any).lastAutoTable.finalY + 8;
+
+    // SIGNAL FLOW SECTION
+    doc.setFontSize(10);
+    doc.setTextColor(6, 182, 212); // Cyan
+    doc.text("2. FLUJO DE SEÑAL DE AUDIO", 14, patchY);
+    patchY += 5;
+
+    const signalFlowDiagram = [
+        `🎛️  CONSOLA FOH (${state.fohConfig.consoleModel})`,
+        `   ↓`
+    ];
+
+    // Add Room EQ if indoor
+    if (state.venueType === 'indoor' && acousticAnalysis.roomEQCorrection) {
+        signalFlowDiagram.push(
+            `🎚️  ROOM EQ CORRECTION (Master Insert / Global EQ)`,
+            `   → Corrección: ${acousticAnalysis.roomEQCorrection.severity}`,
+            `   → ${acousticAnalysis.roomEQCorrection.points.length} filtros aplicados`,
+            `   ↓`
+        );
+    }
+
+    signalFlowDiagram.push(
+        `📡 MATRIX OUTPUTS (Separados por zona)`,
+        `   ↓`,
+        `🖥️  DRIVE PROCESSOR / DSP (${state.fohConfig.driveProcessor})`,
+        ``
+    );
+
+    // Main PA Input
+    signalFlowDiagram.push(
+        `   ├─ Input 1: MAIN PA (${state.paModel})`,
+        `   │   ├─ 📊 ATMOSPHERIC EQ: Compensación por distancia`,
+        `   │   ├─ ⏱️  Delay: 0ms (Referencia)`,
+        `   │   └─ 🔊 Gain: 0dB`,
+        ``
+    );
+
+    // Delay Towers
+    if (result.towers.length > 1) {
+        result.towers.slice(1).forEach((tower, idx) => {
+            const isLast = idx === result.towers.length - 2;
+            const prefix = isLast ? '└─' : '├─';
+            signalFlowDiagram.push(
+                `   ${prefix} Input ${idx + 2}: ${tower.id}`,
+                `   ${isLast ? ' ' : '│'}   ├─ 📊 ATMOSPHERIC EQ: +${Object.values(tower.atmosphericLoss).reduce((a,b) => a+b, 0).toFixed(1)}dB boost promedio`,
+                `   ${isLast ? ' ' : '│'}   ├─ ⏱️  Delay: ${tower.delayTime.toFixed(2)}ms`,
+                `   ${isLast ? ' ' : '│'}   └─ 🔊 Gain: ${tower.gainTrim.toFixed(1)}dB`,
+                ``
+            );
+        });
+    } else {
+        signalFlowDiagram.push(`   │`);
+    }
+
+    // Subwoofer Input
+    if (acousticAnalysis.phaseAlignment) {
+        signalFlowDiagram.push(
+            `   └─ Input N: SUBWOOFERS (${state.subModel})`,
+            `       ├─ 🎚️  HPF @ ${state.crossoverFreq}Hz (${state.crossoverFilterType})`,
+            `       ├─ ⏱️  Phase Align Delay: ${acousticAnalysis.phaseAlignment.recommendedSubDelay.toFixed(2)}ms`,
+            `       └─ 🔄 Polarity: ${acousticAnalysis.phaseAlignment.recommendedPolarity.toUpperCase()}`
+        );
+    }
+
+    autoTable(doc, {
+        startY: patchY,
+        body: signalFlowDiagram.map(line => [line]),
+        theme: 'plain',
+        bodyStyles: { fontSize: 7, cellPadding: 0.8 },
+        margin: { left: 18 }
+    });
+    patchY = (doc as any).lastAutoTable.finalY + 8;
+
+    // KEY CONCEPTS
+    doc.setFontSize(10);
+    doc.setTextColor(147, 51, 234); // Purple
+    doc.text("3. CONCEPTOS CLAVE", 14, patchY);
+    patchY += 5;
+
+    const keyConcepts = [
+        ['ROOM EQ (Consola Master)', 'Corrección global de problemas acústicos de la sala (RT60, modos, reflexiones). Solo cortes, nunca boosts.'],
+        ['ATMOSPHERIC EQ (DSP)', 'Compensación por torre según distancia y absorción del aire. Aplicada individualmente en cada input del DSP.'],
+        ['DELAY ALIGNMENT (DSP)', 'Sincronización temporal para que todas las torres lleguen al mismo tiempo a la audiencia.'],
+        ['PHASE ALIGNMENT (Subs)', 'Ajuste de polaridad y delay para coherencia acústica entre PA y subwoofers en frecuencia de crossover.']
+    ];
+
+    autoTable(doc, {
+        startY: patchY,
+        head: [['CONCEPTO', 'DESCRIPCIÓN']],
+        body: keyConcepts,
+        theme: 'striped',
+        headStyles: { fillColor: [107, 114, 128], fontSize: 9 },
+        bodyStyles: { fontSize: 8 },
+        columnStyles: {
+            0: { cellWidth: 50, fontStyle: 'bold' },
+            1: { cellWidth: 140 }
+        }
+    });
+
     doc.save(`LiveSync_${activeProject.name.replace(/\s+/g, '_')}_Full_Report.pdf`);
 };
