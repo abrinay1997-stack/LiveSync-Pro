@@ -1045,7 +1045,41 @@ export const ResultsVisualizer: React.FC<Props> = ({ result, state, onOpenHelp }
                       </div>
                   </div>
               </div>
-
+ {/* 5. NEW: AUTOMATED PATCH LIST */}
+      <div className="bg-slate-900/40 backdrop-blur-xl rounded-3xl border border-white/10 overflow-hidden shadow-2xl p-8">
+          <div className="flex items-center justify-between mb-6 border-b border-white/5 pb-4">
+              <div className="flex items-center gap-3">
+                  <div className="bg-blue-500/20 p-2 rounded-lg text-blue-400"><List size={18}/></div>
+                  <div>
+                      <h3 className="text-lg font-bold text-white">Patch & Routing</h3>
+                      <p className="text-xs text-slate-500 uppercase font-bold">Lista Automática de Amplificación</p>
+                  </div>
+              </div>
+              <HelpTrigger topic="RES_PATCH" onOpen={onOpenHelp} />
+          </div>
+          <div className="overflow-x-auto max-h-96 custom-scrollbar">
+              <table className="w-full text-left">
+                  <thead className="bg-black/40 text-slate-400 text-[10px] uppercase tracking-widest font-bold sticky top-0">
+                      <tr>
+                          <th className="px-6 py-3">Zona</th>
+                          <th className="px-6 py-3">Amplificador</th>
+                          <th className="px-6 py-3">Canal</th>
+                          <th className="px-6 py-3">Carga (Device)</th>
+                      </tr>
+                  </thead>
+                  <tbody className="divide-y divide-white/5 text-sm">
+                      {logistics.patchList.map((p) => (
+                          <tr key={p.id} className="hover:bg-white/5">
+                              <td className="px-6 py-3 text-slate-300 font-medium">{p.zone}</td>
+                              <td className="px-6 py-3 text-cyan-400 font-mono font-bold">{p.ampId}</td>
+                              <td className="px-6 py-3 text-white font-mono bg-white/5">{p.channel}</td>
+                              <td className="px-6 py-3 text-slate-400">{p.device}</td>
+                          </tr>
+                      ))}
+                  </tbody>
+              </table>
+          </div>
+      </div>
               {/* SIGNAL FLOW */}
               <div className="bg-black/40 rounded-2xl p-6 border border-cyan-500/20">
                   <div className="flex items-center gap-2 mb-4">
@@ -1256,41 +1290,7 @@ export const ResultsVisualizer: React.FC<Props> = ({ result, state, onOpenHelp }
           </div>
       </div>
 
-      {/* 5. NEW: AUTOMATED PATCH LIST */}
-      <div className="bg-slate-900/40 backdrop-blur-xl rounded-3xl border border-white/10 overflow-hidden shadow-2xl p-8">
-          <div className="flex items-center justify-between mb-6 border-b border-white/5 pb-4">
-              <div className="flex items-center gap-3">
-                  <div className="bg-blue-500/20 p-2 rounded-lg text-blue-400"><List size={18}/></div>
-                  <div>
-                      <h3 className="text-lg font-bold text-white">Patch & Routing</h3>
-                      <p className="text-xs text-slate-500 uppercase font-bold">Lista Automática de Amplificación</p>
-                  </div>
-              </div>
-              <HelpTrigger topic="RES_PATCH" onOpen={onOpenHelp} />
-          </div>
-          <div className="overflow-x-auto max-h-96 custom-scrollbar">
-              <table className="w-full text-left">
-                  <thead className="bg-black/40 text-slate-400 text-[10px] uppercase tracking-widest font-bold sticky top-0">
-                      <tr>
-                          <th className="px-6 py-3">Zona</th>
-                          <th className="px-6 py-3">Amplificador</th>
-                          <th className="px-6 py-3">Canal</th>
-                          <th className="px-6 py-3">Carga (Device)</th>
-                      </tr>
-                  </thead>
-                  <tbody className="divide-y divide-white/5 text-sm">
-                      {logistics.patchList.map((p) => (
-                          <tr key={p.id} className="hover:bg-white/5">
-                              <td className="px-6 py-3 text-slate-300 font-medium">{p.zone}</td>
-                              <td className="px-6 py-3 text-cyan-400 font-mono font-bold">{p.ampId}</td>
-                              <td className="px-6 py-3 text-white font-mono bg-white/5">{p.channel}</td>
-                              <td className="px-6 py-3 text-slate-400">{p.device}</td>
-                          </tr>
-                      ))}
-                  </tbody>
-              </table>
-          </div>
-      </div>
+     
 
     </div>
   );
