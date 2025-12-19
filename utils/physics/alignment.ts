@@ -61,7 +61,8 @@ export const calculateComplexAlignment = (
   speedOfSound: number,
   filterType: string = 'LR24'
 ): PhaseAlignmentResult => {
-  if (subDistance === 0 || crossoverFreq === 0) {
+  // Early return only if crossover frequency is invalid
+  if (crossoverFreq === 0) {
       return {
         phaseDelta: 0,
         timeOffset: 0,
@@ -72,36 +73,49 @@ export const calculateComplexAlignment = (
         recommendedPolarity: 'normal'
       };
   }
-  
+
   const wavelength = speedOfSound / crossoverFreq;
   const timeFlight = (subDistance / speedOfSound) * 1000; // ms
   const physicalPhaseDeg = (subDistance / wavelength) * 360;
-  
+
   let filterPhaseDeg = 0;
   let groupDelayMs = 0;
-  
+
   switch(filterType) {
-      case 'LR24': 
-          filterPhaseDeg = 360; 
-          groupDelayMs = (1000 / crossoverFreq) * 0.6; 
-          break;
-      case 'LR48': 
-          filterPhaseDeg = 720; 
-          groupDelayMs = (1000 / crossoverFreq) * 1.2; 
-          break;
-      case 'BW24': 
-          filterPhaseDeg = 360; 
+      case 'LR24':
+          filterPhaseDeg = 360;
           groupDelayMs = (1000 / crossoverFreq) * 0.6;
           break;
-      case 'BW18': 
-          filterPhaseDeg = 270; 
+      case 'LR48':
+          filterPhaseDeg = 720;
+          groupDelayMs = (1000 / crossoverFreq) * 1.2;
+          break;
+      case 'BW24':
+          filterPhaseDeg = 360;
+          groupDelayMs = (1000 / crossoverFreq) * 0.6;
+          break;
+      case 'BW18':
+          filterPhaseDeg = 270;
           groupDelayMs = (1000 / crossoverFreq) * 0.45;
           break;
-      case 'BW12': 
-          filterPhaseDeg = 180; 
+      case 'BW12':
+          filterPhaseDeg = 180;
           groupDelayMs = (1000 / crossoverFreq) * 0.3;
           break;
       default: filterPhaseDeg = 360;
+  }
+
+  // Handle perfect alignment case (zero distance)
+  if (subDistance === 0) {
+      return {
+        phaseDelta: 0,
+        timeOffset: 0,
+        summationDB: 6, // Perfect coherent summation
+        polarityInvert: false,
+        filterGroupDelay: parseFloat(groupDelayMs.toFixed(2)), // Still calculate filter delay
+        recommendedSubDelay: parseFloat(groupDelayMs.toFixed(2)), // Only filter delay, no physical distance
+        recommendedPolarity: 'normal'
+      };
   }
 
   const totalRelativePhase = physicalPhaseDeg % 360; 
@@ -115,11 +129,20 @@ export const calculateComplexAlignment = (
   const summationDBInv = 20 * Math.log10(magnitudeInv);
   
   const recommendInvert = summationDBInv > summationDB;
-  
+
   const finalSum = recommendInvert ? summationDBInv : summationDB;
+
+  // Generate warnings based on ORIGINAL coupling (before polarity correction)
+  // This alerts the user even if polarity inversion improves the result
   let warning = "";
-  if (finalSum < 3) warning = "Poor Coupling (Comb Filtering)";
-  if (finalSum < -3) warning = "Destructive Interference (Cancellation)";
+  if (summationDB < -3) {
+    warning = "Destructive Interference (Cancellation)";
+  } else if (summationDB < 3) {
+    warning = "Poor Coupling (Comb Filtering)";
+  }
+
+  // Override warning if final sum is critically bad
+  if (finalSum < -3) warning = "Critical Cancellation - Check Distance";
 
   // Calculate recommended sub delay (physical time + group delay compensation)
   const recommendedSubDelay = timeFlight + groupDelayMs;
