@@ -1,5 +1,5 @@
 import React from 'react';
-import { Grid, HelpCircle, Trash2, ArrowLeft, LogOut, Menu, X, Cloud, Users } from 'lucide-react';
+import { Grid, HelpCircle, Trash2, ArrowLeft, LogOut, Menu, X, Cloud, Users, Atom } from 'lucide-react';
 import { HelpTopicKey } from '../HelpSystem';
 import { UserProfile } from '../../types';
 
@@ -12,6 +12,7 @@ interface AppHeaderProps {
   onBackToHub: () => void;
   onShowDirectory: () => void;
   onOpenHelp: (topic: HelpTopicKey) => void;
+  onOpenScientificRef: () => void;
   onResetConfig: () => void;
   onBackToInput: () => void;
   onLogout: () => void;
@@ -27,6 +28,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
   onBackToHub,
   onShowDirectory,
   onOpenHelp,
+  onOpenScientificRef,
   onResetConfig,
   onBackToInput,
   onLogout,
@@ -103,6 +105,13 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
             className="hidden md:flex items-center gap-2 text-[10px] font-bold uppercase tracking-widest text-slate-400 hover:text-cyan-400 transition-colors"
           >
             <HelpCircle size={16} /> Ayuda
+          </button>
+          <button
+            onClick={onOpenScientificRef}
+            className="hidden md:flex items-center gap-2 text-[10px] font-bold uppercase tracking-widest text-purple-400 hover:text-purple-300 transition-colors border border-purple-500/20 hover:border-purple-500/40 hover:bg-purple-500/10 px-3 py-2 rounded-lg"
+            title="Referencias Científicas"
+          >
+            <Atom size={16} /> Ciencia
           </button>
 
           {activeProjectId && view === 'input' && (

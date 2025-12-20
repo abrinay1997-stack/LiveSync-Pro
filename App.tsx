@@ -5,6 +5,7 @@ import { generateSystemReportPDF } from './utils/pdfGenerator';
 import { generateSystemDXF } from './utils/dxfGenerator';
 import { runSystemSimulation } from './utils/systemEngine';
 import { HelpModal, HelpTopicKey } from './components/HelpSystem';
+import { ScientificReferenceModal } from './components/ScientificReference';
 import { AccessGate } from './components/AccessGate';
 import { DirectoryView } from './components/DirectoryView';
 import { ProjectHub } from './components/ProjectHub';
@@ -43,6 +44,7 @@ const App: React.FC = () => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [activeHelpTopic, setActiveHelpTopic] = useState<HelpTopicKey | null>(null);
+  const [scientificRefOpen, setScientificRefOpen] = useState(false);
 
   // State for License Redemption
   const [licenseKey, setLicenseKey] = useState('');
@@ -364,6 +366,7 @@ ${JSON.stringify(result, null, 2)}
   return (
     <div className="min-h-screen pb-20 selection:bg-cyan-500/30 selection:text-white flex flex-col">
       <HelpModal isOpen={helpOpen} onClose={() => setHelpOpen(false)} topicKey={activeHelpTopic} />
+      <ScientificReferenceModal isOpen={scientificRefOpen} onClose={() => setScientificRefOpen(false)} />
       {showDirectory && <DirectoryView onClose={() => setShowDirectory(false)} />}
 
       <AppHeader
@@ -375,6 +378,7 @@ ${JSON.stringify(result, null, 2)}
         onBackToHub={handleBackToHub}
         onShowDirectory={() => setShowDirectory(true)}
         onOpenHelp={openHelp}
+        onOpenScientificRef={() => setScientificRefOpen(true)}
         onResetConfig={resetConfig}
         onBackToInput={() => setView('input')}
         onLogout={handleLogout}
