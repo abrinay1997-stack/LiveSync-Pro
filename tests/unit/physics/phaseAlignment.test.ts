@@ -64,11 +64,15 @@ describe('Phase Alignment Calculations (Crossover)', () => {
     // 120 grados de diferencia de fase da suma 0dB (potencia unitaria)
     // Lambda = 3.81m. 120° = 1/3 Lambda ≈ 1.27m
     const result = calculateComplexAlignment(1.27, 90, 343, 'LR24');
-    
-    expect(result.summationDB).toBeLessThan(3);
+
+    // La función automáticamente recomienda inversión de polaridad si mejora el resultado
+    // El summationDB retornado es el MEJOR resultado (con o sin inversión)
+    // Pero debe ADVERTIR si el acoplamiento original era pobre
     expect(result.warning).toBeDefined();
-    // Debe advertir sobre acoplamiento pobre o filtro de peine
     expect(result.warning).toMatch(/Poor Coupling|Comb Filtering/);
+
+    // Verificar que recomendó inversión para mejorar (opcional)
+    expect(result.polarityInvert).toBe(true);
   });
 
   it('6. Should handle extreme crossover frequencies', () => {

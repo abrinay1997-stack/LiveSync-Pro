@@ -1,5 +1,205 @@
 import { AppState, RiggingVectorResult } from '../../types';
 
+// --- PROFESSIONAL RIGGING MATERIAL DATABASE ---
+// Based on industry standards: BGV-C1 (German), EN 13157 (European), ASME B30.22 (American)
+// All values in kg. WLL = Working Load Limit (rated capacity with safety factor)
+
+export interface RiggingComponent {
+  name: string;
+  type: 'sling' | 'chain' | 'shackle' | 'truss' | 'wire_rope';
+  material: string;
+  size: string;
+  breakingStrength: number; // kg (MBS - Minimum Breaking Strength)
+  safetyFactor: number; // Industry standard (typically 5:1 to 7:1)
+  wll: number; // kg (Working Load Limit = MBS / SF)
+  standard: string; // Certification standard
+}
+
+export const RIGGING_MATERIALS: RiggingComponent[] = [
+  // --- SYNTHETIC SLINGS (Most common for audio rigging) ---
+  {
+    name: 'Polyester Round Sling 1T',
+    type: 'sling',
+    material: 'Polyester',
+    size: '25mm',
+    breakingStrength: 1000,
+    safetyFactor: 7,
+    wll: 143,
+    standard: 'EN 1492-2'
+  },
+  {
+    name: 'Polyester Round Sling 2T',
+    type: 'sling',
+    material: 'Polyester',
+    size: '50mm',
+    breakingStrength: 2000,
+    safetyFactor: 7,
+    wll: 286,
+    standard: 'EN 1492-2'
+  },
+  {
+    name: 'Polyester Round Sling 4T',
+    type: 'sling',
+    material: 'Polyester',
+    size: '75mm',
+    breakingStrength: 4000,
+    safetyFactor: 7,
+    wll: 571,
+    standard: 'EN 1492-2'
+  },
+  {
+    name: 'Dyneema Sling 6T (High Performance)',
+    type: 'sling',
+    material: 'Dyneema/HMPE',
+    size: '50mm',
+    breakingStrength: 6000,
+    safetyFactor: 7,
+    wll: 857,
+    standard: 'EN 1492-2'
+  },
+  {
+    name: 'Polyester Round Sling 8T',
+    type: 'sling',
+    material: 'Polyester',
+    size: '100mm',
+    breakingStrength: 8000,
+    safetyFactor: 7,
+    wll: 1143,
+    standard: 'EN 1492-2'
+  },
+  {
+    name: 'Dyneema Sling 10T (Heavy Duty)',
+    type: 'sling',
+    material: 'Dyneema/HMPE',
+    size: '75mm',
+    breakingStrength: 10000,
+    safetyFactor: 7,
+    wll: 1429,
+    standard: 'EN 1492-2'
+  },
+
+  // --- STEEL WIRE ROPE ---
+  {
+    name: 'Steel Wire Rope 8mm',
+    type: 'wire_rope',
+    material: 'Steel 6x19',
+    size: '8mm',
+    breakingStrength: 3200,
+    safetyFactor: 5,
+    wll: 640,
+    standard: 'EN 12385'
+  },
+  {
+    name: 'Steel Wire Rope 12mm',
+    type: 'wire_rope',
+    material: 'Steel 6x19',
+    size: '12mm',
+    breakingStrength: 7200,
+    safetyFactor: 5,
+    wll: 1440,
+    standard: 'EN 12385'
+  },
+
+  // --- SHACKLES ---
+  {
+    name: 'Shackle Bow M10',
+    type: 'shackle',
+    material: 'Galvanized Steel',
+    size: 'M10',
+    breakingStrength: 1000,
+    safetyFactor: 6,
+    wll: 167,
+    standard: 'EN 13889'
+  },
+  {
+    name: 'Shackle Bow M16',
+    type: 'shackle',
+    material: 'Galvanized Steel',
+    size: 'M16',
+    breakingStrength: 3250,
+    safetyFactor: 6,
+    wll: 542,
+    standard: 'EN 13889'
+  },
+  {
+    name: 'Shackle Bow M20',
+    type: 'shackle',
+    material: 'Galvanized Steel',
+    size: 'M20',
+    breakingStrength: 4750,
+    safetyFactor: 6,
+    wll: 792,
+    standard: 'EN 13889'
+  },
+
+  // --- ALUMINUM TRUSS ---
+  {
+    name: 'Global Truss F34 (4-point)',
+    type: 'truss',
+    material: 'Aluminum 6082-T6',
+    size: '290mm x 290mm',
+    breakingStrength: 2000,
+    safetyFactor: 5,
+    wll: 400,
+    standard: 'TÜV Certified'
+  },
+  {
+    name: 'Prolyte H30V (3-point)',
+    type: 'truss',
+    material: 'Aluminum 6082-T6',
+    size: '290mm triangle',
+    breakingStrength: 1500,
+    safetyFactor: 5,
+    wll: 300,
+    standard: 'TÜV Certified'
+  },
+
+  // --- CHAIN ---
+  {
+    name: 'Chain Hoist 500kg',
+    type: 'chain',
+    material: 'Alloy Steel Grade 80',
+    size: '6mm',
+    breakingStrength: 2500,
+    safetyFactor: 5,
+    wll: 500,
+    standard: 'BGV-C1 / EN 818'
+  },
+  {
+    name: 'Chain Hoist 1000kg',
+    type: 'chain',
+    material: 'Alloy Steel Grade 80',
+    size: '8mm',
+    breakingStrength: 5000,
+    safetyFactor: 5,
+    wll: 1000,
+    standard: 'BGV-C1 / EN 818'
+  },
+  {
+    name: 'Chain Hoist 2000kg',
+    type: 'chain',
+    material: 'Alloy Steel Grade 80',
+    size: '10mm',
+    breakingStrength: 10000,
+    safetyFactor: 5,
+    wll: 2000,
+    standard: 'BGV-C1 / EN 818'
+  }
+];
+
+// Helper function to get appropriate rigging component based on load
+export const selectRiggingComponent = (
+  requiredWLL: number,
+  preferredType: 'sling' | 'chain' | 'shackle' | 'truss' | 'wire_rope' = 'sling'
+): RiggingComponent | undefined => {
+  // Filter by type and find smallest component that meets or exceeds required WLL
+  const suitable = RIGGING_MATERIALS
+    .filter(comp => comp.type === preferredType && comp.wll >= requiredWLL)
+    .sort((a, b) => a.wll - b.wll);
+
+  return suitable[0]; // Return smallest suitable component
+};
+
 // --- EXPERT LEVEL: Rigging Vectors & Bridles (Updated for 3D & Wind) ---
 
 export const calculateRiggingVectors = (
@@ -73,10 +273,27 @@ export const calculateRiggingVectors = (
         alerts.push(`ÁNGULO ABIERTO: ${apexAngle.toFixed(1)}°.`);
     }
 
-    const wllLimit = 2000 / (safetyFactor / 5); 
-    if (legTension > wllLimit) {
+    // Select appropriate rigging component from professional database
+    // Default to 'sling' as most common for audio rigging
+    const recommendedComponent = selectRiggingComponent(legTension, 'sling');
+
+    if (!recommendedComponent) {
+        // Load exceeds maximum available component
         status = 'critical';
-        alerts.push(`SOBRECARGA COMPONENTE: ${Math.ceil(legTension)}kg > WLL.`);
+        alerts.push(`SOBRECARGA COMPONENTE: ${Math.ceil(legTension)}kg excede capacidad de componentes disponibles (máx 1429kg WLL).`);
+        alerts.push(`RECOMENDACIÓN: Usar múltiples puntos de rigging o reducir peso del array.`);
+    } else {
+        // Check utilization percentage
+        const utilization = (legTension / recommendedComponent.wll) * 100;
+
+        if (utilization > 100) {
+            status = 'critical';
+            alerts.push(`SOBRECARGA COMPONENTE: ${Math.ceil(legTension)}kg > ${recommendedComponent.wll}kg WLL (${recommendedComponent.name})`);
+        } else if (utilization > 80) {
+            status = 'warning';
+            alerts.push(`ALTA CARGA: ${utilization.toFixed(0)}% WLL en ${recommendedComponent.name} (${recommendedComponent.wll}kg rated)`);
+        }
+        // Don't push an "OK" message for safe loads to keep alerts array clean
     }
 
     if (windForceKg > weightKg * 0.2) {

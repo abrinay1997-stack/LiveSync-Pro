@@ -140,7 +140,7 @@ export const DIGITAL_AUDIO = {
     MBPS_PER_CH_96_32: 3.1
 };
 
-export const FREQUENCIES = [500, 1000, 2000, 4000, 8000, 12000, 16000];
+export const FREQUENCIES = [125, 500, 1000, 2000, 4000, 8000, 12000, 16000];
 
 // --- PROVIDERS DIRECTORY MOCK DB ---
 export const PROVIDERS_DB: Provider[] = [
