@@ -4,7 +4,7 @@ import { SpeakerBrand, Provider } from './types';
 
 export const SPEAKER_MODELS: SpeakerBrand = {
   "L-Acoustics": [
-    { name: "K1", category: "top", type: "line_array_large", spl: 149, weight: 106, verticalDispersion: 5, impedance: 8 },
+    { name: "K1 | spl: 149", category: "top", type: "line_array_large", spl: 149, weight: 106, verticalDispersion: 5, impedance: 8 },
     { name: "K2", category: "top", type: "line_array_large", spl: 147, weight: 56, verticalDispersion: 10, impedance: 8 },
     { name: "K3", category: "top", type: "line_array_medium", spl: 143, weight: 43, verticalDispersion: 10, impedance: 8 },
     { name: "Kara II", category: "top", type: "line_array_medium", spl: 142, weight: 26, verticalDispersion: 10, impedance: 8 },
@@ -36,6 +36,33 @@ export const SPEAKER_MODELS: SpeakerBrand = {
      { name: "E15", category: "top", type: "line_array_large", spl: 147, weight: 80, verticalDispersion: 6, impedance: 8 },
      { name: "S10", category: "top", type: "line_array_medium", spl: 141, weight: 27, verticalDispersion: 10, impedance: 8 },
      { name: "E219", category: "sub", type: "subwoofer", spl: 144, weight: 106, verticalDispersion: 0, impedance: 4 }
+  ],
+  "Audio Center": [
+    { name: "AVANDA 212A", category: "top", type: "line_array_large", spl: 142, weight: 67, verticalDispersion: 7, impedance: 8 },
+    { name: "Artis T45-DSP", category: "top", type: "line_array_medium", spl: 136, weight: 12, verticalDispersion: 20, impedance: 8 },
+    { name: "T115S-DSP", category: "sub", type: "subwoofer", spl: 136, weight: 35, verticalDispersion: 0, impedance: 4 }
+  ],
+  "FBT": [
+    { name: "Horizon VHA 406A", category: "top", type: "line_array_medium", spl: 133, weight: 29, verticalDispersion: 20, impedance: 8 },
+    { name: "MUSE 210LA", category: "top", type: "line_array_medium", spl: 135, weight: 37, verticalDispersion: 10, impedance: 8 },
+    { name: "Mitus 206L", category: "top", type: "line_array_medium", spl: 133, weight: 14, verticalDispersion: 10, impedance: 16 },
+    { name: "MUSE 210L", category: "top", type: "line_array_medium", spl: 133, weight: 38, verticalDispersion: 10, impedance: 16 },
+    { name: "MUSE 218SA", category: "sub", type: "subwoofer", spl: 149, weight: 99, verticalDispersion: 0, impedance: 4 },
+    { name: "Vertus CS 1000 (Satellite)", category: "top", type: "line_array_medium", spl: 129, weight: 4, verticalDispersion: 30, impedance: 8 },
+    { name: "Vertus CS 1000 (Sub)", category: "sub", type: "subwoofer", spl: 129, weight: 27, verticalDispersion: 0, impedance: 4 }
+  ],
+  "Soundbarrier": [
+    { name: "Core 82P", category: "top", type: "line_array_medium", spl: 136, weight: 26, verticalDispersion: 10, impedance: 8 },
+    { name: "SBLA210", category: "top", type: "line_array_medium", spl: 137, weight: 28, verticalDispersion: 8, impedance: 8 },
+    { name: "Core 102A", category: "top", type: "line_array_medium", spl: 136, weight: 36, verticalDispersion: 10, impedance: 8 },
+    { name: "Core 8218SA", category: "sub", type: "subwoofer", spl: 131, weight: 61, verticalDispersion: 0, impedance: 4 }
+  ],
+  "Gemini": [
+    { name: "WRX-843 (Column)", category: "top", type: "line_array_medium", spl: 126, weight: 11, verticalDispersion: 40, impedance: 8 },
+    { name: "WRX-843 (Sub)", category: "sub", type: "subwoofer", spl: 126, weight: 13, verticalDispersion: 0, impedance: 4 }
+  ],
+  "K-array": [
+    { name: "KR802", category: "top", type: "line_array_medium", spl: 138, weight: 25, verticalDispersion: 10, impedance: 8 }
   ]
 };
 
