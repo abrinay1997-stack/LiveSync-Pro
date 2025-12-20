@@ -148,13 +148,14 @@ export const EnvironmentalControls: React.FC<Props> = ({ state, onChange, active
               <ControlCard label="Temperatura EN SITIO (°C)" icon={<Thermometer size={14} className="text-orange-400" />}>
                 <StyledInput
                   type="number"
+                  step="0.5"
                   value={state.temperature}
                   onChange={(e) => {
                      const newTemp = parseFloat(e.target.value);
                      const updateShowtime = state.showtimeTemperature === state.temperature;
-                     onChange({ 
-                         temperature: newTemp, 
-                         showtimeTemperature: updateShowtime ? newTemp : state.showtimeTemperature 
+                     onChange({
+                         temperature: newTemp,
+                         showtimeTemperature: updateShowtime ? newTemp : state.showtimeTemperature
                      });
                   }}
                 />
@@ -163,6 +164,7 @@ export const EnvironmentalControls: React.FC<Props> = ({ state, onChange, active
                 <StyledInput
                   type="number"
                   min="0" max="100"
+                  step="1"
                   value={state.humidity}
                   onChange={(e) => onChange({ humidity: parseFloat(e.target.value) })}
                 />
@@ -171,6 +173,7 @@ export const EnvironmentalControls: React.FC<Props> = ({ state, onChange, active
                 <div className="flex gap-3">
                   <StyledInput
                     type="number"
+                    step="1"
                     value={state.altitude}
                     onChange={(e) => onChange({ altitude: parseFloat(e.target.value) })}
                   />
@@ -205,6 +208,7 @@ export const EnvironmentalControls: React.FC<Props> = ({ state, onChange, active
                 <ControlCard label="Velocidad Viento (m/s)" icon={<Wind size={14} className="text-emerald-400" />} helpTopic="ENV_WIND" onOpenHelp={onOpenHelp}>
                   <StyledInput
                     type="number"
+                    step="0.1"
                     value={state.windSpeed}
                     onChange={(e) => onChange({ windSpeed: parseFloat(e.target.value) })}
                   />
@@ -268,6 +272,7 @@ export const EnvironmentalControls: React.FC<Props> = ({ state, onChange, active
                   <ControlCard label="Temp. Noche / Show (°C)" icon={<Clock size={14} className="text-indigo-400" />}>
                     <StyledInput
                       type="number"
+                      step="0.5"
                       value={state.showtimeTemperature}
                       onChange={(e) => onChange({ showtimeTemperature: parseFloat(e.target.value) })}
                       className="!bg-indigo-500/5 !border-indigo-500/30 focus:!bg-indigo-500/10 focus:!shadow-[0_0_20px_rgba(99,102,241,0.1)]"
