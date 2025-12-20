@@ -1,6 +1,6 @@
 
 import React from 'react';
-import { X, BookOpen, Zap, GraduationCap, HelpCircle, ChevronRight } from 'lucide-react';
+import { X, BookOpen, Zap, GraduationCap, HelpCircle, ChevronRight, Atom } from 'lucide-react';
 
 export type HelpTopicKey = 
   | 'ENV_BASIC' | 'ENV_WIND' | 'ENV_HAAS' | 'ENV_DRIFT' | 'ENV_HUMIDITY'
@@ -239,14 +239,16 @@ export const HelpTrigger = ({ topic, onOpen, className = "" }: { topic: HelpTopi
   </button>
 );
 
-export const HelpModal = ({ 
-  isOpen, 
-  onClose, 
-  topicKey 
-}: { 
-  isOpen: boolean; 
-  onClose: () => void; 
-  topicKey: HelpTopicKey | null; 
+export const HelpModal = ({
+  isOpen,
+  onClose,
+  topicKey,
+  onOpenScientificRef
+}: {
+  isOpen: boolean;
+  onClose: () => void;
+  topicKey: HelpTopicKey | null;
+  onOpenScientificRef?: () => void;
 }) => {
   if (!isOpen || !topicKey) return null;
 
@@ -320,8 +322,24 @@ export const HelpModal = ({
         </div>
 
         {/* Footer */}
-        <div className="p-4 border-t border-white/10 bg-black/20 text-center">
-           <p className="text-[10px] text-slate-600">LiveSync Pro by. Bukoflow LLC</p>
+        <div className="p-4 border-t border-white/10 bg-black/20">
+          {/* Scientific Reference Button */}
+          {onOpenScientificRef && (
+            <button
+              onClick={() => {
+                onOpenScientificRef();
+                onClose();
+              }}
+              className="w-full mb-3 flex items-center justify-center gap-2 px-4 py-3 bg-gradient-to-r from-purple-500/20 to-cyan-500/20 hover:from-purple-500/30 hover:to-cyan-500/30 border border-purple-500/30 hover:border-purple-500/50 rounded-xl text-purple-300 hover:text-purple-200 transition-all group"
+            >
+              <Atom size={18} className="group-hover:rotate-180 transition-transform duration-500" />
+              <span className="text-sm font-bold uppercase tracking-wider">
+                Referencias Científicas
+              </span>
+              <ChevronRight size={16} className="group-hover:translate-x-1 transition-transform" />
+            </button>
+          )}
+          <p className="text-[10px] text-slate-600 text-center">LiveSync Pro by. Bukoflow LLC</p>
         </div>
       </div>
     </div>

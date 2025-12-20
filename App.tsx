@@ -365,7 +365,12 @@ ${JSON.stringify(result, null, 2)}
   // --- APP VIEW ---
   return (
     <div className="min-h-screen pb-20 selection:bg-cyan-500/30 selection:text-white flex flex-col">
-      <HelpModal isOpen={helpOpen} onClose={() => setHelpOpen(false)} topicKey={activeHelpTopic} />
+      <HelpModal
+        isOpen={helpOpen}
+        onClose={() => setHelpOpen(false)}
+        topicKey={activeHelpTopic}
+        onOpenScientificRef={() => setScientificRefOpen(true)}
+      />
       <ScientificReferenceModal isOpen={scientificRefOpen} onClose={() => setScientificRefOpen(false)} />
       {showDirectory && <DirectoryView onClose={() => setShowDirectory(false)} />}
 
@@ -378,7 +383,6 @@ ${JSON.stringify(result, null, 2)}
         onBackToHub={handleBackToHub}
         onShowDirectory={() => setShowDirectory(true)}
         onOpenHelp={openHelp}
-        onOpenScientificRef={() => setScientificRefOpen(true)}
         onResetConfig={resetConfig}
         onBackToInput={() => setView('input')}
         onLogout={handleLogout}
