@@ -150,6 +150,9 @@ const App: React.FC = () => {
 
   const addTower = (e: React.MouseEvent) => {
     e.stopPropagation();
+    // Calculate default width based on stage width (130% of stage width)
+    const defaultWidth = Math.round((state.stageWidth || 12) * 1.3);
+
     const newTowers = [
       ...state.towers,
       {
@@ -159,6 +162,7 @@ const App: React.FC = () => {
         model: 'L-Acoustics Kara',
         boxCount: 4,
         count: 1,
+        width: defaultWidth,
         distanceUnit: state.distanceUnit
       } as DelayTower
     ];
@@ -365,7 +369,12 @@ ${JSON.stringify(result, null, 2)}
   // --- APP VIEW ---
   return (
     <div className="min-h-screen pb-20 selection:bg-cyan-500/30 selection:text-white flex flex-col">
-      <HelpModal isOpen={helpOpen} onClose={() => setHelpOpen(false)} topicKey={activeHelpTopic} />
+      <HelpModal
+        isOpen={helpOpen}
+        onClose={() => setHelpOpen(false)}
+        topicKey={activeHelpTopic}
+        onOpenScientificRef={() => setScientificRefOpen(true)}
+      />
       <ScientificReferenceModal isOpen={scientificRefOpen} onClose={() => setScientificRefOpen(false)} />
       {showDirectory && <DirectoryView onClose={() => setShowDirectory(false)} />}
 
@@ -378,7 +387,6 @@ ${JSON.stringify(result, null, 2)}
         onBackToHub={handleBackToHub}
         onShowDirectory={() => setShowDirectory(true)}
         onOpenHelp={openHelp}
-        onOpenScientificRef={() => setScientificRefOpen(true)}
         onResetConfig={resetConfig}
         onBackToInput={() => setView('input')}
         onLogout={handleLogout}
