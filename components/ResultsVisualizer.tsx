@@ -212,94 +212,48 @@ export const ResultsVisualizer: React.FC<Props> = ({ result, state, onOpenHelp }
               </div>
           </div>
 
-          {/* ROOM MODES (Indoor Only) OR THERMAL (Outdoor) */}
-          <div className="bg-slate-950/40 backdrop-blur-xl rounded-3xl border border-white/10 overflow-hidden shadow-2xl p-8">
-              {state.venueType === 'indoor' ? (
-                  <>
-                      <div className="flex items-center justify-between mb-6 border-b border-white/5 pb-4">
-                          <div className="flex items-center gap-3">
-                              <div className="bg-cyan-500/20 p-2 rounded-lg text-cyan-400"><Home size={18}/></div>
-                              <div>
-                                  <h3 className="text-lg font-bold text-white">Modos Propios (Room Modes)</h3>
-                                  <p className="text-xs text-slate-500 uppercase font-bold">Resonancias Estacionarias &lt; 200Hz</p>
-                              </div>
+          {/* ROOM MODES (Indoor Only) */}
+          {state.venueType === 'indoor' && (
+              <div className="bg-slate-950/40 backdrop-blur-xl rounded-3xl border border-white/10 overflow-hidden shadow-2xl p-8">
+                  <div className="flex items-center justify-between mb-6 border-b border-white/5 pb-4">
+                      <div className="flex items-center gap-3">
+                          <div className="bg-cyan-500/20 p-2 rounded-lg text-cyan-400"><Home size={18}/></div>
+                          <div>
+                              <h3 className="text-lg font-bold text-white">Modos Propios (Room Modes)</h3>
+                              <p className="text-xs text-slate-500 uppercase font-bold">Resonancias Estacionarias &lt; 200Hz</p>
                           </div>
-                          <HelpTrigger topic="RES_ROOM_MODES" onOpen={onOpenHelp} />
                       </div>
-                      <div className="overflow-y-auto max-h-60 custom-scrollbar">
-                          <table className="w-full text-left text-xs">
-                              <thead className="text-slate-500 border-b border-white/10 sticky top-0 bg-[#0c0c14]">
-                                  <tr>
-                                      <th className="pb-2">Freq</th>
-                                      <th className="pb-2">Tipo</th>
-                                      <th className="pb-2">Eje</th>
-                                      <th className="pb-2 text-right">Energía</th>
+                      <HelpTrigger topic="RES_ROOM_MODES" onOpen={onOpenHelp} />
+                  </div>
+                  <div className="overflow-y-auto max-h-60 custom-scrollbar">
+                      <table className="w-full text-left text-xs">
+                          <thead className="text-slate-500 border-b border-white/10 sticky top-0 bg-[#0c0c14]">
+                              <tr>
+                                  <th className="pb-2">Freq</th>
+                                  <th className="pb-2">Tipo</th>
+                                  <th className="pb-2">Eje</th>
+                                  <th className="pb-2 text-right">Energía</th>
+                              </tr>
+                          </thead>
+                          <tbody className="divide-y divide-white/5 text-slate-300">
+                              {roomModes.slice(0, 8).map((mode, i) => (
+                                  <tr key={i} className={Math.abs(mode.freq - state.crossoverFreq) < 5 ? "bg-red-500/20 text-white font-bold" : ""}>
+                                      <td className="py-2 font-mono">{mode.freq.toFixed(1)} Hz</td>
+                                      <td className="py-2">{mode.type}</td>
+                                      <td className="py-2 text-[10px] text-slate-500">{mode.axis}</td>
+                                      <td className="py-2 text-right">
+                                          <div className="flex justify-end gap-0.5">
+                                              {[...Array(mode.dangerLevel)].map((_, j) => <div key={j} className="w-1 h-3 bg-cyan-500 rounded-sm"></div>)}
+                                          </div>
+                                      </td>
                                   </tr>
-                              </thead>
-                              <tbody className="divide-y divide-white/5 text-slate-300">
-                                  {roomModes.slice(0, 8).map((mode, i) => (
-                                      <tr key={i} className={Math.abs(mode.freq - state.crossoverFreq) < 5 ? "bg-red-500/20 text-white font-bold" : ""}>
-                                          <td className="py-2 font-mono">{mode.freq.toFixed(1)} Hz</td>
-                                          <td className="py-2">{mode.type}</td>
-                                          <td className="py-2 text-[10px] text-slate-500">{mode.axis}</td>
-                                          <td className="py-2 text-right">
-                                              <div className="flex justify-end gap-0.5">
-                                                  {[...Array(mode.dangerLevel)].map((_, j) => <div key={j} className="w-1 h-3 bg-cyan-500 rounded-sm"></div>)}
-                                              </div>
-                                          </td>
-                                      </tr>
-                                  ))}
-                              </tbody>
-                          </table>
-                          {roomModes.length === 0 && <p className="text-slate-500 text-xs py-4 text-center">Dimensiones de sala no definidas.</p>}
-                      </div>
-                  </>
-              ) : (
-                  <>
-                      <div className="flex items-center justify-between mb-6 border-b border-white/5 pb-4">
-                          <div className="flex items-center gap-3">
-                              <div className="bg-orange-500/20 p-2 rounded-lg text-orange-400"><Flame size={18}/></div>
-                              <div>
-                                  <h3 className="text-lg font-bold text-white">Dinámica Térmica & Eléctrica</h3>
-                                  <p className="text-xs text-slate-500 uppercase font-bold">Modelo Exponencial de Calentamiento</p>
-                              </div>
-                          </div>
-                          <HelpTrigger topic="RES_THERMAL" onOpen={onOpenHelp} />
-                      </div>
-                      <div className="space-y-6">
-                          <div className="grid grid-cols-2 gap-4">
-                              <MetricCard 
-                                  label="Temp. Bobina Estimada" 
-                                  value={logistics.powerDynamics.voiceCoilTemp.toFixed(0)} 
-                                  unit="°C" 
-                                  colorClass={logistics.powerDynamics.voiceCoilTemp > 100 ? "text-red-400" : "text-orange-400"} 
-                                  subtext="Tras 2h @ Max Power"
-                              />
-                              <MetricCard 
-                                  label="Compresión Térmica" 
-                                  value={logistics.powerDynamics.powerCompressionDB.toFixed(1)} 
-                                  unit="dB" 
-                                  colorClass="text-yellow-400" 
-                                  subtext="Pérdida de SPL por calor"
-                              />
-                          </div>
-                          <div className="bg-white/5 p-4 rounded-xl border border-white/5">
-                              <div className="flex justify-between items-center mb-2">
-                                  <span className="text-[10px] uppercase text-slate-500 font-bold">Corriente de Irrupción (Inrush Current)</span>
-                                  <span className="text-xs font-mono font-bold text-white">{logistics.powerDynamics.inrushCurrentAmps} A</span>
-                              </div>
-                              <div className="w-full bg-slate-800 h-1.5 rounded-full overflow-hidden mb-2">
-                                  <div className="h-full bg-red-500" style={{ width: '80%' }}></div>
-                              </div>
-                              <p className="text-[10px] text-slate-500 leading-tight">
-                                  Pico de corriente estimado al encender amplificadores (carga de capacitores). 
-                                  <strong> No encender todo el sistema a la vez. Use secuencias de 2s.</strong>
-                              </p>
-                          </div>
-                      </div>
-                  </>
-              )}
-          </div>
+                              ))}
+                          </tbody>
+                      </table>
+                      {roomModes.length === 0 && <p className="text-slate-500 text-xs py-4 text-center">Dimensiones de sala no definidas.</p>}
+                  </div>
+              </div>
+          )}
       </div>
       {/* 2.55 ROOM EQ CORRECTION (NEW - Indoor Only) */}
       {acousticAnalysis.roomEQCorrection && (
@@ -935,6 +889,51 @@ export const ResultsVisualizer: React.FC<Props> = ({ result, state, onOpenHelp }
                 </div>
             </div>
         </div>
+      </div>
+
+      {/* 4.3. DINÁMICA TÉRMICA & ELÉCTRICA (Always Visible) */}
+      <div className="bg-slate-950/40 backdrop-blur-xl rounded-3xl border border-white/10 overflow-hidden shadow-2xl p-8">
+          <div className="flex items-center justify-between mb-6 border-b border-white/5 pb-4">
+              <div className="flex items-center gap-3">
+                  <div className="bg-orange-500/20 p-2 rounded-lg text-orange-400"><Flame size={18}/></div>
+                  <div>
+                      <h3 className="text-lg font-bold text-white">Dinámica Térmica & Eléctrica</h3>
+                      <p className="text-xs text-slate-500 uppercase font-bold">Modelo Exponencial de Calentamiento</p>
+                  </div>
+              </div>
+              <HelpTrigger topic="RES_THERMAL" onOpen={onOpenHelp} />
+          </div>
+          <div className="space-y-6">
+              <div className="grid grid-cols-2 gap-4">
+                  <MetricCard
+                      label="Temp. Bobina Estimada"
+                      value={logistics.powerDynamics.voiceCoilTemp.toFixed(0)}
+                      unit="°C"
+                      colorClass={logistics.powerDynamics.voiceCoilTemp > 100 ? "text-red-400" : "text-orange-400"}
+                      subtext="Tras 2h @ Max Power"
+                  />
+                  <MetricCard
+                      label="Compresión Térmica"
+                      value={logistics.powerDynamics.powerCompressionDB.toFixed(1)}
+                      unit="dB"
+                      colorClass="text-yellow-400"
+                      subtext="Pérdida de SPL por calor"
+                  />
+              </div>
+              <div className="bg-white/5 p-4 rounded-xl border border-white/5">
+                  <div className="flex justify-between items-center mb-2">
+                      <span className="text-[10px] uppercase text-slate-500 font-bold">Corriente de Irrupción (Inrush Current)</span>
+                      <span className="text-xs font-mono font-bold text-white">{logistics.powerDynamics.inrushCurrentAmps} A</span>
+                  </div>
+                  <div className="w-full bg-slate-800 h-1.5 rounded-full overflow-hidden mb-2">
+                      <div className="h-full bg-red-500" style={{ width: '80%' }}></div>
+                  </div>
+                  <p className="text-[10px] text-slate-500 leading-tight">
+                      Pico de corriente estimado al encender amplificadores (carga de capacitores).
+                      <strong> No encender todo el sistema a la vez. Use secuencias de 2s.</strong>
+                  </p>
+              </div>
+          </div>
       </div>
 
       {/* 4.5. SIGNAL FLOW & SYSTEM ARCHITECTURE */}
