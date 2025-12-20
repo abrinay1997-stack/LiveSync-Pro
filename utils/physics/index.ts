@@ -2,7 +2,7 @@ import { FREQUENCIES, GROUND_ABSORPTION, SAFETY_CONSTANTS, CABLE_RESISTANCE_OHMS
 import { LogisticsReport, AppState, AcousticAnalysis, SpeakerModel, DriftAnalysis, ArrayCouplingResult, PatchLine, FrequencyPoint, ImpulsePoint, FohValidation, PhaseAlignmentResult, RiggingVectorResult, RoomMode, ImageSourceReflection, WSTAnalysis, RefractionAnalysis, ElectricalDynamics } from '../../types';
 
 // --- SUB-MODULE IMPORTS ---
-import { calculateRoomModes, calculateImageSourceReflections, analyzeWSTCriteria, calculateRefraction, calculateSTI, calculateRoomAcoustics } from './acoustics';
+import { calculateRoomModes, calculateImageSourceReflections, analyzeWSTCriteria, calculateRefraction, calculateSTI, calculateRoomAcoustics, calculateOccupancyCorrection } from './acoustics';
 import { calculateComplexAlignment } from './alignment';
 import { calculateElectricalDynamics, generateElectricalDistribution } from './electrical';
 import { calculateRiggingVectors } from './rigging';
@@ -538,9 +538,36 @@ export const calculateAcousticAnalysis = (
   }
 
   // Capacidad final: mínimo entre acústica y normativa
-  const estimatedCapacity = Math.min(acousticCapacity, exitCapacity);
-  const coverageDepth = effectiveCoverageDistance; 
-  
+  let estimatedCapacity = Math.min(acousticCapacity, exitCapacity);
+
+  // Override with user-defined expected attendees if specified
+  if (state.expectedAttendees && state.expectedAttendees > 0) {
+    estimatedCapacity = state.expectedAttendees;
+  }
+
+  const coverageDepth = effectiveCoverageDistance;
+
+  // --- OCCUPANCY ACOUSTIC CORRECTION ---
+  // Apply corrections based on venue occupancy percentage
+  const occupancyCorrection = calculateOccupancyCorrection(
+    state.temperature,
+    state.humidity,
+    state.venueOccupancy || 0,
+    state.venueType,
+    estimatedCapacity
+  );
+
+  // Apply occupancy correction warnings if significant
+  if (occupancyCorrection.tempRise > 2) {
+    structuralWarnings.push(`CORRECCIÓN DE OCUPACIÓN: +${occupancyCorrection.tempRise.toFixed(1)}°C por ${state.venueOccupancy}% de ocupación. Temperatura efectiva: ${occupancyCorrection.correctedTemperature.toFixed(1)}°C`);
+  }
+  if (occupancyCorrection.humidityRise > 5) {
+    structuralWarnings.push(`CORRECCIÓN DE HUMEDAD: +${occupancyCorrection.humidityRise.toFixed(1)}% por ocupación. HF absorción aumentada.`);
+  }
+  if (occupancyCorrection.acousticImpact.hfAbsorptionImpact === 'significant') {
+    structuralWarnings.push(`ABSORCIÓN CRÍTICA: Multitud densa bloqueará ${(occupancyCorrection.crowdAbsorption['4000Hz'] * 100).toFixed(1)} dB/100m adicionales @ 4kHz.`);
+  }
+
   const phaseAlignment = calculateComplexAlignment(state.subDistance, state.crossoverFreq, speedOfSound, state.crossoverFilterType);
 
   const wstAnalysis = analyzeWSTCriteria(state.paBoxCount, state.splayAngles);

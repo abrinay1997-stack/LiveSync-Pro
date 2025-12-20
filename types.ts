@@ -299,9 +299,11 @@ export interface AppState {
   windSpeed: number;
   windDirection: number;
   venueType: 'outdoor' | 'indoor' | 'semi-outdoor';
-  stageLayout: StageLayout; 
+  stageLayout: StageLayout;
   groundType: 'grass' | 'concrete' | 'crowd' | 'sand' | 'wood' | 'carpet';
-  roomDimensions?: RoomDimensions; 
+  roomDimensions?: RoomDimensions;
+  expectedAttendees?: number; // User-defined expected number of attendees (overrides calculated capacity)
+  venueOccupancy: number; // Percentage 0-100 of venue occupancy for acoustic correction 
   mainPASetup: 'stereo' | 'mono';
   paModel: string;
   paHeight: number;

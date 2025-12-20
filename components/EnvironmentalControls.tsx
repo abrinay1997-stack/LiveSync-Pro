@@ -1,7 +1,7 @@
 
 import React, { useState } from 'react';
 import { AppState, Tab } from '../types';
-import { Thermometer, Droplets, Mountain, Wind, MapPin, CloudRain, AlertTriangle, Clock, Moon, Ear, Volume2, Loader2, Compass, Info, CalendarClock } from 'lucide-react';
+import { Thermometer, Droplets, Mountain, Wind, MapPin, CloudRain, AlertTriangle, Clock, Moon, Ear, Volume2, Loader2, Compass, Info, CalendarClock, Users } from 'lucide-react';
 import { HelpTrigger, HelpTopicKey } from './HelpSystem';
 
 interface Props {
@@ -148,13 +148,14 @@ export const EnvironmentalControls: React.FC<Props> = ({ state, onChange, active
               <ControlCard label="Temperatura EN SITIO (°C)" icon={<Thermometer size={14} className="text-orange-400" />}>
                 <StyledInput
                   type="number"
+                  step="0.5"
                   value={state.temperature}
                   onChange={(e) => {
                      const newTemp = parseFloat(e.target.value);
                      const updateShowtime = state.showtimeTemperature === state.temperature;
-                     onChange({ 
-                         temperature: newTemp, 
-                         showtimeTemperature: updateShowtime ? newTemp : state.showtimeTemperature 
+                     onChange({
+                         temperature: newTemp,
+                         showtimeTemperature: updateShowtime ? newTemp : state.showtimeTemperature
                      });
                   }}
                 />
@@ -163,6 +164,7 @@ export const EnvironmentalControls: React.FC<Props> = ({ state, onChange, active
                 <StyledInput
                   type="number"
                   min="0" max="100"
+                  step="1"
                   value={state.humidity}
                   onChange={(e) => onChange({ humidity: parseFloat(e.target.value) })}
                 />
@@ -171,6 +173,7 @@ export const EnvironmentalControls: React.FC<Props> = ({ state, onChange, active
                 <div className="flex gap-3">
                   <StyledInput
                     type="number"
+                    step="1"
                     value={state.altitude}
                     onChange={(e) => onChange({ altitude: parseFloat(e.target.value) })}
                   />
@@ -205,6 +208,7 @@ export const EnvironmentalControls: React.FC<Props> = ({ state, onChange, active
                 <ControlCard label="Velocidad Viento (m/s)" icon={<Wind size={14} className="text-emerald-400" />} helpTopic="ENV_WIND" onOpenHelp={onOpenHelp}>
                   <StyledInput
                     type="number"
+                    step="0.1"
                     value={state.windSpeed}
                     onChange={(e) => onChange({ windSpeed: parseFloat(e.target.value) })}
                   />
@@ -268,6 +272,7 @@ export const EnvironmentalControls: React.FC<Props> = ({ state, onChange, active
                   <ControlCard label="Temp. Noche / Show (°C)" icon={<Clock size={14} className="text-indigo-400" />}>
                     <StyledInput
                       type="number"
+                      step="0.5"
                       value={state.showtimeTemperature}
                       onChange={(e) => onChange({ showtimeTemperature: parseFloat(e.target.value) })}
                       className="!bg-indigo-500/5 !border-indigo-500/30 focus:!bg-indigo-500/10 focus:!shadow-[0_0_20px_rgba(99,102,241,0.1)]"
@@ -310,30 +315,146 @@ export const EnvironmentalControls: React.FC<Props> = ({ state, onChange, active
         )}
         
         {activeTab === Tab.VENUE && (
-           <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-             <ControlCard label="Tipo de Recinto" icon={<MapPin size={14} className="text-slate-400" />}>
-              <select
-                value={state.venueType}
-                onChange={(e) => onChange({ venueType: e.target.value as any })}
-                className="w-full bg-black/20 border border-white/10 text-slate-200 text-sm rounded-xl px-4 py-3.5 outline-none transition-all focus:border-cyan-500/50 focus:bg-slate-900/60 hover:bg-black/30"
-              >
-                <option value="outdoor">Outdoor Open Air</option>
-                <option value="indoor">Indoor / Cerrado</option>
-                <option value="semi-outdoor">Carpa / Cubierto</option>
-              </select>
-            </ControlCard>
-            <ControlCard label="Superficie Suelo" icon={<MapPin size={14} className="text-slate-400" />}>
-              <select
-                value={state.groundType}
-                onChange={(e) => onChange({ groundType: e.target.value as any })}
-                className="w-full bg-black/20 border border-white/10 text-slate-200 text-sm rounded-xl px-4 py-3.5 outline-none transition-all focus:border-cyan-500/50 focus:bg-slate-900/60 hover:bg-black/30"
-              >
-                <option value="grass">Césped</option>
-                <option value="concrete">Concreto / Asfalto</option>
-                <option value="crowd">Público (Absorbente)</option>
-                <option value="sand">Arena</option>
-              </select>
-            </ControlCard>
+           <div className="space-y-8">
+             <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+               <ControlCard label="Tipo de Recinto" icon={<MapPin size={14} className="text-slate-400" />}>
+                <select
+                  value={state.venueType}
+                  onChange={(e) => onChange({ venueType: e.target.value as any })}
+                  className="w-full bg-black/20 border border-white/10 text-slate-200 text-sm rounded-xl px-4 py-3.5 outline-none transition-all focus:border-cyan-500/50 focus:bg-slate-900/60 hover:bg-black/30"
+                >
+                  <option value="outdoor">Outdoor Open Air</option>
+                  <option value="indoor">Indoor / Cerrado</option>
+                  <option value="semi-outdoor">Carpa / Cubierto</option>
+                </select>
+              </ControlCard>
+              <ControlCard label="Superficie Suelo" icon={<MapPin size={14} className="text-slate-400" />}>
+                <select
+                  value={state.groundType}
+                  onChange={(e) => onChange({ groundType: e.target.value as any })}
+                  className="w-full bg-black/20 border border-white/10 text-slate-200 text-sm rounded-xl px-4 py-3.5 outline-none transition-all focus:border-cyan-500/50 focus:bg-slate-900/60 hover:bg-black/30"
+                >
+                  <option value="grass">Césped</option>
+                  <option value="concrete">Concreto / Asfalto</option>
+                  <option value="crowd">Público (Absorbente)</option>
+                  <option value="sand">Arena</option>
+                </select>
+              </ControlCard>
+             </div>
+
+             {/* Occupancy Control Section */}
+             <div className="p-6 bg-cyan-500/10 border border-cyan-500/20 rounded-2xl backdrop-blur-md">
+               <div className="flex items-center justify-between mb-4 border-b border-cyan-500/20 pb-2">
+                  <div className="flex items-center gap-3 text-cyan-300 font-bold uppercase tracking-widest text-xs">
+                     <Users size={14} /> Control de Ocupación y Público
+                  </div>
+               </div>
+
+               <div className="grid grid-cols-1 md:grid-cols-2 gap-8 mb-6">
+                 <ControlCard label="Asistentes Esperados (opcional)" icon={<Users size={14} className="text-cyan-400" />}>
+                   <StyledInput
+                     type="number"
+                     step="100"
+                     min="0"
+                     placeholder="Auto-calculado si vacío"
+                     value={state.expectedAttendees || ''}
+                     onChange={(e) => onChange({ expectedAttendees: e.target.value ? parseInt(e.target.value) : undefined })}
+                     className="!bg-cyan-500/5 !border-cyan-500/30 focus:!bg-cyan-500/10"
+                   />
+                   <p className="text-[10px] text-cyan-400 mt-2">
+                     Deja vacío para cálculo automático basado en área y densidad
+                   </p>
+                 </ControlCard>
+
+                 <ControlCard label="Densidad Calculada" icon={<Info size={14} className="text-slate-500" />}>
+                   <div className="w-full bg-slate-900/40 border border-white/5 text-slate-400 text-sm rounded-xl px-4 py-3.5">
+                     {state.expectedAttendees
+                       ? `${state.expectedAttendees} pax (definido por usuario)`
+                       : 'Auto (ver resultados)'}
+                   </div>
+                   <p className="text-[10px] text-slate-500 mt-2">
+                     La capacidad acústica se calcula en la sección de resultados
+                   </p>
+                 </ControlCard>
+               </div>
+
+               {/* Occupancy Slider */}
+               <div className="space-y-4">
+                  <div className="flex justify-between items-center">
+                    <label className="text-[10px] uppercase tracking-widest font-bold text-cyan-300 flex items-center gap-2">
+                      <Volume2 size={14}/> Ocupación del Recinto (% Llenura)
+                    </label>
+                    <span className="text-2xl font-bold text-cyan-400">{state.venueOccupancy || 0}%</span>
+                  </div>
+
+                  <input
+                    type="range"
+                    min="0"
+                    max="100"
+                    step="5"
+                    value={state.venueOccupancy || 0}
+                    onChange={(e) => onChange({ venueOccupancy: parseFloat(e.target.value) })}
+                    className="w-full h-3 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-cyan-500"
+                  />
+
+                  <div className="grid grid-cols-5 gap-2 text-[9px] text-slate-500 text-center">
+                    <div>0%<br/><span className="text-slate-600">Vacío</span></div>
+                    <div>25%<br/><span className="text-slate-600">Soundcheck</span></div>
+                    <div>50%<br/><span className="text-slate-600">Parcial</span></div>
+                    <div>75%<br/><span className="text-slate-600">Lleno</span></div>
+                    <div>100%<br/><span className="text-slate-600">Sold Out</span></div>
+                  </div>
+
+                  {/* Impact Info Card */}
+                  <div className="bg-black/30 border border-cyan-500/10 rounded-xl p-4 mt-4">
+                    <div className="text-xs text-cyan-300 font-bold uppercase mb-2">Impacto Acústico:</div>
+                    <div className="space-y-1 text-xs text-slate-400">
+                      <div className="flex justify-between">
+                        <span>• Incremento de temperatura:</span>
+                        <span className="text-orange-400 font-mono">
+                          {state.venueType === 'outdoor'
+                            ? `+${((state.venueOccupancy || 0) / 100 * 5 * 0.2).toFixed(1)}°C`
+                            : state.venueType === 'semi-outdoor'
+                            ? `+${((state.venueOccupancy || 0) / 100 * 5 * 0.5).toFixed(1)}°C`
+                            : `+${((state.venueOccupancy || 0) / 100 * 5 * 1.0).toFixed(1)}°C`
+                          }
+                        </span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span>• Incremento de humedad:</span>
+                        <span className="text-blue-400 font-mono">
+                          {state.venueType === 'outdoor'
+                            ? `+${((state.venueOccupancy || 0) / 100 * 100 * 0.02).toFixed(1)}%`
+                            : state.venueType === 'semi-outdoor'
+                            ? `+${((state.venueOccupancy || 0) / 100 * 100 * 0.10).toFixed(1)}%`
+                            : `+${((state.venueOccupancy || 0) / 100 * 100 * 0.15).toFixed(1)}%`
+                          }
+                        </span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span>• Absorción HF adicional @ 4kHz:</span>
+                        <span className="text-purple-400 font-mono">
+                          +{((state.venueOccupancy || 0) / 100 * 0.12).toFixed(2)} dB/100m
+                        </span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span>• Reducción de coherencia espacial:</span>
+                        <span className="text-red-400 font-mono">
+                          -{((state.venueOccupancy || 0) / 100 * 30).toFixed(0)}%
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="bg-slate-900/40 border border-white/5 rounded-xl p-3 mt-3">
+                    <p className="text-[10px] text-slate-400 leading-relaxed">
+                      <strong className="text-slate-300">Nota:</strong> La ocupación afecta la temperatura, humedad y absorción atmosférica.
+                      Un recinto lleno (100%) puede tener hasta +5°C más temperatura en indoor, afectando significativamente
+                      la velocidad del sonido y la absorción de altas frecuencias.
+                    </p>
+                  </div>
+               </div>
+             </div>
            </div>
         )}
         
