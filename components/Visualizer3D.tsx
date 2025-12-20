@@ -475,7 +475,8 @@ export const Visualizer3D: React.FC<Props> = ({ state }) => {
                  createTowerVisual(sideDist, zPos, Math.PI/2);
             }
         } else {
-            const tXBase = t.width ? t.width / 2 : 10; 
+            // Use configured width, fallback to 130% of stage width
+            const tXBase = (t.width || stageW * 1.3) / 2;
             if (t.count > 1) {
                 createTowerVisual(-tXBase, tZ, 0);
                 createTowerVisual(tXBase, tZ, 0);

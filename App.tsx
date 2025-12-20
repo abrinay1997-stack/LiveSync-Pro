@@ -150,6 +150,9 @@ const App: React.FC = () => {
 
   const addTower = (e: React.MouseEvent) => {
     e.stopPropagation();
+    // Calculate default width based on stage width (130% of stage width)
+    const defaultWidth = Math.round((state.stageWidth || 12) * 1.3);
+
     const newTowers = [
       ...state.towers,
       {
@@ -159,6 +162,7 @@ const App: React.FC = () => {
         model: 'L-Acoustics Kara',
         boxCount: 4,
         count: 1,
+        width: defaultWidth,
         distanceUnit: state.distanceUnit
       } as DelayTower
     ];
