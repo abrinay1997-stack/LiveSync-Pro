@@ -373,7 +373,7 @@ export const ConfigurationView: React.FC<ConfigurationViewProps> = ({
                     <StyledInput value={tower.id} onChange={(e) => updateTower(index, { id: e.target.value })} className="!py-2.5 !text-xs" />
                   </div>
 
-                  <div className="md:col-span-1">
+                  <div className="md:col-span-2">
                     <label className="text-[10px] text-slate-500 uppercase font-bold mb-2 block">Dist. (m)</label>
                     <StyledInput type="number" step="0.5" value={tower.distance} onChange={(e) => updateTower(index, { distance: parseFloat(e.target.value) })} className="!py-2.5 !text-xs font-mono text-cyan-400" />
                   </div>
