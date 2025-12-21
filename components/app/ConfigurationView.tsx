@@ -368,7 +368,7 @@ export const ConfigurationView: React.FC<ConfigurationViewProps> = ({
 
                {/* DESKTOP LAYOUT - Original grid layout */}
                <div className="hidden md:grid md:grid-cols-12 gap-6 items-end">
-                  <div className="md:col-span-2">
+                  <div className="md:col-span-1">
                     <label className="text-[10px] text-slate-500 uppercase font-bold mb-2 block">Nombre</label>
                     <StyledInput value={tower.id} onChange={(e) => updateTower(index, { id: e.target.value })} className="!py-2.5 !text-xs" />
                   </div>
@@ -378,7 +378,7 @@ export const ConfigurationView: React.FC<ConfigurationViewProps> = ({
                     <StyledInput type="number" step="0.5" value={tower.distance} onChange={(e) => updateTower(index, { distance: parseFloat(e.target.value) })} className="!py-2.5 !text-xs font-mono text-cyan-400" />
                   </div>
 
-                  <div className="md:col-span-1">
+                  <div className="md:col-span-2">
                     <label className="text-[10px] text-slate-500 uppercase font-bold mb-2 block" title="Diferencia de Altura (Altura Torre - Altura PA)">Alt. Rel. (m)</label>
                     <StyledInput type="number" step="0.1" value={tower.height} onChange={(e) => updateTower(index, { height: parseFloat(e.target.value) })} className="!py-2.5 !text-xs font-mono text-purple-400" placeholder="0" />
                   </div>
@@ -388,7 +388,7 @@ export const ConfigurationView: React.FC<ConfigurationViewProps> = ({
                     <StyledInput type="number" step="0.5" value={tower.width || 0} onChange={(e) => updateTower(index, { width: parseFloat(e.target.value) })} className="!py-2.5 !text-xs font-mono text-yellow-400" placeholder="16" />
                   </div>
 
-                  <div className="md:col-span-3">
+                  <div className="md:col-span-1">
                     <label className="text-[10px] text-slate-500 uppercase font-bold mb-2 block">Modelo</label>
                     <StyledSelect value={tower.model} onChange={(e) => updateTower(index, { model: e.target.value })} className="!py-2.5 !text-xs">
                       {Object.keys(SPEAKER_MODELS).map(brand => (
