@@ -313,7 +313,7 @@ export const ConfigurationView: React.FC<ConfigurationViewProps> = ({
                  {/* Row 1: Nombre (full width) */}
                  <div>
                    <label className="text-[11px] text-slate-400 uppercase font-bold mb-2 block">Nombre</label>
-                   <StyledInput value={tower.id} onChange={(e) => updateTower(index, { id: e.target.value })} className="!py-3 !text-sm" />
+                   <StyledInput value={tower.id} onChange={(e) => updateTower(index, { id: e.target.value })} className="!py-2 !text-sm" />
                  </div>
 
                  {/* Row 2: Distancia y Altura (2 cols) */}
@@ -342,7 +342,7 @@ export const ConfigurationView: React.FC<ConfigurationViewProps> = ({
                  {/* Row 4: Modelo (full width) */}
                  <div>
                    <label className="text-[11px] text-slate-400 uppercase font-bold mb-2 block">Modelo</label>
-                   <StyledSelect value={tower.model} onChange={(e) => updateTower(index, { model: e.target.value })} className="!py-3 !text-sm">
+                   <StyledSelect value={tower.model} onChange={(e) => updateTower(index, { model: e.target.value })} className="!py-2 !text-sm">
                      {Object.keys(SPEAKER_MODELS).map(brand => (
                        <optgroup label={brand} key={brand} className="bg-slate-900 text-slate-400">
                          {SPEAKER_MODELS[brand].filter(m => m.category === 'top').map(m => (
