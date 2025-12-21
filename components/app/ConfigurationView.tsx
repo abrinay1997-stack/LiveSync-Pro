@@ -1,5 +1,5 @@
 import React from 'react';
-import { Calculator, Waves, AudioWaveform, Mic2, Sliders, Ruler, Zap, ShieldCheck, Box, Settings, Speaker, CheckCircle2, Plus, Trash2, LayoutTemplate, Home, ScanLine, CheckSquare, Network, Activity, Cpu, Cable, ArrowLeft } from 'lucide-react';
+import { Calculator, Waves, AudioWaveform, Mic2, Sliders, Ruler, Zap, ShieldCheck, Box, Settings, Speaker, CheckCircle2, Plus, Trash2, LayoutTemplate, Home, ScanLine, CheckSquare, Network, Activity, Cpu, Cable, ArrowLeft, Info } from 'lucide-react';
 import { AppState, Tab, DelayTower, MonitorConfig } from '../../types';
 import { SPEAKER_MODELS, MONITOR_MODELS } from '../../constants';
 import { EnvironmentalControls } from '../EnvironmentalControls';
@@ -305,17 +305,110 @@ export const ConfigurationView: React.FC<ConfigurationViewProps> = ({
           <div className="flex justify-between items-center mb-6 border-b border-white/5 pb-4"><h4 className="text-xs font-bold uppercase text-slate-500 tracking-widest">Inventario de Torres {state.mainPASetup === 'stereo' ? '(L/R)' : ''}</h4><button onClick={addTower} className="text-[10px] font-bold bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-400 px-4 py-2 rounded-lg border border-cyan-500/20 transition-all flex items-center gap-2 hover:shadow-[0_0_15px_rgba(6,182,212,0.2)]"><Plus size={14} /> AÑADIR FILA</button></div>
           {state.towers.length === 0 && (<div className="p-10 border-2 border-dashed border-white/5 rounded-2xl text-center text-slate-500 text-sm bg-black/20">No hay torres configuradas. Añade una para comenzar el cálculo.</div>)}
           {state.towers.map((tower, index) => (
-             <div key={index} className="bg-black/20 border border-white/5 rounded-2xl p-6 relative group hover:border-white/10 transition-all shadow-inner">
-               <button onClick={(e) => { e.stopPropagation(); removeTower(index); }} className="absolute top-4 right-4 text-slate-600 hover:text-red-400 transition-colors p-2 hover:bg-red-500/10 rounded-lg z-10"><Trash2 size={18} /></button>
-               <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-end">
-                  <div className="md:col-span-2"><label className="text-[10px] text-slate-500 uppercase font-bold mb-2 block">Nombre</label><StyledInput value={tower.id} onChange={(e) => updateTower(index, { id: e.target.value })} className="!py-2.5 !text-xs" /></div>
-                  <div className="grid grid-cols-3 md:contents gap-4">
-                    <div className="md:col-span-1"><label className="text-[10px] text-slate-500 uppercase font-bold mb-2 block">Dist. (m)</label><StyledInput type="number" step="0.5" value={tower.distance} onChange={(e) => updateTower(index, { distance: parseFloat(e.target.value) })} className="!py-2.5 !text-xs font-mono text-cyan-400" /></div>
-                    <div className="md:col-span-1"><label className="text-[10px] text-slate-500 uppercase font-bold mb-2 block" title="Diferencia de Altura (Altura Torre - Altura PA)">Alt. Rel. (m)</label><StyledInput type="number" step="0.1" value={tower.height} onChange={(e) => updateTower(index, { height: parseFloat(e.target.value) })} className="!py-2.5 !text-xs font-mono text-purple-400" placeholder="0" /></div>
-                    <div className="md:col-span-2"><label className="text-[10px] text-yellow-500/70 uppercase font-bold mb-2 block" title="Separación L/R en configuración estéreo">Ancho (m)</label><StyledInput type="number" step="0.5" value={tower.width || 0} onChange={(e) => updateTower(index, { width: parseFloat(e.target.value) })} className="!py-2.5 !text-xs font-mono text-yellow-400" placeholder="16" /></div>
+             <div key={index} className="bg-black/20 border border-white/5 rounded-2xl p-4 md:p-6 relative group hover:border-white/10 transition-all shadow-inner">
+               <button onClick={(e) => { e.stopPropagation(); removeTower(index); }} className="absolute top-3 right-3 md:top-4 md:right-4 text-slate-600 hover:text-red-400 transition-colors p-2 hover:bg-red-500/10 rounded-lg z-10"><Trash2 size={16} className="md:w-[18px] md:h-[18px]" /></button>
+
+               {/* MOBILE LAYOUT - Stack vertically with better spacing */}
+               <div className="md:hidden space-y-4">
+                 {/* Row 1: Nombre (full width) */}
+                 <div>
+                   <label className="text-[11px] text-slate-400 uppercase font-bold mb-2 block">Nombre</label>
+                   <StyledInput value={tower.id} onChange={(e) => updateTower(index, { id: e.target.value })} className="!py-3 !text-sm" />
+                 </div>
+
+                 {/* Row 2: Distancia y Altura (2 cols) */}
+                 <div className="grid grid-cols-2 gap-3">
+                   <div>
+                     <label className="text-[11px] text-cyan-400 uppercase font-bold mb-2 block">Dist. (m)</label>
+                     <StyledInput type="number" step="0.5" value={tower.distance} onChange={(e) => updateTower(index, { distance: parseFloat(e.target.value) })} className="!py-3 !text-sm font-mono text-cyan-400" />
+                   </div>
+                   <div>
+                     <label className="text-[11px] text-purple-400 uppercase font-bold mb-2 block" title="Diferencia de Altura">Alt. Rel. (m)</label>
+                     <StyledInput type="number" step="0.1" value={tower.height} onChange={(e) => updateTower(index, { height: parseFloat(e.target.value) })} className="!py-3 !text-sm font-mono text-purple-400" placeholder="0" />
+                   </div>
+                 </div>
+
+                 {/* Row 3: Ancho (full width destacado) */}
+                 <div>
+                   <label className="text-[11px] text-yellow-400 uppercase font-bold mb-2 block flex items-center gap-1">
+                     <span>Ancho L/R (m)</span>
+                     <Info size={12} className="text-yellow-500/50" title="Separación L/R en estéreo" />
+                   </label>
+                   <StyledInput type="number" step="0.5" value={tower.width || 0} onChange={(e) => updateTower(index, { width: parseFloat(e.target.value) })} className="!py-3 !text-sm font-mono text-yellow-400 !border-yellow-500/20" placeholder="16" />
+                 </div>
+
+                 {/* Row 4: Modelo (full width) */}
+                 <div>
+                   <label className="text-[11px] text-slate-400 uppercase font-bold mb-2 block">Modelo</label>
+                   <StyledSelect value={tower.model} onChange={(e) => updateTower(index, { model: e.target.value })} className="!py-3 !text-sm">
+                     {Object.keys(SPEAKER_MODELS).map(brand => (
+                       <optgroup label={brand} key={brand} className="bg-slate-900 text-slate-400">
+                         {SPEAKER_MODELS[brand].filter(m => m.category === 'top').map(m => (
+                           <option key={m.name} value={`${brand} ${m.name}`} className="bg-slate-900 text-slate-200">{m.name}</option>
+                         ))}
+                       </optgroup>
+                     ))}
+                   </StyledSelect>
+                 </div>
+
+                 {/* Row 5: Cajas y Cantidad (2 cols) */}
+                 <div className="grid grid-cols-2 gap-3">
+                   <div>
+                     <label className="text-[11px] text-slate-400 uppercase font-bold mb-2 block text-center">Cajas</label>
+                     <StyledInput type="number" min="1" step="1" value={tower.boxCount} onChange={(e) => updateTower(index, { boxCount: parseInt(e.target.value) })} className="!py-3 !text-sm text-center" />
+                   </div>
+                   <div>
+                     <label className="text-[11px] text-cyan-400 uppercase font-bold mb-2 block text-center">Cantidad</label>
+                     <StyledInput type="number" min="1" step="1" value={tower.count} onChange={(e) => updateTower(index, { count: parseInt(e.target.value) })} className="!py-3 !text-sm text-center !border-cyan-500/20" />
+                   </div>
+                 </div>
+               </div>
+
+               {/* DESKTOP LAYOUT - Original grid layout */}
+               <div className="hidden md:grid md:grid-cols-12 gap-6 items-end">
+                  <div className="md:col-span-2">
+                    <label className="text-[10px] text-slate-500 uppercase font-bold mb-2 block">Nombre</label>
+                    <StyledInput value={tower.id} onChange={(e) => updateTower(index, { id: e.target.value })} className="!py-2.5 !text-xs" />
                   </div>
-                  <div className="md:col-span-3"><label className="text-[10px] text-slate-500 uppercase font-bold mb-2 block">Modelo</label><StyledSelect value={tower.model} onChange={(e) => updateTower(index, { model: e.target.value })} className="!py-2.5 !text-xs">{Object.keys(SPEAKER_MODELS).map(brand => (<optgroup label={brand} key={brand} className="bg-slate-900 text-slate-400">{SPEAKER_MODELS[brand].filter(m => m.category === 'top').map(m => (<option key={m.name} value={`${brand} ${m.name}`} className="bg-slate-900 text-slate-200">{m.name}</option>))}</optgroup>))}</StyledSelect></div>
-                  <div className="md:col-span-3 flex gap-3"><div className="flex-1"><label className="text-[10px] text-slate-500 uppercase font-bold mb-2 block text-center">Cajas</label><StyledInput type="number" min="1" step="1" value={tower.boxCount} onChange={(e) => updateTower(index, { boxCount: parseInt(e.target.value) })} className="!py-2.5 !text-xs text-center" /></div><div className="flex-1"><label className="text-[10px] text-cyan-500/70 uppercase font-bold mb-2 block text-center">Cant.</label><StyledInput type="number" min="1" step="1" value={tower.count} onChange={(e) => updateTower(index, { count: parseInt(e.target.value) })} className="!py-2.5 !text-xs text-center !border-cyan-500/20" /></div></div>
+
+                  <div className="md:col-span-1">
+                    <label className="text-[10px] text-slate-500 uppercase font-bold mb-2 block">Dist. (m)</label>
+                    <StyledInput type="number" step="0.5" value={tower.distance} onChange={(e) => updateTower(index, { distance: parseFloat(e.target.value) })} className="!py-2.5 !text-xs font-mono text-cyan-400" />
+                  </div>
+
+                  <div className="md:col-span-1">
+                    <label className="text-[10px] text-slate-500 uppercase font-bold mb-2 block" title="Diferencia de Altura (Altura Torre - Altura PA)">Alt. Rel. (m)</label>
+                    <StyledInput type="number" step="0.1" value={tower.height} onChange={(e) => updateTower(index, { height: parseFloat(e.target.value) })} className="!py-2.5 !text-xs font-mono text-purple-400" placeholder="0" />
+                  </div>
+
+                  <div className="md:col-span-2">
+                    <label className="text-[10px] text-yellow-500/70 uppercase font-bold mb-2 block" title="Separación L/R en configuración estéreo">Ancho (m)</label>
+                    <StyledInput type="number" step="0.5" value={tower.width || 0} onChange={(e) => updateTower(index, { width: parseFloat(e.target.value) })} className="!py-2.5 !text-xs font-mono text-yellow-400" placeholder="16" />
+                  </div>
+
+                  <div className="md:col-span-3">
+                    <label className="text-[10px] text-slate-500 uppercase font-bold mb-2 block">Modelo</label>
+                    <StyledSelect value={tower.model} onChange={(e) => updateTower(index, { model: e.target.value })} className="!py-2.5 !text-xs">
+                      {Object.keys(SPEAKER_MODELS).map(brand => (
+                        <optgroup label={brand} key={brand} className="bg-slate-900 text-slate-400">
+                          {SPEAKER_MODELS[brand].filter(m => m.category === 'top').map(m => (
+                            <option key={m.name} value={`${brand} ${m.name}`} className="bg-slate-900 text-slate-200">{m.name}</option>
+                          ))}
+                        </optgroup>
+                      ))}
+                    </StyledSelect>
+                  </div>
+
+                  <div className="md:col-span-3 flex gap-3">
+                    <div className="flex-1">
+                      <label className="text-[10px] text-slate-500 uppercase font-bold mb-2 block text-center">Cajas</label>
+                      <StyledInput type="number" min="1" step="1" value={tower.boxCount} onChange={(e) => updateTower(index, { boxCount: parseInt(e.target.value) })} className="!py-2.5 !text-xs text-center" />
+                    </div>
+                    <div className="flex-1">
+                      <label className="text-[10px] text-cyan-500/70 uppercase font-bold mb-2 block text-center">Cant.</label>
+                      <StyledInput type="number" min="1" step="1" value={tower.count} onChange={(e) => updateTower(index, { count: parseInt(e.target.value) })} className="!py-2.5 !text-xs text-center !border-cyan-500/20" />
+                    </div>
+                  </div>
                </div>
             </div>
           ))}
