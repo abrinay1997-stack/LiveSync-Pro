@@ -332,7 +332,9 @@ export const ConfigurationView: React.FC<ConfigurationViewProps> = ({
                  <div>
                    <label className="text-[11px] text-yellow-400 uppercase font-bold mb-2 block flex items-center gap-1">
                      <span>Ancho L/R (m)</span>
-                     <Info size={12} className="text-yellow-500/50" title="Separación L/R en estéreo" />
+                     <span title="Separación L/R en configuración estéreo">
+                       <Info size={12} className="text-yellow-500/50" />
+                     </span>
                    </label>
                    <StyledInput type="number" step="0.5" value={tower.width || 0} onChange={(e) => updateTower(index, { width: parseFloat(e.target.value) })} className="!py-3 !text-sm font-mono text-yellow-400 !border-yellow-500/20" placeholder="16" />
                  </div>
