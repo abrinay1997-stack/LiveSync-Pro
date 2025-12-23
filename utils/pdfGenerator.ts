@@ -292,75 +292,171 @@ export const generateSystemReportPDF = async (state: AppState, activeProject: Pr
             elecY = 20;
         }
 
-        doc.setFontSize(12);
+        doc.setFontSize(14);
+        doc.setTextColor(245, 158, 11); // Orange/Yellow for electrical
+        doc.text("⚡ PLAN DE DISTRIBUCIÓN ELÉCTRICA", 14, elecY);
+        elecY += 8;
+
+        // === PHASE BALANCE SECTION ===
+        doc.setFontSize(11);
         doc.setTextColor(0, 0, 0);
-        doc.text("DISTRIBUCION ELECTRICA PROFESIONAL", 14, elecY);
+        doc.text("BALANCE DE FASES", 14, elecY);
         elecY += 5;
 
-        // Main Breaker & Inrush
+        const phaseData = [
+            ['L1 (Rojo)', `${logistics.powerAnalysis.phaseLoad.l1.toFixed(1)} A`, `${((logistics.powerAnalysis.phaseLoad.l1 / logistics.powerAnalysis.totalAmps) * 100).toFixed(0)}%`],
+            ['L2 (Negro)', `${logistics.powerAnalysis.phaseLoad.l2.toFixed(1)} A`, `${((logistics.powerAnalysis.phaseLoad.l2 / logistics.powerAnalysis.totalAmps) * 100).toFixed(0)}%`],
+            ['L3 (Azul)', `${logistics.powerAnalysis.phaseLoad.l3.toFixed(1)} A`, `${((logistics.powerAnalysis.phaseLoad.l3 / logistics.powerAnalysis.totalAmps) * 100).toFixed(0)}%`],
+            ['Neutro', `${logistics.powerAnalysis.phaseLoad.neutral.toFixed(1)} A`, logistics.powerAnalysis.phaseBalanced ? '✓ Balanceado' : '⚠ Desbalance']
+        ];
+
         autoTable(doc, {
             startY: elecY,
-            head: [['PARAMETRO', 'VALOR', 'DETALLES']],
+            head: [['FASE', 'CORRIENTE', 'CARGA (%)']],
+            body: phaseData,
+            theme: 'grid',
+            headStyles: { fillColor: [245, 158, 11], fontSize: 9, halign: 'center' },
+            bodyStyles: { fontSize: 8 },
+            columnStyles: {
+                0: { fontStyle: 'bold', cellWidth: 40 },
+                1: { halign: 'center', cellWidth: 35 },
+                2: { halign: 'center', cellWidth: 35 }
+            }
+        });
+        elecY = (doc as any).lastAutoTable.finalY + 3;
+
+        // Balance Status Badge
+        doc.setFontSize(8);
+        if (logistics.powerAnalysis.phaseBalanced) {
+            doc.setFillColor(34, 197, 94); // Green
+            doc.setTextColor(255, 255, 255);
+            doc.rect(115, elecY, 80, 6, 'F');
+            doc.text('✓ Balance Óptimo (<5% Desviación)', 120, elecY + 4);
+        } else {
+            doc.setFillColor(239, 68, 68); // Red
+            doc.setTextColor(255, 255, 255);
+            doc.rect(115, elecY, 80, 6, 'F');
+            doc.text('⚠ DESBALANCE DETECTADO - Revisar Distribución', 120, elecY + 4);
+        }
+        elecY += 10;
+
+        // === MAIN ELECTRICAL PARAMETERS ===
+        doc.setFontSize(11);
+        doc.setTextColor(0, 0, 0);
+        doc.text("PARÁMETROS PRINCIPALES", 14, elecY);
+        elecY += 5;
+
+        autoTable(doc, {
+            startY: elecY,
+            head: [['PARÁMETRO', 'VALOR', 'DETALLES']],
             body: [
                 ['Breaker Principal', `${elec.mainBreaker.rating}A ${elec.mainBreaker.type}`, `Busbar: ${elec.mainBreaker.busbarRating}A`],
-                ['Inrush Current', `${elec.inrushCurrent.peak}A pico`, `Duracion: ${elec.inrushCurrent.duration}ms (${elec.inrushCurrent.generatorCanHandle ? 'OK' : 'CRITICO'})`],
+                ['Voltaje Sistema', `${state.powerVoltage}V ${state.powerPhase === 'three' ? 'Trifásico' : 'Monofásico'}`, `PF: ${logistics.powerAnalysis.powerFactorUsed.toFixed(2)} (${state.ampTopology === 'modern_pfc' ? 'PFC Moderno' : 'Legacy AB'})`],
+                ['Corriente Total', `${logistics.powerAnalysis.totalAmps.toFixed(1)} A`, `Potencia: ${(logistics.powerAnalysis.totalWatts / 1000).toFixed(1)} kW`],
+                ['Inrush Current', `${elec.inrushCurrent.peak.toFixed(0)} A pico`, `Duración: ${elec.inrushCurrent.duration}ms ${elec.inrushCurrent.generatorCanHandle ? '(✓ OK Generador)' : '(⚠ CRÍTICO)'}`],
                 ['Cable Principal', elec.cableSpecs.mainFeeder.size, `${elec.cableSpecs.mainFeeder.length}m - ${elec.cableSpecs.mainFeeder.type}`],
                 ['Sistema Tierra', elec.earthing.system, `${elec.earthing.earthStakeRequired ? 'Requiere estaca' : 'Tierra existente'} - Cable: ${elec.earthing.earthCableSize}`]
             ],
             theme: 'grid',
-            headStyles: { fillColor: [245, 158, 11], fontSize: 9 },
+            headStyles: { fillColor: [107, 33, 168], fontSize: 9 },
             bodyStyles: { fontSize: 8 },
             columnStyles: {
                 0: { fontStyle: 'bold', cellWidth: 45 },
-                1: { cellWidth: 40, halign: 'center' },
+                1: { cellWidth: 45, halign: 'center' },
                 2: { cellWidth: 100 }
             }
         });
         elecY = (doc as any).lastAutoTable.finalY + 8;
 
-        // Breakers by Zone
-        doc.setFontSize(10);
-        doc.setTextColor(245, 158, 11);
-        doc.text("BREAKERS POR ZONA", 14, elecY);
-        elecY += 3;
+        // === CIRCUIT BREAKERS TABLE ===
+        doc.setFontSize(11);
+        doc.setTextColor(0, 0, 0);
+        doc.text("TABLA DE CIRCUITOS Y PROTECCIONES", 14, elecY);
+        elecY += 5;
 
         autoTable(doc, {
             startY: elecY,
-            head: [['ZONA', 'BREAKER', 'CORRIENTE', 'CABLE', 'FASE', 'PROTECCION']],
+            head: [['ZONA / CIRCUITO', 'FASE', 'CORRIENTE', 'BREAKER', 'CABLE', 'PROTECCIÓN']],
             body: elec.breakers.map((b: any) => [
                 b.zone,
-                `${b.rating}A ${b.type} (${b.curve})`,
-                `${b.estimatedCurrent.toFixed(1)}A (${b.utilization.toFixed(0)}%)`,
-                b.cableSize,
                 b.phase,
+                `${b.estimatedCurrent.toFixed(1)}A\n(${b.utilization.toFixed(0)}% uso)`,
+                `${b.rating}A\n${b.type} ${b.curve}`,
+                b.cableSize,
                 b.protectionType
             ]),
             theme: 'striped',
-            headStyles: { fillColor: [107, 33, 168], fontSize: 8 },
-            bodyStyles: { fontSize: 7 },
+            headStyles: { fillColor: [59, 130, 246], fontSize: 8, halign: 'center' },
+            bodyStyles: { fontSize: 7, valign: 'middle' },
             columnStyles: {
-                0: { cellWidth: 50, fontStyle: 'bold' },
-                1: { cellWidth: 30, halign: 'center' },
+                0: { cellWidth: 55, fontStyle: 'bold' },
+                1: { cellWidth: 18, halign: 'center' },
                 2: { cellWidth: 28, halign: 'center' },
-                3: { cellWidth: 32, fontSize: 6.5 },
-                4: { cellWidth: 18, halign: 'center' },
-                5: { cellWidth: 24, fontSize: 7 }
+                3: { cellWidth: 25, halign: 'center' },
+                4: { cellWidth: 28, halign: 'center' },
+                5: { cellWidth: 28, halign: 'center', fontSize: 6.5 }
             }
         });
-        elecY = (doc as any).lastAutoTable.finalY + 6;
+        elecY = (doc as any).lastAutoTable.finalY + 8;
 
-        // Protection Notes
+        // === ELECTRICAL WARNINGS ===
+        const electricalWarnings: string[] = [];
+
+        if (!logistics.powerAnalysis.phaseBalanced) {
+            electricalWarnings.push(`⚠ DESBALANCE DE FASE: Neutro con ${logistics.powerAnalysis.phaseLoad.neutral.toFixed(1)}A. Redistribuir cargas.`);
+        }
+        if (logistics.powerAnalysis.groundWarning) {
+            electricalWarnings.push(`🔴 PELIGRO ELÉCTRICO: Sistema sin tierra física verificada. OBLIGATORIO antes de energizar.`);
+        }
+        if (logistics.electricalAnalysis.status === 'critical') {
+            electricalWarnings.push(`🔴 CRÍTICO: ${logistics.electricalAnalysis.advice}`);
+        }
+        if (logistics.electricalAnalysis.status === 'poor') {
+            electricalWarnings.push(`⚠ ADVERTENCIA: ${logistics.electricalAnalysis.advice}`);
+        }
+        if (!elec.inrushCurrent.generatorCanHandle) {
+            electricalWarnings.push(`⚠ INRUSH CRÍTICO: Pico de ${elec.inrushCurrent.peak.toFixed(0)}A puede disparar breakers o sobrecargar generador.`);
+        }
+
+        if (electricalWarnings.length > 0) {
+            doc.setFontSize(10);
+            doc.setTextColor(220, 38, 38); // Red
+            doc.text("⚠ ADVERTENCIAS ELÉCTRICAS CRÍTICAS", 14, elecY);
+            elecY += 5;
+
+            autoTable(doc, {
+                startY: elecY,
+                body: electricalWarnings.map(w => [w]),
+                theme: 'plain',
+                bodyStyles: {
+                    fontSize: 8,
+                    textColor: [220, 38, 38],
+                    cellPadding: 2
+                },
+                columnStyles: {
+                    0: { cellWidth: 180 }
+                }
+            });
+            elecY = (doc as any).lastAutoTable.finalY + 6;
+        }
+
+        // === PROTECTION NOTES ===
         doc.setFontSize(8);
         doc.setTextColor(100, 100, 100);
+        doc.text("GLOSARIO DE PROTECCIONES:", 14, elecY);
+        elecY += 4;
+
         const notes = [
-            `* MCB = Miniature Circuit Breaker (proteccion termica/magnetica)`,
-            `* RCD = Residual Current Device (proteccion diferencial 30mA)`,
-            `* RCBO = RCD + MCB combinado (proteccion personal + sobrecarga)`,
-            `* Curva B: Electronica (3-5x In) | Curva C: Motores/Amps (5-10x In)`
+            `• MCB (Miniature Circuit Breaker): Protección térmica/magnética estándar`,
+            `• RCD (Residual Current Device): Diferencial 30mA para protección personal`,
+            `• RCBO: Combinación RCD + MCB en un solo dispositivo`,
+            `• Curva B: Electrónica sensible (disparo 3-5x In) | Curva C: Motores/Amplificadores (5-10x In)`,
+            `• ${elec.earthing.system}: ${elec.earthing.system === 'TN-S' ? 'Neutro y Tierra separados (más seguro)' : elec.earthing.system === 'TT' ? 'Requiere estaca de tierra independiente' : 'Sistema estándar'}`
         ];
+
         notes.forEach(note => {
             doc.text(note, 16, elecY);
-            elecY += 4;
+            elecY += 3.5;
         });
     }
 
