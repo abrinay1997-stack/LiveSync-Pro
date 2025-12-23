@@ -4,7 +4,7 @@ import { SpeakerBrand, Provider } from './types';
 
 export const SPEAKER_MODELS: SpeakerBrand = {
   "L-Acoustics": [
-    { name: "K1 (SPL 149)", category: "top", type: "line_array_large", spl: 149, weight: 106, verticalDispersion: 5, impedance: 8 }, 
+    { name: "K1 (SPL 149)", category: "top", type: "line_array_large", spl: 149, weight: 106, verticalDispersion: 5, impedance: 8 },
     { name: "K2 (SPL 147)", category: "top", type: "line_array_large", spl: 147, weight: 56, verticalDispersion: 10, impedance: 8 },
     { name: "K3 (SPL 143)", category: "top", type: "line_array_medium", spl: 143, weight: 43, verticalDispersion: 10, impedance: 8 },
     { name: "Kara II (SPL 142)", category: "top", type: "line_array_medium", spl: 142, weight: 26, verticalDispersion: 10, impedance: 8 },
@@ -42,11 +42,11 @@ export const SPEAKER_MODELS: SpeakerBrand = {
     { name: "SRX928S (SPL 140)", category: "sub", type: "subwoofer", spl: 140, weight: 70, verticalDispersion: 0, impedance: 4 }
   ],
   "Adamson": [
-     { name: "E15 (SPL 147)", category: "top", type: "line_array_large", spl: 147, weight: 80, verticalDispersion: 6, impedance: 8 },
-     { name: "E12 (SPL 145)", category: "top", type: "line_array_large", spl: 145, weight: 60, verticalDispersion: 8, impedance: 8 },
-     { name: "S10 (SPL 141)", category: "top", type: "line_array_medium", spl: 141, weight: 27, verticalDispersion: 10, impedance: 8 },
-     { name: "CS10 (SPL 141)", category: "top", type: "line_array_medium", spl: 141, weight: 31, verticalDispersion: 10, impedance: 8 },
-     { name: "E219 (SPL 144)", category: "sub", type: "subwoofer", spl: 144, weight: 106, verticalDispersion: 0, impedance: 4 }
+    { name: "E15 (SPL 147)", category: "top", type: "line_array_large", spl: 147, weight: 80, verticalDispersion: 6, impedance: 8 },
+    { name: "E12 (SPL 145)", category: "top", type: "line_array_large", spl: 145, weight: 60, verticalDispersion: 8, impedance: 8 },
+    { name: "S10 (SPL 141)", category: "top", type: "line_array_medium", spl: 141, weight: 27, verticalDispersion: 10, impedance: 8 },
+    { name: "CS10 (SPL 141)", category: "top", type: "line_array_medium", spl: 141, weight: 31, verticalDispersion: 10, impedance: 8 },
+    { name: "E219 (SPL 144)", category: "sub", type: "subwoofer", spl: 144, weight: 106, verticalDispersion: 0, impedance: 4 }
   ],
   "RCF": [
     { name: "HDL 50-A 4K (SPL 143)", category: "top", type: "line_array_large", spl: 143, weight: 58, verticalDispersion: 10, impedance: 8 },
@@ -154,123 +154,162 @@ export const SPEAKER_MODELS: SpeakerBrand = {
   ]
 };
 
-// =================================================================================================
+export const AMPLIFIER_MODELS: Record<string, { name: string; maxPower: number; powerFactor: number; ampTopology: 'modern_pfc' | 'legacy_ab' | 'modern_d' }[]> = {
+  "Lab.gruppen": [
+    { name: "PLM 20000Q", maxPower: 20000, powerFactor: 0.98, ampTopology: 'modern_pfc' },
+    { name: "PLM 12k44", maxPower: 12000, powerFactor: 0.98, ampTopology: 'modern_pfc' },
+    { name: "FP 10000Q", maxPower: 10000, powerFactor: 0.85, ampTopology: 'legacy_ab' } // Actually Class TD but acts like AB for heavy loads
+  ],
+  "Powersoft": [
+    { name: "X8", maxPower: 24000, powerFactor: 0.99, ampTopology: 'modern_pfc' },
+    { name: "X4", maxPower: 20000, powerFactor: 0.99, ampTopology: 'modern_pfc' },
+    { name: "K10", maxPower: 12000, powerFactor: 0.95, ampTopology: 'modern_d' },
+    { name: "T604", maxPower: 6000, powerFactor: 0.95, ampTopology: 'modern_d' }
+  ],
+  "d&b audiotechnik": [
+    { name: "D80", maxPower: 16000, powerFactor: 0.98, ampTopology: 'modern_pfc' },
+    { name: "D40", maxPower: 8000, powerFactor: 0.98, ampTopology: 'modern_pfc' },
+    { name: "D20", maxPower: 6400, powerFactor: 0.95, ampTopology: 'modern_d' },
+    { name: "D12", maxPower: 2400, powerFactor: 0.70, ampTopology: 'legacy_ab' }
+  ],
+  "L-Acoustics": [
+    { name: "LA12X", maxPower: 12000, powerFactor: 0.99, ampTopology: 'modern_pfc' },
+    { name: "LA4X", maxPower: 4000, powerFactor: 0.95, ampTopology: 'modern_pfc' },
+    { name: "LA8", maxPower: 7200, powerFactor: 0.85, ampTopology: 'modern_d' }
+  ],
+  "Meyer Sound": [
+    { name: "Internal (Self-Powered)", maxPower: 4000, powerFactor: 0.95, ampTopology: 'modern_d' } // Generic representation
+  ],
+  "Crown": [
+    { name: "I-Tech 12000HD", maxPower: 9000, powerFactor: 0.95, ampTopology: 'modern_d' },
+    { name: "I-Tech 4x3500HD", maxPower: 14000, powerFactor: 0.98, ampTopology: 'modern_pfc' },
+    { name: "MA-5000i", maxPower: 5000, powerFactor: 0.80, ampTopology: 'modern_d' }
+  ],
+  "QSC": [
+    { name: "PL380", maxPower: 8000, powerFactor: 0.85, ampTopology: 'modern_d' },
+    { name: "PLD4.5", maxPower: 5000, powerFactor: 0.95, ampTopology: 'modern_pfc' }
+  ],
+  "Genérico/Otro": [
+    { name: "Modern Touring Class D", maxPower: 10000, powerFactor: 0.90, ampTopology: 'modern_d' },
+    { name: "Legacy Class AB/H", maxPower: 4000, powerFactor: 0.70, ampTopology: 'legacy_ab' }
+  ]
+};
 
 export const MONITOR_MODELS: SpeakerBrand = {
-    "L-Acoustics": [
-        { name: "X15 HiQ (SPL 138)", category: "top", type: "point_source_single", spl: 138, weight: 21, verticalDispersion: 40, impedance: 8 },
-        { name: "X12 (SPL 136)", category: "top", type: "point_source_single", spl: 136, weight: 20, verticalDispersion: 60, impedance: 8 },
-        { name: "Kara II (Side) (SPL 142)", category: "top", type: "line_array_medium", spl: 142, weight: 26, verticalDispersion: 10, impedance: 8 }
-    ],
-    "d&b audiotechnik": [
-        { name: "M2 (SPL 143)", category: "top", type: "point_source_single", spl: 143, weight: 38, verticalDispersion: 45, impedance: 8 },
-        { name: "M4 (SPL 138)", category: "top", type: "point_source_single", spl: 138, weight: 20, verticalDispersion: 50, impedance: 8 },
-        { name: "MAX2 (SPL 135)", category: "top", type: "point_source_single", spl: 135, weight: 23, verticalDispersion: 75, impedance: 8 }
-    ],
-    "Meyer Sound": [
-        { name: "MJF-212A (SPL 139)", category: "top", type: "point_source_single", spl: 139, weight: 48, verticalDispersion: 50, impedance: 8 },
-        { name: "MJF-210 (SPL 136)", category: "top", type: "point_source_single", spl: 136, weight: 30, verticalDispersion: 50, impedance: 8 },
-        { name: "UM-1P (SPL 133)", category: "top", type: "point_source_single", spl: 133, weight: 21, verticalDispersion: 45, impedance: 8 }
-    ],
-    "JBL Professional": [
-        { name: "VTX M22 (SPL 138)", category: "top", type: "point_source_single", spl: 138, weight: 27, verticalDispersion: 60, impedance: 8 },
-        { name: "VTX M20 (SPL 136)", category: "top", type: "point_source_single", spl: 136, weight: 23, verticalDispersion: 60, impedance: 8 },
-        { name: "SRX812P (SPL 136)", category: "top", type: "point_source_single", spl: 136, weight: 26, verticalDispersion: 60, impedance: 8 }
-    ],
-    "RCF": [
-        { name: "TT 25-CXA (SPL 133)", category: "top", type: "point_source_single", spl: 133, weight: 18, verticalDispersion: 60, impedance: 8 },
-        { name: "NX 12-SMA (SPL 129)", category: "top", type: "point_source_single", spl: 129, weight: 16, verticalDispersion: 60, impedance: 8 }
-    ],
-    "Yamaha": [
-        { name: "CHR12M (SPL 123)", category: "top", type: "point_source_single", spl: 123, weight: 16, verticalDispersion: 90, impedance: 8 },
-        { name: "DHR12M (SPL 129)", category: "top", type: "point_source_single", spl: 129, weight: 18, verticalDispersion: 90, impedance: 8 }
-    ],
-    "Electro-Voice (EV)": [
-        { name: "PXM-12MP (SPL 129)", category: "top", type: "point_source_single", spl: 129, weight: 13, verticalDispersion: 90, impedance: 8 }
-    ],
-    "Clair Brothers": [
-        { name: "12AM (SPL 138)", category: "top", type: "point_source_single", spl: 138, weight: 32, verticalDispersion: 40, impedance: 8 }
-    ]
+  "L-Acoustics": [
+    { name: "X15 HiQ (SPL 138)", category: "top", type: "point_source_single", spl: 138, weight: 21, verticalDispersion: 40, impedance: 8 },
+    { name: "X12 (SPL 136)", category: "top", type: "point_source_single", spl: 136, weight: 20, verticalDispersion: 60, impedance: 8 },
+    { name: "Kara II (Side) (SPL 142)", category: "top", type: "line_array_medium", spl: 142, weight: 26, verticalDispersion: 10, impedance: 8 }
+  ],
+  "d&b audiotechnik": [
+    { name: "M2 (SPL 143)", category: "top", type: "point_source_single", spl: 143, weight: 38, verticalDispersion: 45, impedance: 8 },
+    { name: "M4 (SPL 138)", category: "top", type: "point_source_single", spl: 138, weight: 20, verticalDispersion: 50, impedance: 8 },
+    { name: "MAX2 (SPL 135)", category: "top", type: "point_source_single", spl: 135, weight: 23, verticalDispersion: 75, impedance: 8 }
+  ],
+  "Meyer Sound": [
+    { name: "MJF-212A (SPL 139)", category: "top", type: "point_source_single", spl: 139, weight: 48, verticalDispersion: 50, impedance: 8 },
+    { name: "MJF-210 (SPL 136)", category: "top", type: "point_source_single", spl: 136, weight: 30, verticalDispersion: 50, impedance: 8 },
+    { name: "UM-1P (SPL 133)", category: "top", type: "point_source_single", spl: 133, weight: 21, verticalDispersion: 45, impedance: 8 }
+  ],
+  "JBL Professional": [
+    { name: "VTX M22 (SPL 138)", category: "top", type: "point_source_single", spl: 138, weight: 27, verticalDispersion: 60, impedance: 8 },
+    { name: "VTX M20 (SPL 136)", category: "top", type: "point_source_single", spl: 136, weight: 23, verticalDispersion: 60, impedance: 8 },
+    { name: "SRX812P (SPL 136)", category: "top", type: "point_source_single", spl: 136, weight: 26, verticalDispersion: 60, impedance: 8 }
+  ],
+  "RCF": [
+    { name: "TT 25-CXA (SPL 133)", category: "top", type: "point_source_single", spl: 133, weight: 18, verticalDispersion: 60, impedance: 8 },
+    { name: "NX 12-SMA (SPL 129)", category: "top", type: "point_source_single", spl: 129, weight: 16, verticalDispersion: 60, impedance: 8 }
+  ],
+  "Yamaha": [
+    { name: "CHR12M (SPL 123)", category: "top", type: "point_source_single", spl: 123, weight: 16, verticalDispersion: 90, impedance: 8 },
+    { name: "DHR12M (SPL 129)", category: "top", type: "point_source_single", spl: 129, weight: 18, verticalDispersion: 90, impedance: 8 }
+  ],
+  "Electro-Voice (EV)": [
+    { name: "PXM-12MP (SPL 129)", category: "top", type: "point_source_single", spl: 129, weight: 13, verticalDispersion: 90, impedance: 8 }
+  ],
+  "Clair Brothers": [
+    { name: "12AM (SPL 138)", category: "top", type: "point_source_single", spl: 138, weight: 32, verticalDispersion: 40, impedance: 8 }
+  ]
 };
 
 // HARDWARE CAPABILITIES
 // Expanded with industry standard processors
 export const DRIVE_PROCESSOR_CAPS: Record<string, { inputs: number, outputs: number }> = {
-    // --- EXISTING / USER DEFINED ---
-    'Lake LM44': { inputs: 4, outputs: 4 },
-    'Lake LM26': { inputs: 2, outputs: 6 },
-    'Meyer Galaxy 816': { inputs: 8, outputs: 16 },
-    'Outline Newton': { inputs: 16, outputs: 16 }, // WFIR filters, multi-format
-    'DirectAudio.MP': { inputs: 32, outputs: 32 },
-    'Internal Console Matrix': { inputs: 64, outputs: 64 },
+  // --- EXISTING / USER DEFINED ---
+  'Lake LM44': { inputs: 4, outputs: 4 },
+  'Lake LM26': { inputs: 2, outputs: 6 },
+  'Meyer Galaxy 816': { inputs: 8, outputs: 16 },
+  'Outline Newton': { inputs: 16, outputs: 16 }, // WFIR filters, multi-format
+  'DirectAudio.MP': { inputs: 32, outputs: 32 },
+  'Internal Console Matrix': { inputs: 64, outputs: 64 },
 
-    // --- MEYER SOUND (Galileo / GALAXY Family) ---
-    'Meyer Galaxy 408': { inputs: 4, outputs: 8 },
-    'Meyer Galileo 616': { inputs: 6, outputs: 16 },
-    'Meyer Galileo Callisto 616': { inputs: 6, outputs: 16 },
+  // --- MEYER SOUND (Galileo / GALAXY Family) ---
+  'Meyer Galaxy 408': { inputs: 4, outputs: 8 },
+  'Meyer Galileo 616': { inputs: 6, outputs: 16 },
+  'Meyer Galileo Callisto 616': { inputs: 6, outputs: 16 },
 
-    // --- L-ACOUSTICS ---
-    'L-Acoustics P1': { inputs: 4, outputs: 8 }, // 4 Analog/AES inputs, 8 outputs (AVB Bridge)
+  // --- L-ACOUSTICS ---
+  'L-Acoustics P1': { inputs: 4, outputs: 8 }, // 4 Analog/AES inputs, 8 outputs (AVB Bridge)
 
-    // --- d&b audiotechnik ---
-    'd&b DS100 Signal Engine': { inputs: 64, outputs: 64 }, // Soundscape Matrix
-    'd&b DS10 Audio Network Bridge': { inputs: 16, outputs: 16 }, // Dante to AES3
+  // --- d&b audiotechnik ---
+  'd&b DS100 Signal Engine': { inputs: 64, outputs: 64 }, // Soundscape Matrix
+  'd&b DS10 Audio Network Bridge': { inputs: 16, outputs: 16 }, // Dante to AES3
 
-    // --- XTA ELECTRONICS (Industry Standard for Touring) ---
-    'XTA DP448': { inputs: 4, outputs: 8 },
-    'XTA DP446': { inputs: 4, outputs: 6 },
-    'XTA DP444': { inputs: 4, outputs: 4 },
-    'XTA DP548': { inputs: 4, outputs: 8 }, // Dynamic Audio Management
-    'XTA MX36': { inputs: 4, outputs: 36 }, // Console Switcher (4 sets of inputs)
+  // --- XTA ELECTRONICS (Industry Standard for Touring) ---
+  'XTA DP448': { inputs: 4, outputs: 8 },
+  'XTA DP446': { inputs: 4, outputs: 6 },
+  'XTA DP444': { inputs: 4, outputs: 4 },
+  'XTA DP548': { inputs: 4, outputs: 8 }, // Dynamic Audio Management
+  'XTA MX36': { inputs: 4, outputs: 36 }, // Console Switcher (4 sets of inputs)
 
-    // --- dbx PROFESSIONAL ---
-    'dbx DriveRack 4800': { inputs: 4, outputs: 8 },
-    'dbx DriveRack VENU360': { inputs: 3, outputs: 6 },
-    'dbx DriveRack 260': { inputs: 2, outputs: 6 },
-    'dbx DriveRack PA2': { inputs: 2, outputs: 6 },
+  // --- dbx PROFESSIONAL ---
+  'dbx DriveRack 4800': { inputs: 4, outputs: 8 },
+  'dbx DriveRack VENU360': { inputs: 3, outputs: 6 },
+  'dbx DriveRack 260': { inputs: 2, outputs: 6 },
+  'dbx DriveRack PA2': { inputs: 2, outputs: 6 },
 
-    // --- BSS AUDIO (Soundweb) ---
-    'BSS BLU-160': { inputs: 16, outputs: 16 }, // Configurable, max I/O listed
-    'BSS BLU-100': { inputs: 12, outputs: 8 },  // Fixed format
-    'BSS BLU-50': { inputs: 4, outputs: 4 },
+  // --- BSS AUDIO (Soundweb) ---
+  'BSS BLU-160': { inputs: 16, outputs: 16 }, // Configurable, max I/O listed
+  'BSS BLU-100': { inputs: 12, outputs: 8 },  // Fixed format
+  'BSS BLU-50': { inputs: 4, outputs: 4 },
 
-    // --- Q-SYS (QSC) ---
-    'Q-SYS Core 110f': { inputs: 24, outputs: 16 }, // 8 In, 8 Out, 8 Flex (treated as max mix)
-    'Q-SYS Core 8 Flex': { inputs: 8, outputs: 8 },
-    'Q-SYS Core Nano': { inputs: 64, outputs: 64 }, // Purely Networked I/O
+  // --- Q-SYS (QSC) ---
+  'Q-SYS Core 110f': { inputs: 24, outputs: 16 }, // 8 In, 8 Out, 8 Flex (treated as max mix)
+  'Q-SYS Core 8 Flex': { inputs: 8, outputs: 8 },
+  'Q-SYS Core Nano': { inputs: 64, outputs: 64 }, // Purely Networked I/O
 
-    // --- LINEA RESEARCH ---
-    'Linea Research ASC48': { inputs: 4, outputs: 8 },
+  // --- LINEA RESEARCH ---
+  'Linea Research ASC48': { inputs: 4, outputs: 8 },
 
-    // --- ASHLY AUDIO ---
-    'Ashly Protea 4.8SP': { inputs: 4, outputs: 8 },
-    'Ashly Protea 3.6SP': { inputs: 3, outputs: 6 },
-    'Ashly ne8800': { inputs: 8, outputs: 8 },
+  // --- ASHLY AUDIO ---
+  'Ashly Protea 4.8SP': { inputs: 4, outputs: 8 },
+  'Ashly Protea 3.6SP': { inputs: 3, outputs: 6 },
+  'Ashly ne8800': { inputs: 8, outputs: 8 },
 
-    // --- SYMETRIX ---
-    'Symetrix Prism 4x4': { inputs: 4, outputs: 4 },
-    'Symetrix Prism 8x8': { inputs: 8, outputs: 8 },
-    'Symetrix Jupiter 8': { inputs: 8, outputs: 8 },
+  // --- SYMETRIX ---
+  'Symetrix Prism 4x4': { inputs: 4, outputs: 4 },
+  'Symetrix Prism 8x8': { inputs: 8, outputs: 8 },
+  'Symetrix Jupiter 8': { inputs: 8, outputs: 8 },
 
-    // --- YAMAHA ---
-    'Yamaha DME7': { inputs: 64, outputs: 64 },
-    'Yamaha MRX7-D': { inputs: 8, outputs: 8 },
-    'Yamaha MTX5-D': { inputs: 8, outputs: 8 },
+  // --- YAMAHA ---
+  'Yamaha DME7': { inputs: 64, outputs: 64 },
+  'Yamaha MRX7-D': { inputs: 8, outputs: 8 },
+  'Yamaha MTX5-D': { inputs: 8, outputs: 8 },
 
-    // --- MARANI (Cost Effective / Common in Rental) ---
-    'Marani LPP-480A': { inputs: 4, outputs: 8 },
-    'Marani DPA260A': { inputs: 2, outputs: 6 },
+  // --- MARANI (Cost Effective / Common in Rental) ---
+  'Marani LPP-480A': { inputs: 4, outputs: 8 },
+  'Marani DPA260A': { inputs: 2, outputs: 6 },
 
-    // --- POWERSOFT (Armonía) ---
-    // Powersoft processors are usually inside the amps, but valid for signal flow logic
-    'Powersoft X4 DSP': { inputs: 4, outputs: 4 },
-    'Powersoft X8 DSP': { inputs: 8, outputs: 8 }
+  // --- POWERSOFT (Armonía) ---
+  // Powersoft processors are usually inside the amps, but valid for signal flow logic
+  'Powersoft X4 DSP': { inputs: 4, outputs: 4 },
+  'Powersoft X8 DSP': { inputs: 8, outputs: 8 }
 };
 
 export const SNAKE_LIMITS = {
-    ANALOG_COPPER_MAX_M: 100, // HF Loss threshold
-    DIGITAL_CAT6_MAX_M: 90,   // Ethernet standard safety margin
-    DIGITAL_FIBER_MAX_M: 2000 // Multi-mode / Single-mode typical
+  ANALOG_COPPER_MAX_M: 100, // HF Loss threshold
+  DIGITAL_CAT6_MAX_M: 90,   // Ethernet standard safety margin
+  DIGITAL_FIBER_MAX_M: 2000 // Multi-mode / Single-mode typical
 };
 
 export const GROUND_ABSORPTION: Record<string, number> = {
@@ -284,30 +323,30 @@ export const GROUND_ABSORPTION: Record<string, number> = {
 
 // Sabine Absorption Coefficients (Average at 1kHz)
 export const MATERIAL_ABSORPTION: Record<string, number> = {
-    concrete: 0.03,
-    brick: 0.04,
-    drywall: 0.05,
-    wood: 0.10,
-    carpet: 0.35,
-    curtain: 0.60,
-    acoustic_tile: 0.70,
-    metal: 0.05,
-    glass: 0.03
+  concrete: 0.03,
+  brick: 0.04,
+  drywall: 0.05,
+  wood: 0.10,
+  carpet: 0.35,
+  curtain: 0.60,
+  acoustic_tile: 0.70,
+  metal: 0.05,
+  glass: 0.03
 };
 
 // Absorption Coefficients by Frequency Band (ISO 354 / ASTM C423)
 // Used for frequency-dependent RT60 calculation and Room EQ correction
 export const MATERIAL_ABSORPTION_BY_FREQ: Record<string, Record<number, number>> = {
-    concrete: { 63: 0.01, 125: 0.01, 250: 0.02, 500: 0.02, 1000: 0.03, 2000: 0.04, 4000: 0.05, 8000: 0.06 },
-    brick: { 63: 0.02, 125: 0.02, 250: 0.03, 500: 0.04, 1000: 0.04, 2000: 0.05, 4000: 0.05, 8000: 0.05 },
-    drywall: { 63: 0.29, 125: 0.10, 250: 0.05, 500: 0.04, 1000: 0.05, 2000: 0.07, 4000: 0.09, 8000: 0.09 },
-    wood: { 63: 0.15, 125: 0.11, 250: 0.10, 500: 0.08, 1000: 0.10, 2000: 0.11, 4000: 0.11, 8000: 0.11 },
-    carpet: { 63: 0.02, 125: 0.05, 250: 0.10, 500: 0.20, 1000: 0.35, 2000: 0.50, 4000: 0.60, 8000: 0.65 },
-    curtain: { 63: 0.03, 125: 0.10, 250: 0.25, 500: 0.45, 1000: 0.60, 2000: 0.70, 4000: 0.75, 8000: 0.75 },
-    acoustic_tile: { 63: 0.08, 125: 0.25, 250: 0.55, 500: 0.70, 1000: 0.70, 2000: 0.75, 4000: 0.80, 8000: 0.85 },
-    metal: { 63: 0.02, 125: 0.02, 250: 0.03, 500: 0.04, 1000: 0.05, 2000: 0.05, 4000: 0.05, 8000: 0.06 },
-    glass: { 63: 0.35, 125: 0.25, 250: 0.18, 500: 0.12, 1000: 0.07, 2000: 0.04, 4000: 0.03, 8000: 0.02 },
-    tile: { 63: 0.01, 125: 0.01, 250: 0.01, 500: 0.02, 1000: 0.02, 2000: 0.02, 4000: 0.02, 8000: 0.02 }
+  concrete: { 63: 0.01, 125: 0.01, 250: 0.02, 500: 0.02, 1000: 0.03, 2000: 0.04, 4000: 0.05, 8000: 0.06 },
+  brick: { 63: 0.02, 125: 0.02, 250: 0.03, 500: 0.04, 1000: 0.04, 2000: 0.05, 4000: 0.05, 8000: 0.05 },
+  drywall: { 63: 0.29, 125: 0.10, 250: 0.05, 500: 0.04, 1000: 0.05, 2000: 0.07, 4000: 0.09, 8000: 0.09 },
+  wood: { 63: 0.15, 125: 0.11, 250: 0.10, 500: 0.08, 1000: 0.10, 2000: 0.11, 4000: 0.11, 8000: 0.11 },
+  carpet: { 63: 0.02, 125: 0.05, 250: 0.10, 500: 0.20, 1000: 0.35, 2000: 0.50, 4000: 0.60, 8000: 0.65 },
+  curtain: { 63: 0.03, 125: 0.10, 250: 0.25, 500: 0.45, 1000: 0.60, 2000: 0.70, 4000: 0.75, 8000: 0.75 },
+  acoustic_tile: { 63: 0.08, 125: 0.25, 250: 0.55, 500: 0.70, 1000: 0.70, 2000: 0.75, 4000: 0.80, 8000: 0.85 },
+  metal: { 63: 0.02, 125: 0.02, 250: 0.03, 500: 0.04, 1000: 0.05, 2000: 0.05, 4000: 0.05, 8000: 0.06 },
+  glass: { 63: 0.35, 125: 0.25, 250: 0.18, 500: 0.12, 1000: 0.07, 2000: 0.04, 4000: 0.03, 8000: 0.02 },
+  tile: { 63: 0.01, 125: 0.01, 250: 0.01, 500: 0.02, 1000: 0.02, 2000: 0.02, 4000: 0.02, 8000: 0.02 }
 };
 
 // EQ Frequency Bands for Room Correction (Octave bands)
@@ -332,22 +371,22 @@ export const CABLE_RESISTANCE_OHMS_PER_M: Record<number, number> = {
 };
 
 export const DIGITAL_AUDIO = {
-    DANTE_OVERHEAD: 1.2, // 20% overhead
-    AVB_OVERHEAD: 1.1,
-    MBPS_PER_CH_48_24: 1.15, // Approx raw throughput per channel
-    MBPS_PER_CH_96_24: 2.3,
-    MBPS_PER_CH_96_32: 3.1
+  DANTE_OVERHEAD: 1.2, // 20% overhead
+  AVB_OVERHEAD: 1.1,
+  MBPS_PER_CH_48_24: 1.15, // Approx raw throughput per channel
+  MBPS_PER_CH_96_24: 2.3,
+  MBPS_PER_CH_96_32: 3.1
 };
 
 export const FREQUENCIES = [125, 500, 1000, 2000, 4000, 8000, 12000, 16000];
 
 // --- PROVIDERS DIRECTORY MOCK DB ---
 export const PROVIDERS_DB: Provider[] = [
-{
+  {
     id: "8",
     name: "Audio Concept",
     models: ["Venta", "Producción", "Alquiler", "Servicio Integral"],
-    specialties: ["Main PA", "Line Array", "Sub Array", "FOH", "Rigging", "Infraestructura", "Red y Seguridad", "Electricidad", "Dante/AVB"], 
+    specialties: ["Main PA", "Line Array", "Sub Array", "FOH", "Rigging", "Infraestructura", "Red y Seguridad", "Electricidad", "Dante/AVB"],
     email: "https://docs.google.com/forms/d/e/1FAIpQLSc9DEf3UVq9sj_SBD6Stxvqp2ZF7BTMDfirifsKBjBzdHi75g/viewform",
     phone: "+507 6411-9673",
     website: "https://audioconcept.com.pa/",
@@ -355,7 +394,7 @@ export const PROVIDERS_DB: Provider[] = [
     location: "Panamá, Calle 61, Plaza 61, Locales 12 y 13, Obarrio, Bella Vista.",
     description: "Empresa líder en el mercado de audio, iluminación y vídeo, tanto profesiónal como de consumo de alta gama, con gran rénombre por su amplia trayectoria y desempeño en el mercado Panameño.",
     tier: 'pro'
-}, 
+  },
   {
     id: "6",
     name: "MusicShop PTY",
@@ -406,7 +445,7 @@ export const PROVIDERS_DB: Provider[] = [
     id: "3",
     name: "Redes & Frecuencias",
     models: ["Servicio Integral"],
-    specialties: ["Red y Seguridad", "Dante/AVB", "FOH"],  
+    specialties: ["Red y Seguridad", "Dante/AVB", "FOH"],
     email: "support@redesyfrecuencias.com",
     phone: "+1 305 555 0101",
     location: "Miami, USA",
