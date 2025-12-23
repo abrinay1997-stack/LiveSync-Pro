@@ -442,6 +442,7 @@ export const ConfigurationView: React.FC<ConfigurationViewProps> = ({
                   ampTopology: selectedAmp?.ampTopology || 'modern_d'
                 });
               }}><option value="" className="bg-slate-900 text-slate-200">-- Seleccionar Modelo --</option>{(() => {
+                if (!AMPLIFIER_MODELS) return <option disabled value="">Error: Datos de amplificadores no cargados</option>;
                 const models = AMPLIFIER_MODELS[state.amplifierBrand!] || [];
                 return models.map((amp: any) => (
                   <option key={amp.name} value={amp.name} className="bg-slate-900 text-slate-200">{amp.name} ({amp.maxPower / 1000}kW, PF={amp.powerFactor})</option>

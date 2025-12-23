@@ -762,7 +762,7 @@ export const generateLogisticsReport = (
     let usingGenericAmp = true;
 
     // Try to load specific amplifier model data from constants
-    if (state.amplifierBrand && state.amplifierModel) {
+    if (state.amplifierBrand && state.amplifierModel && AMPLIFIER_MODELS) {
         const brandModels = AMPLIFIER_MODELS[state.amplifierBrand];
         if (brandModels) {
             const selectedAmp = brandModels.find((amp: any) => amp.name === state.amplifierModel);
