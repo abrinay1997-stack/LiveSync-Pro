@@ -1,4 +1,4 @@
-import { FREQUENCIES, GROUND_ABSORPTION, SAFETY_CONSTANTS, CABLE_RESISTANCE_OHMS_PER_M, AMP_DAMPING_FACTOR, MATERIAL_ABSORPTION, DIGITAL_AUDIO, DRIVE_PROCESSOR_CAPS, SNAKE_LIMITS, SPEAKER_MODELS, MONITOR_MODELS } from '../../constants';
+import { FREQUENCIES, GROUND_ABSORPTION, SAFETY_CONSTANTS, CABLE_RESISTANCE_OHMS_PER_M, AMP_DAMPING_FACTOR, MATERIAL_ABSORPTION, DIGITAL_AUDIO, DRIVE_PROCESSOR_CAPS, SNAKE_LIMITS, SPEAKER_MODELS, MONITOR_MODELS, AMPLIFIER_MODELS } from '../../constants';
 import { LogisticsReport, AppState, AcousticAnalysis, SpeakerModel, DriftAnalysis, ArrayCouplingResult, PatchLine, FrequencyPoint, ImpulsePoint, FohValidation, PhaseAlignmentResult, RiggingVectorResult, RoomMode, ImageSourceReflection, WSTAnalysis, RefractionAnalysis, ElectricalDynamics } from '../../types';
 
 // --- SUB-MODULE IMPORTS ---
@@ -763,23 +763,24 @@ export const generateLogisticsReport = (
 
     // Try to load specific amplifier model data from constants
     if (state.amplifierBrand && state.amplifierModel) {
-        try {
-            const { AMPLIFIER_MODELS } = require('../constants');
-            const brandModels = AMPLIFIER_MODELS[state.amplifierBrand];
-            if (brandModels) {
-                const selectedAmp = brandModels.find((amp: any) => amp.name === state.amplifierModel);
-                if (selectedAmp) {
-                    // CONSERVATIVE SAFETY FACTOR: Assume continuous operation at MAX power (not average)
-                    // Add 15% safety margin for voltage fluctuations and THD
-                    avgWattsPerAmp = selectedAmp.maxPower * 1.15;
-                    pf = selectedAmp.powerFactor;
-                    inrushMultiplier = selectedAmp.inrushMultiplier;
-                    usingGenericAmp = false;
+        const brandModels = AMPLIFIER_MODELS[state.amplifierBrand];
+        if (brandModels) {
+            const selectedAmp = brandModels.find((amp: any) => amp.name === state.amplifierModel);
+            if (selectedAmp) {
+                // CONSERVATIVE SAFETY FACTOR: Assume continuous operation at MAX power (not average)
+                // Add 15% safety margin for voltage fluctuations and THD
+                avgWattsPerAmp = selectedAmp.maxPower * 1.15;
+                pf = selectedAmp.powerFactor;
+
+                // Inrush multipliers based on topology
+                switch (selectedAmp.ampTopology) {
+                    case 'modern_pfc': inrushMultiplier = 1.2; break;
+                    case 'modern_d': inrushMultiplier = 4; break;
+                    case 'legacy_ab': inrushMultiplier = 10; break;
+                    default: inrushMultiplier = 4;
                 }
+                usingGenericAmp = false;
             }
-        } catch (e) {
-            // Fall back to generic if constants can't be loaded
-            console.warn('Could not load AMPLIFIER_MODELS, using generic values');
         }
     }
 
