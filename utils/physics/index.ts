@@ -752,22 +752,48 @@ export const generateLogisticsReport = (
       if (bridleResult?.safetyStatus === 'critical') safetyStatus = 'critical';
   }
 
-  // --- POWER ANALYSIS ---
-  const avgWattsPerAmp = 3500;
-  const totalWatts = amplifiers * avgWattsPerAmp;
-  const pf = state.ampTopology === 'legacy_ab' ? 0.7 : 0.95;
+  // --- POWER ANALYSIS (CONSERVATIVE) ---
+  // SAFETY-FIRST APPROACH: Use real amplifier data when available, conservative estimates otherwise
+
   const volts = state.powerVoltage || 230;
-  
+  let avgWattsPerAmp = 3500; // Fallback generic value
+  let pf = state.ampTopology === 'legacy_ab' ? 0.7 : 0.95; // Fallback PF
+  let inrushMultiplier = 4; // Conservative default
+  let usingGenericAmp = true;
+
+  // Try to load specific amplifier model data from constants
+  if (state.amplifierBrand && state.amplifierModel) {
+    try {
+      const { AMPLIFIER_MODELS } = require('../constants');
+      const brandModels = AMPLIFIER_MODELS[state.amplifierBrand];
+      if (brandModels) {
+        const selectedAmp = brandModels.find((amp: any) => amp.name === state.amplifierModel);
+        if (selectedAmp) {
+          // CONSERVATIVE SAFETY FACTOR: Assume continuous operation at MAX power (not average)
+          // Add 15% safety margin for voltage fluctuations and THD
+          avgWattsPerAmp = selectedAmp.maxPower * 1.15;
+          pf = selectedAmp.powerFactor;
+          inrushMultiplier = selectedAmp.inrushMultiplier;
+          usingGenericAmp = false;
+        }
+      }
+    } catch (e) {
+      // Fall back to generic if constants can't be loaded
+      console.warn('Could not load AMPLIFIER_MODELS, using generic values');
+    }
+  }
+
+  const totalWatts = amplifiers * avgWattsPerAmp;
   let requiredAmps = 0;
   let generatorRecommend = "";
-  
+
   let l1 = 0, l2 = 0, l3 = 0;
   const ampsPerPhase = Math.floor(amplifiers / 3);
   const remainder = amplifiers % 3;
   l1 = ampsPerPhase + (remainder > 0 ? 1 : 0);
   l2 = ampsPerPhase + (remainder > 1 ? 1 : 0);
   l3 = ampsPerPhase;
-  
+
   const currentL1 = (l1 * avgWattsPerAmp) / (volts * pf);
   const currentL2 = (l2 * avgWattsPerAmp) / (volts * pf);
   const currentL3 = (l3 * avgWattsPerAmp) / (volts * pf);
@@ -904,7 +930,9 @@ export const generateLogisticsReport = (
     patchList,
     amplifiers,
     avgWattsPerAmp,
-    { l1: currentL1, l2: currentL2, l3: currentL3 }
+    { l1: currentL1, l2: currentL2, l3: currentL3 },
+    pf,
+    inrushMultiplier
   );
 
   return {

@@ -288,6 +288,17 @@ export interface RiggingVectorResult {
 
 export type StageLayout = 'proscenium' | 'arena_360' | 'circular' | 'thrust' | 'traverse';
 
+// Amplifier Model Interface
+export interface AmplifierModel {
+  name: string;
+  maxPower: number; // Watts (continuous max)
+  channels: number;
+  powerFactor: number; // 0.65-0.98 (from datasheet)
+  inrushMultiplier: number; // 4-10x (startup surge)
+  class: string; // "Class-D" or "Class-AB"
+  ampTopology: 'modern_d' | 'legacy_ab';
+}
+
 export interface AppState {
   temperature: number;
   showtimeTemperature: number;
@@ -337,10 +348,12 @@ export interface AppState {
   riggingCapPerPoint: number; 
   riggingPointsPerArray: 1 | 2;
   bridleConfig?: BridleConfig; 
-  powerVoltage: number; 
+  powerVoltage: number;
   powerPhase: 'single' | 'three';
   powerGroundCheck: boolean;
-  ampTopology: 'modern_pfc' | 'legacy_ab'; 
+  ampTopology: 'modern_d' | 'legacy_ab'; // Legacy field for backwards compatibility
+  amplifierBrand?: string; // NEW: Selected amplifier brand (e.g., "Lab.gruppen")
+  amplifierModel?: string; // NEW: Selected amplifier model (e.g., "PLM 20000Q") 
   networkConfig: NetworkConfig; 
   fohConfig: FohConfig; 
   towers: DelayTower[];

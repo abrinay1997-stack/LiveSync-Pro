@@ -351,7 +351,7 @@ export const generateSystemReportPDF = async (state: AppState, activeProject: Pr
             head: [['PARÁMETRO', 'VALOR', 'DETALLES']],
             body: [
                 ['Breaker Principal', `${elec.mainBreaker.rating}A ${elec.mainBreaker.type}`, `Busbar: ${elec.mainBreaker.busbarRating}A`],
-                ['Voltaje Sistema', `${state.powerVoltage}V ${state.powerPhase === 'three' ? 'Trifásico' : 'Monofásico'}`, `PF: ${logistics.powerAnalysis.powerFactorUsed.toFixed(2)} (${state.ampTopology === 'modern_pfc' ? 'PFC Moderno' : 'Legacy AB'})`],
+                ['Voltaje Sistema', `${state.powerVoltage}V ${state.powerPhase === 'three' ? 'Trifásico' : 'Monofásico'}`, `PF: ${logistics.powerAnalysis.powerFactorUsed.toFixed(2)} (${state.ampTopology === 'modern_d' ? 'Class-D PFC' : 'Legacy AB'})`],
                 ['Corriente Total', `${logistics.powerAnalysis.totalAmps.toFixed(1)} A`, `Potencia: ${(logistics.powerAnalysis.totalWatts / 1000).toFixed(1)} kW`],
                 ['Inrush Current', `${elec.inrushCurrent.peak.toFixed(0)} A pico`, `Duración: ${elec.inrushCurrent.duration}ms ${elec.inrushCurrent.generatorCanHandle ? '(✓ OK Generador)' : '(⚠ CRÍTICO)'}`],
                 ['Cable Principal', elec.cableSpecs.mainFeeder.size, `${elec.cableSpecs.mainFeeder.length}m - ${elec.cableSpecs.mainFeeder.type}`],
