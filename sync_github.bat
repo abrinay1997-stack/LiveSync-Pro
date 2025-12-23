@@ -7,7 +7,7 @@ REM Verifica en quÃ© rama estamos
 git branch --show-current
 
 REM Pide el mensaje del commit
-set /p commit_msg="supabase actualizacion (Enter para "Actualizacion rapida"): "
+set /p commit_msg="Electrical Ajuste (Enter para "Actualizacion rapida"): "
 if "%commit_msg%"=="" set commit_msg="Actualizacion rapida"
 
 echo.

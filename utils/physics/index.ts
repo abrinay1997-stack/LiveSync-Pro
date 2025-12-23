@@ -752,28 +752,79 @@ export const generateLogisticsReport = (
       if (bridleResult?.safetyStatus === 'critical') safetyStatus = 'critical';
   }
 
-  // --- POWER ANALYSIS ---
-  const avgWattsPerAmp = 3500;
-  const totalWatts = amplifiers * avgWattsPerAmp;
-  const pf = state.ampTopology === 'legacy_ab' ? 0.7 : 0.95;
+  // --- POWER ANALYSIS (CONSERVATIVE) ---
+  // SAFETY-FIRST APPROACH: Use real amplifier data when available, conservative estimates otherwise
+
   const volts = state.powerVoltage || 230;
-  
+  let avgWattsPerAmp = 3500; // Fallback generic value
+  let pf = state.ampTopology === 'legacy_ab' ? 0.7 : 0.95; // Fallback PF
+  let inrushMultiplier = 4; // Conservative default
+  let usingGenericAmp = true;
+
+  // Try to load specific amplifier model data from constants
+  if (state.amplifierBrand && state.amplifierModel) {
+    try {
+      const { AMPLIFIER_MODELS } = require('../constants');
+      const brandModels = AMPLIFIER_MODELS[state.amplifierBrand];
+      if (brandModels) {
+        const selectedAmp = brandModels.find((amp: any) => amp.name === state.amplifierModel);
+        if (selectedAmp) {
+          // CONSERVATIVE SAFETY FACTOR: Assume continuous operation at MAX power (not average)
+          // Add 15% safety margin for voltage fluctuations and THD
+          avgWattsPerAmp = selectedAmp.maxPower * 1.15;
+          pf = selectedAmp.powerFactor;
+          inrushMultiplier = selectedAmp.inrushMultiplier;
+          usingGenericAmp = false;
+        }
+      }
+    } catch (e) {
+      // Fall back to generic if constants can't be loaded
+      console.warn('Could not load AMPLIFIER_MODELS, using generic values');
+    }
+  }
+
+  const totalWatts = amplifiers * avgWattsPerAmp;
   let requiredAmps = 0;
   let generatorRecommend = "";
-  
+
   let l1 = 0, l2 = 0, l3 = 0;
   const ampsPerPhase = Math.floor(amplifiers / 3);
   const remainder = amplifiers % 3;
   l1 = ampsPerPhase + (remainder > 0 ? 1 : 0);
   l2 = ampsPerPhase + (remainder > 1 ? 1 : 0);
   l3 = ampsPerPhase;
-  
+
   const currentL1 = (l1 * avgWattsPerAmp) / (volts * pf);
   const currentL2 = (l2 * avgWattsPerAmp) / (volts * pf);
   const currentL3 = (l3 * avgWattsPerAmp) / (volts * pf);
-  
-  const maxImbalance = Math.max(Math.abs(currentL1 - currentL2), Math.abs(currentL2 - currentL3), Math.abs(currentL3 - currentL1));
-  const neutralCurrent = maxImbalance; 
+
+  // CRITICAL FIX: Neutral current calculation using VECTORIAL SUM (IEC 60038)
+  // In 3-phase systems, phases are 120° apart. Neutral = vector sum of L1+L2+L3
+  // L1 = I∠0°, L2 = I∠120°, L3 = I∠240°
+  const deg120 = (120 * Math.PI) / 180;
+  const deg240 = (240 * Math.PI) / 180;
+
+  const I_L1_x = currentL1;
+  const I_L1_y = 0;
+  const I_L2_x = currentL2 * Math.cos(deg120);
+  const I_L2_y = currentL2 * Math.sin(deg120);
+  const I_L3_x = currentL3 * Math.cos(deg240);
+  const I_L3_y = currentL3 * Math.sin(deg240);
+
+  const I_neutral_x = I_L1_x + I_L2_x + I_L3_x;
+  const I_neutral_y = I_L1_y + I_L2_y + I_L3_y;
+  const neutralCurrent = Math.sqrt(I_neutral_x**2 + I_neutral_y**2);
+
+  // CRITICAL FIX: Phase balance criterion using PERCENTAGE DEVIATION (IEC 60364-5-52)
+  // Balanced system: max deviation from average < 10%
+  const avgCurrent = (currentL1 + currentL2 + currentL3) / 3;
+  const maxDeviation = Math.max(
+    Math.abs(currentL1 - avgCurrent),
+    Math.abs(currentL2 - avgCurrent),
+    Math.abs(currentL3 - avgCurrent)
+  );
+  const deviationPercent = avgCurrent > 0 ? (maxDeviation / avgCurrent) * 100 : 0;
+  const isPhaseBalanced = deviationPercent < 10; // IEC limit: <10% deviation
 
   if (state.powerPhase === 'three') {
       requiredAmps = Math.max(currentL1, currentL2, currentL3); 
@@ -879,7 +930,9 @@ export const generateLogisticsReport = (
     patchList,
     amplifiers,
     avgWattsPerAmp,
-    { l1: currentL1, l2: currentL2, l3: currentL3 }
+    { l1: currentL1, l2: currentL2, l3: currentL3 },
+    pf,
+    inrushMultiplier
   );
 
   return {
@@ -901,7 +954,7 @@ export const generateLogisticsReport = (
         generatorRecommend,
         groundWarning: !state.powerGroundCheck,
         phaseLoad: { l1: Math.ceil(currentL1), l2: Math.ceil(currentL2), l3: Math.ceil(currentL3), neutral: Math.ceil(neutralCurrent) },
-        phaseBalanced: neutralCurrent < (requiredAmps * 0.2),
+        phaseBalanced: isPhaseBalanced,
         powerFactorUsed: pf
     },
     riggingAnalysis: {

@@ -313,7 +313,7 @@ export const ConfigurationView: React.FC<ConfigurationViewProps> = ({
                  {/* Row 1: Nombre (full width) */}
                  <div>
                    <label className="text-[11px] text-slate-400 uppercase font-bold mb-2 block">Nombre</label>
-                   <StyledInput value={tower.id} onChange={(e) => updateTower(index, { id: e.target.value })} className="!py-2 !text-sm" />
+                   <StyledInput value={tower.id} onChange={(e) => updateTower(index, { id: e.target.value })} className="!py-3 !text-sm" />
                  </div>
 
                  {/* Row 2: Distancia y Altura (2 cols) */}
@@ -342,7 +342,7 @@ export const ConfigurationView: React.FC<ConfigurationViewProps> = ({
                  {/* Row 4: Modelo (full width) */}
                  <div>
                    <label className="text-[11px] text-slate-400 uppercase font-bold mb-2 block">Modelo</label>
-                   <StyledSelect value={tower.model} onChange={(e) => updateTower(index, { model: e.target.value })} className="!py-2 !text-sm">
+                   <StyledSelect value={tower.model} onChange={(e) => updateTower(index, { model: e.target.value })} className="!py-3 !text-sm">
                      {Object.keys(SPEAKER_MODELS).map(brand => (
                        <optgroup label={brand} key={brand} className="bg-slate-900 text-slate-400">
                          {SPEAKER_MODELS[brand].filter(m => m.category === 'top').map(m => (
@@ -368,17 +368,17 @@ export const ConfigurationView: React.FC<ConfigurationViewProps> = ({
 
                {/* DESKTOP LAYOUT - Original grid layout */}
                <div className="hidden md:grid md:grid-cols-12 gap-6 items-end">
-                  <div className="md:col-span-1">
+                  <div className="md:col-span-2">
                     <label className="text-[10px] text-slate-500 uppercase font-bold mb-2 block">Nombre</label>
                     <StyledInput value={tower.id} onChange={(e) => updateTower(index, { id: e.target.value })} className="!py-2.5 !text-xs" />
                   </div>
 
-                  <div className="md:col-span-2">
+                  <div className="md:col-span-1">
                     <label className="text-[10px] text-slate-500 uppercase font-bold mb-2 block">Dist. (m)</label>
                     <StyledInput type="number" step="0.5" value={tower.distance} onChange={(e) => updateTower(index, { distance: parseFloat(e.target.value) })} className="!py-2.5 !text-xs font-mono text-cyan-400" />
                   </div>
 
-                  <div className="md:col-span-2">
+                  <div className="md:col-span-1">
                     <label className="text-[10px] text-slate-500 uppercase font-bold mb-2 block" title="Diferencia de Altura (Altura Torre - Altura PA)">Alt. Rel. (m)</label>
                     <StyledInput type="number" step="0.1" value={tower.height} onChange={(e) => updateTower(index, { height: parseFloat(e.target.value) })} className="!py-2.5 !text-xs font-mono text-purple-400" placeholder="0" />
                   </div>
@@ -388,7 +388,7 @@ export const ConfigurationView: React.FC<ConfigurationViewProps> = ({
                     <StyledInput type="number" step="0.5" value={tower.width || 0} onChange={(e) => updateTower(index, { width: parseFloat(e.target.value) })} className="!py-2.5 !text-xs font-mono text-yellow-400" placeholder="16" />
                   </div>
 
-                  <div className="md:col-span-1">
+                  <div className="md:col-span-3">
                     <label className="text-[10px] text-slate-500 uppercase font-bold mb-2 block">Modelo</label>
                     <StyledSelect value={tower.model} onChange={(e) => updateTower(index, { model: e.target.value })} className="!py-2.5 !text-xs">
                       {Object.keys(SPEAKER_MODELS).map(brand => (
@@ -421,10 +421,34 @@ export const ConfigurationView: React.FC<ConfigurationViewProps> = ({
           <div className="space-y-8">
               <div className="bg-slate-900/50 rounded-2xl p-4 md:p-6 border border-yellow-500/20">
                    <div className="flex items-center justify-between mb-6 border-b border-white/5 pb-3"><div className="flex items-center gap-3"><div className="p-2 bg-yellow-500/20 rounded-lg text-yellow-400"><Zap size={18}/></div><div><h4 className="text-sm font-bold uppercase text-white tracking-widest">Energía y Factor de Potencia</h4></div></div><HelpTrigger topic="INFRA_POWER" onOpen={openHelp} /></div>
-                   <div className="grid grid-cols-1 md:grid-cols-3 gap-6 md:gap-8">
+                   <div className="grid grid-cols-1 md:grid-cols-2 gap-6 md:gap-8">
                       <InputGroup label="Voltaje de Amplificación (V)"><StyledSelect value={state.powerVoltage} onChange={(e) => actions.updateProjectData({ powerVoltage: parseInt(e.target.value) })}><optgroup label="US / Japan" className="bg-slate-900 text-slate-400"><option value="110" className="bg-slate-900 text-slate-200">110V (Residencial)</option><option value="120" className="bg-slate-900 text-slate-200">120V (Std US)</option><option value="208" className="bg-slate-900 text-slate-200">208V (Pro Audio 3P)</option></optgroup><optgroup label="Europa / LatAm" className="bg-slate-900 text-slate-400"><option value="220" className="bg-slate-900 text-slate-200">220V</option><option value="230" className="bg-slate-900 text-slate-200">230V (Std EU)</option><option value="240" className="bg-slate-900 text-slate-200">240V (UK/AU)</option></optgroup></StyledSelect></InputGroup>
                        <InputGroup label="Fases"><StyledSelect value={state.powerPhase} onChange={(e) => actions.updateProjectData({ powerPhase: e.target.value as any })}><option value="single" className="bg-slate-900 text-slate-200">Monofásica (Single Phase)</option><option value="three" className="bg-slate-900 text-slate-200">Trifásica (3-Phase)</option></StyledSelect></InputGroup>
-                       <InputGroup label="Topología Amp (PFC)"><StyledSelect value={state.ampTopology} onChange={(e) => actions.updateProjectData({ ampTopology: e.target.value as any })}><option value="modern_pfc" className="bg-slate-900 text-slate-200">Modern Class D (PFC 0.95)</option><option value="legacy_ab" className="bg-slate-900 text-slate-200">Legacy Class AB (PFC 0.7)</option></StyledSelect></InputGroup>
+                   </div>
+                   <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mt-6 pt-6 border-t border-white/5">
+                       <InputGroup label="Marca de Amplificador"><StyledSelect value={state.amplifierBrand || ""} onChange={(e) => {
+                         const brand = e.target.value;
+                         actions.updateProjectData({
+                           amplifierBrand: brand || undefined,
+                           amplifierModel: undefined,
+                           ampTopology: brand ? 'modern_d' : 'modern_d'
+                         });
+                       }}><option value="" className="bg-slate-900 text-slate-200">⚠️ Genérico (Estimación Conservadora)</option><option value="Lab.gruppen" className="bg-slate-900 text-slate-200">Lab.gruppen</option><option value="Powersoft" className="bg-slate-900 text-slate-200">Powersoft</option><option value="d&b audiotechnik" className="bg-slate-900 text-slate-200">d&b audiotechnik</option><option value="Crown" className="bg-slate-900 text-slate-200">Crown</option><option value="QSC" className="bg-slate-900 text-slate-200">QSC</option><option value="L-Acoustics" className="bg-slate-900 text-slate-200">L-Acoustics</option><option value="Meyer Sound" className="bg-slate-900 text-slate-200">Meyer Sound</option><option value="Genérico/Otro" className="bg-slate-900 text-slate-200">Genérico/Otro</option></StyledSelect></InputGroup>
+                       <InputGroup label="Modelo de Amplificador">{!state.amplifierBrand ? <div className="py-3 px-4 bg-slate-800/50 rounded-xl border border-white/10 text-xs text-slate-500 text-center">Selecciona una marca primero</div> : <StyledSelect value={state.amplifierModel || ""} onChange={(e) => {
+                         const model = e.target.value;
+                         const { AMPLIFIER_MODELS } = require('../../constants');
+                         const selectedAmp = AMPLIFIER_MODELS[state.amplifierBrand!]?.find((amp: any) => amp.name === model);
+                         actions.updateProjectData({
+                           amplifierModel: model || undefined,
+                           ampTopology: selectedAmp?.ampTopology || 'modern_d'
+                         });
+                       }}><option value="" className="bg-slate-900 text-slate-200">-- Seleccionar Modelo --</option>{(() => {
+                         const { AMPLIFIER_MODELS } = require('../../constants');
+                         const models = AMPLIFIER_MODELS[state.amplifierBrand!] || [];
+                         return models.map((amp: any) => (
+                           <option key={amp.name} value={amp.name} className="bg-slate-900 text-slate-200">{amp.name} ({amp.maxPower/1000}kW, PF={amp.powerFactor})</option>
+                         ));
+                       })()}</StyledSelect>}</InputGroup>
                    </div>
                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mt-6 pt-6 border-t border-white/5">
                        <InputGroup label="Calibre Cable Altavoz (Gauge)"><StyledSelect value={state.speakerCableGauge} onChange={(e) => actions.updateProjectData({ speakerCableGauge: parseInt(e.target.value) as any })}><option value="16" className="bg-slate-900 text-slate-200">16 AWG (1.31mm²) - Muy fino</option><option value="14" className="bg-slate-900 text-slate-200">14 AWG (2.08mm²) - Estándar Corto</option><option value="12" className="bg-slate-900 text-slate-200">12 AWG (3.31mm²) - Estándar Pro</option><option value="10" className="bg-slate-900 text-slate-200">10 AWG (5.26mm²) - Heavy Duty</option><option value="8" className="bg-slate-900 text-slate-200">8 AWG (8.36mm²) - Subs / High Power</option><option value="4" className="bg-slate-900 text-slate-200">4 AWG (21.2mm²) - Feeder / Extreme</option></StyledSelect></InputGroup>
