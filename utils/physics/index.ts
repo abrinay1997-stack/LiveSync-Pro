@@ -771,9 +771,34 @@ export const generateLogisticsReport = (
   const currentL1 = (l1 * avgWattsPerAmp) / (volts * pf);
   const currentL2 = (l2 * avgWattsPerAmp) / (volts * pf);
   const currentL3 = (l3 * avgWattsPerAmp) / (volts * pf);
-  
-  const maxImbalance = Math.max(Math.abs(currentL1 - currentL2), Math.abs(currentL2 - currentL3), Math.abs(currentL3 - currentL1));
-  const neutralCurrent = maxImbalance; 
+
+  // CRITICAL FIX: Neutral current calculation using VECTORIAL SUM (IEC 60038)
+  // In 3-phase systems, phases are 120° apart. Neutral = vector sum of L1+L2+L3
+  // L1 = I∠0°, L2 = I∠120°, L3 = I∠240°
+  const deg120 = (120 * Math.PI) / 180;
+  const deg240 = (240 * Math.PI) / 180;
+
+  const I_L1_x = currentL1;
+  const I_L1_y = 0;
+  const I_L2_x = currentL2 * Math.cos(deg120);
+  const I_L2_y = currentL2 * Math.sin(deg120);
+  const I_L3_x = currentL3 * Math.cos(deg240);
+  const I_L3_y = currentL3 * Math.sin(deg240);
+
+  const I_neutral_x = I_L1_x + I_L2_x + I_L3_x;
+  const I_neutral_y = I_L1_y + I_L2_y + I_L3_y;
+  const neutralCurrent = Math.sqrt(I_neutral_x**2 + I_neutral_y**2);
+
+  // CRITICAL FIX: Phase balance criterion using PERCENTAGE DEVIATION (IEC 60364-5-52)
+  // Balanced system: max deviation from average < 10%
+  const avgCurrent = (currentL1 + currentL2 + currentL3) / 3;
+  const maxDeviation = Math.max(
+    Math.abs(currentL1 - avgCurrent),
+    Math.abs(currentL2 - avgCurrent),
+    Math.abs(currentL3 - avgCurrent)
+  );
+  const deviationPercent = avgCurrent > 0 ? (maxDeviation / avgCurrent) * 100 : 0;
+  const isPhaseBalanced = deviationPercent < 10; // IEC limit: <10% deviation
 
   if (state.powerPhase === 'three') {
       requiredAmps = Math.max(currentL1, currentL2, currentL3); 
@@ -901,7 +926,7 @@ export const generateLogisticsReport = (
         generatorRecommend,
         groundWarning: !state.powerGroundCheck,
         phaseLoad: { l1: Math.ceil(currentL1), l2: Math.ceil(currentL2), l3: Math.ceil(currentL3), neutral: Math.ceil(neutralCurrent) },
-        phaseBalanced: neutralCurrent < (requiredAmps * 0.2),
+        phaseBalanced: isPhaseBalanced,
         powerFactorUsed: pf
     },
     riggingAnalysis: {
