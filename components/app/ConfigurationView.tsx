@@ -1,7 +1,7 @@
 import React from 'react';
 import { Calculator, Waves, AudioWaveform, Mic2, Sliders, Ruler, Zap, ShieldCheck, Box, Settings, Speaker, CheckCircle2, Plus, Trash2, LayoutTemplate, Home, ScanLine, CheckSquare, Network, Activity, Cpu, Cable, ArrowLeft, Info } from 'lucide-react';
 import { AppState, Tab, DelayTower, MonitorConfig } from '../../types';
-import { SPEAKER_MODELS, MONITOR_MODELS } from '../../constants';
+import { SPEAKER_MODELS, MONITOR_MODELS, AMPLIFIER_MODELS } from '../../constants';
 import { EnvironmentalControls } from '../EnvironmentalControls';
 import { AccordionSection, InputGroup, StyledInput, StyledSelect } from '../UILib';
 import { SplayEditor } from '../SplayEditor';
@@ -436,14 +436,13 @@ export const ConfigurationView: React.FC<ConfigurationViewProps> = ({
                        }}><option value="" className="bg-slate-900 text-slate-200">⚠️ Genérico (Estimación Conservadora)</option><option value="Lab.gruppen" className="bg-slate-900 text-slate-200">Lab.gruppen</option><option value="Powersoft" className="bg-slate-900 text-slate-200">Powersoft</option><option value="d&b audiotechnik" className="bg-slate-900 text-slate-200">d&b audiotechnik</option><option value="Crown" className="bg-slate-900 text-slate-200">Crown</option><option value="QSC" className="bg-slate-900 text-slate-200">QSC</option><option value="L-Acoustics" className="bg-slate-900 text-slate-200">L-Acoustics</option><option value="Meyer Sound" className="bg-slate-900 text-slate-200">Meyer Sound</option><option value="Genérico/Otro" className="bg-slate-900 text-slate-200">Genérico/Otro</option></StyledSelect></InputGroup>
                        <InputGroup label="Modelo de Amplificador">{!state.amplifierBrand ? <div className="py-3 px-4 bg-slate-800/50 rounded-xl border border-white/10 text-xs text-slate-500 text-center">Selecciona una marca primero</div> : <StyledSelect value={state.amplifierModel || ""} onChange={(e) => {
                          const model = e.target.value;
-                         const { AMPLIFIER_MODELS } = require('../../constants');
-                         const selectedAmp = AMPLIFIER_MODELS[state.amplifierBrand!]?.find((amp: any) => amp.name === model);
+                         const selectedAmp = AMPLIFIER_MODELS?.[state.amplifierBrand!]?.find((amp: any) => amp.name === model);
                          actions.updateProjectData({
                            amplifierModel: model || undefined,
                            ampTopology: selectedAmp?.ampTopology || 'modern_d'
                          });
                        }}><option value="" className="bg-slate-900 text-slate-200">-- Seleccionar Modelo --</option>{(() => {
-                         const { AMPLIFIER_MODELS } = require('../../constants');
+                         if (!AMPLIFIER_MODELS) return <option disabled value="">Error: Datos de amplificadores no cargados</option>;
                          const models = AMPLIFIER_MODELS[state.amplifierBrand!] || [];
                          return models.map((amp: any) => (
                            <option key={amp.name} value={amp.name} className="bg-slate-900 text-slate-200">{amp.name} ({amp.maxPower/1000}kW, PF={amp.powerFactor})</option>
