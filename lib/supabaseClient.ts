@@ -16,18 +16,24 @@ const getEnvVar = (key: string, defaultValue: string = ''): string => {
     return defaultValue;
 };
 
-// HARDCODED FALLBACKS FOR DEVELOPMENT
+// Get Supabase credentials from environment variables
+// These should be set in your .env file (see .env.example for template)
 // In Production (Netlify), set these inside "Site Settings > Environment Variables"
-const SUPABASE_URL = 'https://ggxghpvfdbvhikvszuuk.supabase.co';
+const supabaseUrl = getEnvVar('VITE_SUPABASE_URL');
+const supabaseAnonKey = getEnvVar('VITE_SUPABASE_ANON_KEY');
 
-// ⚠️ IMPORTANTE: Aquí debes pegar la clave 'anon' 'public' de Supabase (Settings > API).
-// Debe empezar por "ey..." (es un token JWT). NO uses la que empieza por "sb_publishable".
-const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImdneGdocHZmZGJ2aGlrdnN6dXVrIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjQ5NDQ1MjksImV4cCI6MjA4MDUyMDUyOX0.On2TbvZ4IPuubxtbUtpWti151j-D6u_PG2ypfa0PNaU';
+// Validate credentials are present and properly formatted
+if (!supabaseUrl || !supabaseAnonKey) {
+    throw new Error(
+        '❌ Missing Supabase credentials!\n' +
+        'Please create a .env file in the project root with:\n' +
+        '  VITE_SUPABASE_URL=your_supabase_url\n' +
+        '  VITE_SUPABASE_ANON_KEY=your_anon_key\n' +
+        'See .env.example for a template.'
+    );
+}
 
-const supabaseUrl = getEnvVar('VITE_SUPABASE_URL', SUPABASE_URL);
-const supabaseAnonKey = getEnvVar('VITE_SUPABASE_ANON_KEY', SUPABASE_ANON_KEY);
-
-if (!supabaseUrl || !supabaseAnonKey || supabaseAnonKey.startsWith('sb_')) {
+if (supabaseAnonKey.startsWith('sb_')) {
     console.warn(
         '⚠️ Supabase credentials might be incorrect.\n' +
         'Make sure to use the ANON PUBLIC key (starts with "ey...") not the publishable key.'

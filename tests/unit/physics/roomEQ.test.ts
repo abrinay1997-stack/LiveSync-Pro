@@ -20,7 +20,10 @@ describe('Room EQ Correction Module', () => {
     },
     targetDistance: 20,
     paHeight: 4,
-    crossoverFreq: 90
+    crossoverFreq: 90,
+    amplifierBrand: null,
+    amplifierModel: null,
+    amplifierMode: 'legacy_pfc'
   };
 
   // Mock room modes

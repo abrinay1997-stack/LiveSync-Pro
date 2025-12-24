@@ -4,7 +4,7 @@ import { supabase } from '../lib/supabaseClient';
 import { AppState, Project, UserProfile } from '../types';
 
 const DEFAULT_STATE: AppState = {
-  temperature: 20, showtimeTemperature: 20, distanceUnit: 'm', humidity: 50, altitude: 0, altitudeUnit: 'm', tempAtAltitude: false, windSpeed: 0, windDirection: 0, venueType: 'outdoor', stageLayout: 'proscenium', groundType: 'grass', roomDimensions: { length: 30, width: 20, height: 10, wallMaterial: 'concrete', ceilingMaterial: 'metal', floorMaterial: 'concrete' }, venueOccupancy: 0, mainPASetup: 'stereo', paModel: 'L-Acoustics K2', paHeight: 6, stageWidth: 12, paBoxCount: 12, speakerCableGauge: 10, cableLengthMeters: 20, subModel: 'L-Acoustics KS28', subBoxCount: 12, subArrayMode: 'omni', subDistance: 0, crossoverFreq: 80, crossoverFilterType: 'LR24', splayAngles: "", frontFill: { enabled: false, model: 'L-Acoustics Kara II', count: 6, spacing: 2 }, outFill: { enabled: false, model: 'L-Acoustics Kara II', count: 8 }, monitorConfig: { wedges: { enabled: false, model: 'L-Acoustics X15 HiQ', count: 8, mixes: 8 }, sidefills: { enabled: false, model: 'L-Acoustics Kara II (Side)', count: 6 }, iems: { enabled: false, count: 4, type: 'stereo' } }, targetSPL: 105, targetDistance: 30, fohDistance: 40, precedenceMs: 15, riggingCapPerPoint: 1000, riggingPointsPerArray: 2, powerVoltage: 220, powerPhase: 'three', powerGroundCheck: false, ampTopology: 'modern_d', networkConfig: { protocol: 'dante', sampleRate: 48000, bitDepth: 24, channelCount: 64, redundancy: true }, fohConfig: { consoleModel: 'DiGiCo Quantum 338', consoleQuantity: 1, consoleMode: 'Main Only', driveProcessor: 'Lake LM44', snakeType: 'digital_fiber', fohInfrastructure: 'Riser 4m x 3m (Techada)', notes: '' }, towers: [{ id: 'Delay 1', distance: 20, distanceUnit: 'm', height: 0, model: 'L-Acoustics Kara II', boxCount: 8, count: 2, width: 16 }]
+    temperature: 20, showtimeTemperature: 20, distanceUnit: 'm', humidity: 50, altitude: 0, altitudeUnit: 'm', tempAtAltitude: false, windSpeed: 0, windDirection: 0, venueType: 'outdoor', stageLayout: 'proscenium', groundType: 'grass', roomDimensions: { length: 30, width: 20, height: 10, wallMaterial: 'concrete', ceilingMaterial: 'metal', floorMaterial: 'concrete' }, venueOccupancy: 0, mainPASetup: 'stereo', paModel: 'L-Acoustics K2', paHeight: 6, stageWidth: 12, paBoxCount: 12, speakerCableGauge: 10, cableLengthMeters: 20, subModel: 'L-Acoustics KS28', subBoxCount: 12, subArrayMode: 'omni', subDistance: 0, crossoverFreq: 80, crossoverFilterType: 'LR24', splayAngles: "", frontFill: { enabled: false, model: 'L-Acoustics Kara II', count: 6, spacing: 2 }, outFill: { enabled: false, model: 'L-Acoustics Kara II', count: 8 }, monitorConfig: { wedges: { enabled: false, model: 'L-Acoustics X15 HiQ', count: 8, mixes: 8 }, sidefills: { enabled: false, model: 'L-Acoustics Kara II (Side)', count: 6 }, iems: { enabled: false, count: 4, type: 'stereo' } }, targetSPL: 105, targetDistance: 30, fohDistance: 40, precedenceMs: 15, riggingCapPerPoint: 1000, riggingPointsPerArray: 2, powerVoltage: 220, powerPhase: 'three', powerGroundCheck: false, ampTopology: 'modern_pfc', amplifierBrand: null, amplifierModel: null, amplifierMode: 'legacy_pfc', networkConfig: { protocol: 'dante', sampleRate: 48000, bitDepth: 24, channelCount: 64, redundancy: true }, fohConfig: { consoleModel: 'DiGiCo Quantum 338', consoleQuantity: 1, consoleMode: 'Main Only', driveProcessor: 'Lake LM44', snakeType: 'digital_fiber', fohInfrastructure: 'Riser 4m x 3m (Techada)', notes: '' }, towers: [{ id: 'Delay 1', distance: 20, distanceUnit: 'm', height: 0, model: 'L-Acoustics Kara II', boxCount: 8, count: 2, width: 16 }]
 };
 
 export type ViewMode = 'landing' | 'login' | 'checking' | 'locked' | 'app';
@@ -13,17 +13,17 @@ export type SyncStatus = 'idle' | 'saving' | 'saved' | 'error';
 export const useProjectManager = () => {
     const [viewMode, setViewMode] = useState<ViewMode>('landing');
     const [currentUser, setCurrentUser] = useState<UserProfile | null>(null);
-    const [teamMembers, setTeamMembers] = useState<any[]>([]); 
+    const [teamMembers, setTeamMembers] = useState<any[]>([]);
     const [projects, setProjects] = useState<Project[]>([]);
     const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
     const [isLoadingProjects, setIsLoadingProjects] = useState(false);
-    
+
     // Cloud Sync States
     const [syncStatus, setSyncStatus] = useState<SyncStatus>('idle');
     const [syncMessage, setSyncMessage] = useState<string>('');
-    
+
     const saveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-    const isCheckingRef = useRef(false); 
+    const isCheckingRef = useRef(false);
     const isLoggingOutRef = useRef(false);
 
     const activeProject = projects.find(p => p.id === activeProjectId);
@@ -33,7 +33,7 @@ export const useProjectManager = () => {
         if (isLoggingOutRef.current) return;
         const saved = localStorage.getItem('livesync_projects');
         if (saved) {
-            try { setProjects(JSON.parse(saved)); } catch(e) { console.error("Local load error", e); }
+            try { setProjects(JSON.parse(saved)); } catch (e) { console.error("Local load error", e); }
         }
     };
 
@@ -61,9 +61,9 @@ export const useProjectManager = () => {
             } else {
                 query = query.eq('user_id', user.id);
             }
-            
+
             const { data, error } = await query;
-            
+
             if (error) {
                 console.error("Supabase Fetch Error:", error);
                 throw error;
@@ -73,11 +73,11 @@ export const useProjectManager = () => {
                 const mappedProjects: Project[] = data.map(p => ({
                     id: p.id,
                     name: p.name,
-                    client: p.data?._meta_client || '', 
+                    client: p.data?._meta_client || '',
                     createdAt: new Date(p.created_at).getTime(),
                     lastModified: new Date(p.updated_at).getTime(),
-                    team_id: p.team_id, 
-                    user_id: p.user_id, 
+                    team_id: p.team_id,
+                    user_id: p.user_id,
                     data: p.data || DEFAULT_STATE
                 }));
                 setProjects(mappedProjects);
@@ -97,19 +97,19 @@ export const useProjectManager = () => {
         if (isCheckingRef.current) return;
         isCheckingRef.current = true;
         isLoggingOutRef.current = false;
-        
+
         if (!isSilentRefresh) setViewMode('checking');
 
         const safetyTimer = setTimeout(() => {
             if (isCheckingRef.current) {
                 isCheckingRef.current = false;
-                if (!isSilentRefresh) setViewMode('locked'); 
+                if (!isSilentRefresh) setViewMode('locked');
             }
         }, 5000);
 
         try {
             let profile: any = null;
-            
+
             const { data, error } = await supabase
                 .from('profiles')
                 .select('*')
@@ -127,7 +127,7 @@ export const useProjectManager = () => {
             }
 
             let finalStatus = profile?.subscription_status || 'expired';
-            
+
             if (profile?.subscription_end_date) {
                 const expiry = new Date(profile.subscription_end_date).getTime();
                 if (expiry < Date.now() && finalStatus !== 'partner') {
@@ -138,7 +138,7 @@ export const useProjectManager = () => {
             if (profile?.team_id && profile?.role === 'member') {
                 const { data: ownerStatus, error: rpcError } = await supabase
                     .rpc('get_team_owner_status', { check_team_id: profile.team_id });
-                
+
                 if (!rpcError && (ownerStatus === 'active' || ownerStatus === 'partner')) {
                     finalStatus = 'active';
                 }
@@ -151,7 +151,7 @@ export const useProjectManager = () => {
                 email: email,
                 subscription_status: finalStatus,
                 subscription_tier: tierLower as any,
-                team_id: profile?.team_id, 
+                team_id: profile?.team_id,
                 role: profile?.role
             };
 
@@ -169,7 +169,7 @@ export const useProjectManager = () => {
 
         } catch (err: any) {
             console.error("Auth Logic Error:", err);
-            setViewMode('locked'); 
+            setViewMode('locked');
         } finally {
             clearTimeout(safetyTimer);
             isCheckingRef.current = false;
@@ -179,7 +179,7 @@ export const useProjectManager = () => {
     const refreshUser = async () => {
         const { data: { session } } = await supabase.auth.getSession();
         if (session) {
-            isCheckingRef.current = false; 
+            isCheckingRef.current = false;
             await checkSubscription(session.user.id, session.user.email || '', false);
         } else {
             setViewMode('landing');
@@ -207,7 +207,7 @@ export const useProjectManager = () => {
         const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
             if (!mounted) return;
             if (event === 'SIGNED_IN' && session) {
-                localStorage.removeItem('livesync_auth_token'); 
+                localStorage.removeItem('livesync_auth_token');
                 checkSubscription(session.user.id, session.user.email || '');
             } else if (event === 'TOKEN_REFRESHED' && session) {
                 checkSubscription(session.user.id, session.user.email || '', true);
@@ -226,12 +226,12 @@ export const useProjectManager = () => {
     };
 
     const logout = async () => {
-        isLoggingOutRef.current = true; 
+        isLoggingOutRef.current = true;
         localStorage.removeItem('livesync_auth_token');
-        localStorage.removeItem('livesync_projects'); 
+        localStorage.removeItem('livesync_projects');
         await supabase.auth.signOut();
         setCurrentUser(null);
-        setProjects([]); 
+        setProjects([]);
         setActiveProjectId(null);
         setViewMode('landing');
         setTimeout(() => { isLoggingOutRef.current = false; }, 1000);
@@ -243,7 +243,7 @@ export const useProjectManager = () => {
         setSyncMessage('Guardando...');
 
         const payloadData = { ...project.data, _meta_client: project.client };
-        
+
         try {
             // Check existence
             const { data: existing, error: checkError } = await supabase
@@ -280,13 +280,13 @@ export const useProjectManager = () => {
             setSyncStatus('saved');
             setSyncMessage('Guardado en Nube');
             setTimeout(() => {
-                if (syncStatus === 'saved') setSyncMessage(''); 
+                if (syncStatus === 'saved') setSyncMessage('');
             }, 3000);
 
         } catch (error: any) {
             console.error("Cloud Save Error:", error);
             setSyncStatus('error');
-            
+
             if (error.code === '42501') setSyncMessage('Permisos DB: Ejecuta Script SQL');
             else if (error.message && error.message.includes('network')) setSyncMessage('Sin conexión');
             else setSyncMessage(error.message ? error.message.substring(0, 25) + '...' : 'Error al guardar');
@@ -302,7 +302,7 @@ export const useProjectManager = () => {
             lastModified: Date.now(),
             data: DEFAULT_STATE,
             team_id: (isTeamProject && currentUser?.team_id) ? currentUser.team_id : undefined,
-            user_id: currentUser?.id 
+            user_id: currentUser?.id
         };
 
         setProjects(prev => [newProject, ...prev]);
@@ -338,8 +338,8 @@ export const useProjectManager = () => {
 
         const newTeamId = project.team_id ? null : currentUser.team_id;
         if (!newTeamId && !project.team_id) {
-             alert("No perteneces a un equipo para compartir este proyecto.");
-             return;
+            alert("No perteneces a un equipo para compartir este proyecto.");
+            return;
         }
 
         const updatedProject = { ...project, team_id: newTeamId || undefined };
@@ -355,7 +355,7 @@ export const useProjectManager = () => {
             name: `${project.name} (Copia)`,
             createdAt: Date.now(),
             lastModified: Date.now(),
-            user_id: currentUser?.id 
+            user_id: currentUser?.id
         };
         setProjects(prev => [newProject, ...prev]);
 
@@ -373,7 +373,7 @@ export const useProjectManager = () => {
                     if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current);
                     saveTimeoutRef.current = setTimeout(() => {
                         saveProjectToCloud(updatedProject, currentUser.id);
-                    }, 2000); 
+                    }, 2000);
                 }
                 return updatedProject;
             }
@@ -387,22 +387,22 @@ export const useProjectManager = () => {
         setIsLoadingProjects(true);
         setSyncStatus('saving');
         setSyncMessage('Sincronizando...');
-        
+
         try {
             // 1. Fetch cloud IDs to see what exists
             const { data: cloudRefs, error: fetchError } = await supabase
                 .from('projects')
                 .select('id');
-            
+
             if (fetchError) throw fetchError;
-            
+
             const cloudIds = new Set(cloudRefs?.map(r => r.id));
             let successCount = 0;
-            
+
             // 2. Iterate local projects
             for (const p of projects) {
                 const payloadData = { ...p.data, _meta_client: p.client };
-                
+
                 try {
                     if (cloudIds.has(p.id)) {
                         // Attempt Update
@@ -412,7 +412,7 @@ export const useProjectManager = () => {
                             team_id: p.team_id || null,
                             updated_at: new Date(p.lastModified).toISOString()
                         }).eq('id', p.id);
-                        
+
                         // AUTO-RECOVERY: If update fails due to permissions (e.g., zombie project from old user),
                         // clone it as a new project so user doesn't lose work.
                         if (upError) {
@@ -443,7 +443,7 @@ export const useProjectManager = () => {
                             team_id: p.team_id || null,
                             updated_at: new Date(p.lastModified).toISOString()
                         });
-                        
+
                         if (inError) throw inError;
                     }
                     successCount++;
@@ -454,7 +454,7 @@ export const useProjectManager = () => {
 
             // 3. Refresh View from Cloud
             await fetchCloudProjects(currentUser);
-            
+
             setSyncStatus('saved');
             setSyncMessage(`Sincronizado (${successCount})`);
             setTimeout(() => { if (syncStatus === 'saved') setSyncMessage(''); }, 3000);
@@ -491,7 +491,7 @@ export const useProjectManager = () => {
         try {
             const { data, error } = await supabase.rpc('redeem_license_key', { input_code: code.trim().toUpperCase() });
             if (error) throw error;
-            
+
             if (data && data.success) {
                 alert("Licencia activada con éxito.");
                 await checkSubscription(currentUser.id, currentUser.email, false);
@@ -537,14 +537,14 @@ export const useProjectManager = () => {
 
     const kickMember = async (memberId: string) => {
         if (!currentUser || currentUser.role !== 'owner') return;
-        
+
         const backupMembers = [...teamMembers];
         setTeamMembers(prev => prev.filter(m => m.id !== memberId));
 
         try {
             const { data, error } = await supabase.rpc('remove_team_member', { target_user_id: memberId });
             if (error) throw error;
-            
+
             if (!data || !data.success) {
                 setTeamMembers(backupMembers);
                 alert(data?.message || "Error al eliminar miembro.");
@@ -575,7 +575,7 @@ export const useProjectManager = () => {
             deleteProject,
             renameProject,
             duplicateProject,
-            toggleProjectVisibility, 
+            toggleProjectVisibility,
             updateProjectData,
             manualSync,
             openProject: setActiveProjectId,

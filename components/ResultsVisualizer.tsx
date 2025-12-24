@@ -1295,4 +1295,3 @@ export const ResultsVisualizer: React.FC<Props> = ({ result, state, onOpenHelp }
   );
 
 };
-
