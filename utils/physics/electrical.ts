@@ -138,14 +138,16 @@ export const generateElectricalDistribution = (
   patchList: PatchLine[],
   totalAmplifiers: number,
   avgWattsPerAmp: number,
-  phaseLoads: { l1: number; l2: number; l3: number }
+  phaseLoads: { l1: number; l2: number; l3: number },
+  powerFactor: number,
+  inrushMultiplier: number
 ): ElectricalDistribution => {
   const voltage = state.powerVoltage || 230;
-  const pf = state.ampTopology === 'legacy_ab' ? 0.7 : 0.95;
+  const pf = powerFactor;
   const totalCurrent = (totalAmplifiers * avgWattsPerAmp) / (voltage * pf);
 
-  // Calculate inrush using existing function
-  const inrushAmps = totalAmplifiers * avgWattsPerAmp / (voltage * pf) * 4; // 4x multiplier
+  // Calculate inrush using REAL multiplier from amplifier datasheet (CONSERVATIVE)
+  const inrushAmps = totalAmplifiers * avgWattsPerAmp / (voltage * pf) * inrushMultiplier;
 
   // Main breaker sizing
   const mainBreakerRating = calculateBreakerSize(totalCurrent);

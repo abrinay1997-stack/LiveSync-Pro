@@ -931,7 +931,9 @@ export const generateLogisticsReport = (
         patchList,
         amplifiers,
         avgWattsPerAmp,
-        { l1: currentL1, l2: currentL2, l3: currentL3 }
+        { l1: currentL1, l2: currentL2, l3: currentL3 },
+        pf,
+        inrushMultiplier
     );
 
     return {

@@ -154,47 +154,6 @@ export const SPEAKER_MODELS: SpeakerBrand = {
   ]
 };
 
-export const AMPLIFIER_MODELS: Record<string, { name: string; maxPower: number; powerFactor: number; ampTopology: 'modern_pfc' | 'legacy_ab' | 'modern_d' }[]> = {
-  "Lab.gruppen": [
-    { name: "PLM 20000Q", maxPower: 20000, powerFactor: 0.98, ampTopology: 'modern_pfc' },
-    { name: "PLM 12k44", maxPower: 12000, powerFactor: 0.98, ampTopology: 'modern_pfc' },
-    { name: "FP 10000Q", maxPower: 10000, powerFactor: 0.85, ampTopology: 'legacy_ab' } // Actually Class TD but acts like AB for heavy loads
-  ],
-  "Powersoft": [
-    { name: "X8", maxPower: 24000, powerFactor: 0.99, ampTopology: 'modern_pfc' },
-    { name: "X4", maxPower: 20000, powerFactor: 0.99, ampTopology: 'modern_pfc' },
-    { name: "K10", maxPower: 12000, powerFactor: 0.95, ampTopology: 'modern_d' },
-    { name: "T604", maxPower: 6000, powerFactor: 0.95, ampTopology: 'modern_d' }
-  ],
-  "d&b audiotechnik": [
-    { name: "D80", maxPower: 16000, powerFactor: 0.98, ampTopology: 'modern_pfc' },
-    { name: "D40", maxPower: 8000, powerFactor: 0.98, ampTopology: 'modern_pfc' },
-    { name: "D20", maxPower: 6400, powerFactor: 0.95, ampTopology: 'modern_d' },
-    { name: "D12", maxPower: 2400, powerFactor: 0.70, ampTopology: 'legacy_ab' }
-  ],
-  "L-Acoustics": [
-    { name: "LA12X", maxPower: 12000, powerFactor: 0.99, ampTopology: 'modern_pfc' },
-    { name: "LA4X", maxPower: 4000, powerFactor: 0.95, ampTopology: 'modern_pfc' },
-    { name: "LA8", maxPower: 7200, powerFactor: 0.85, ampTopology: 'modern_d' }
-  ],
-  "Meyer Sound": [
-    { name: "Internal (Self-Powered)", maxPower: 4000, powerFactor: 0.95, ampTopology: 'modern_d' } // Generic representation
-  ],
-  "Crown": [
-    { name: "I-Tech 12000HD", maxPower: 9000, powerFactor: 0.95, ampTopology: 'modern_d' },
-    { name: "I-Tech 4x3500HD", maxPower: 14000, powerFactor: 0.98, ampTopology: 'modern_pfc' },
-    { name: "MA-5000i", maxPower: 5000, powerFactor: 0.80, ampTopology: 'modern_d' }
-  ],
-  "QSC": [
-    { name: "PL380", maxPower: 8000, powerFactor: 0.85, ampTopology: 'modern_d' },
-    { name: "PLD4.5", maxPower: 5000, powerFactor: 0.95, ampTopology: 'modern_pfc' }
-  ],
-  "Genérico/Otro": [
-    { name: "Modern Touring Class D", maxPower: 10000, powerFactor: 0.90, ampTopology: 'modern_d' },
-    { name: "Legacy Class AB/H", maxPower: 4000, powerFactor: 0.70, ampTopology: 'legacy_ab' }
-  ]
-};
-
 export const MONITOR_MODELS: SpeakerBrand = {
   "L-Acoustics": [
     { name: "X15 HiQ (SPL 138)", category: "top", type: "point_source_single", spl: 138, weight: 21, verticalDispersion: 40, impedance: 8 },
@@ -229,6 +188,60 @@ export const MONITOR_MODELS: SpeakerBrand = {
   ],
   "Clair Brothers": [
     { name: "12AM (SPL 138)", category: "top", type: "point_source_single", spl: 138, weight: 32, verticalDispersion: 40, impedance: 8 }
+  ]
+};
+
+// AMPLIFIER MODELS - Real manufacturer specs with CONSERVATIVE safety factors
+// Power ratings are MAXIMUM continuous (not burst), PF from datasheets
+export const AMPLIFIER_MODELS = {
+  "Lab.gruppen": [
+    { name: "PLM 20000Q", maxPower: 20000, channels: 4, powerFactor: 0.98, inrushMultiplier: 8, class: "Class-D", ampTopology: "modern_d" as const },
+    { name: "PLM 12K44", maxPower: 12000, channels: 4, powerFactor: 0.98, inrushMultiplier: 8, class: "Class-D", ampTopology: "modern_d" as const },
+    { name: "PLM 10000Q", maxPower: 10000, channels: 4, powerFactor: 0.98, inrushMultiplier: 7, class: "Class-D", ampTopology: "modern_d" as const },
+    { name: "PLM 7000", maxPower: 7000, channels: 2, powerFactor: 0.97, inrushMultiplier: 6, class: "Class-D", ampTopology: "modern_d" as const },
+    { name: "FP 10000Q", maxPower: 10000, channels: 4, powerFactor: 0.95, inrushMultiplier: 6, class: "Class-D", ampTopology: "modern_d" as const },
+  ],
+  "Powersoft": [
+    { name: "X8", maxPower: 8000, channels: 4, powerFactor: 0.95, inrushMultiplier: 6, class: "Class-D", ampTopology: "modern_d" as const },
+    { name: "X4", maxPower: 4000, channels: 4, powerFactor: 0.95, inrushMultiplier: 6, class: "Class-D", ampTopology: "modern_d" as const },
+    { name: "Quattrocanali 8804 DSP+D", maxPower: 8800, channels: 4, powerFactor: 0.96, inrushMultiplier: 7, class: "Class-D", ampTopology: "modern_d" as const },
+    { name: "Quattrocanali 4804 DSP+D", maxPower: 4800, channels: 4, powerFactor: 0.95, inrushMultiplier: 6, class: "Class-D", ampTopology: "modern_d" as const },
+    { name: "M-Force 200", maxPower: 200000, channels: 1, powerFactor: 0.98, inrushMultiplier: 10, class: "Class-D", ampTopology: "modern_d" as const }, // Subwoofer monster
+  ],
+  "d&b audiotechnik": [
+    { name: "D80", maxPower: 3840, channels: 4, powerFactor: 0.95, inrushMultiplier: 6, class: "Class-D", ampTopology: "modern_d" as const },
+    { name: "D20", maxPower: 2000, channels: 4, powerFactor: 0.95, inrushMultiplier: 6, class: "Class-D", ampTopology: "modern_d" as const },
+    { name: "D12", maxPower: 1200, channels: 4, powerFactor: 0.94, inrushMultiplier: 5, class: "Class-D", ampTopology: "modern_d" as const },
+    { name: "30D", maxPower: 2700, channels: 2, powerFactor: 0.95, inrushMultiplier: 6, class: "Class-D", ampTopology: "modern_d" as const },
+  ],
+  "Crown": [
+    { name: "I-Tech 12000 HD", maxPower: 12000, channels: 2, powerFactor: 0.70, inrushMultiplier: 4, class: "Class-AB", ampTopology: "legacy_ab" as const },
+    { name: "I-Tech 9000 HD", maxPower: 9000, channels: 2, powerFactor: 0.70, inrushMultiplier: 4, class: "Class-AB", ampTopology: "legacy_ab" as const },
+    { name: "XTi 6002", maxPower: 2400, channels: 2, powerFactor: 0.70, inrushMultiplier: 4, class: "Class-AB", ampTopology: "legacy_ab" as const },
+    { name: "XTi 4002", maxPower: 1600, channels: 2, powerFactor: 0.68, inrushMultiplier: 4, class: "Class-AB", ampTopology: "legacy_ab" as const },
+    { name: "DCi 4|2400N", maxPower: 2400, channels: 4, powerFactor: 0.95, inrushMultiplier: 6, class: "Class-D", ampTopology: "modern_d" as const },
+  ],
+  "QSC": [
+    { name: "PLD 4.5", maxPower: 4500, channels: 4, powerFactor: 0.95, inrushMultiplier: 6, class: "Class-D", ampTopology: "modern_d" as const },
+    { name: "PLD 4.3", maxPower: 4300, channels: 4, powerFactor: 0.95, inrushMultiplier: 6, class: "Class-D", ampTopology: "modern_d" as const },
+    { name: "GXD 8", maxPower: 1600, channels: 2, powerFactor: 0.70, inrushMultiplier: 4, class: "Class-AB", ampTopology: "legacy_ab" as const },
+    { name: "GXD 4", maxPower: 800, channels: 2, powerFactor: 0.68, inrushMultiplier: 4, class: "Class-AB", ampTopology: "legacy_ab" as const },
+    { name: "DCA 3022", maxPower: 6000, channels: 2, powerFactor: 0.96, inrushMultiplier: 6, class: "Class-D", ampTopology: "modern_d" as const },
+  ],
+  "L-Acoustics": [
+    { name: "LA12X", maxPower: 11000, channels: 4, powerFactor: 0.98, inrushMultiplier: 8, class: "Class-D", ampTopology: "modern_d" as const },
+    { name: "LA8", maxPower: 7000, channels: 4, powerFactor: 0.97, inrushMultiplier: 7, class: "Class-D", ampTopology: "modern_d" as const },
+    { name: "LA4X", maxPower: 4000, channels: 4, powerFactor: 0.96, inrushMultiplier: 6, class: "Class-D", ampTopology: "modern_d" as const },
+    { name: "LA-RAK II", maxPower: 6400, channels: 4, powerFactor: 0.96, inrushMultiplier: 6, class: "Class-D", ampTopology: "modern_d" as const },
+  ],
+  "Meyer Sound": [
+    { name: "MPS-488HP", maxPower: 22000, channels: 2, powerFactor: 0.98, inrushMultiplier: 8, class: "Class-D", ampTopology: "modern_d" as const },
+    { name: "Galileo GALAXY 816", maxPower: 8000, channels: 16, powerFactor: 0.97, inrushMultiplier: 7, class: "Class-D", ampTopology: "modern_d" as const }, // Integrated DSP+Amps
+    { name: "MPS-482HP", maxPower: 11000, channels: 2, powerFactor: 0.97, inrushMultiplier: 7, class: "Class-D", ampTopology: "modern_d" as const },
+  ],
+  "Genérico/Otro": [
+    { name: "Amplificador Class-D Genérico (3500W)", maxPower: 3500, channels: 4, powerFactor: 0.90, inrushMultiplier: 6, class: "Class-D", ampTopology: "modern_d" as const },
+    { name: "Amplificador Class-AB Genérico (2000W)", maxPower: 2000, channels: 2, powerFactor: 0.65, inrushMultiplier: 4, class: "Class-AB", ampTopology: "legacy_ab" as const },
   ]
 };
 

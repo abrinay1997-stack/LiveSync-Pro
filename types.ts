@@ -289,6 +289,17 @@ export interface RiggingVectorResult {
 export type StageLayout = 'proscenium' | 'arena_360' | 'circular' | 'thrust' | 'traverse';
 export type AmplifierGeneration = 'legacy_pfc' | 'modern_pfc' | 'modern_d' | 'legacy_ab';
 
+// Amplifier Model Interface
+export interface AmplifierModel {
+  name: string;
+  maxPower: number; // Watts (continuous max)
+  channels: number;
+  powerFactor: number; // 0.65-0.98 (from datasheet)
+  inrushMultiplier: number; // 4-10x (startup surge)
+  class: string; // "Class-D" or "Class-AB"
+  ampTopology: 'modern_d' | 'legacy_ab';
+}
+
 export interface AppState {
   temperature: number;
   showtimeTemperature: number;
