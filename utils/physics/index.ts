@@ -1,5 +1,5 @@
 import { FREQUENCIES, GROUND_ABSORPTION, SAFETY_CONSTANTS, CABLE_RESISTANCE_OHMS_PER_M, AMP_DAMPING_FACTOR, MATERIAL_ABSORPTION, DIGITAL_AUDIO, DRIVE_PROCESSOR_CAPS, SNAKE_LIMITS, SPEAKER_MODELS, MONITOR_MODELS, AMPLIFIER_MODELS } from '../../constants';
-import { LogisticsReport, AppState, AcousticAnalysis, SpeakerModel, DriftAnalysis, ArrayCouplingResult, PatchLine, FrequencyPoint, ImpulsePoint, FohValidation, PhaseAlignmentResult, RiggingVectorResult, RoomMode, ImageSourceReflection, WSTAnalysis, RefractionAnalysis, ElectricalDynamics } from '../../types';
+import { LogisticsReport, AppState, AcousticAnalysis, SpeakerModel, DriftAnalysis, ArrayCouplingResult, PatchLine, FrequencyPoint, ImpulsePoint, FohValidation, PhaseAlignmentResult, RiggingVectorResult, RoomMode, ImageSourceReflection, WSTAnalysis, RefractionAnalysis, ElectricalDynamics, DelayTower, BillOfMaterials, EquipmentItem } from '../../types';
 
 // --- SUB-MODULE IMPORTS ---
 import { calculateRoomModes, calculateImageSourceReflections, analyzeWSTCriteria, calculateRefraction, calculateSTI, calculateRoomAcoustics, calculateOccupancyCorrection } from './acoustics';
@@ -987,6 +987,382 @@ export const generateLogisticsReport = (
         },
         powerRequirements: `${(totalWatts / 1000).toFixed(1)}kW @ ${volts}V (${state.powerPhase === 'three' ? '3-Phase' : '1-Phase'})`,
         patchList,
-        electricalDistribution
+        electricalDistribution,
+        billOfMaterials: generateBillOfMaterials(
+            state,
+            amplifiers,
+            mainAmps,
+            subAmps,
+            delayAmps,
+            monAmps,
+            fillAmps,
+            finalTotalBoxes,
+            towers,
+            electricalDistribution,
+            totalMbps
+        )
+    };
+};
+
+/**
+ * Generate comprehensive Bill of Materials (Equipment List)
+ * Lists all equipment needed for the event without prices
+ */
+export const generateBillOfMaterials = (
+    state: AppState,
+    totalAmplifiers: number,
+    mainAmps: number,
+    subAmps: number,
+    delayAmps: number,
+    monAmps: number,
+    fillAmps: number,
+    totalBoxes: number,
+    towers: DelayTower[],
+    electricalDist: any,
+    networkMbps: number
+): BillOfMaterials => {
+    const audio: EquipmentItem[] = [];
+    const electrical: EquipmentItem[] = [];
+    const network: EquipmentItem[] = [];
+    const rigging: EquipmentItem[] = [];
+    const cabling: EquipmentItem[] = [];
+
+    // === AUDIO EQUIPMENT ===
+
+    // Main PA
+    if (state.paBoxCount > 0) {
+        audio.push({
+            category: 'Main PA',
+            item: state.paModel,
+            quantity: state.paBoxCount * (state.mainPASetup === 'stereo' ? 2 : 1),
+            unit: 'pcs',
+            notes: state.mainPASetup === 'stereo' ? 'Sistema estéreo (L+R)' : 'Sistema mono'
+        });
+    }
+
+    // Subs
+    if (state.subBoxCount > 0) {
+        audio.push({
+            category: 'Subwoofers',
+            item: state.subModel,
+            quantity: state.subBoxCount,
+            unit: 'pcs',
+            notes: 'Subwoofers'
+        });
+    }
+
+    // Front Fill
+    if (state.frontFill?.enabled && state.frontFill.count > 0) {
+        audio.push({
+            category: 'Front Fill',
+            item: state.frontFill.model,
+            quantity: state.frontFill.count,
+            unit: 'pcs',
+            notes: 'Sistema de relleno frontal'
+        });
+    }
+
+    // Out Fill
+    if (state.outFill?.enabled && state.outFill.count > 0) {
+        audio.push({
+            category: 'Out Fill',
+            item: state.outFill.model,
+            quantity: state.outFill.count * 2, // L+R
+            unit: 'pcs',
+            notes: 'Sistema de relleno lateral (L+R)'
+        });
+    }
+
+    // Delay Towers
+    towers.forEach((tower, idx) => {
+        if (tower.boxCount > 0) {
+            const multiplier = state.mainPASetup === 'stereo' ? 2 : 1;
+            audio.push({
+                category: 'Delay Towers',
+                item: `${state.paModel} (${tower.id})`,
+                quantity: tower.boxCount * tower.count * multiplier,
+                unit: 'pcs',
+                notes: `${tower.count} torre(s) a ${tower.distance}m`
+            });
+        }
+    });
+
+    // Monitors
+    if (state.monitorConfig.wedges?.enabled && state.monitorConfig.wedges.count > 0) {
+        audio.push({
+            category: 'Monitores',
+            item: state.monitorConfig.wedges.model,
+            quantity: state.monitorConfig.wedges.count,
+            unit: 'pcs',
+            notes: 'Cuñas de piso'
+        });
+    }
+
+    if (state.monitorConfig.sidefills?.enabled && state.monitorConfig.sidefills.count > 0) {
+        audio.push({
+            category: 'Monitores',
+            item: state.monitorConfig.sidefills.model,
+            quantity: state.monitorConfig.sidefills.count,
+            unit: 'pcs',
+            notes: 'Side fills'
+        });
+    }
+
+    // Amplifiers
+    const ampBrand = state.amplifierBrand || 'Genérico';
+    const ampModel = state.amplifierModel || 'Estimación conservadora';
+
+    if (mainAmps > 0) {
+        audio.push({
+            category: 'Amplificación',
+            item: `${ampBrand} ${ampModel}`,
+            quantity: mainAmps,
+            unit: 'pcs',
+            notes: 'Main PA'
+        });
+    }
+
+    if (subAmps > 0) {
+        audio.push({
+            category: 'Amplificación',
+            item: `${ampBrand} ${ampModel}`,
+            quantity: subAmps,
+            unit: 'pcs',
+            notes: 'Subwoofers'
+        });
+    }
+
+    if (delayAmps > 0) {
+        audio.push({
+            category: 'Amplificación',
+            item: `${ampBrand} ${ampModel}`,
+            quantity: delayAmps,
+            unit: 'pcs',
+            notes: 'Delay Towers'
+        });
+    }
+
+    if (fillAmps > 0) {
+        audio.push({
+            category: 'Amplificación',
+            item: `${ampBrand} ${ampModel}`,
+            quantity: fillAmps,
+            unit: 'pcs',
+            notes: 'Front/Out Fill'
+        });
+    }
+
+    if (monAmps > 0) {
+        audio.push({
+            category: 'Amplificación',
+            item: `${ampBrand} ${ampModel}`,
+            quantity: monAmps,
+            unit: 'pcs',
+            notes: 'Monitores'
+        });
+    }
+
+    // DSP / Processor
+    audio.push({
+        category: 'Procesamiento',
+        item: state.fohConfig.driveProcessor || 'Lake LM44',
+        quantity: 1,
+        unit: 'pcs',
+        notes: 'Procesador de sistema'
+    });
+
+    // Console
+    audio.push({
+        category: 'Consola',
+        item: state.fohConfig.consoleModel || 'DiGiCo SD12',
+        quantity: 1,
+        unit: 'pcs',
+        notes: 'Consola FOH'
+    });
+
+    // === ELECTRICAL EQUIPMENT ===
+
+    // Breakers from electrical distribution
+    if (electricalDist && electricalDist.breakers) {
+        const breakerGroups = new Map<string, number>();
+
+        electricalDist.breakers.forEach((b: any) => {
+            const key = `${b.type} ${b.rating}A ${b.curve}`;
+            breakerGroups.set(key, (breakerGroups.get(key) || 0) + 1);
+        });
+
+        breakerGroups.forEach((count, spec) => {
+            electrical.push({
+                category: 'Protecciones',
+                item: `Breaker ${spec}`,
+                quantity: count,
+                unit: 'pcs',
+                notes: 'Protección de circuito'
+            });
+        });
+    }
+
+    // Power cables
+    if (electricalDist && electricalDist.cableSpecs) {
+        // Main feeder
+        const mainFeeder = electricalDist.cableSpecs.mainFeeder;
+        electrical.push({
+            category: 'Cables de Potencia',
+            item: `Cable ${mainFeeder.size} ${mainFeeder.type}`,
+            quantity: mainFeeder.length,
+            unit: 'm',
+            notes: 'Feeder principal (generador → panel)'
+        });
+
+        // Sub-feeders
+        const cableGroups = new Map<string, number>();
+        electricalDist.cableSpecs.subFeeders.forEach((sf: any) => {
+            cableGroups.set(sf.size, (cableGroups.get(sf.size) || 0) + sf.length);
+        });
+
+        cableGroups.forEach((length, size) => {
+            electrical.push({
+                category: 'Cables de Potencia',
+                item: `Cable ${size}`,
+                quantity: length,
+                unit: 'm',
+                notes: 'Feeders a racks de amplificación'
+            });
+        });
+    }
+
+    // Distribution boxes
+    const distroCount = Math.ceil(totalAmplifiers / 4); // Estimate 4 amps per distro
+    if (distroCount > 0) {
+        electrical.push({
+            category: 'Distribución',
+            item: `Distro ${state.powerPhase === 'three' ? 'Trifásico' : 'Monofásico'}`,
+            quantity: distroCount,
+            unit: 'pcs',
+            notes: 'Cajas de distribución eléctrica'
+        });
+    }
+
+    // PowerCon connectors (estimate 2 per amp)
+    electrical.push({
+        category: 'Conectores',
+        item: 'PowerCon TRUE1',
+        quantity: totalAmplifiers * 2,
+        unit: 'pcs',
+        notes: 'Conectores de potencia para amplificadores'
+    });
+
+    // Generator (if outdoor or large system)
+    if (state.venueType === 'outdoor' || totalAmplifiers > 6) {
+        const generatorSize = electricalDist?.mainBreaker?.rating
+            ? Math.ceil(electricalDist.mainBreaker.rating * 1.5 / 100) * 100
+            : 250;
+
+        electrical.push({
+            category: 'Generación',
+            item: `Generador ${generatorSize}kVA`,
+            quantity: 1,
+            unit: 'pcs',
+            notes: `${state.powerPhase === 'three' ? 'Trifásico' : 'Monofásico'} ${state.powerVoltage}V`
+        });
+    }
+
+    // === NETWORK EQUIPMENT ===
+
+    // Network switch
+    const switchType = networkMbps > 100 ? 'Gigabit (1Gbps)' : 'Fast Ethernet (100Mbps)';
+    network.push({
+        category: 'Infraestructura',
+        item: `Switch ${switchType} ${state.networkConfig.protocol.toUpperCase()}`,
+        quantity: 1,
+        unit: 'pcs',
+        notes: `Ancho de banda: ${networkMbps.toFixed(0)} Mbps`
+    });
+
+    // Ethernet cables
+    const ethernetLength = Math.ceil(state.fohDistance * 1.2) + 50; // FOH + slack
+    network.push({
+        category: 'Cableado',
+        item: 'Cable CAT6',
+        quantity: ethernetLength,
+        unit: 'm',
+        notes: 'Red de audio digital'
+    });
+
+    // === RIGGING EQUIPMENT ===
+
+    const multiplier = state.mainPASetup === 'stereo' ? 2 : 1;
+    const totalArrays = multiplier + towers.reduce((acc, t) => acc + (t.count * multiplier), 0);
+
+    // Motors
+    rigging.push({
+        category: 'Motores',
+        item: `Motor 1 ton`,
+        quantity: totalArrays * 2, // 2 motors per array
+        unit: 'pcs',
+        notes: 'Motores de cadena para line arrays'
+    });
+
+    // Shackles
+    rigging.push({
+        category: 'Herrajes',
+        item: 'Shackles 1 ton',
+        quantity: totalArrays * 4, // 4 shackles per array (conservative)
+        unit: 'pcs',
+        notes: 'Grilletes de seguridad'
+    });
+
+    // Bridles (if configured)
+    if (state.bridleConfig?.enabled) {
+        rigging.push({
+            category: 'Bridles',
+            item: `Bridle personalizado`,
+            quantity: totalArrays,
+            unit: 'sets',
+            notes: `Beam span: ${state.bridleConfig.beamSpan}m, Leg: ${state.bridleConfig.legLength}m`
+        });
+    }
+
+    // === CABLING (Signal) ===
+
+    // Speaker cables
+    cabling.push({
+        category: 'Altavoces',
+        item: `Cable Speakon ${state.speakerCableGauge}AWG`,
+        quantity: totalBoxes * (state.cableLengthMeters || 20),
+        unit: 'm',
+        notes: 'Cableado de altavoces'
+    });
+
+    // XLR cables - Main runs
+    const totalXLRMain = state.networkConfig?.channelCount || 32;
+    const xlrMainLength = Math.ceil(state.fohDistance * 1.2);
+    cabling.push({
+        category: 'Señal',
+        item: 'Cable XLR',
+        quantity: totalXLRMain,
+        unit: 'pcs',
+        notes: `${xlrMainLength}m FOH Snake`
+    });
+
+    // XLR cables - Delay interconnects
+    towers.forEach((tower, idx) => {
+        const cableSlack = tower.height ? tower.height * 1.5 : 0;
+        const run = Math.ceil(tower.distance * 1.1 + 20 + cableSlack);
+        cabling.push({
+            category: 'Señal',
+            item: 'Cable XLR',
+            quantity: tower.count * multiplier * 2,
+            unit: 'pcs',
+            notes: `${run}m para ${tower.id}`
+        });
+    });
+
+    return {
+        audio,
+        electrical,
+        network,
+        rigging,
+        cabling
     };
 };
