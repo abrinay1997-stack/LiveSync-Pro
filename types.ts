@@ -79,6 +79,22 @@ export interface FohValidation {
   messages: string[];
 }
 
+export interface EquipmentItem {
+  category: string;
+  item: string;
+  quantity: number;
+  unit: string;
+  notes?: string;
+}
+
+export interface BillOfMaterials {
+  audio: EquipmentItem[];
+  electrical: EquipmentItem[];
+  network: EquipmentItem[];
+  rigging: EquipmentItem[];
+  cabling: EquipmentItem[];
+}
+
 export interface LogisticsReport {
   totalWeight: number;
   totalBoxes: number;
@@ -127,6 +143,8 @@ export interface LogisticsReport {
   fohValidation: FohValidation; // NEW
   powerRequirements: string;
   patchList: PatchLine[]; // New: Automated IO List
+  electricalDistribution?: any; // Professional electrical distribution plan (breakers, protections, inrush)
+  billOfMaterials?: BillOfMaterials; // NEW: Complete equipment list
 }
 
 export interface DriftAnalysis {

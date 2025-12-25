@@ -281,6 +281,185 @@ export const generateSystemReportPDF = async (state: AppState, activeProject: Pr
         headStyles: { fillColor: [59, 130, 246] } // Blue
     });
 
+    // --- PROFESSIONAL ELECTRICAL DISTRIBUTION ---
+    if (logistics.electricalDistribution) {
+        const elec = logistics.electricalDistribution;
+        let elecY = (doc as any).lastAutoTable.finalY + 10;
+
+        // Check if we need a new page
+        if (elecY > 200) {
+            doc.addPage();
+            elecY = 20;
+        }
+
+        doc.setFontSize(14);
+        doc.setTextColor(245, 158, 11); // Orange/Yellow for electrical
+        doc.text("⚡ PLAN DE DISTRIBUCIÓN ELÉCTRICA", 14, elecY);
+        elecY += 8;
+
+        // === PHASE BALANCE SECTION ===
+        doc.setFontSize(11);
+        doc.setTextColor(0, 0, 0);
+        doc.text("BALANCE DE FASES", 14, elecY);
+        elecY += 5;
+
+        const phaseData = [
+            ['L1 (Rojo)', `${logistics.powerAnalysis.phaseLoad.l1.toFixed(1)} A`, `${((logistics.powerAnalysis.phaseLoad.l1 / logistics.powerAnalysis.totalAmps) * 100).toFixed(0)}%`],
+            ['L2 (Negro)', `${logistics.powerAnalysis.phaseLoad.l2.toFixed(1)} A`, `${((logistics.powerAnalysis.phaseLoad.l2 / logistics.powerAnalysis.totalAmps) * 100).toFixed(0)}%`],
+            ['L3 (Azul)', `${logistics.powerAnalysis.phaseLoad.l3.toFixed(1)} A`, `${((logistics.powerAnalysis.phaseLoad.l3 / logistics.powerAnalysis.totalAmps) * 100).toFixed(0)}%`],
+            ['Neutro', `${logistics.powerAnalysis.phaseLoad.neutral.toFixed(1)} A`, logistics.powerAnalysis.phaseBalanced ? '✓ Balanceado' : '⚠ Desbalance']
+        ];
+
+        autoTable(doc, {
+            startY: elecY,
+            head: [['FASE', 'CORRIENTE', 'CARGA (%)']],
+            body: phaseData,
+            theme: 'grid',
+            headStyles: { fillColor: [245, 158, 11], fontSize: 9, halign: 'center' },
+            bodyStyles: { fontSize: 8 },
+            columnStyles: {
+                0: { fontStyle: 'bold', cellWidth: 40 },
+                1: { halign: 'center', cellWidth: 35 },
+                2: { halign: 'center', cellWidth: 35 }
+            }
+        });
+        elecY = (doc as any).lastAutoTable.finalY + 3;
+
+        // Balance Status Badge
+        doc.setFontSize(8);
+        if (logistics.powerAnalysis.phaseBalanced) {
+            doc.setFillColor(34, 197, 94); // Green
+            doc.setTextColor(255, 255, 255);
+            doc.rect(115, elecY, 80, 6, 'F');
+            doc.text('✓ Balance Óptimo (<5% Desviación)', 120, elecY + 4);
+        } else {
+            doc.setFillColor(239, 68, 68); // Red
+            doc.setTextColor(255, 255, 255);
+            doc.rect(115, elecY, 80, 6, 'F');
+            doc.text('⚠ DESBALANCE DETECTADO - Revisar Distribución', 120, elecY + 4);
+        }
+        elecY += 10;
+
+        // === MAIN ELECTRICAL PARAMETERS ===
+        doc.setFontSize(11);
+        doc.setTextColor(0, 0, 0);
+        doc.text("PARÁMETROS PRINCIPALES", 14, elecY);
+        elecY += 5;
+
+        autoTable(doc, {
+            startY: elecY,
+            head: [['PARÁMETRO', 'VALOR', 'DETALLES']],
+            body: [
+                ['Breaker Principal', `${elec.mainBreaker.rating}A ${elec.mainBreaker.type}`, `Busbar: ${elec.mainBreaker.busbarRating}A`],
+                ['Voltaje Sistema', `${state.powerVoltage}V ${state.powerPhase === 'three' ? 'Trifásico' : 'Monofásico'}`, `PF: ${logistics.powerAnalysis.powerFactorUsed.toFixed(2)} (${state.ampTopology === 'modern_d' ? 'Class-D PFC' : 'Legacy AB'})`],
+                ['Corriente Total', `${logistics.powerAnalysis.totalAmps.toFixed(1)} A`, `Potencia: ${(logistics.powerAnalysis.totalWatts / 1000).toFixed(1)} kW`],
+                ['Inrush Current', `${elec.inrushCurrent.peak.toFixed(0)} A pico`, `Duración: ${elec.inrushCurrent.duration}ms ${elec.inrushCurrent.generatorCanHandle ? '(✓ OK Generador)' : '(⚠ CRÍTICO)'}`],
+                ['Cable Principal', elec.cableSpecs.mainFeeder.size, `${elec.cableSpecs.mainFeeder.length}m - ${elec.cableSpecs.mainFeeder.type}`],
+                ['Sistema Tierra', elec.earthing.system, `${elec.earthing.earthStakeRequired ? 'Requiere estaca' : 'Tierra existente'} - Cable: ${elec.earthing.earthCableSize}`]
+            ],
+            theme: 'grid',
+            headStyles: { fillColor: [107, 33, 168], fontSize: 9 },
+            bodyStyles: { fontSize: 8 },
+            columnStyles: {
+                0: { fontStyle: 'bold', cellWidth: 45 },
+                1: { cellWidth: 45, halign: 'center' },
+                2: { cellWidth: 100 }
+            }
+        });
+        elecY = (doc as any).lastAutoTable.finalY + 8;
+
+        // === CIRCUIT BREAKERS TABLE ===
+        doc.setFontSize(11);
+        doc.setTextColor(0, 0, 0);
+        doc.text("TABLA DE CIRCUITOS Y PROTECCIONES", 14, elecY);
+        elecY += 5;
+
+        autoTable(doc, {
+            startY: elecY,
+            head: [['ZONA / CIRCUITO', 'FASE', 'CORRIENTE', 'BREAKER', 'CABLE', 'PROTECCIÓN']],
+            body: elec.breakers.map((b: any) => [
+                b.zone,
+                b.phase,
+                `${b.estimatedCurrent.toFixed(1)}A\n(${b.utilization.toFixed(0)}% uso)`,
+                `${b.rating}A\n${b.type} ${b.curve}`,
+                b.cableSize,
+                b.protectionType
+            ]),
+            theme: 'striped',
+            headStyles: { fillColor: [59, 130, 246], fontSize: 8, halign: 'center' },
+            bodyStyles: { fontSize: 7, valign: 'middle' },
+            columnStyles: {
+                0: { cellWidth: 55, fontStyle: 'bold' },
+                1: { cellWidth: 18, halign: 'center' },
+                2: { cellWidth: 28, halign: 'center' },
+                3: { cellWidth: 25, halign: 'center' },
+                4: { cellWidth: 28, halign: 'center' },
+                5: { cellWidth: 28, halign: 'center', fontSize: 6.5 }
+            }
+        });
+        elecY = (doc as any).lastAutoTable.finalY + 8;
+
+        // === ELECTRICAL WARNINGS ===
+        const electricalWarnings: string[] = [];
+
+        if (!logistics.powerAnalysis.phaseBalanced) {
+            electricalWarnings.push(`⚠ DESBALANCE DE FASE: Neutro con ${logistics.powerAnalysis.phaseLoad.neutral.toFixed(1)}A. Redistribuir cargas.`);
+        }
+        if (logistics.powerAnalysis.groundWarning) {
+            electricalWarnings.push(`🔴 PELIGRO ELÉCTRICO: Sistema sin tierra física verificada. OBLIGATORIO antes de energizar.`);
+        }
+        if (logistics.electricalAnalysis.status === 'critical') {
+            electricalWarnings.push(`🔴 CRÍTICO: ${logistics.electricalAnalysis.advice}`);
+        }
+        if (logistics.electricalAnalysis.status === 'poor') {
+            electricalWarnings.push(`⚠ ADVERTENCIA: ${logistics.electricalAnalysis.advice}`);
+        }
+        if (!elec.inrushCurrent.generatorCanHandle) {
+            electricalWarnings.push(`⚠ INRUSH CRÍTICO: Pico de ${elec.inrushCurrent.peak.toFixed(0)}A puede disparar breakers o sobrecargar generador.`);
+        }
+
+        if (electricalWarnings.length > 0) {
+            doc.setFontSize(10);
+            doc.setTextColor(220, 38, 38); // Red
+            doc.text("⚠ ADVERTENCIAS ELÉCTRICAS CRÍTICAS", 14, elecY);
+            elecY += 5;
+
+            autoTable(doc, {
+                startY: elecY,
+                body: electricalWarnings.map(w => [w]),
+                theme: 'plain',
+                bodyStyles: {
+                    fontSize: 8,
+                    textColor: [220, 38, 38],
+                    cellPadding: 2
+                },
+                columnStyles: {
+                    0: { cellWidth: 180 }
+                }
+            });
+            elecY = (doc as any).lastAutoTable.finalY + 6;
+        }
+
+        // === PROTECTION NOTES ===
+        doc.setFontSize(8);
+        doc.setTextColor(100, 100, 100);
+        doc.text("GLOSARIO DE PROTECCIONES:", 14, elecY);
+        elecY += 4;
+
+        const notes = [
+            `• MCB (Miniature Circuit Breaker): Protección térmica/magnética estándar`,
+            `• RCD (Residual Current Device): Diferencial 30mA para protección personal`,
+            `• RCBO: Combinación RCD + MCB en un solo dispositivo`,
+            `• Curva B: Electrónica sensible (disparo 3-5x In) | Curva C: Motores/Amplificadores (5-10x In)`,
+            `• ${elec.earthing.system}: ${elec.earthing.system === 'TN-S' ? 'Neutro y Tierra separados (más seguro)' : elec.earthing.system === 'TT' ? 'Requiere estaca de tierra independiente' : 'Sistema estándar'}`
+        ];
+
+        notes.forEach(note => {
+            doc.text(note, 16, elecY);
+            elecY += 3.5;
+        });
+    }
+
     // --- PATCH LIST (New Page) ---
     doc.addPage();
     doc.text("LISTA DE PATCH & RUTEO", 14, 20);
@@ -291,6 +470,520 @@ export const generateSystemReportPDF = async (state: AppState, activeProject: Pr
         theme: 'grid',
         headStyles: { fillColor: [0, 0, 0] }
     });
+
+    let patchY = (doc as any).lastAutoTable.finalY + 10;
+
+    // --- ROOM EQ CORRECTION (Indoor Only) ---
+    if (state.venueType === 'indoor' && acousticAnalysis.roomEQCorrection) {
+        const eqCorrection = acousticAnalysis.roomEQCorrection;
+
+        // Check if we need a new page
+        if (patchY > 200) {
+            doc.addPage();
+            patchY = 20;
+        }
+
+        doc.setFontSize(12);
+        doc.setTextColor(0, 0, 0);
+        doc.text("CORRECCIÓN EQ MASTER (Indoor)", 14, patchY);
+        patchY += 5;
+
+        // Severity Badge
+        const severityColors: Record<string, [number, number, number]> = {
+            'Problemas Menores': [34, 197, 94],      // Green
+            'Problemas Moderados': [234, 179, 8],    // Yellow
+            'Sala Muy Problemática': [239, 68, 68]   // Red
+        };
+        const color = severityColors[eqCorrection.severity] || [100, 100, 100] as [number, number, number];
+
+        autoTable(doc, {
+            startY: patchY,
+            head: [['SEVERIDAD', 'ESTRATEGIA DE CORRECCIÓN']],
+            body: [[eqCorrection.severity, eqCorrection.overallStrategy]],
+            theme: 'grid',
+            headStyles: { fillColor: [147, 51, 234] }, // Purple
+            bodyStyles: { cellPadding: 3 },
+            columnStyles: {
+                0: { fontStyle: 'bold', fillColor: color, textColor: 255, halign: 'center' },
+                1: { cellWidth: 130 }
+            }
+        });
+        patchY = (doc as any).lastAutoTable.finalY + 5;
+
+        // STI Improvement (if available)
+        if (eqCorrection.stiImprovement) {
+            const { before, after, percentImprovement } = eqCorrection.stiImprovement;
+            autoTable(doc, {
+                startY: patchY,
+                head: [['MEJORA DE INTELIGIBILIDAD (STI)']],
+                body: [[`Antes: ${before.toFixed(2)} → Después: ${after.toFixed(2)} (Mejora: +${percentImprovement.toFixed(1)}%)`]],
+                theme: 'plain',
+                headStyles: { fillColor: [16, 185, 129], textColor: 255, halign: 'center', fontSize: 10 },
+                bodyStyles: { halign: 'center', fontStyle: 'bold', fontSize: 10 }
+            });
+            patchY = (doc as any).lastAutoTable.finalY + 5;
+        }
+
+        // EQ Curve Graph (Simple visualization using lines)
+        if (eqCorrection.frequencyResponse.length > 0) {
+            const graphHeight = 40;
+            const graphWidth = 180;
+            const graphX = 15;
+            const graphY = patchY;
+
+            // Background
+            doc.setFillColor(250, 250, 250);
+            doc.rect(graphX, graphY, graphWidth, graphHeight, 'F');
+
+            // Grid lines
+            doc.setDrawColor(200, 200, 200);
+            doc.setLineWidth(0.1);
+            for (let i = 0; i <= 4; i++) {
+                const y = graphY + (graphHeight / 4) * i;
+                doc.line(graphX, y, graphX + graphWidth, y);
+            }
+
+            // 0dB reference line (middle)
+            doc.setDrawColor(100, 100, 100);
+            doc.setLineWidth(0.3);
+            const zeroY = graphY + graphHeight / 2;
+            doc.line(graphX, zeroY, graphX + graphWidth, zeroY);
+
+            // Plot EQ curve
+            doc.setDrawColor(147, 51, 234); // Purple
+            doc.setLineWidth(1.5);
+            const points = eqCorrection.frequencyResponse;
+            const xStep = graphWidth / (points.length - 1);
+            const minDb = Math.min(...points.map(p => p.db));
+            const maxDb = 0; // Never boost, so max is always 0
+            const dbRange = Math.max(Math.abs(minDb), 3); // Minimum 3dB range for visibility
+
+            for (let i = 0; i < points.length - 1; i++) {
+                const x1 = graphX + i * xStep;
+                const x2 = graphX + (i + 1) * xStep;
+
+                // Normalize to graph height (0dB at top, negative below)
+                const y1 = zeroY - (points[i].db / dbRange) * (graphHeight / 2);
+                const y2 = zeroY - (points[i + 1].db / dbRange) * (graphHeight / 2);
+
+                doc.line(x1, y1, x2, y2);
+            }
+
+            // Axis labels
+            doc.setFontSize(7);
+            doc.setTextColor(100, 100, 100);
+            points.forEach((p, i) => {
+                const x = graphX + i * xStep;
+                const label = p.freq >= 1000 ? `${(p.freq/1000).toFixed(0)}k` : `${p.freq}`;
+                doc.text(label, x - 3, graphY + graphHeight + 4);
+            });
+
+            // dB labels
+            doc.text('0dB', graphX - 8, zeroY + 1);
+            doc.text(`${minDb.toFixed(0)}dB`, graphX - 12, graphY + graphHeight);
+
+            // Title
+            doc.setFontSize(9);
+            doc.setTextColor(0, 0, 0);
+            doc.text('Curva de Respuesta EQ', graphX, graphY - 2);
+
+            patchY = graphY + graphHeight + 10;
+        }
+
+        // Filters Table
+        if (eqCorrection.points.length > 0) {
+            autoTable(doc, {
+                startY: patchY,
+                head: [['TIPO', 'FREQ', 'GAIN', 'Q / SLOPE', 'MOTIVO', 'PRIORIDAD']],
+                body: eqCorrection.points.map(p => [
+                    p.filterType,
+                    `${Math.round(p.frequency)}Hz`,
+                    p.filterType === 'HPF' || p.filterType === 'LPF' ? '-' : `${p.gain.toFixed(1)}dB`,
+                    p.slope ? `${p.slope}dB/oct` : p.Q ? `Q=${p.Q}` : '-',
+                    p.reason,
+                    p.priority
+                ]),
+                theme: 'striped',
+                headStyles: { fillColor: [107, 33, 168], fontSize: 8 },
+                bodyStyles: { fontSize: 7 },
+                columnStyles: {
+                    0: { cellWidth: 22, fontStyle: 'bold' },
+                    1: { cellWidth: 20, halign: 'center' },
+                    2: { cellWidth: 18, halign: 'center' },
+                    3: { cellWidth: 20, halign: 'center' },
+                    4: { cellWidth: 75 },
+                    5: { cellWidth: 22, halign: 'center', fontSize: 7 }
+                }
+            });
+            patchY = (doc as any).lastAutoTable.finalY + 5;
+        }
+
+        // Recommendations (simple text list)
+        if (eqCorrection.recommendations.length > 0) {
+            doc.setFontSize(10);
+            doc.setTextColor(234, 88, 12); // Orange
+            doc.text("RECOMENDACIONES", 14, patchY);
+            patchY += 6;
+
+            doc.setFontSize(8);
+            doc.setTextColor(0, 0, 0);
+            eqCorrection.recommendations.forEach(rec => {
+                doc.text(rec, 18, patchY);
+                patchY += 5;
+            });
+            patchY += 5;
+        }
+    }
+
+    // --- SIGNAL FLOW & SYSTEM ARCHITECTURE ---
+    if (patchY > 200) {
+        doc.addPage();
+        patchY = 20;
+    }
+
+    doc.setFontSize(12);
+    doc.setTextColor(0, 0, 0);
+    doc.text("FLUJO DE SEÑAL & ARQUITECTURA DEL SISTEMA", 14, patchY);
+    patchY += 5;
+
+    // POWER FLOW SECTION
+    doc.setFontSize(10);
+    doc.setTextColor(245, 158, 11); // Amber
+    doc.text("1. DISTRIBUCIÓN DE ENERGÍA", 14, patchY);
+    patchY += 5;
+
+    const powerFlowDiagram = [
+        `[=>] GENERADOR (${logistics.powerAnalysis.generatorRecommend}) @ ${state.powerVoltage}V ${state.powerPhase.toUpperCase()}`,
+        `        |`,
+        `        v`,
+        `[===] DISTRIBUCION DE FASES:`,
+        `        L1: ${logistics.powerAnalysis.phaseLoad.l1}A | L2: ${logistics.powerAnalysis.phaseLoad.l2}A | L3: ${logistics.powerAnalysis.phaseLoad.l3}A`,
+        `        |`,
+        `        v`,
+        `[AMP] AMPLIFICADORES (${logistics.patchList.filter(p => p.ampId.includes('AMP')).length} canales activos)`,
+        `        Cable: ${state.cableLengthMeters}m @ ${state.speakerCableGauge}AWG (Caida: ${logistics.electricalAnalysis.voltageDropPct.toFixed(1)}%)`,
+        `        |`,
+        `        v`,
+        `[SPK] SPEAKERS (PA + Subs + Fills)`,
+        `        Consumo Total: ${(logistics.powerAnalysis.totalWatts/1000).toFixed(1)}kW | ${logistics.powerAnalysis.totalAmps}A`
+    ];
+
+    autoTable(doc, {
+        startY: patchY,
+        body: powerFlowDiagram.map(line => [line]),
+        theme: 'plain',
+        bodyStyles: { fontSize: 8, cellPadding: 1 },
+        margin: { left: 18 }
+    });
+    patchY = (doc as any).lastAutoTable.finalY + 8;
+
+    // SIGNAL FLOW SECTION
+    doc.setFontSize(10);
+    doc.setTextColor(6, 182, 212); // Cyan
+    doc.text("2. FLUJO DE SEÑAL DE AUDIO", 14, patchY);
+    patchY += 5;
+
+    const signalFlowDiagram = [
+        `[==] CONSOLA FOH (${state.fohConfig.consoleModel})`,
+        `        |`,
+        `        v`
+    ];
+
+    // Add Room EQ if indoor
+    if (state.venueType === 'indoor' && acousticAnalysis.roomEQCorrection) {
+        signalFlowDiagram.push(
+            `[EQ] ROOM EQ CORRECTION (Master Insert / Global EQ)`,
+            `        > Correccion: ${acousticAnalysis.roomEQCorrection.severity}`,
+            `        > ${acousticAnalysis.roomEQCorrection.points.length} filtros aplicados`,
+            `        |`,
+            `        v`
+        );
+    }
+
+    signalFlowDiagram.push(
+        `[>>] MATRIX OUTPUTS (Separados por zona)`,
+        `        |`,
+        `        v`,
+        `[DSP] DRIVE PROCESSOR / DSP (${state.fohConfig.driveProcessor})`,
+        ``
+    );
+
+    // Main PA Input
+    signalFlowDiagram.push(
+        `     +-- Input 1: MAIN PA (${state.paModel})`,
+        `     |       +-- ATMOSPHERIC EQ: Compensacion por distancia`,
+        `     |       +-- Delay: 0ms (Referencia)`,
+        `     |       +-- Gain: 0dB`,
+        ``
+    );
+
+    // Delay Towers
+    if (result.towers.length > 1) {
+        result.towers.slice(1).forEach((tower, idx) => {
+            const isLast = idx === result.towers.length - 2;
+            const prefix = isLast ? '+--' : '+--';
+            const connector = isLast ? ' ' : '|';
+            signalFlowDiagram.push(
+                `     ${prefix} Input ${idx + 2}: ${tower.id}`,
+                `     ${connector}       +-- ATMOSPHERIC EQ: +${Object.values(tower.atmosphericLoss).reduce((a,b) => a+b, 0).toFixed(1)}dB boost promedio`,
+                `     ${connector}       +-- Delay: ${tower.delayTime.toFixed(2)}ms`,
+                `     ${connector}       +-- Gain: ${tower.gainTrim.toFixed(1)}dB`,
+                ``
+            );
+        });
+    } else {
+        signalFlowDiagram.push(`     |`);
+    }
+
+    // Subwoofer Input
+    if (acousticAnalysis.phaseAlignment) {
+        signalFlowDiagram.push(
+            `     +-- Input N: SUBWOOFERS (${state.subModel})`,
+            `             +-- HPF @ ${state.crossoverFreq}Hz (${state.crossoverFilterType})`,
+            `             +-- Phase Align Delay: ${acousticAnalysis.phaseAlignment.recommendedSubDelay.toFixed(2)}ms`,
+            `             +-- Polarity: ${acousticAnalysis.phaseAlignment.recommendedPolarity.toUpperCase()}`
+        );
+    }
+
+    autoTable(doc, {
+        startY: patchY,
+        body: signalFlowDiagram.map(line => [line]),
+        theme: 'plain',
+        bodyStyles: { fontSize: 7, cellPadding: 0.8 },
+        margin: { left: 18 }
+    });
+    patchY = (doc as any).lastAutoTable.finalY + 8;
+
+    // KEY CONCEPTS
+    doc.setFontSize(10);
+    doc.setTextColor(147, 51, 234); // Purple
+    doc.text("3. CONCEPTOS CLAVE", 14, patchY);
+    patchY += 5;
+
+    const keyConcepts = [
+        ['ROOM EQ (Consola Master)', 'Corrección global de problemas acústicos de la sala (RT60, modos, reflexiones). Solo cortes, nunca boosts.'],
+        ['ATMOSPHERIC EQ (DSP)', 'Compensación por torre según distancia y absorción del aire. Aplicada individualmente en cada input del DSP.'],
+        ['DELAY ALIGNMENT (DSP)', 'Sincronización temporal para que todas las torres lleguen al mismo tiempo a la audiencia.'],
+        ['PHASE ALIGNMENT (Subs)', 'Ajuste de polaridad y delay para coherencia acústica entre PA y subwoofers en frecuencia de crossover.']
+    ];
+
+    autoTable(doc, {
+        startY: patchY,
+        head: [['CONCEPTO', 'DESCRIPCIÓN']],
+        body: keyConcepts,
+        theme: 'striped',
+        headStyles: { fillColor: [107, 114, 128], fontSize: 9 },
+        bodyStyles: { fontSize: 8 },
+        columnStyles: {
+            0: { cellWidth: 50, fontStyle: 'bold' },
+            1: { cellWidth: 140 }
+        }
+    });
+    patchY = (doc as any).lastAutoTable.finalY + 15;
+
+    // ===================================================================
+    // EQUIPMENT LIST (BILL OF MATERIALS)
+    // ===================================================================
+
+    if (logistics.billOfMaterials) {
+        const bom = logistics.billOfMaterials;
+
+        // Check if we need a new page
+        if (patchY > 240) {
+            doc.addPage();
+            patchY = 20;
+        }
+
+        doc.setFontSize(14);
+        doc.setTextColor(0, 0, 0);
+        doc.text("LISTA DE EQUIPOS NECESARIOS (BILL OF MATERIALS)", 14, patchY);
+        patchY += 5;
+
+        doc.setFontSize(8);
+        doc.setTextColor(100, 100, 100);
+        doc.text("Lista completa de equipamiento requerido para el evento. Los precios no están incluidos.", 14, patchY);
+        patchY += 8;
+
+        // AUDIO EQUIPMENT
+        if (bom.audio.length > 0) {
+            doc.setFontSize(11);
+            doc.setTextColor(59, 130, 246); // Blue
+            doc.text("EQUIPOS DE AUDIO", 14, patchY);
+            patchY += 5;
+
+            autoTable(doc, {
+                startY: patchY,
+                head: [['CATEGORÍA', 'EQUIPO', 'CANTIDAD', 'NOTAS']],
+                body: bom.audio.map(item => [
+                    item.category,
+                    item.item,
+                    `${item.quantity} ${item.unit}`,
+                    item.notes || ''
+                ]),
+                theme: 'striped',
+                headStyles: { fillColor: [59, 130, 246], fontSize: 8, halign: 'center' },
+                bodyStyles: { fontSize: 7 },
+                columnStyles: {
+                    0: { cellWidth: 35, fontStyle: 'bold' },
+                    1: { cellWidth: 60 },
+                    2: { cellWidth: 25, halign: 'center' },
+                    3: { cellWidth: 60, fontSize: 6.5 }
+                }
+            });
+            patchY = (doc as any).lastAutoTable.finalY + 8;
+        }
+
+        // ELECTRICAL EQUIPMENT
+        if (bom.electrical.length > 0) {
+            if (patchY > 240) {
+                doc.addPage();
+                patchY = 20;
+            }
+
+            doc.setFontSize(11);
+            doc.setTextColor(234, 179, 8); // Yellow
+            doc.text("EQUIPOS ELÉCTRICOS", 14, patchY);
+            patchY += 5;
+
+            autoTable(doc, {
+                startY: patchY,
+                head: [['CATEGORÍA', 'EQUIPO', 'CANTIDAD', 'NOTAS']],
+                body: bom.electrical.map(item => [
+                    item.category,
+                    item.item,
+                    `${item.quantity} ${item.unit}`,
+                    item.notes || ''
+                ]),
+                theme: 'striped',
+                headStyles: { fillColor: [234, 179, 8], fontSize: 8, halign: 'center' },
+                bodyStyles: { fontSize: 7 },
+                columnStyles: {
+                    0: { cellWidth: 35, fontStyle: 'bold' },
+                    1: { cellWidth: 60 },
+                    2: { cellWidth: 25, halign: 'center' },
+                    3: { cellWidth: 60, fontSize: 6.5 }
+                }
+            });
+            patchY = (doc as any).lastAutoTable.finalY + 8;
+        }
+
+        // NETWORK EQUIPMENT
+        if (bom.network.length > 0) {
+            if (patchY > 240) {
+                doc.addPage();
+                patchY = 20;
+            }
+
+            doc.setFontSize(11);
+            doc.setTextColor(16, 185, 129); // Green
+            doc.text("EQUIPOS DE RED", 14, patchY);
+            patchY += 5;
+
+            autoTable(doc, {
+                startY: patchY,
+                head: [['CATEGORÍA', 'EQUIPO', 'CANTIDAD', 'NOTAS']],
+                body: bom.network.map(item => [
+                    item.category,
+                    item.item,
+                    `${item.quantity} ${item.unit}`,
+                    item.notes || ''
+                ]),
+                theme: 'striped',
+                headStyles: { fillColor: [16, 185, 129], fontSize: 8, halign: 'center' },
+                bodyStyles: { fontSize: 7 },
+                columnStyles: {
+                    0: { cellWidth: 35, fontStyle: 'bold' },
+                    1: { cellWidth: 60 },
+                    2: { cellWidth: 25, halign: 'center' },
+                    3: { cellWidth: 60, fontSize: 6.5 }
+                }
+            });
+            patchY = (doc as any).lastAutoTable.finalY + 8;
+        }
+
+        // RIGGING EQUIPMENT
+        if (bom.rigging.length > 0) {
+            if (patchY > 240) {
+                doc.addPage();
+                patchY = 20;
+            }
+
+            doc.setFontSize(11);
+            doc.setTextColor(239, 68, 68); // Red
+            doc.text("EQUIPOS DE RIGGING", 14, patchY);
+            patchY += 5;
+
+            autoTable(doc, {
+                startY: patchY,
+                head: [['CATEGORÍA', 'EQUIPO', 'CANTIDAD', 'NOTAS']],
+                body: bom.rigging.map(item => [
+                    item.category,
+                    item.item,
+                    `${item.quantity} ${item.unit}`,
+                    item.notes || ''
+                ]),
+                theme: 'striped',
+                headStyles: { fillColor: [239, 68, 68], fontSize: 8, halign: 'center' },
+                bodyStyles: { fontSize: 7 },
+                columnStyles: {
+                    0: { cellWidth: 35, fontStyle: 'bold' },
+                    1: { cellWidth: 60 },
+                    2: { cellWidth: 25, halign: 'center' },
+                    3: { cellWidth: 60, fontSize: 6.5 }
+                }
+            });
+            patchY = (doc as any).lastAutoTable.finalY + 8;
+        }
+
+        // CABLING
+        if (bom.cabling.length > 0) {
+            if (patchY > 240) {
+                doc.addPage();
+                patchY = 20;
+            }
+
+            doc.setFontSize(11);
+            doc.setTextColor(107, 114, 128); // Gray
+            doc.text("CABLEADO Y SEÑAL", 14, patchY);
+            patchY += 5;
+
+            autoTable(doc, {
+                startY: patchY,
+                head: [['CATEGORÍA', 'CABLE', 'CANTIDAD', 'NOTAS']],
+                body: bom.cabling.map(item => [
+                    item.category,
+                    item.item,
+                    `${item.quantity} ${item.unit}`,
+                    item.notes || ''
+                ]),
+                theme: 'striped',
+                headStyles: { fillColor: [107, 114, 128], fontSize: 8, halign: 'center' },
+                bodyStyles: { fontSize: 7 },
+                columnStyles: {
+                    0: { cellWidth: 35, fontStyle: 'bold' },
+                    1: { cellWidth: 60 },
+                    2: { cellWidth: 25, halign: 'center' },
+                    3: { cellWidth: 60, fontSize: 6.5 }
+                }
+            });
+            patchY = (doc as any).lastAutoTable.finalY + 8;
+        }
+
+        // DISCLAIMER
+        if (patchY > 260) {
+            doc.addPage();
+            patchY = 20;
+        }
+
+        doc.setFontSize(8);
+        doc.setTextColor(200, 0, 0);
+        doc.text("NOTA IMPORTANTE: Esta lista de equipos es un estimado basado en el diseño del sistema.", 14, patchY);
+        patchY += 4;
+        doc.setTextColor(100, 100, 100);
+        doc.text("Las cantidades finales pueden variar según condiciones del venue y requerimientos específicos del evento.", 14, patchY);
+        patchY += 4;
+        doc.text("Los precios no están incluidos. Consulte con su proveedor de equipos para cotización detallada.", 14, patchY);
+    }
 
     doc.save(`LiveSync_${activeProject.name.replace(/\s+/g, '_')}_Full_Report.pdf`);
 };
