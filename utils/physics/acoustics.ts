@@ -370,3 +370,89 @@ export const analyzeArrayCoupling = (
         recommendation
     };
 };
+
+export const calculateOccupancyCorrection = (
+    baseTemperature: number,
+    baseHumidity: number,
+    occupancyPercent: number,
+    venueType: 'outdoor' | 'indoor' | 'semi-outdoor',
+    estimatedCapacity: number
+) => {
+    // Clamp occupancy to 0-100%
+    const occupancy = Math.max(0, Math.min(100, occupancyPercent));
+    const occupancyFraction = occupancy / 100;
+
+    // TEMPERATURE CORRECTION
+    // Human metabolic heat: ~150W/person (dancing/concert activity)
+    // Volume dissipation factors based on venue type
+    const ventilationFactors = {
+        'outdoor': 0.2,      // Very good air circulation, minimal temp rise
+        'semi-outdoor': 0.5,  // Moderate ventilation (tents, covered venues)
+        'indoor': 1.0        // Poor ventilation, maximum heat accumulation
+    };
+
+    const ventFactor = ventilationFactors[venueType];
+
+    // Temperature rise: ΔT ≈ 0.05°C per 1% occupancy (indoor, worst case)
+    // Scaled by ventilation factor
+    const tempRise = occupancyFraction * 5 * ventFactor; // 5°C max rise at 100% indoor
+    const correctedTemperature = baseTemperature + tempRise;
+
+    // HUMIDITY CORRECTION
+    // Human respiration: ~40g H₂O/hour/person
+    // Indoor venues accumulate humidity, outdoor venues dissipate it rapidly
+    const humidityFactors = {
+        'outdoor': 0.02,     // Minimal impact
+        'semi-outdoor': 0.10, // Moderate accumulation
+        'indoor': 0.15       // Maximum accumulation
+    };
+
+    const humFactor = humidityFactors[venueType];
+
+    // Humidity rise: ΔRH ≈ 0.15% per 1% occupancy (indoor worst case)
+    const humidityRise = occupancyFraction * 100 * humFactor; // 15% max rise at 100% indoor
+    const correctedHumidity = Math.min(100, baseHumidity + humidityRise);
+
+    // ABSORPTION COEFFICIENT CORRECTION
+    // ISO 9613-1: Human bodies act as absorbers
+    // Sabine absorption: α ≈ 0.50-0.60 m² per person @ HF (2-8kHz)
+    // This increases atmospheric attenuation
+
+    // Additional attenuation in dB/100m for different frequencies
+    // Based on crowd density blocking direct sound paths
+    const crowdAbsorption = {
+        '1000Hz': occupancyFraction * 0.05,  // +0.05 dB/100m at 100% occupancy
+        '2000Hz': occupancyFraction * 0.08,
+        '4000Hz': occupancyFraction * 0.12,  // HF most affected
+        '8000Hz': occupancyFraction * 0.15
+    };
+
+    // SPATIAL COHERENCE REDUCTION
+    // People create scattering and reduce phase coherence
+    // Affects line array coupling and directivity control
+    const coherenceReduction = occupancyFraction * 0.30; // Max 30% reduction at full capacity
+    const coherenceFactor = 1.0 - coherenceReduction;
+
+    // GROUND REFLECTION MODIFICATION
+    // Crowd standing reduces ground bounce significantly
+    // Changes from hard surface (concrete) to absorptive (crowd)
+    const groundReflectionFactor = venueType === 'outdoor'
+        ? 1.0 - (occupancyFraction * 0.70) // Outdoor: crowd blocks 70% of ground bounce
+        : 1.0 - (occupancyFraction * 0.50); // Indoor: less impact due to walls/ceiling
+
+    return {
+        correctedTemperature,
+        correctedHumidity,
+        tempRise,
+        humidityRise,
+        crowdAbsorption,
+        coherenceFactor,
+        groundReflectionFactor,
+        // Impact summary
+        acousticImpact: {
+            temperatureImpact: tempRise > 2 ? 'significant' : tempRise > 0.5 ? 'moderate' : 'minimal',
+            humidityImpact: humidityRise > 5 ? 'significant' : humidityRise > 2 ? 'moderate' : 'minimal',
+            hfAbsorptionImpact: crowdAbsorption['4000Hz'] > 0.08 ? 'significant' : crowdAbsorption['4000Hz'] > 0.03 ? 'moderate' : 'minimal'
+        }
+    };
+};
