@@ -229,11 +229,12 @@ export interface DelayTower {
   id: string;
   distance: number;
   distanceUnit: 'm' | 'ft';
-  height: number; 
+  height: number;
   model: string;
   boxCount: number;
   count: number;
   width: number;
+  level?: number; // Gain adjustment in dB (optional)
 }
 
 export interface RoomDimensions {
