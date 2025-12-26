@@ -371,18 +371,6 @@ export const analyzeArrayCoupling = (
     };
 };
 
-// --- OCCUPANCY ACOUSTIC CORRECTION ---
-/**
- * Calculates the acoustic impact of venue occupancy on temperature, humidity, and absorption
- * Based on ISO 9613-1, Beranek "Concert Halls and Opera Houses", and Long "Architectural Acoustics"
- *
- * @param baseTemperature - Measured on-site temperature (°C)
- * @param baseHumidity - Measured on-site humidity (%)
- * @param occupancyPercent - Percentage of venue filled (0-100)
- * @param venueType - Type of venue (affects ventilation)
- * @param estimatedCapacity - Calculated maximum capacity
- * @returns Corrected environmental parameters
- */
 export const calculateOccupancyCorrection = (
     baseTemperature: number,
     baseHumidity: number,
