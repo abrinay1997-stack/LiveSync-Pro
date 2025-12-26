@@ -779,6 +779,211 @@ export const generateSystemReportPDF = async (state: AppState, activeProject: Pr
             1: { cellWidth: 140 }
         }
     });
+    patchY = (doc as any).lastAutoTable.finalY + 15;
+
+    // ===================================================================
+    // EQUIPMENT LIST (BILL OF MATERIALS)
+    // ===================================================================
+
+    if (logistics.billOfMaterials) {
+        const bom = logistics.billOfMaterials;
+
+        // Check if we need a new page
+        if (patchY > 240) {
+            doc.addPage();
+            patchY = 20;
+        }
+
+        doc.setFontSize(14);
+        doc.setTextColor(0, 0, 0);
+        doc.text("LISTA DE EQUIPOS NECESARIOS (BILL OF MATERIALS)", 14, patchY);
+        patchY += 5;
+
+        doc.setFontSize(8);
+        doc.setTextColor(100, 100, 100);
+        doc.text("Lista completa de equipamiento requerido para el evento. Los precios no están incluidos.", 14, patchY);
+        patchY += 8;
+
+        // AUDIO EQUIPMENT
+        if (bom.audio.length > 0) {
+            doc.setFontSize(11);
+            doc.setTextColor(59, 130, 246); // Blue
+            doc.text("EQUIPOS DE AUDIO", 14, patchY);
+            patchY += 5;
+
+            autoTable(doc, {
+                startY: patchY,
+                head: [['CATEGORÍA', 'EQUIPO', 'CANTIDAD', 'NOTAS']],
+                body: bom.audio.map(item => [
+                    item.category,
+                    item.item,
+                    `${item.quantity} ${item.unit}`,
+                    item.notes || ''
+                ]),
+                theme: 'striped',
+                headStyles: { fillColor: [59, 130, 246], fontSize: 8, halign: 'center' },
+                bodyStyles: { fontSize: 7 },
+                columnStyles: {
+                    0: { cellWidth: 35, fontStyle: 'bold' },
+                    1: { cellWidth: 60 },
+                    2: { cellWidth: 25, halign: 'center' },
+                    3: { cellWidth: 60, fontSize: 6.5 }
+                }
+            });
+            patchY = (doc as any).lastAutoTable.finalY + 8;
+        }
+
+        // ELECTRICAL EQUIPMENT
+        if (bom.electrical.length > 0) {
+            if (patchY > 240) {
+                doc.addPage();
+                patchY = 20;
+            }
+
+            doc.setFontSize(11);
+            doc.setTextColor(234, 179, 8); // Yellow
+            doc.text("EQUIPOS ELÉCTRICOS", 14, patchY);
+            patchY += 5;
+
+            autoTable(doc, {
+                startY: patchY,
+                head: [['CATEGORÍA', 'EQUIPO', 'CANTIDAD', 'NOTAS']],
+                body: bom.electrical.map(item => [
+                    item.category,
+                    item.item,
+                    `${item.quantity} ${item.unit}`,
+                    item.notes || ''
+                ]),
+                theme: 'striped',
+                headStyles: { fillColor: [234, 179, 8], fontSize: 8, halign: 'center' },
+                bodyStyles: { fontSize: 7 },
+                columnStyles: {
+                    0: { cellWidth: 35, fontStyle: 'bold' },
+                    1: { cellWidth: 60 },
+                    2: { cellWidth: 25, halign: 'center' },
+                    3: { cellWidth: 60, fontSize: 6.5 }
+                }
+            });
+            patchY = (doc as any).lastAutoTable.finalY + 8;
+        }
+
+        // NETWORK EQUIPMENT
+        if (bom.network.length > 0) {
+            if (patchY > 240) {
+                doc.addPage();
+                patchY = 20;
+            }
+
+            doc.setFontSize(11);
+            doc.setTextColor(16, 185, 129); // Green
+            doc.text("EQUIPOS DE RED", 14, patchY);
+            patchY += 5;
+
+            autoTable(doc, {
+                startY: patchY,
+                head: [['CATEGORÍA', 'EQUIPO', 'CANTIDAD', 'NOTAS']],
+                body: bom.network.map(item => [
+                    item.category,
+                    item.item,
+                    `${item.quantity} ${item.unit}`,
+                    item.notes || ''
+                ]),
+                theme: 'striped',
+                headStyles: { fillColor: [16, 185, 129], fontSize: 8, halign: 'center' },
+                bodyStyles: { fontSize: 7 },
+                columnStyles: {
+                    0: { cellWidth: 35, fontStyle: 'bold' },
+                    1: { cellWidth: 60 },
+                    2: { cellWidth: 25, halign: 'center' },
+                    3: { cellWidth: 60, fontSize: 6.5 }
+                }
+            });
+            patchY = (doc as any).lastAutoTable.finalY + 8;
+        }
+
+        // RIGGING EQUIPMENT
+        if (bom.rigging.length > 0) {
+            if (patchY > 240) {
+                doc.addPage();
+                patchY = 20;
+            }
+
+            doc.setFontSize(11);
+            doc.setTextColor(239, 68, 68); // Red
+            doc.text("EQUIPOS DE RIGGING", 14, patchY);
+            patchY += 5;
+
+            autoTable(doc, {
+                startY: patchY,
+                head: [['CATEGORÍA', 'EQUIPO', 'CANTIDAD', 'NOTAS']],
+                body: bom.rigging.map(item => [
+                    item.category,
+                    item.item,
+                    `${item.quantity} ${item.unit}`,
+                    item.notes || ''
+                ]),
+                theme: 'striped',
+                headStyles: { fillColor: [239, 68, 68], fontSize: 8, halign: 'center' },
+                bodyStyles: { fontSize: 7 },
+                columnStyles: {
+                    0: { cellWidth: 35, fontStyle: 'bold' },
+                    1: { cellWidth: 60 },
+                    2: { cellWidth: 25, halign: 'center' },
+                    3: { cellWidth: 60, fontSize: 6.5 }
+                }
+            });
+            patchY = (doc as any).lastAutoTable.finalY + 8;
+        }
+
+        // CABLING
+        if (bom.cabling.length > 0) {
+            if (patchY > 240) {
+                doc.addPage();
+                patchY = 20;
+            }
+
+            doc.setFontSize(11);
+            doc.setTextColor(107, 114, 128); // Gray
+            doc.text("CABLEADO Y SEÑAL", 14, patchY);
+            patchY += 5;
+
+            autoTable(doc, {
+                startY: patchY,
+                head: [['CATEGORÍA', 'CABLE', 'CANTIDAD', 'NOTAS']],
+                body: bom.cabling.map(item => [
+                    item.category,
+                    item.item,
+                    `${item.quantity} ${item.unit}`,
+                    item.notes || ''
+                ]),
+                theme: 'striped',
+                headStyles: { fillColor: [107, 114, 128], fontSize: 8, halign: 'center' },
+                bodyStyles: { fontSize: 7 },
+                columnStyles: {
+                    0: { cellWidth: 35, fontStyle: 'bold' },
+                    1: { cellWidth: 60 },
+                    2: { cellWidth: 25, halign: 'center' },
+                    3: { cellWidth: 60, fontSize: 6.5 }
+                }
+            });
+            patchY = (doc as any).lastAutoTable.finalY + 8;
+        }
+
+        // DISCLAIMER
+        if (patchY > 260) {
+            doc.addPage();
+            patchY = 20;
+        }
+
+        doc.setFontSize(8);
+        doc.setTextColor(200, 0, 0);
+        doc.text("NOTA IMPORTANTE: Esta lista de equipos es un estimado basado en el diseño del sistema.", 14, patchY);
+        patchY += 4;
+        doc.setTextColor(100, 100, 100);
+        doc.text("Las cantidades finales pueden variar según condiciones del venue y requerimientos específicos del evento.", 14, patchY);
+        patchY += 4;
+        doc.text("Los precios no están incluidos. Consulte con su proveedor de equipos para cotización detallada.", 14, patchY);
+    }
 
     doc.save(`LiveSync_${activeProject.name.replace(/\s+/g, '_')}_Full_Report.pdf`);
 };
