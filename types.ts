@@ -317,7 +317,9 @@ export interface AppState {
   venueType: 'outdoor' | 'indoor' | 'semi-outdoor';
   stageLayout: StageLayout; 
   groundType: 'grass' | 'concrete' | 'crowd' | 'sand' | 'wood' | 'carpet';
-  roomDimensions?: RoomDimensions; 
+  roomDimensions?: RoomDimensions;
+  expectedAttendees?: number; // User-defined expected number of attendees (overrides calculated capacity)
+  venueOccupancy: number; // Percentage 0-100 of venue occupancy for acoustic correction
   mainPASetup: 'stereo' | 'mono';
   paModel: string;
   paHeight: number;
@@ -351,10 +353,13 @@ export interface AppState {
   riggingCapPerPoint: number; 
   riggingPointsPerArray: 1 | 2;
   bridleConfig?: BridleConfig; 
-  powerVoltage: number; 
+  powerVoltage: number;
   powerPhase: 'single' | 'three';
   powerGroundCheck: boolean;
-  ampTopology: 'modern_pfc' | 'legacy_ab'; 
+  ampTopology: 'modern_pfc' | 'legacy_ab' | 'modern_d';
+  amplifierBrand: string | null;
+  amplifierModel: string | null;
+  amplifierMode: 'legacy_pfc' | 'modern_pfc' | 'modern_d';
   networkConfig: NetworkConfig; 
   fohConfig: FohConfig; 
   towers: DelayTower[];
@@ -402,12 +407,14 @@ export interface ImpulsePoint {
 }
 
 export interface PhaseAlignmentResult {
-  phaseDelta: number; 
-  timeOffset: number; 
-  summationDB: number; 
-  polarityInvert: boolean; 
-  warning?: string; 
-  filterGroupDelay: number; 
+  phaseDelta: number;
+  timeOffset: number;
+  summationDB: number;
+  polarityInvert: boolean;
+  warning?: string;
+  filterGroupDelay: number;
+  recommendedSubDelay: number; // Recommended delay for subs in ms
+  recommendedPolarity: 'normal' | 'inverted'; // Recommended polarity
 }
 
 export interface RoomMode {
