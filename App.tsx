@@ -417,6 +417,7 @@ ${JSON.stringify(result, null, 2)}
             onCreateTeam={actions.createTeam}
             onLeaveTeam={actions.leaveTeam}
             onJoinTeam={actions.joinTeam}
+            onDissolveTeam={actions.dissolveTeam}
           />
         ) : (
           <div className="py-8 md:py-12">
