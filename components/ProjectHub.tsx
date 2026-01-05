@@ -10,21 +10,22 @@ interface ProjectHubProps {
   onDeleteProject: (id: string) => void;
   onRenameProject: (id: string, newName: string) => void;
   onDuplicateProject: (project: Project) => void;
-  onTogglePrivacy?: (project: Project) => void; 
+  onTogglePrivacy?: (project: Project) => void;
   isLoading?: boolean;
   onRefresh?: () => void;
   currentUser?: UserProfile | null;
   onJoinTeam?: (code: string) => void;
   onCreateTeam?: () => void;
   onLeaveTeam?: () => void;
-  teamMembers?: any[]; 
+  onDissolveTeam?: () => void;
+  teamMembers?: any[];
   onKickMember?: (id: string) => void;
 }
 
-export const ProjectHub: React.FC<ProjectHubProps> = ({ 
-  projects, 
-  onOpenProject, 
-  onCreateProject, 
+export const ProjectHub: React.FC<ProjectHubProps> = ({
+  projects,
+  onOpenProject,
+  onCreateProject,
   onDeleteProject,
   onRenameProject,
   onDuplicateProject,
@@ -34,6 +35,7 @@ export const ProjectHub: React.FC<ProjectHubProps> = ({
   currentUser,
   onCreateTeam,
   onLeaveTeam,
+  onDissolveTeam,
   onJoinTeam,
   teamMembers = [],
   onKickMember
@@ -48,8 +50,9 @@ export const ProjectHub: React.FC<ProjectHubProps> = ({
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [showUpgradeModal, setShowUpgradeModal] = useState(false);
   const [showTeamManagement, setShowTeamManagement] = useState(false);
-  
+
   const [showLeaveWarning, setShowLeaveWarning] = useState(false);
+  const [showDissolveWarning, setShowDissolveWarning] = useState(false);
 
   // --- RESTORED PAYPAL LOGIC FOR UPGRADE MODAL ---
   useEffect(() => {
@@ -147,6 +150,14 @@ export const ProjectHub: React.FC<ProjectHubProps> = ({
       }
   };
 
+  const handleDissolveConfirm = () => {
+      if (onDissolveTeam) {
+          onDissolveTeam();
+          setShowDissolveWarning(false);
+          setShowTeamManagement(false);
+      }
+  };
+
   return (
     <div className="min-h-screen pt-24 pb-12 px-4 md:px-8 max-w-7xl mx-auto animate-in fade-in duration-500">
        
@@ -188,12 +199,22 @@ export const ProjectHub: React.FC<ProjectHubProps> = ({
                               )}
                               
                               {onLeaveTeam && currentUser.role !== 'owner' && (
-                                  <button 
-                                    onClick={() => setShowLeaveWarning(true)} 
-                                    className="text-slate-500 hover:text-red-400 transition-colors ml-2 border-l border-white/10 pl-3" 
+                                  <button
+                                    onClick={() => setShowLeaveWarning(true)}
+                                    className="text-slate-500 hover:text-red-400 transition-colors ml-2 border-l border-white/10 pl-3"
                                     title="Salir del Equipo"
                                   >
                                       <LogOut size={14}/>
+                                  </button>
+                              )}
+
+                              {onDissolveTeam && currentUser.role === 'owner' && (
+                                  <button
+                                    onClick={() => setShowDissolveWarning(true)}
+                                    className="text-slate-500 hover:text-red-400 transition-colors ml-2 border-l border-white/10 pl-3"
+                                    title="Disolver Equipo"
+                                  >
+                                      <AlertOctagon size={14}/>
                                   </button>
                               )}
                           </div>
@@ -481,6 +502,59 @@ export const ProjectHub: React.FC<ProjectHubProps> = ({
                             className="flex-1 py-3 rounded-xl bg-red-600 hover:bg-red-500 text-white font-bold transition-colors shadow-lg shadow-red-900/40"
                          >
                              Sí, Salir y Perder Acceso
+                         </button>
+                     </div>
+                 </div>
+             </div>
+          </div>
+       )}
+
+       {/* DISSOLVE TEAM WARNING MODAL */}
+       {showDissolveWarning && (
+          <div className="fixed inset-0 z-[60] bg-black/90 backdrop-blur-md flex items-center justify-center p-4">
+             <div className="bg-[#0f172a] border border-red-500/40 rounded-3xl p-8 w-full max-w-md shadow-[0_0_50px_rgba(239,68,68,0.2)] relative animate-in zoom-in-95 duration-300">
+
+                 <div className="flex flex-col items-center text-center">
+                     <div className="w-16 h-16 bg-red-500/10 rounded-2xl flex items-center justify-center mb-6 border border-red-500/20 shadow-lg animate-pulse">
+                         <AlertOctagon size={32} className="text-red-500" />
+                     </div>
+
+                     <h2 className="text-2xl font-bold text-white mb-2 tracking-tight">¿Disolver el Equipo?</h2>
+                     <p className="text-slate-300 text-sm mb-6 leading-relaxed">
+                         Esta acción es <strong className="text-red-400">irreversible</strong> y tendrá los siguientes efectos:
+                     </p>
+
+                     <ul className="text-left text-slate-300 text-sm mb-6 space-y-2 w-full">
+                         <li className="flex items-start gap-2">
+                             <AlertOctagon size={16} className="text-red-400 mt-0.5 flex-shrink-0" />
+                             <span>Todos los miembros serán expulsados del equipo</span>
+                         </li>
+                         <li className="flex items-start gap-2">
+                             <AlertOctagon size={16} className="text-red-400 mt-0.5 flex-shrink-0" />
+                             <span>Los proyectos compartidos volverán a ser privados</span>
+                         </li>
+                         <li className="flex items-start gap-2">
+                             <AlertOctagon size={16} className="text-red-400 mt-0.5 flex-shrink-0" />
+                             <span>El equipo será eliminado permanentemente</span>
+                         </li>
+                         <li className="flex items-start gap-2">
+                             <AlertOctagon size={16} className="text-red-400 mt-0.5 flex-shrink-0" />
+                             <span>Todos perderán acceso inmediatamente</span>
+                         </li>
+                     </ul>
+
+                     <div className="flex gap-3 w-full">
+                         <button
+                            onClick={() => setShowDissolveWarning(false)}
+                            className="flex-1 py-3 rounded-xl bg-white/5 hover:bg-white/10 text-slate-300 font-bold transition-colors"
+                         >
+                             Cancelar
+                         </button>
+                         <button
+                            onClick={handleDissolveConfirm}
+                            className="flex-1 py-3 rounded-xl bg-red-600 hover:bg-red-500 text-white font-bold transition-colors shadow-lg shadow-red-900/40"
+                         >
+                             Sí, Disolver Equipo
                          </button>
                      </div>
                  </div>

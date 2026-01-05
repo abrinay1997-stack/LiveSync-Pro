@@ -525,13 +525,38 @@ export const useProjectManager = () => {
         if (!currentUser) return;
         try {
             if (currentUser.role === 'owner') {
-                alert("El dueño no puede abandonar el equipo. Contacte a soporte para disolver el equipo.");
+                alert("El dueño no puede abandonar el equipo. Usa la opción 'Disolver Equipo' en su lugar.");
                 return;
             }
-            await supabase.from('profiles').update({ team_id: null, role: 'member', subscription_status: 'expired' }).eq('id', currentUser.id);
+
+            // 1. Limpiar proyectos compartidos (volver a privados)
+            await supabase
+                .from('projects')
+                .update({ team_id: null })
+                .eq('user_id', currentUser.id)
+                .not('team_id', 'is', null);
+
+            // 2. Salir del equipo
+            await supabase
+                .from('profiles')
+                .update({
+                    team_id: null,
+                    role: 'member',
+                    subscription_status: 'expired'
+                })
+                .eq('id', currentUser.id);
+
+            // 3. Actualizar estado local
+            setProjects(prev => prev.map(p =>
+                p.user_id === currentUser.id && p.team_id
+                    ? { ...p, team_id: undefined }
+                    : p
+            ));
+
             refreshUser();
         } catch (e) {
             console.error("Leave error", e);
+            alert("Error al abandonar el equipo.");
         }
     };
 
@@ -553,6 +578,45 @@ export const useProjectManager = () => {
             setTeamMembers(backupMembers);
             console.error("Kick Error:", e);
             alert("Error al eliminar: " + e.message);
+        }
+    };
+
+    const dissolveTeam = async () => {
+        if (!currentUser || currentUser.role !== 'owner') {
+            alert("Solo el owner puede disolver el equipo.");
+            return;
+        }
+
+        const confirmed = confirm(
+            "¿Estás seguro de que deseas disolver el equipo?\n\n" +
+            "Esta acción:\n" +
+            "- Expulsará a todos los miembros\n" +
+            "- Convertirá todos los proyectos compartidos en privados\n" +
+            "- NO se puede deshacer\n\n" +
+            "¿Continuar?"
+        );
+
+        if (!confirmed) return;
+
+        try {
+            const { data, error } = await supabase.rpc('dissolve_team');
+            if (error) throw error;
+
+            if (data && data.success) {
+                alert(`Equipo disuelto exitosamente. ${data.members_affected} miembro(s) afectado(s).`);
+
+                // Limpiar estado local
+                setTeamMembers([]);
+                setProjects(prev => prev.map(p => ({ ...p, team_id: undefined })));
+
+                // Refrescar usuario
+                await refreshUser();
+            } else {
+                alert(data?.message || "Error al disolver el equipo.");
+            }
+        } catch (e: any) {
+            console.error("Dissolve Team Error:", e);
+            alert("Error al disolver el equipo: " + e.message);
         }
     };
 
@@ -586,6 +650,7 @@ export const useProjectManager = () => {
             createTeam,
             leaveTeam,
             kickMember,
+            dissolveTeam,
             refreshUser
         }
     };
