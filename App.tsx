@@ -27,6 +27,7 @@ const App: React.FC = () => {
     activeProjectId,
     state,
     currentUser,
+    teamMembers,
     viewMode,
     isLoadingProjects,
     actions,
@@ -414,9 +415,11 @@ ${JSON.stringify(result, null, 2)}
             isLoading={isLoadingProjects}
             onRefresh={actions.manualSync}
             currentUser={currentUser}
+            teamMembers={teamMembers}
             onCreateTeam={actions.createTeam}
             onLeaveTeam={actions.leaveTeam}
             onJoinTeam={actions.joinTeam}
+            onKickMember={actions.kickMember}
             onDissolveTeam={actions.dissolveTeam}
           />
         ) : (

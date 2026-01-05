@@ -527,7 +527,7 @@ export const ProjectHub: React.FC<ProjectHubProps> = ({
                      <ul className="text-left text-slate-300 text-sm mb-6 space-y-2 w-full">
                          <li className="flex items-start gap-2">
                              <AlertOctagon size={16} className="text-red-400 mt-0.5 flex-shrink-0" />
-                             <span>Todos los miembros serán expulsados del equipo</span>
+                             <span>Todos los miembros serán expulsados (perderán acceso)</span>
                          </li>
                          <li className="flex items-start gap-2">
                              <AlertOctagon size={16} className="text-red-400 mt-0.5 flex-shrink-0" />
@@ -538,8 +538,8 @@ export const ProjectHub: React.FC<ProjectHubProps> = ({
                              <span>El equipo será eliminado permanentemente</span>
                          </li>
                          <li className="flex items-start gap-2">
-                             <AlertOctagon size={16} className="text-red-400 mt-0.5 flex-shrink-0" />
-                             <span>Todos perderán acceso inmediatamente</span>
+                             <ShieldCheck size={16} className="text-green-400 mt-0.5 flex-shrink-0" />
+                             <span className="text-green-300">TÚ mantendrás tu licencia corporativa activa</span>
                          </li>
                      </ul>
 
