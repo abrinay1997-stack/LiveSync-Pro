@@ -56,6 +56,12 @@ export const ProjectHub: React.FC<ProjectHubProps> = ({
   const [showLeaveWarning, setShowLeaveWarning] = useState(false);
   const [showDissolveWarning, setShowDissolveWarning] = useState(false);
 
+  // DEBUG: Monitor teamMembers changes
+  useEffect(() => {
+    console.log('[EFFECT] teamMembers cambió:', teamMembers);
+    console.log('[EFFECT] teamMembers.length:', teamMembers.length);
+  }, [teamMembers]);
+
   // --- RESTORED PAYPAL LOGIC FOR UPGRADE MODAL ---
   useEffect(() => {
     if (showUpgradeModal) {
@@ -187,7 +193,18 @@ export const ProjectHub: React.FC<ProjectHubProps> = ({
                               {currentUser.role === 'owner' ? (
                                   <button
                                     onClick={() => {
-                                        if (onRefreshTeamMembers) onRefreshTeamMembers();
+                                        console.log('[CLICK] Botón Gestionar clickeado');
+                                        console.log('[CLICK] teamMembers actual:', teamMembers);
+                                        console.log('[CLICK] teamMembers.length:', teamMembers.length);
+                                        console.log('[CLICK] onRefreshTeamMembers existe?:', !!onRefreshTeamMembers);
+
+                                        if (onRefreshTeamMembers) {
+                                            console.log('[CLICK] Llamando a onRefreshTeamMembers...');
+                                            onRefreshTeamMembers();
+                                        } else {
+                                            console.error('[ERROR] onRefreshTeamMembers NO existe!');
+                                        }
+
                                         setShowTeamManagement(true);
                                     }}
                                     className="text-[10px] font-bold uppercase text-purple-400 hover:text-white transition-colors flex items-center gap-2"
