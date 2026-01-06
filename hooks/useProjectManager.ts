@@ -625,6 +625,12 @@ export const useProjectManager = () => {
         }
     };
 
+    const refreshTeamMembers = async () => {
+        if (currentUser?.team_id && currentUser?.role === 'owner') {
+            await fetchTeamMembers(currentUser.team_id);
+        }
+    };
+
     return {
         viewMode,
         setViewMode,
@@ -656,7 +662,8 @@ export const useProjectManager = () => {
             leaveTeam,
             kickMember,
             dissolveTeam,
-            refreshUser
+            refreshUser,
+            refreshTeamMembers
         }
     };
 };
