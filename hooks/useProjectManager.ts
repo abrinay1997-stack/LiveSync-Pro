@@ -590,8 +590,9 @@ export const useProjectManager = () => {
         const confirmed = confirm(
             "¿Estás seguro de que deseas disolver el equipo?\n\n" +
             "Esta acción:\n" +
-            "- Expulsará a todos los miembros\n" +
+            "- Expulsará a todos los miembros (perderán acceso)\n" +
             "- Convertirá todos los proyectos compartidos en privados\n" +
+            "- TÚ mantendrás tu licencia corporativa activa\n" +
             "- NO se puede deshacer\n\n" +
             "¿Continuar?"
         );
@@ -603,13 +604,17 @@ export const useProjectManager = () => {
             if (error) throw error;
 
             if (data && data.success) {
-                alert(`Equipo disuelto exitosamente. ${data.members_affected} miembro(s) afectado(s).`);
+                alert(
+                    `Equipo disuelto exitosamente.\n\n` +
+                    `${data.members_affected} miembro(s) afectado(s).\n` +
+                    `Tu licencia corporativa sigue activa.`
+                );
 
                 // Limpiar estado local
                 setTeamMembers([]);
                 setProjects(prev => prev.map(p => ({ ...p, team_id: undefined })));
 
-                // Refrescar usuario
+                // Refrescar usuario (mantiene licencia corporativa)
                 await refreshUser();
             } else {
                 alert(data?.message || "Error al disolver el equipo.");

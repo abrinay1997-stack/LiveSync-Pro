@@ -207,16 +207,6 @@ export const ProjectHub: React.FC<ProjectHubProps> = ({
                                       <LogOut size={14}/>
                                   </button>
                               )}
-
-                              {onDissolveTeam && currentUser.role === 'owner' && (
-                                  <button
-                                    onClick={() => setShowDissolveWarning(true)}
-                                    className="text-slate-500 hover:text-red-400 transition-colors ml-2 border-l border-white/10 pl-3"
-                                    title="Disolver Equipo"
-                                  >
-                                      <AlertOctagon size={14}/>
-                                  </button>
-                              )}
                           </div>
                       ) : (
                           <div className="flex gap-2">
@@ -308,10 +298,24 @@ export const ProjectHub: React.FC<ProjectHubProps> = ({
                        ))}
                    </div>
                    
-                   <div className="bg-purple-500/10 border border-purple-500/20 p-4 rounded-xl text-[10px] text-purple-200 flex gap-3">
+                   <div className="bg-purple-500/10 border border-purple-500/20 p-4 rounded-xl text-[10px] text-purple-200 flex gap-3 mb-4">
                        <Users size={16} className="shrink-0 text-purple-400"/>
                        <p>Comparte el código de equipo con tus técnicos. Tienes {5 - teamMembers.length} licencias disponibles.</p>
                    </div>
+
+                   {/* DISSOLVE TEAM BUTTON - Only for owners */}
+                   {onDissolveTeam && (
+                       <button
+                           onClick={() => {
+                               setShowTeamManagement(false);
+                               setShowDissolveWarning(true);
+                           }}
+                           className="w-full py-3 bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 text-red-400 hover:text-red-300 rounded-xl transition-all flex items-center justify-center gap-2 font-bold text-sm"
+                       >
+                           <AlertOctagon size={18}/>
+                           Disolver Equipo Permanentemente
+                       </button>
+                   )}
                </div>
            </div>
        )}
@@ -527,7 +531,7 @@ export const ProjectHub: React.FC<ProjectHubProps> = ({
                      <ul className="text-left text-slate-300 text-sm mb-6 space-y-2 w-full">
                          <li className="flex items-start gap-2">
                              <AlertOctagon size={16} className="text-red-400 mt-0.5 flex-shrink-0" />
-                             <span>Todos los miembros serán expulsados del equipo</span>
+                             <span>Todos los miembros serán expulsados (perderán acceso)</span>
                          </li>
                          <li className="flex items-start gap-2">
                              <AlertOctagon size={16} className="text-red-400 mt-0.5 flex-shrink-0" />
@@ -538,8 +542,8 @@ export const ProjectHub: React.FC<ProjectHubProps> = ({
                              <span>El equipo será eliminado permanentemente</span>
                          </li>
                          <li className="flex items-start gap-2">
-                             <AlertOctagon size={16} className="text-red-400 mt-0.5 flex-shrink-0" />
-                             <span>Todos perderán acceso inmediatamente</span>
+                             <ShieldCheck size={16} className="text-green-400 mt-0.5 flex-shrink-0" />
+                             <span className="text-green-300">TÚ mantendrás tu licencia corporativa activa</span>
                          </li>
                      </ul>
 
