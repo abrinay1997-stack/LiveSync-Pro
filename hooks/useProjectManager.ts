@@ -38,15 +38,29 @@ export const useProjectManager = () => {
     };
 
     const fetchTeamMembers = async (teamId: string) => {
+        console.log('[DEBUG] fetchTeamMembers llamado con teamId:', teamId);
         try {
             const { data, error } = await supabase
                 .from('profiles')
                 .select('id, email, role, subscription_status')
                 .eq('team_id', teamId);
-            if (!error && data) {
-                setTeamMembers(data);
+
+            console.log('[DEBUG] fetchTeamMembers resultado:', { data, error });
+
+            if (error) {
+                console.error('[ERROR] fetchTeamMembers error:', error);
+                return;
             }
-        } catch (e) { console.error("Fetch members error", e); }
+
+            if (data) {
+                console.log('[DEBUG] fetchTeamMembers - miembros encontrados:', data.length);
+                setTeamMembers(data);
+            } else {
+                console.warn('[WARN] fetchTeamMembers - sin datos');
+            }
+        } catch (e) {
+            console.error("Fetch members error", e);
+        }
     };
 
     const fetchCloudProjects = async (user: UserProfile) => {
@@ -626,8 +640,16 @@ export const useProjectManager = () => {
     };
 
     const refreshTeamMembers = async () => {
+        console.log('[DEBUG] refreshTeamMembers llamado', {
+            hasTeamId: !!currentUser?.team_id,
+            isOwner: currentUser?.role === 'owner',
+            teamId: currentUser?.team_id
+        });
+
         if (currentUser?.team_id && currentUser?.role === 'owner') {
             await fetchTeamMembers(currentUser.team_id);
+        } else {
+            console.warn('[WARN] refreshTeamMembers - condiciones no cumplidas');
         }
     };
 
