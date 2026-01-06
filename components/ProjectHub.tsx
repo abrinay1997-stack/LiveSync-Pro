@@ -18,6 +18,7 @@ interface ProjectHubProps {
   onCreateTeam?: () => void;
   onLeaveTeam?: () => void;
   onDissolveTeam?: () => void;
+  onRefreshTeamMembers?: () => void;
   teamMembers?: any[];
   onKickMember?: (id: string) => void;
 }
@@ -36,6 +37,7 @@ export const ProjectHub: React.FC<ProjectHubProps> = ({
   onCreateTeam,
   onLeaveTeam,
   onDissolveTeam,
+  onRefreshTeamMembers,
   onJoinTeam,
   teamMembers = [],
   onKickMember
@@ -183,8 +185,11 @@ export const ProjectHub: React.FC<ProjectHubProps> = ({
                               
                               {/* Manage Button for Owner, ID for Member */}
                               {currentUser.role === 'owner' ? (
-                                  <button 
-                                    onClick={() => setShowTeamManagement(true)}
+                                  <button
+                                    onClick={() => {
+                                        if (onRefreshTeamMembers) onRefreshTeamMembers();
+                                        setShowTeamManagement(true);
+                                    }}
                                     className="text-[10px] font-bold uppercase text-purple-400 hover:text-white transition-colors flex items-center gap-2"
                                   >
                                       <Users size={14}/> Gestionar ({teamMembers.length}/5)
