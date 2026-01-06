@@ -132,30 +132,58 @@ export const useProjectManager = () => {
 
             if (data) {
                 profile = data;
+                console.log('[AUTH] Perfil encontrado en Supabase:', profile);
             } else {
+                console.log('[AUTH] Perfil NO encontrado, creando nuevo...');
                 const { data: newProfile } = await supabase
                     .from('profiles')
                     .insert({ id: userId, email: email, subscription_status: 'trial', role: 'member' })
                     .select().single();
                 profile = newProfile;
+                console.log('[AUTH] Nuevo perfil creado:', profile);
             }
 
             let finalStatus = profile?.subscription_status || 'expired';
+            console.log('[AUTH] Status inicial:', finalStatus);
 
             if (profile?.subscription_end_date) {
                 const expiry = new Date(profile.subscription_end_date).getTime();
+                const now = Date.now();
+                console.log('[AUTH] Verificando expiración:', {
+                    subscription_end_date: profile.subscription_end_date,
+                    expiry_timestamp: expiry,
+                    now_timestamp: now,
+                    expiry_date: new Date(expiry).toISOString(),
+                    now_date: new Date(now).toISOString(),
+                    is_expired: expiry < now,
+                    finalStatus: finalStatus
+                });
+
                 if (expiry < Date.now() && finalStatus !== 'partner') {
+                    console.log('[AUTH] ⚠️ Licencia EXPIRADA, cambiando a expired');
                     finalStatus = 'expired';
+                } else {
+                    console.log('[AUTH] ✓ Licencia VIGENTE');
                 }
+            } else {
+                console.log('[AUTH] Sin fecha de expiración');
             }
 
+            console.log('[AUTH] Status después de validar fecha:', finalStatus);
+
             if (profile?.team_id && profile?.role === 'member') {
+                console.log('[AUTH] Usuario es MEMBER de equipo, verificando owner...');
                 const { data: ownerStatus, error: rpcError } = await supabase
                     .rpc('get_team_owner_status', { check_team_id: profile.team_id });
 
+                console.log('[AUTH] Owner status:', { ownerStatus, rpcError });
+
                 if (!rpcError && (ownerStatus === 'active' || ownerStatus === 'partner')) {
+                    console.log('[AUTH] Owner activo, heredando status active');
                     finalStatus = 'active';
                 }
+            } else {
+                console.log('[AUTH] Usuario NO es member (role:', profile?.role, '), saltando verificación de owner');
             }
 
             const tierLower = profile?.subscription_tier ? profile.subscription_tier.toLowerCase() : 'standard';
