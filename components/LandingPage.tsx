@@ -88,21 +88,28 @@ const secondaryFeatures = [
     { id: '8', title: 'CAD Interop', description: 'Exportación DXF 3D para integración con CAD.', icon: PenTool }
 ];
 
-const signalNodes = [
-    { id: 1, role: "CLOUD CORE", name: "Jefe de Audio", job: "System Owner", company: "Rental Co.", freq: "SYNC", gain: "ACTIVE", status: "ONLINE", text: "Creo el proyecto en la oficina, asigno los recursos y cuando mis técnicos llegan al venue, ya tienen el diseño en sus tablets. La sincronización es instantánea.", color: "text-cyan-400", borderColor: "border-cyan-400" },
-    { id: 2, role: "FIELD UNIT", name: "System Tech", job: "On-Site", company: "Touring", freq: "WST", gain: "SAFE", status: "ALIGNED", text: "La alerta de 'Grating Lobes' me salvó el show. El software detectó que mi splay era muy agresivo y rompía la coherencia de línea antes de colgar el PA.", color: "text-purple-400", borderColor: "border-purple-400" },
-    { id: 3, role: "LOGISTICS", name: "Prod. Manager", job: "Logística", company: "Festival", freq: "POWER", gain: "STABLE", status: "BALANCED", text: "El reporte de consumo eléctrico es exacto. Pude dimensionar el generador correctamente considerando la corriente de inrush y el factor de potencia.", color: "text-emerald-400", borderColor: "border-emerald-400" }
+const brandLogos = [
+    { name: "L-Acoustics", logo: "https://files.soniccdn.com/files/2023/10/17/l-acoustics-vector-logo.png" },
+    { name: "Meyer Sound", logo: "https://upload.wikimedia.org/wikipedia/commons/7/7d/Meyer_Sound_Logo.png" },
+    { name: "d&b audiotechnik", logo: "https://www.dbaudio.com/fileadmin/_processed_/0/5/csm_dbaudio-logo-black-eee_dbeaf130ce.webp" },
+    { name: "JBL Professional", logo: "https://logolook.net/wp-content/uploads/2023/04/JBL-Logo.png" },
+    { name: "Adamson", logo: "https://seesound.es/wp-content/uploads/2016/11/Adamson500300.jpg" },
+    { name: "RCF", logo: "https://upload.wikimedia.org/wikipedia/commons/7/73/Rcflogo.jpg" },
+    { name: "Audio Center", logo: "https://libhermusic.com/images/feature_variant/39/Audiocenter-logo.jpg" },
+    { name: "Yamaha", logo: "https://static.vecteezy.com/system/resources/thumbnails/014/414/660/small/yamaha-black-logo-on-transparent-background-free-vector.jpg" },
+    { name: "Behringer", logo: "https://1000marcas.net/wp-content/uploads/2021/05/Behringer-Emblem.jpg" },
+    { name: "Mackie", logo: "https://mackie.com/img/pic_th/og_image.png" }
 ];
 
 const faqs = [
-    { question: "¿Funciona en Windows y Mac?", answer: "Sí. LiveSync PRO es una PWA (Progressive Web App). Esto significa que funciona en cualquier navegador moderno (Chrome, Safari, Edge) en Windows, Mac, iPad y Tablets Android. No requiere instalación compleja." },
-    { question: "¿Necesito internet para usarlo?", answer: "Solo para el primer acceso (login). Una vez cargada, la aplicación almacena los módulos de cálculo localmente y puedes trabajar 100% offline en el show." },
-    { question: "¿Qué significa Licencia 'Lifetime'?", answer: "Significa que realizas un único pago y tienes acceso al software para siempre, incluyendo las actualizaciones futuras de la versión PRO. No hay cargos mensuales ni anuales ocultos." },
-    { question: "¿Puedo exportar mis diseños?", answer: "Sí. Puedes exportar tus diseños de subwoofers y alineación a formato DXF (compatible con AutoCAD, Vectorworks y SketchUp) y generar reportes PDF para el equipo de montaje." },
-    { question: "¿Incluye actualizaciones futuras?", answer: "Absolutamente. Tu licencia Lifetime incluye todas las actualizaciones menores (v1.2, v1.5, etc.) y parches de seguridad sin costo adicional." },
-    { question: "¿Tienen política de reembolso?", answer: "Sí. Ofrecemos una garantía de satisfacción de 7 días. Si el software no cumple con las funciones descritas, te devolvemos el 100% de tu dinero." },
-    { question: "¿Puedo usarlo en múltiples equipos?", answer: "La licencia es por usuario. Puedes tener tu sesión iniciada en tu laptop personal y en tu tablet de campo simultáneamente sin problemas." },
-    { question: "¿Reemplaza a Smaart o Soundvision?", answer: "No, los complementa. Soundvision es para predicción SPL (mapas de calor) y Smaart para medición FFT. LiveSync es el 'puente' matemático: calcula los delays, arregla los subs y ajusta por temperatura, algo que las otras herramientas no hacen automáticamente." }
+    { question: "¿Funciona en Windows y Mac?", answer: "Sí. LiveSync PRO es una PWA (Progressive Web App). Funciona en cualquier navegador moderno (Chrome, Safari, Edge) en Windows, Mac, iPad y Tablets Android. No requiere instalación." },
+    { question: "¿Necesito internet para usarlo?", answer: "Solo para el acceso inicial. Una vez cargada, la aplicación funciona 100% offline en el show. Los cálculos se ejecutan localmente en tu dispositivo." },
+    { question: "¿Cómo funciona la suscripción anual?", answer: "Tu suscripción PRO se renueva automáticamente cada año por $97 USD. Incluye todas las actualizaciones, nuevas funciones y soporte técnico durante el período activo. Puedes cancelar en cualquier momento." },
+    { question: "¿Puedo exportar mis diseños?", answer: "Sí. Exporta tus diseños a formato DXF (compatible con AutoCAD, Vectorworks y SketchUp) y genera reportes PDF técnicos completos para tu equipo de montaje y producción." },
+    { question: "¿La suscripción incluye actualizaciones?", answer: "Sí. Tu suscripción activa incluye todas las actualizaciones de software, parches de seguridad y nuevas funcionalidades sin costo adicional mientras mantengas la suscripción vigente." },
+    { question: "¿Tienen política de reembolso?", answer: "Ofrecemos garantía de satisfacción de 7 días. Si el software no cumple con las funciones descritas, te devolvemos el 100% de tu pago sin preguntas." },
+    { question: "¿Puedo usarlo en múltiples dispositivos?", answer: "Sí. Tu licencia personal permite sesiones simultáneas en tu laptop y tablet de campo. Todos tus proyectos se sincronizan automáticamente en la nube entre dispositivos." },
+    { question: "¿Reemplaza a Smaart o Soundvision?", answer: "No, los complementa. Soundvision predice SPL, Smaart mide FFT. LiveSync calcula delays, alinea subs y ajusta por temperatura automáticamente - el 'puente matemático' que falta en tu flujo de trabajo." }
 ];
 
 const POLICY_CONTENT: Record<string, { title: string; content: React.ReactNode }> = {
@@ -785,42 +792,39 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLoginClick, onOpenDi
                     </div>
                 </section>
 
-                <section id="testimonials" className="py-32 px-4 relative overflow-hidden">
-                    <div className="max-w-7xl mx-auto relative z-10">
-                        <div className="text-center mb-24"><h2 className="text-3xl md:text-5xl font-light text-white mb-6 tracking-tight">Colaboración en <span className="font-medium text-cyan-400">Tiempo Real</span></h2><p className="text-slate-300 max-w-xl mx-auto font-light">Datos sincronizados entre el Jefe de Sistema, el Técnico de Campo y el Productor.</p></div>
-                        <div className="relative">
-                            <div className="hidden md:block absolute top-24 left-12 right-12 h-[2px] bg-white/5 z-0 overflow-hidden"><div className="absolute inset-0 bg-gradient-to-r from-transparent via-cyan-500 to-transparent w-1/2 animate-[signal-flow-h_1s_linear_infinite]"></div></div>
-                            <div className="md:hidden absolute left-1/2 top-12 bottom-12 w-[2px] -translate-x-1/2 bg-white/5 z-0 overflow-hidden"><div className="absolute inset-0 bg-gradient-to-b from-transparent via-cyan-500 to-transparent h-1/2 w-full animate-pulse"></div></div>
-                            <div className="grid md:grid-cols-3 gap-12 relative z-10">
-                                {signalNodes.map((node, idx) => (
-                                    <div key={node.id} className="relative group">
-                                        <div className={`bg-white/5 border border-white/10 rounded-2xl p-0 overflow-hidden transition-all duration-500 hover:border-white/30 hover:shadow-[0_0_30px_rgba(6,182,212,0.1)] backdrop-blur-xl`}>
-                                            <div className="bg-white/5 border-b border-white/10 p-4 flex justify-between items-center">
-                                                <div className="flex items-center gap-2"><div className={`w-2 h-2 rounded-full ${idx === 2 ? 'bg-emerald-500 animate-pulse' : 'bg-cyan-400'}`}></div><span className="text-[10px] font-mono text-slate-400 tracking-widest uppercase">{node.role}</span></div>
-                                                <div className="text-[10px] font-mono text-cyan-400">{node.status}</div>
-                                            </div>
-                                            <div className="h-32 w-full bg-[#05000a] relative flex items-end justify-center gap-1 px-8 pb-6 border-b border-white/5 overflow-hidden">
-                                                <div className="absolute inset-0 bg-[linear-gradient(to_right,#222_1px,transparent_1px),linear-gradient(to_bottom,#222_1px,transparent_1px)] bg-[size:20px_20px] opacity-20"></div>
-                                                {[...Array(16)].map((_, barIdx) => {
-                                                    const seed = (barIdx + 1) * (idx + 1);
-                                                    let heightStyle = {}, barColor = "";
-                                                    if (idx === 0) { barColor = "bg-cyan-400"; const duration = 0.2 + ((seed % 5) / 10); heightStyle = { animation: `eq-bar ${duration}s ease-in-out infinite alternate` }; } 
-                                                    else if (idx === 1) { barColor = "bg-purple-400"; heightStyle = { animation: `eq-bar 1.5s ease-in-out infinite alternate`, animationDelay: `${barIdx * 0.1}s` }; } 
-                                                    else { barColor = "bg-emerald-500"; const curve = Math.sin((barIdx / 15) * Math.PI); const heightVal = 40 + (curve * 50); heightStyle = { height: `${heightVal}%`, opacity: 0.8 + ((seed % 20) / 100), transition: 'height 0.5s' }; }
-                                                    return <div key={barIdx} className={`w-1.5 rounded-t-[1px] shadow-[0_0_8px_currentColor] ${barColor}`} style={heightStyle}></div>;
-                                                })}
-                                                <div className="absolute top-2 right-2 text-[9px] font-mono text-slate-500">SYNC: ACTIVE</div>
-                                            </div>
-                                            <div className="p-8">
-                                                <div className="flex justify-between items-start mb-6 font-mono text-xs text-slate-500 border-b border-white/5 pb-4"><div><div className="mb-1">DATA</div><div className="text-white">{node.gain}</div></div><div className="text-right"><div className="mb-1">MODULE</div><div className="text-white">{node.freq}</div></div></div>
-                                                <p className="text-slate-300 text-sm leading-relaxed italic mb-6">"{node.text}"</p>
-                                                <div className="flex items-center gap-3"><div className={`w-8 h-8 rounded bg-white/5 border border-white/10 flex items-center justify-center font-bold text-xs ${node.color}`}>{node.name.charAt(0)}</div><div><div className={`font-bold text-sm ${node.color}`}>{node.name}</div><div className="text-xs text-slate-500 font-mono">{node.job}</div></div></div>
-                                            </div>
-                                        </div>
-                                        <div className="absolute left-1/2 top-0 md:top-24 -translate-x-1/2 -translate-y-1/2 w-4 h-4 bg-[#080112] border border-cyan-400 rounded-full z-20 shadow-[0_0_10px_#06b6d4]"><div className="absolute inset-1 bg-cyan-400 rounded-full animate-ping"></div></div>
-                                    </div>
-                                ))}
-                            </div>
+                <section id="testimonials" className="py-24 px-4 relative overflow-hidden bg-[#06010f]">
+                    <div className="max-w-6xl mx-auto relative z-10">
+                        <div className="text-center mb-16">
+                            <h2 className="text-2xl md:text-4xl font-light text-white mb-4 tracking-tight">
+                                Compatible con las <span className="font-medium text-cyan-400">Marcas Profesionales</span>
+                            </h2>
+                            <p className="text-slate-400 max-w-xl mx-auto font-light text-sm">
+                                Calcula y diseña sistemas con equipamiento de fabricantes líderes de la industria.
+                            </p>
+                        </div>
+
+                        {/* Logos Grid */}
+                        <div className="grid grid-cols-2 md:grid-cols-5 gap-8 md:gap-12 items-center justify-items-center">
+                            {brandLogos.map((brand) => (
+                                <div
+                                    key={brand.name}
+                                    className="group relative w-full h-20 flex items-center justify-center p-4 bg-white/5 rounded-lg border border-white/5 hover:border-white/20 hover:bg-white/10 transition-all duration-300"
+                                >
+                                    <img
+                                        src={brand.logo}
+                                        alt={brand.name}
+                                        className="max-w-full max-h-full object-contain grayscale opacity-50 group-hover:grayscale-0 group-hover:opacity-100 transition-all duration-300"
+                                        loading="lazy"
+                                    />
+                                </div>
+                            ))}
+                        </div>
+
+                        {/* Bottom text */}
+                        <div className="text-center mt-16">
+                            <p className="text-slate-500 text-xs font-mono">
+                                + Más de 100 modelos de speakers en la base de datos
+                            </p>
                         </div>
                     </div>
                 </section>
