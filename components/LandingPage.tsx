@@ -1,11 +1,12 @@
 
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { 
-    Waves, Thermometer, Zap, PenTool, ShieldCheck, FileText, Activity, 
-    ChevronRight, ChevronLeft, CheckCircle2, Menu, X, ArrowRight, 
-    Lock, User, Mail, FileCheck, Shield, Box, ShoppingCart, 
+import {
+    Waves, Thermometer, Zap, PenTool, ShieldCheck, FileText, Activity,
+    ChevronRight, ChevronLeft, CheckCircle2, Menu, X, ArrowRight,
+    Lock, User, Mail, FileCheck, Shield, Box, ShoppingCart,
     BadgeCheck, Check, Minus, Database, Store, Star, Instagram, Facebook, Youtube, Twitter, Power,
-    Clock, Volume2, Layers, GitMerge, Network, List, Layout, Cloud, Users, Cpu, Radio, Server, Globe
+    Clock, Volume2, Layers, GitMerge, Network, List, Layout, Cloud, Users, Cpu, Radio, Server, Globe,
+    Sliders, ChevronDown
 } from 'lucide-react';
 
 interface LandingPageProps {
@@ -91,6 +92,17 @@ const signalNodes = [
     { id: 1, role: "CLOUD CORE", name: "Jefe de Audio", job: "System Owner", company: "Rental Co.", freq: "SYNC", gain: "ACTIVE", status: "ONLINE", text: "Creo el proyecto en la oficina, asigno los recursos y cuando mis técnicos llegan al venue, ya tienen el diseño en sus tablets. La sincronización es instantánea.", color: "text-cyan-400", borderColor: "border-cyan-400" },
     { id: 2, role: "FIELD UNIT", name: "System Tech", job: "On-Site", company: "Touring", freq: "WST", gain: "SAFE", status: "ALIGNED", text: "La alerta de 'Grating Lobes' me salvó el show. El software detectó que mi splay era muy agresivo y rompía la coherencia de línea antes de colgar el PA.", color: "text-purple-400", borderColor: "border-purple-400" },
     { id: 3, role: "LOGISTICS", name: "Prod. Manager", job: "Logística", company: "Festival", freq: "POWER", gain: "STABLE", status: "BALANCED", text: "El reporte de consumo eléctrico es exacto. Pude dimensionar el generador correctamente considerando la corriente de inrush y el factor de potencia.", color: "text-emerald-400", borderColor: "border-emerald-400" }
+];
+
+const faqs = [
+    { question: "¿Funciona en Windows y Mac?", answer: "Sí. LiveSync PRO es una PWA (Progressive Web App). Esto significa que funciona en cualquier navegador moderno (Chrome, Safari, Edge) en Windows, Mac, iPad y Tablets Android. No requiere instalación compleja." },
+    { question: "¿Necesito internet para usarlo?", answer: "Solo para el primer acceso (login). Una vez cargada, la aplicación almacena los módulos de cálculo localmente y puedes trabajar 100% offline en el show." },
+    { question: "¿Qué significa Licencia 'Lifetime'?", answer: "Significa que realizas un único pago y tienes acceso al software para siempre, incluyendo las actualizaciones futuras de la versión PRO. No hay cargos mensuales ni anuales ocultos." },
+    { question: "¿Puedo exportar mis diseños?", answer: "Sí. Puedes exportar tus diseños de subwoofers y alineación a formato DXF (compatible con AutoCAD, Vectorworks y SketchUp) y generar reportes PDF para el equipo de montaje." },
+    { question: "¿Incluye actualizaciones futuras?", answer: "Absolutamente. Tu licencia Lifetime incluye todas las actualizaciones menores (v1.2, v1.5, etc.) y parches de seguridad sin costo adicional." },
+    { question: "¿Tienen política de reembolso?", answer: "Sí. Ofrecemos una garantía de satisfacción de 7 días. Si el software no cumple con las funciones descritas, te devolvemos el 100% de tu dinero." },
+    { question: "¿Puedo usarlo en múltiples equipos?", answer: "La licencia es por usuario. Puedes tener tu sesión iniciada en tu laptop personal y en tu tablet de campo simultáneamente sin problemas." },
+    { question: "¿Reemplaza a Smaart o Soundvision?", answer: "No, los complementa. Soundvision es para predicción SPL (mapas de calor) y Smaart para medición FFT. LiveSync es el 'puente' matemático: calcula los delays, arregla los subs y ajusta por temperatura, algo que las otras herramientas no hacen automáticamente." }
 ];
 
 const POLICY_CONTENT: Record<string, { title: string; content: React.ReactNode }> = {
@@ -332,7 +344,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLoginClick, onOpenDi
     const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
     const [activePolicy, setActivePolicy] = useState<string | null>(null);
     const [showPartners, setShowPartners] = useState(false);
-    const [showLicense, setShowLicense] = useState(false); 
+    const [showLicense, setShowLicense] = useState(false);
+    const [faqOpen, setFaqOpen] = useState<number | null>(null);
     const [currentFeatureIndex, setCurrentFeatureIndex] = useState(0);
     const [activeTab, setActiveTab] = useState<'features' | 'comparison'>('features');
     
@@ -809,6 +822,86 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLoginClick, onOpenDi
                                 ))}
                             </div>
                         </div>
+                    </div>
+                </section>
+
+                {/* FAQ Section with Faders */}
+                <section className="py-32 px-4 max-w-5xl mx-auto relative z-10">
+                    <div className="flex items-center justify-center gap-3 mb-16">
+                        <Sliders size={20} className="text-cyan-400" />
+                        <h3 className="text-2xl text-white font-light tracking-tight uppercase">Base de Conocimiento</h3>
+                    </div>
+                    <div className="grid md:grid-cols-2 gap-8">
+                        {faqs.map((faq, idx) => (
+                            <div
+                                key={idx}
+                                onClick={() => setFaqOpen(faqOpen === idx ? null : idx)}
+                                className="bg-white/5 border border-white/10 p-6 rounded-lg cursor-pointer group relative overflow-hidden flex gap-6 hover:border-white/20 transition-colors backdrop-blur-xl"
+                            >
+                                {/* Corner screws */}
+                                <div className="absolute top-2 left-2 w-2 h-2 rounded-full bg-slate-800 border border-slate-700"></div>
+                                <div className="absolute top-2 right-2 w-2 h-2 rounded-full bg-slate-800 border border-slate-700"></div>
+
+                                {/* Solo indicator */}
+                                <div className={`absolute top-3 right-1/2 translate-x-1/2 w-8 h-4 border border-slate-700 rounded bg-black flex items-center justify-center transition-all duration-300 ${faqOpen === idx ? 'bg-yellow-500/20 border-yellow-500/50 shadow-[0_0_10px_rgba(234,179,8,0.3)]' : ''}`}>
+                                    <span className={`text-[8px] font-bold font-mono ${faqOpen === idx ? 'text-yellow-500' : 'text-slate-700'}`}>SOLO</span>
+                                </div>
+
+                                {/* Fader Channel Strip */}
+                                <div className="relative w-10 h-auto flex flex-col items-center justify-between py-8 bg-[#05000a]/50 rounded border border-white/5 mt-4">
+                                    {/* Fader track */}
+                                    <div className="absolute top-2 bottom-2 w-1 bg-black rounded-full shadow-[inset_0_0_5px_rgba(0,0,0,1)]"></div>
+
+                                    {/* LED Meter */}
+                                    <div className="absolute -right-3 bottom-2 flex flex-col gap-[2px]">
+                                        {[...Array(8)].map((_, i) => {
+                                            let ledColor = 'bg-emerald-500';
+                                            if (i < 2) ledColor = 'bg-red-500';
+                                            else if (i < 5) ledColor = 'bg-yellow-400';
+                                            const isLit = faqOpen === idx;
+                                            const delay = (7 - i) * 50;
+                                            return (
+                                                <div
+                                                    key={i}
+                                                    className={`w-1.5 h-1.5 rounded-sm transition-all duration-300 ${isLit ? ledColor + ' shadow-[0_0_5px_currentColor] opacity-100' : 'bg-slate-800 opacity-30'}`}
+                                                    style={{ transitionDelay: `${delay}ms` }}
+                                                ></div>
+                                            );
+                                        })}
+                                    </div>
+
+                                    {/* Fader Knob */}
+                                    <div
+                                        className={`relative z-10 w-6 h-10 rounded bg-gradient-to-b from-slate-700 to-black border border-slate-600 shadow-xl transition-all duration-700 ease-[cubic-bezier(0.25, 1, 0.5, 1)] flex items-center justify-center ${faqOpen === idx ? 'translate-y-[-140%]' : 'translate-y-[140%]'}`}
+                                        style={{ top: '50%' }}
+                                    >
+                                        <div className="w-full h-[2px] bg-white/80 shadow-[0_0_5px_white]"></div>
+                                    </div>
+                                </div>
+
+                                {/* FAQ Content */}
+                                <div className="flex-1 pt-6">
+                                    {/* Top indicators */}
+                                    <div className="flex gap-4 mb-4 opacity-40 grayscale">
+                                        <div className="w-6 h-6 rounded-full border border-slate-500 border-b-transparent rotate-[-45deg]"></div>
+                                        <div className="w-6 h-6 rounded-full border border-slate-500 border-b-transparent rotate-[45deg]"></div>
+                                        <div className="w-6 h-6 rounded-full border border-slate-500 border-b-transparent rotate-[0deg]"></div>
+                                    </div>
+
+                                    <h4 className={`font-medium text-base mb-3 transition-colors ${faqOpen === idx ? 'text-white drop-shadow-[0_0_10px_rgba(6,182,212,0.5)]' : 'text-slate-400 group-hover:text-slate-200'}`}>
+                                        {faq.question}
+                                    </h4>
+
+                                    <div className={`grid transition-all duration-500 ease-[cubic-bezier(0.19,1,0.22,1)] ${faqOpen === idx ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'}`}>
+                                        <div className="overflow-hidden">
+                                            <p className="text-slate-300 text-sm leading-relaxed font-light border-l-2 border-cyan-400/50 pl-4">
+                                                {faq.answer}
+                                            </p>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        ))}
                     </div>
                 </section>
 
