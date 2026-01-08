@@ -683,7 +683,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLoginClick, onOpenDi
                         <div className="hidden md:flex items-center gap-6 text-sm font-medium text-slate-300">
                             <button onClick={() => scrollTo('features')} className="hover:text-white transition-colors duration-300">Prestaciones</button>
                             <button onClick={() => scrollTo('comparison')} className="hover:text-white transition-colors duration-300">Arquitectura</button>
-                            <button onClick={() => scrollTo('testimonials')} className="hover:text-white transition-colors duration-300">Comunidad</button>
+                            <button onClick={() => scrollTo('testimonials')} className="hover:text-white transition-colors duration-300">Marcas</button>
                             
                             {onOpenDirectory && (
                                 <button onClick={onOpenDirectory} className="flex items-center gap-2 text-slate-300 hover:text-white transition-colors hover:bg-white/5 px-3 py-1 rounded-full">
