@@ -1,74 +1,20 @@
 
 import React, { useState } from 'react';
-import { Activity, Home, CalendarX, Loader2, AlertCircle } from 'lucide-react';
+import { Activity, Home, AlertCircle } from 'lucide-react';
 import { supabase } from '../lib/supabaseClient';
 
 interface AccessGateProps {
-  onLogin: (pinUsed: string) => void;
   onBack: () => void;
-  onJoinTeam?: (code: string) => void;
   onPurchase: () => void;
 }
 
-export const AccessGate: React.FC<AccessGateProps> = ({ onLogin, onBack, onJoinTeam, onPurchase }) => {
-  const [pin, setPin] = useState('');
-  const [errorState, setErrorState] = useState<'invalid' | 'expired' | 'server_error' | null>(null);
-  const [errorMessage, setErrorMessage] = useState('');
-  const [loading, setLoading] = useState(false);
+export const AccessGate: React.FC<AccessGateProps> = ({ onBack, onPurchase }) => {
   const [loadingGoogle, setLoadingGoogle] = useState(false);
-  
-  // Helper to sanitize error messages for the user
-  const getSafeErrorMessage = (err: any): string => {
-      const raw = typeof err === 'string' ? err : (err?.message || err?.error_description || JSON.stringify(err));
-      
-      // Translate common SQL/Supabase errors to Spanish
-      if (raw.includes('foreign key constraint')) return "Error de integridad de datos. Intenta recargar la página.";
-      if (raw.includes('violates row-level security')) return "Permisos insuficientes. Contacta soporte.";
-      if (raw.includes('network')) return "Error de conexión. Verifica tu internet.";
-      if (raw.includes('JSON')) return "Error en el servidor. Intenta de nuevo.";
-      
-      return raw; // Return raw if unknown, but normally filtered above
-  };
-
-  const handleLogin = async (e?: React.FormEvent) => {
-    if (e) e.preventDefault();
-    const inputPin = pin.trim().toUpperCase(); 
-    
-    if (!inputPin) return;
-
-    setLoading(true);
-    setErrorState(null);
-
-    try {
-        // 1. CALL SUPABASE RPC DIRECTLY
-        // The new SQL function 'redeem_license_key' handles profile creation automatically
-        // so we don't need complex frontend checks here.
-        const { data, error } = await supabase.rpc('redeem_license_key', { 
-            input_code: inputPin 
-        });
-
-        if (error) throw error;
-
-        if (data && data.success) {
-            onLogin(inputPin);
-        } else {
-            const msg = data?.message || 'Código no válido';
-            if (msg.toLowerCase().includes('expirado')) setErrorState('expired');
-            else setErrorState('invalid');
-            setErrorMessage(msg);
-        }
-
-    } catch (err: any) {
-        console.error('License Check Error:', err);
-        setErrorState('server_error');
-        setErrorMessage(getSafeErrorMessage(err));
-    } finally {
-        setLoading(false);
-    }
-  };
+  const [errorMessage, setErrorMessage] = useState('');
 
   const handleGoogleLogin = async () => {
     setLoadingGoogle(true);
+    setErrorMessage('');
     try {
       const { error } = await supabase.auth.signInWithOAuth({
         provider: 'google',
@@ -77,8 +23,7 @@ export const AccessGate: React.FC<AccessGateProps> = ({ onLogin, onBack, onJoinT
       if (error) throw error;
     } catch (error: any) {
       console.error('Error logging in:', error);
-      setErrorState('server_error');
-      setErrorMessage(getSafeErrorMessage(error));
+      setErrorMessage('Error al conectar con Google. Por favor intenta de nuevo.');
       setLoadingGoogle(false);
     }
   };
@@ -128,48 +73,24 @@ export const AccessGate: React.FC<AccessGateProps> = ({ onLogin, onBack, onJoinT
                     )}
                  </button>
 
-                 <div className="relative flex items-center justify-center mb-6">
-                    <div className="absolute w-full h-[1px] bg-[#333]"></div>
-                    <div className="relative bg-[#0f0f0f] px-3 text-[10px] text-[#555] uppercase tracking-widest font-bold">O usa tu PIN</div>
-                 </div>
-
-                 <form onSubmit={handleLogin} className="space-y-5">
-                    <div>
-                      <input 
-                        type="text" 
-                        value={pin}
-                        onChange={(e) => setPin(e.target.value)}
-                        placeholder="Código de Licencia"
-                        className={`w-full bg-[#1a1a1a] border ${errorState ? 'border-red-500 shadow-[0_0_10px_rgba(239,68,68,0.2)]' : 'border-[#333] focus:border-cyan-500 focus:shadow-[0_0_10px_rgba(6,182,212,0.1)]'} text-white text-sm rounded px-4 py-3 outline-none transition-all placeholder:text-[#444] text-center tracking-widest uppercase ${errorState ? 'animate-shake' : ''}`}
-                      />
-                    </div>
-                    
-                    {errorState && (
-                        <div className="bg-red-500/10 border border-red-500/20 rounded p-3 flex items-start gap-3 animate-in fade-in slide-in-from-top-2">
-                            <AlertCircle className="text-red-500 shrink-0 mt-0.5" size={16} />
-                            <div className="flex-1">
-                                <p className="text-red-400 text-xs font-bold uppercase tracking-wide">Error de Acceso</p>
-                                <p className="text-red-300/70 text-[10px] mt-1 leading-snug break-words">{errorMessage}</p>
-                            </div>
+                 {errorMessage && (
+                    <div className="bg-red-500/10 border border-red-500/20 rounded-lg p-3 flex items-start gap-3 animate-in fade-in slide-in-from-top-2">
+                        <AlertCircle className="text-red-500 shrink-0 mt-0.5" size={16} />
+                        <div className="flex-1">
+                            <p className="text-red-400 text-xs font-bold uppercase tracking-wide">Error de Conexión</p>
+                            <p className="text-red-300/70 text-[10px] mt-1 leading-snug break-words">{errorMessage}</p>
                         </div>
-                    )}
-
-                    <button 
-                      type="submit"
-                      disabled={loading || !pin}
-                      className="w-full bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 font-bold py-3 rounded text-xs uppercase tracking-wider transition-all flex items-center justify-center gap-2 disabled:opacity-50"
-                    >
-                      {loading ? <Loader2 size={16} className="animate-spin" /> : 'Validar Licencia'}
-                    </button>
-                 </form>
+                    </div>
+                 )}
 
                  <div className="mt-6 pt-6 border-t border-[#222] text-center">
-                    <p className="text-[#555] text-xs mb-3">¿No tienes una licencia?</p>
-                    <button 
+                    <p className="text-[#555] text-xs mb-2">Inicia sesión con Google para continuar</p>
+                    <p className="text-[#666] text-[10px] mb-3">Después podrás activar tu licencia PRO</p>
+                    <button
                       onClick={onPurchase}
                       className="text-cyan-400 text-xs font-bold hover:text-cyan-300 hover:underline transition-all uppercase tracking-wide"
                     >
-                      Obtener Licencia PRO
+                      Ver Planes y Precios
                     </button>
                  </div>
               </div>
