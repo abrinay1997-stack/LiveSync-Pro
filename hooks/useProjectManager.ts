@@ -261,12 +261,6 @@ export const useProjectManager = () => {
         return () => { mounted = false; subscription.unsubscribe(); };
     }, []);
 
-    const loginWithPin = (pinUsed: string) => {
-        localStorage.setItem('livesync_auth_token', pinUsed);
-        loadLocalProjects();
-        setViewMode('app');
-    };
-
     const logout = async () => {
         isLoggingOutRef.current = true;
         localStorage.removeItem('livesync_auth_token');
@@ -694,7 +688,6 @@ export const useProjectManager = () => {
         syncStatus, // Export for UI
         syncMessage, // Export for UI
         actions: {
-            loginWithPin,
             logout,
             createProject,
             deleteProject,

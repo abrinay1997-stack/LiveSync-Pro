@@ -234,9 +234,7 @@ ${JSON.stringify(result, null, 2)}
   if (viewMode === 'login') {
     return (
       <AccessGate
-        onLogin={actions.loginWithPin}
         onBack={() => setViewMode('landing')}
-        onJoinTeam={actions.joinTeam}
         onPurchase={() => {
           setViewMode('landing');
           setLandingAction('pricing');
