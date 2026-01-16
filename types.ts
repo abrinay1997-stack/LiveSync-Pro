@@ -244,6 +244,21 @@ export interface RoomDimensions {
   wallMaterial: 'concrete' | 'drywall' | 'curtain' | 'brick' | 'wood';
   ceilingMaterial: 'concrete' | 'acoustic_tile' | 'wood' | 'metal';
   floorMaterial: 'concrete' | 'carpet' | 'wood' | 'tile';
+
+  // RT60 Measured in Field (optional override)
+  useFieldMeasuredRT60?: boolean;
+  fieldRT60?: number; // @ 1kHz in seconds
+
+  // Advanced: RT60 by octave bands (optional)
+  fieldRT60Bands?: {
+    '125Hz'?: number;
+    '250Hz'?: number;
+    '500Hz'?: number;
+    '1kHz'?: number;
+    '2kHz'?: number;
+    '4kHz'?: number;
+    '8kHz'?: number;
+  };
 }
 
 export interface NetworkConfig {

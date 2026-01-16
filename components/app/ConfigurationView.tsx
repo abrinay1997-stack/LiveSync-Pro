@@ -117,6 +117,58 @@ export const ConfigurationView: React.FC<ConfigurationViewProps> = ({
                       <div className="space-y-2"><label className="text-[10px] text-slate-500 uppercase font-bold">Paredes</label><StyledSelect value={state.roomDimensions?.wallMaterial} onChange={(e) => updateRoom({wallMaterial: e.target.value as any})}><option value="concrete" className="bg-slate-900 text-slate-200">Concreto</option><option value="brick" className="bg-slate-900 text-slate-200">Ladrillo</option><option value="drywall" className="bg-slate-900 text-slate-200">Drywall / Pladur</option><option value="wood" className="bg-slate-900 text-slate-200">Madera</option><option value="curtain" className="bg-slate-900 text-slate-200">Cortinaje Pesado</option></StyledSelect></div>
                       <div className="space-y-2"><label className="text-[10px] text-slate-500 uppercase font-bold">Techo</label><StyledSelect value={state.roomDimensions?.ceilingMaterial} onChange={(e) => updateRoom({ceilingMaterial: e.target.value as any})}><option value="concrete" className="bg-slate-900 text-slate-200">Concreto</option><option value="acoustic_tile" className="bg-slate-900 text-slate-200">Cielo Acústico</option><option value="metal" className="bg-slate-900 text-slate-200">Metal / Estructura</option><option value="wood" className="bg-slate-900 text-slate-200">Madera</option></StyledSelect></div>
                   </div>
+
+                  {/* RT60 Field Measurement Override */}
+                  <div className="mt-6 p-4 bg-cyan-500/5 border border-cyan-500/20 rounded-xl">
+                      <div className="flex items-start gap-3 mb-4">
+                          <input
+                              type="checkbox"
+                              id="useFieldRT60"
+                              checked={state.roomDimensions?.useFieldMeasuredRT60 || false}
+                              onChange={(e) => updateRoom({ useFieldMeasuredRT60: e.target.checked })}
+                              className="mt-1 w-4 h-4 text-cyan-500 bg-slate-900 border-slate-600 rounded focus:ring-cyan-500 focus:ring-2"
+                          />
+                          <div className="flex-1">
+                              <label htmlFor="useFieldRT60" className="text-xs font-bold text-cyan-300 uppercase tracking-wide cursor-pointer">
+                                  Usar RT60 Medido en Campo
+                              </label>
+                              <p className="text-[10px] text-slate-400 mt-1 leading-relaxed">
+                                  Anula el cálculo teórico (Sabine/Eyring) con tu medición real usando SMAART, REW, o método del globo (ISO 3382)
+                              </p>
+                          </div>
+                          <HelpTrigger topic="ENV_BASIC" onOpen={openHelp} />
+                      </div>
+
+                      {state.roomDimensions?.useFieldMeasuredRT60 && (
+                          <div className="space-y-3 animate-in fade-in slide-in-from-top-2">
+                              <div className="space-y-2">
+                                  <label className="text-[10px] text-slate-500 uppercase font-bold flex items-center gap-2">
+                                      <Mic2 size={12} className="text-cyan-400" />
+                                      RT60 @ 1kHz (segundos)
+                                  </label>
+                                  <StyledInput
+                                      type="number"
+                                      step="0.01"
+                                      min="0"
+                                      max="10"
+                                      placeholder="ej. 1.35"
+                                      value={state.roomDimensions?.fieldRT60 || ''}
+                                      onChange={(e) => updateRoom({ fieldRT60: parseFloat(e.target.value) || 0 })}
+                                  />
+                              </div>
+
+                              <div className="text-[9px] text-slate-500 bg-black/20 p-3 rounded-lg border border-white/5">
+                                  <p className="font-bold text-slate-400 mb-1 uppercase tracking-wider">💡 Cómo medir:</p>
+                                  <ul className="space-y-1 ml-3">
+                                      <li>• <strong>SMAART/REW:</strong> Impulse Response → Leer RT60 @ 1kHz</li>
+                                      <li>• <strong>Globo:</strong> Explotar globo de 30cm a 2-3m altura → Analizar decaimiento -60dB</li>
+                                      <li>• <strong>Clap/Pistola:</strong> Aplauso fuerte → Medir tiempo de caída de 60dB</li>
+                                  </ul>
+                                  <p className="mt-2 text-cyan-400/80">📍 Medir desde posición FOH para mejores resultados</p>
+                              </div>
+                          </div>
+                      )}
+                  </div>
               </div>
            )}
         </div>

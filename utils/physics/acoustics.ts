@@ -226,29 +226,37 @@ export const calculateRoomAcoustics = (state: AppState, boxCount: number = 8, sp
     if (state.venueType !== 'indoor' || !state.roomDimensions) {
         return { rt60: 0, criticalDistance: 0 };
     }
-    const { length, width, height, wallMaterial, ceilingMaterial, floorMaterial } = state.roomDimensions;
-    
+    const { length, width, height, wallMaterial, ceilingMaterial, floorMaterial, useFieldMeasuredRT60, fieldRT60 } = state.roomDimensions;
+
     const volume = length * width * height;
-    const wallArea = (length * height * 2) + (width * height * 2);
-    const ceilingArea = length * width;
-    const floorArea = length * width;
-
-    const avgAlpha = (
-        (wallArea * MATERIAL_ABSORPTION[wallMaterial]) +
-        (ceilingArea * MATERIAL_ABSORPTION[ceilingMaterial]) +
-        (floorArea * MATERIAL_ABSORPTION[floorMaterial])
-    ) / (wallArea + ceilingArea + floorArea);
-
-    const totalSurfaceArea = wallArea + ceilingArea + floorArea;
     let rt60 = 0;
 
-    // Use Eyring for high absorption (>0.3), Sabine for live rooms
-    if (avgAlpha > 0.3) {
-        // Eyring Formula
-        rt60 = (0.161 * volume) / (-totalSurfaceArea * Math.log(1 - avgAlpha));
+    // CHECK IF USER PROVIDED FIELD-MEASURED RT60
+    if (useFieldMeasuredRT60 && fieldRT60 && fieldRT60 > 0) {
+        // USE MEASURED VALUE INSTEAD OF CALCULATION
+        rt60 = fieldRT60;
     } else {
-        // Sabine Formula
-        rt60 = (0.161 * volume) / (totalSurfaceArea * avgAlpha);
+        // CALCULATE RT60 USING SABINE/EYRING (original logic)
+        const wallArea = (length * height * 2) + (width * height * 2);
+        const ceilingArea = length * width;
+        const floorArea = length * width;
+
+        const avgAlpha = (
+            (wallArea * MATERIAL_ABSORPTION[wallMaterial]) +
+            (ceilingArea * MATERIAL_ABSORPTION[ceilingMaterial]) +
+            (floorArea * MATERIAL_ABSORPTION[floorMaterial])
+        ) / (wallArea + ceilingArea + floorArea);
+
+        const totalSurfaceArea = wallArea + ceilingArea + floorArea;
+
+        // Use Eyring for high absorption (>0.3), Sabine for live rooms
+        if (avgAlpha > 0.3) {
+            // Eyring Formula
+            rt60 = (0.161 * volume) / (-totalSurfaceArea * Math.log(1 - avgAlpha));
+        } else {
+            // Sabine Formula
+            rt60 = (0.161 * volume) / (totalSurfaceArea * avgAlpha);
+        }
     }
     
     // Calculate Directivity Q Dynamically
