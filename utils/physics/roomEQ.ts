@@ -80,7 +80,44 @@ export const generateRoomEQCorrection = (
     }
 
     // Get RT60 per frequency band
-    const rt60ByFreq = calculateRT60ByFrequency(volume, totalSurfaceArea, avgAlphaByFreq);
+    let rt60ByFreq: Record<number, number>;
+
+    // CHECK IF USER PROVIDED FIELD-MEASURED RT60
+    if (state.roomDimensions.useFieldMeasuredRT60 && state.roomDimensions.fieldRT60 && state.roomDimensions.fieldRT60 > 0) {
+        // USE MEASURED VALUES INSTEAD OF CALCULATION
+        rt60ByFreq = {};
+
+        // Check if per-band measurements are available
+        if (state.roomDimensions.fieldRT60Bands) {
+            const bands = state.roomDimensions.fieldRT60Bands;
+            // Map user-provided octave bands to EQ_BANDS
+            rt60ByFreq[63] = bands['125Hz'] ? bands['125Hz'] * 1.1 : state.roomDimensions.fieldRT60 * 1.15; // Estimate low end
+            rt60ByFreq[125] = bands['125Hz'] || state.roomDimensions.fieldRT60 * 1.1;
+            rt60ByFreq[250] = bands['250Hz'] || state.roomDimensions.fieldRT60 * 1.05;
+            rt60ByFreq[500] = bands['500Hz'] || state.roomDimensions.fieldRT60;
+            rt60ByFreq[1000] = bands['1kHz'] || state.roomDimensions.fieldRT60;
+            rt60ByFreq[2000] = bands['2kHz'] || state.roomDimensions.fieldRT60 * 0.95;
+            rt60ByFreq[4000] = bands['4kHz'] || state.roomDimensions.fieldRT60 * 0.85;
+            rt60ByFreq[8000] = bands['8kHz'] || state.roomDimensions.fieldRT60 * 0.7;
+            rt60ByFreq[16000] = bands['8kHz'] ? bands['8kHz'] * 0.8 : state.roomDimensions.fieldRT60 * 0.6; // Estimate high end
+        } else {
+            // Use single RT60 value with typical frequency-dependent scaling
+            // Real rooms typically have longer RT60 in low frequencies and shorter in high frequencies
+            const baseRT60 = state.roomDimensions.fieldRT60;
+            rt60ByFreq[63] = baseRT60 * 1.15;   // +15% for very low frequencies
+            rt60ByFreq[125] = baseRT60 * 1.1;   // +10% for low frequencies
+            rt60ByFreq[250] = baseRT60 * 1.05;  // +5% for low-mid
+            rt60ByFreq[500] = baseRT60;         // Reference
+            rt60ByFreq[1000] = baseRT60;        // Reference (measured frequency)
+            rt60ByFreq[2000] = baseRT60 * 0.95; // -5% for high-mid
+            rt60ByFreq[4000] = baseRT60 * 0.85; // -15% for high frequencies
+            rt60ByFreq[8000] = baseRT60 * 0.7;  // -30% for very high frequencies
+            rt60ByFreq[16000] = baseRT60 * 0.6; // -40% for extreme high frequencies
+        }
+    } else {
+        // CALCULATE RT60 USING MATERIAL PROPERTIES (original behavior)
+        rt60ByFreq = calculateRT60ByFrequency(volume, totalSurfaceArea, avgAlphaByFreq);
+    }
 
     // Initialize EQ points array
     const points: EQPoint[] = [];

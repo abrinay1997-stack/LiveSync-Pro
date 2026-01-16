@@ -126,7 +126,13 @@ export const ResultsVisualizer: React.FC<Props> = ({ result, state, onOpenHelp }
                  <h3 className="text-lg font-bold text-white">Acústica de Sala</h3>
              </div>
              <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                 <MetricCard label="RT60 (Reverb Time)" value={acousticAnalysis.rt60.toFixed(2)} unit="s" colorClass="text-purple-400" subtext="Using Eyring Formula" />
+                 <MetricCard
+                    label="RT60 (Reverb Time)"
+                    value={acousticAnalysis.rt60.toFixed(2)}
+                    unit="s"
+                    colorClass="text-purple-400"
+                    subtext={state.roomDimensions?.useFieldMeasuredRT60 ? "Field Measured @ 1kHz" : "Using Eyring Formula"}
+                />
                  <MetricCard label="Distancia Crítica (Dc)" value={acousticAnalysis.criticalDistance.toFixed(1)} unit="m" colorClass="text-cyan-400" subtext="50% Direct / 50% Reverb" />
                  <MetricCard label="STI (Inteligibilidad)" value={acousticAnalysis.sti.toFixed(2)} unit="" colorClass={acousticAnalysis.sti > 0.6 ? "text-emerald-400" : "text-orange-400"} subtext="Speech Transmission Index" />
                  <div className="col-span-1 bg-white/5 rounded-xl p-4 border border-white/5">
