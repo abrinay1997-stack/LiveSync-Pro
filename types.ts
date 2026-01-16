@@ -477,7 +477,15 @@ export interface RoomEQCorrection {
   points: EQPoint[];
   frequencyResponse: { freq: number; db: number }[]; // Para graficar
   overallStrategy: string;
-  severity: 'Problemas Menores' | 'Problemas Moderados' | 'Sala Muy Problemática';
+  severity:
+    | 'Sala "Muerta" (Anecoica)'
+    | 'Sala Ideal / Controlada'
+    | 'Sala Aceptable (Viva)'
+    | 'Sala Problemática'
+    | 'Sala Muy Problemática'
+    | 'Catedral / Caverna (Ininteligible)'
+    | 'Problemas Menores' // Deprecated, mantener por compatibilidad
+    | 'Problemas Moderados'; // Deprecated, mantener por compatibilidad
   recommendations: string[];
   stiImprovement?: { before: number; after: number; percentImprovement: number };
 }
