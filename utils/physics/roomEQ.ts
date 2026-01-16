@@ -282,11 +282,39 @@ export const generateRoomEQCorrection = (
     const criticalFilters = points.filter(p => p.priority === 'Critical').length;
     const totalCutDB = points.reduce((sum, p) => sum + Math.abs(p.gain), 0);
 
-    if (rt60 > 2.0 || criticalFilters > 3 || totalCutDB > 20) {
+    // Clasificación basada en RT60 (acústica estándar)
+    if (rt60 >= 3.0) {
+        severity = 'Catedral / Caverna (Ininteligible)';
+        recommendations.unshift('(!) CRÍTICO: RT60 > 3.0s - Sala tipo catedral. Inteligibilidad prácticamente imposible. REQUIERE tratamiento acústico físico urgente.');
+    } else if (rt60 >= 1.5 && rt60 < 3.0) {
         severity = 'Sala Muy Problemática';
-        recommendations.unshift('(!) ADVERTENCIA: Esta sala requiere correccion extrema. Considere tratamiento acustico fisico.');
-    } else if (rt60 > 1.2 || criticalFilters > 1 || totalCutDB > 10) {
-        severity = 'Problemas Moderados';
+        recommendations.unshift('(!) ADVERTENCIA: RT60 excesivo (1.5-2.5s). Esta sala requiere corrección extrema. Considere tratamiento acústico físico.');
+    } else if (rt60 >= 0.9 && rt60 < 1.5) {
+        severity = 'Sala Problemática';
+        if (criticalFilters > 2 || totalCutDB > 15) {
+            recommendations.unshift('ALERTA: Sala con reverberación alta (0.9-1.4s) y múltiples modos problemáticos. EQ ayudará pero no resolverá todo.');
+        }
+    } else if (rt60 >= 0.6 && rt60 < 0.9) {
+        severity = 'Sala Aceptable (Viva)';
+        if (criticalFilters === 0 && totalCutDB < 8) {
+            recommendations.unshift('✓ Sala ligeramente viva pero manejable. Correcciones EQ menores.');
+        }
+    } else if (rt60 >= 0.3 && rt60 < 0.6) {
+        severity = 'Sala Ideal / Controlada';
+        recommendations.unshift('✓ EXCELENTE: RT60 en rango óptimo (0.3-0.5s). Sala con buen control acústico.');
+    } else if (rt60 < 0.3) {
+        severity = 'Sala "Muerta" (Anecoica)';
+        if (rt60 < 0.2) {
+            recommendations.unshift('(i) SALA EXTREMADAMENTE SECA: RT60 < 0.2s. Sonido sin vida natural. Considere agregar difusión controlada.');
+        } else {
+            recommendations.unshift('(i) Sala muy seca (0.2-0.3s). Audio limpio pero puede sonar "sin vida". Bueno para grabación/broadcast.');
+        }
+    }
+
+    // Validación adicional por filtros críticos (override si hay problemas graves de modos)
+    if (criticalFilters > 3 && rt60 < 1.5) {
+        severity = 'Sala Problemática';
+        recommendations.unshift('(!) ADVERTENCIA: Múltiples modos de sala críticos detectados. RT60 aceptable pero geometría problemática.');
     }
 
     // --- OVERALL STRATEGY ---
