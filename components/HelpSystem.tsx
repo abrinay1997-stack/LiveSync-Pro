@@ -1,6 +1,6 @@
 
 import React from 'react';
-import { X, BookOpen, Zap, GraduationCap, HelpCircle, ChevronRight, Atom } from 'lucide-react';
+import { X, BookOpen, Zap, GraduationCap, HelpCircle, ChevronRight, Atom, LifeBuoy } from 'lucide-react';
 
 export type HelpTopicKey = 
   | 'ENV_BASIC' | 'ENV_WIND' | 'ENV_HAAS' | 'ENV_DRIFT' | 'ENV_HUMIDITY'
@@ -339,6 +339,21 @@ export const HelpModal = ({
               <ChevronRight size={16} className="group-hover:translate-x-1 transition-transform" />
             </button>
           )}
+
+          {/* Support Button */}
+          <button
+            onClick={() => {
+              window.open('https://support.livesyncpro.com/', '_blank', 'noopener,noreferrer');
+            }}
+            className="w-full mb-3 flex items-center justify-center gap-2 px-4 py-3 bg-gradient-to-r from-emerald-500/20 to-blue-500/20 hover:from-emerald-500/30 hover:to-blue-500/30 border border-emerald-500/30 hover:border-emerald-500/50 rounded-xl text-emerald-300 hover:text-emerald-200 transition-all group"
+          >
+            <LifeBuoy size={18} className="group-hover:rotate-12 group-hover:scale-110 transition-transform duration-500" />
+            <span className="text-sm font-bold uppercase tracking-wider">
+              Soporte
+            </span>
+            <ChevronRight size={16} className="group-hover:translate-x-1 transition-transform" />
+          </button>
+
           <p className="text-[10px] text-slate-600 text-center">LiveSync Pro by. Bukoflow LLC</p>
         </div>
       </div>
