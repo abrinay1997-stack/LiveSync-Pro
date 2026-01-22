@@ -337,7 +337,29 @@ export const ConfigurationView: React.FC<ConfigurationViewProps> = ({
           <div className="bg-cyan-500/10 border border-cyan-500/20 p-4 rounded-xl">
             <div className="flex items-center gap-2 mb-3"><Zap size={14} className="text-cyan-400"/><span className="text-[10px] font-bold uppercase tracking-widest text-cyan-300">Asistente de Objetivos (Presets Rápidos)</span></div>
              <div className="grid grid-cols-3 gap-2"><button onClick={() => applyTargetPreset('corp')} className="bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-200 text-xs font-bold py-2 px-3 rounded-lg transition-all border border-transparent hover:border-cyan-500/40">Corporativo<span className="block text-[9px] font-normal text-cyan-400 mt-0.5">95dB @ 25m</span></button><button onClick={() => applyTargetPreset('concert')} className="bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-200 text-xs font-bold py-2 px-3 rounded-lg transition-all border border-transparent hover:border-cyan-500/40">Concierto<span className="block text-[9px] font-normal text-cyan-400 mt-0.5">102dB @ 35m</span></button><button onClick={() => applyTargetPreset('festival')} className="bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-200 text-xs font-bold py-2 px-3 rounded-lg transition-all border border-transparent hover:border-cyan-500/40">Festival<span className="block text-[9px] font-normal text-cyan-400 mt-0.5">105dB @ 50m</span></button></div>
-          </div>
+          </div>   
+          {/* SPL METER INTEGRATION */}
+          <div className="flex justify-center pt-2">
+            <a 
+              href="https://spl.livesyncpro.com/" 
+              target="_blank" 
+              rel="noopener noreferrer"
+              className="w-full bg-gradient-to-r from-cyan-500/20 to-blue-500/20 hover:from-cyan-500/30 hover:to-blue-500/30 border border-cyan-500/30 hover:border-cyan-400/50 rounded-xl p-4 flex items-center justify-between group transition-all duration-300 shadow-lg shadow-cyan-500/5"
+            >
+              <div className="flex items-center gap-4">
+                <div className="p-3 bg-cyan-500/20 rounded-xl text-cyan-400 group-hover:scale-110 transition-transform">
+                  <Activity size={24} />
+                </div>
+                <div className="text-left">
+                  <span className="text-sm font-bold text-white block">Usar Medidor SPL by LiveSync PRO</span>
+                  <span className="text-[10px] text-cyan-400/70 font-medium uppercase tracking-wider">Herramienta de Medición en Tiempo Real</span>
+                </div>
+              </div>
+              <div className="text-cyan-400 opacity-0 group-hover:opacity-100 group-hover:translate-x-1 transition-all">
+                <Sliders size={20} />
+              </div>
+            </a>
+          </div>        
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6 md:gap-8">
               <InputGroup label="Offset Físico Subs (m)" icon={<ArrowLeft size={14}/>}><StyledInput type="number" step="0.1" value={state.subDistance} onChange={e => actions.updateProjectData({subDistance: parseFloat(e.target.value)})} /><div className="text-[10px] text-slate-500 mt-1">Distancia física entre Mains y Subs (e.g., Subs delante del escenario).</div></InputGroup>
              <div className="grid grid-cols-2 gap-4">
@@ -541,4 +563,5 @@ export const ConfigurationView: React.FC<ConfigurationViewProps> = ({
       </div>
     </div>
   );
+
 };
