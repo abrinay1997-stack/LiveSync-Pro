@@ -222,6 +222,7 @@ import type {
     BeamformingPointResult,
     HeatmapData
 } from '../../types';
+import { calculateAtmosphericLossAtFrequency } from './atmospheric';
 
 /**
  * Calcula la distancia euclidiana 3D entre dos puntos
@@ -302,7 +303,8 @@ const calculateElementDirectivity = (
 /**
  * Calcula la presión acústica compleja de UN elemento en un punto observador
  *
- * P = (P₀/r) × D(θ,φ) × e^(jωt + φ)
+ * P = (P₀/r) × D(θ,φ) × A(d,f) × e^(jωt + φ)
+ * donde A(d,f) es la atenuación atmosférica (ISO 9613-1)
  *
  * @returns { real, imag, magnitude, phase }
  */
@@ -310,6 +312,9 @@ export const calculateElementContribution = (
     element: ArrayElement,
     observerPoint: BeamformingPoint,
     frequency: number,
+    temperature: number,      // Temperatura en °C
+    humidity: number,         // Humedad relativa 0-100%
+    altitude: number,         // Altitud en metros
     speedOfSound: number = 343
 ): { real: number; imag: number; magnitude: number; phase: number; distance: number } => {
     // 1. Distancia al observador
@@ -334,14 +339,24 @@ export const calculateElementContribution = (
     // 4. Presión base (inverse square law)
     const pressureBase = 1 / Math.max(distance, 0.1); // Evitar división por cero
 
-    // 5. Presión con directividad
-    const pressure = pressureBase * directivityGain;
+    // 5. Atenuación atmosférica (ISO 9613-1)
+    const airLoss = calculateAtmosphericLossAtFrequency(
+        distance,
+        temperature,
+        humidity,
+        altitude,
+        frequency
+    );
+    const airAttenuation = Math.pow(10, -airLoss / 20); // dB -> lineal
 
-    // 6. Fase (distancia + delay electrónico)
+    // 6. Presión con directividad y absorción atmosférica
+    const pressure = pressureBase * directivityGain * airAttenuation;
+
+    // 7. Fase (distancia + delay electrónico)
     const timeDelay = (distance / speedOfSound) + (element.delay / 1000);
     const phaseShift = (2 * Math.PI * frequency * timeDelay) % (2 * Math.PI);
 
-    // 7. Componentes complejas
+    // 8. Componentes complejas
     const real = pressure * Math.cos(phaseShift);
     const imag = pressure * Math.sin(phaseShift);
 
@@ -365,13 +380,24 @@ export const calculateComplexPressureAtPoint = (
     elements: ArrayElement[],
     observerPoint: BeamformingPoint,
     frequency: number,
+    temperature: number,
+    humidity: number,
+    altitude: number,
     speedOfSound: number = 343
 ): BeamformingPointResult => {
     let realSum = 0;
     let imagSum = 0;
 
     const contributors = elements.map((element) => {
-        const contrib = calculateElementContribution(element, observerPoint, frequency, speedOfSound);
+        const contrib = calculateElementContribution(
+            element,
+            observerPoint,
+            frequency,
+            temperature,
+            humidity,
+            altitude,
+            speedOfSound
+        );
 
         realSum += contrib.real;
         imagSum += contrib.imag;
@@ -453,6 +479,9 @@ export const calculateHeatmap = (
     frequency: number,
     targetSPL: number,
     elementNominalSPL: number, // SPL @ 1m del driver individual
+    temperature: number,
+    humidity: number,
+    altitude: number,
     speedOfSound: number = 343
 ): HeatmapData => {
     const startTime = performance.now();
@@ -483,8 +512,16 @@ export const calculateHeatmap = (
 
             const observerPoint: BeamformingPoint = { x, y: yValue, z };
 
-            // Calcular presión compleja en este punto
-            const result = calculateComplexPressureAtPoint(elements, observerPoint, frequency, speedOfSound);
+            // Calcular presión compleja en este punto (con absorción atmosférica)
+            const result = calculateComplexPressureAtPoint(
+                elements,
+                observerPoint,
+                frequency,
+                temperature,
+                humidity,
+                altitude,
+                speedOfSound
+            );
 
             // Escalar SPL al nivel nominal del driver
             // result.spl es relativo, necesitamos escalarlo
