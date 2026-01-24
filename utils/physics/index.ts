@@ -369,11 +369,34 @@ const buildArrayElements = (
             const towerVerticalDispersion = towerModelData.verticalDispersion || 10;
             const towerHorizontalDispersion = 80;
 
-            // Calcular delay time para la torre (basado en distancia desde escenario)
+            // ========================================================================
+            // CÁLCULO DE DELAY ÓPTIMO (FOCUS POINT ALGORITHM - EASE Focus 5 Style)
+            // ========================================================================
+            // En vez de simplemente delay = distancia/velocidad (que causa desfase),
+            // calculamos el delay para que torre y PA lleguen en fase al "focus point"
+
             const speedOfSound = 343; // m/s
-            const towerDistance = tower.distance; // Already in meters
-            const distanceFromPA = towerDistance; // Distancia desde el escenario
-            const timeDelay = (distanceFromPA / speedOfSound) * 1000; // En ms
+            const towerDistance = tower.distance;
+
+            // Focus Point: 2/3 de la distancia entre PA y torre (estándar de la industria)
+            // Este es el punto donde queremos suma constructiva máxima
+            const focusPointDistance = towerDistance * 0.67;
+
+            // Distancia del PA al focus point
+            const paToFocusDistance = Math.sqrt(
+                Math.pow(focusPointDistance, 2) +
+                Math.pow(state.paHeight - 1.7, 2) // Considerar altura del PA
+            );
+
+            // Distancia de la torre al focus point
+            const towerToFocusDistance = Math.sqrt(
+                Math.pow(towerDistance - focusPointDistance, 2) +
+                Math.pow((tower.height || 0) - 1.7, 2) // Considerar altura de la torre
+            );
+
+            // Delay óptimo para sincronización en fase
+            // Si la torre está más cerca del focus point, necesita delay
+            const timeDelay = ((paToFocusDistance - towerToFocusDistance) / speedOfSound) * 1000;
 
             console.log(`[Beamforming] Tower ${towerIndex + 1}:`, {
                 model: tower.model,
@@ -381,7 +404,8 @@ const buildArrayElements = (
                 height: `${tower.height}m`,
                 boxCount: tower.boxCount,
                 positions: tower.count,
-                delayMs: `${timeDelay.toFixed(1)}ms`,
+                focusPoint: `${focusPointDistance.toFixed(1)}m`,
+                delayMs: `${timeDelay.toFixed(1)}ms (optimized for coherent sum)`,
                 spl: `${towerModelData.spl}dB`
             });
 

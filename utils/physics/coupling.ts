@@ -347,6 +347,12 @@ export const calculateElementContribution = (
     // 5. Presión a distancia (inverse square law)
     const pressureBase = nominalPressure / Math.max(distance, 0.1);
 
+    // DEBUG: Log para torres (delay > 0 indica torre)
+    if (element.delay > 0 && Math.random() < 0.01) { // Log 1% de cálculos de torres
+        const splAtDistance = element.nominalSPL - 20 * Math.log10(distance);
+        console.log(`[Tower Debug] Element ${element.index}: ${element.model}, dist=${distance.toFixed(1)}m, nominalSPL=${element.nominalSPL}dB, splAtDist=${splAtDistance.toFixed(1)}dB`);
+    }
+
     // 6. Atenuación atmosférica (ISO 9613-1)
     const airLoss = calculateAtmosphericLossAtFrequency(
         distance,
@@ -431,6 +437,18 @@ export const calculateComplexPressureAtPoint = (
     // SPL = 20 * log10(P_total)
     // donde P_total ya está escalada con los SPL nominales de cada elemento
     const spl = 20 * Math.log10(Math.max(magnitude, 1e-10));
+
+    // DEBUG LOG: Ver contribución de cada tipo de elemento
+    if (Math.random() < 0.001) { // Log 0.1% de los puntos para no saturar consola
+        const paElements = contributors.filter(c => c.elementIndex < 20); // Asume primeros 20 son PA
+        const delayElements = contributors.filter(c => c.elementIndex >= 20);
+        console.log(`[Beamforming Debug] Point (${observerPoint.x.toFixed(1)}, ${observerPoint.z.toFixed(1)}m):`, {
+            totalSPL: spl.toFixed(1) + 'dB',
+            pa: paElements.length,
+            delays: delayElements.length,
+            magnitude: magnitude.toFixed(6)
+        });
+    }
 
     return {
         position: observerPoint,
