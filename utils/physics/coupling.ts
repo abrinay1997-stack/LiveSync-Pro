@@ -210,3 +210,315 @@ export const calculateCouplingEfficiency = (
     // Limitar a 0-100%
     return Math.max(0, Math.min(100, efficiency));
 };
+
+// ========================================================================
+// BEAMFORMING 2D - MOTOR COMPLETO (Fase 1+2)
+// ========================================================================
+
+import type {
+    ArrayElement,
+    BeamformingPoint,
+    BeamformingGrid,
+    BeamformingPointResult,
+    HeatmapData
+} from '../../types';
+
+/**
+ * Calcula la distancia euclidiana 3D entre dos puntos
+ */
+const calculateDistance3D = (p1: BeamformingPoint, p2: BeamformingPoint): number => {
+    const dx = p2.x - p1.x;
+    const dy = p2.y - p1.y;
+    const dz = p2.z - p1.z;
+    return Math.sqrt(dx * dx + dy * dy + dz * dz);
+};
+
+/**
+ * Calcula el ángulo (azimuth, elevation) desde el elemento hacia el punto observador
+ *
+ * @returns { azimuth: grados horizontal, elevation: grados vertical }
+ */
+const calculateAngles = (
+    elementPos: BeamformingPoint,
+    observerPos: BeamformingPoint,
+    elementSplayAngle: number
+): { azimuth: number; elevation: number } => {
+    const dx = observerPos.x - elementPos.x;
+    const dy = observerPos.y - elementPos.y;
+    const dz = observerPos.z - elementPos.z;
+
+    // Ángulo horizontal (azimuth)
+    const azimuth = Math.atan2(dx, dz) * (180 / Math.PI);
+
+    // Ángulo vertical (elevation) considerando el splay del elemento
+    const horizontalDist = Math.sqrt(dx * dx + dz * dz);
+    const elevationRaw = Math.atan2(dy, horizontalDist) * (180 / Math.PI);
+    const elevation = elevationRaw - elementSplayAngle; // Corregir por splay
+
+    return { azimuth, elevation };
+};
+
+/**
+ * Calcula la directividad de un elemento individual
+ *
+ * Modelo simplificado:
+ * - Vertical: función sinc (line source)
+ * - Horizontal: función cosine^n (waveguide)
+ *
+ * @returns Atenuación en dB (0 = on-axis, valores negativos = off-axis)
+ */
+const calculateElementDirectivity = (
+    azimuth: number,
+    elevation: number,
+    verticalDispersion: number,
+    horizontalDispersion: number
+): number => {
+    // Directividad vertical (modelo sinc simplificado)
+    const verticalAngleNorm = Math.abs(elevation) / (verticalDispersion / 2);
+    let verticalLoss = 0;
+    if (verticalAngleNorm > 1) {
+        // Fuera del lóbulo principal: roll-off rápido
+        verticalLoss = -20 * Math.log10(Math.max(0.1, 1 / verticalAngleNorm));
+    } else {
+        // Dentro del lóbulo: cosine taper
+        verticalLoss = -3 * (verticalAngleNorm * verticalAngleNorm); // -3dB en el borde
+    }
+
+    // Directividad horizontal (modelo cosine^n para waveguides)
+    const horizontalAngleNorm = Math.abs(azimuth) / (horizontalDispersion / 2);
+    let horizontalLoss = 0;
+    if (horizontalAngleNorm > 1) {
+        // Fuera del lóbulo principal
+        horizontalLoss = -20 * Math.log10(Math.max(0.1, 1 / horizontalAngleNorm));
+    } else {
+        // Dentro del lóbulo: cosine taper
+        horizontalLoss = -6 * (horizontalAngleNorm * horizontalAngleNorm); // -6dB en el borde
+    }
+
+    // Combinar pérdidas
+    return verticalLoss + horizontalLoss;
+};
+
+/**
+ * Calcula la presión acústica compleja de UN elemento en un punto observador
+ *
+ * P = (P₀/r) × D(θ,φ) × e^(jωt + φ)
+ *
+ * @returns { real, imag, magnitude, phase }
+ */
+export const calculateElementContribution = (
+    element: ArrayElement,
+    observerPoint: BeamformingPoint,
+    frequency: number,
+    speedOfSound: number = 343
+): { real: number; imag: number; magnitude: number; phase: number; distance: number } => {
+    // 1. Distancia al observador
+    const distance = calculateDistance3D(element.position, observerPoint);
+
+    // 2. Ángulos hacia el observador
+    const { azimuth, elevation } = calculateAngles(
+        element.position,
+        observerPoint,
+        element.splayAngle
+    );
+
+    // 3. Directividad del elemento
+    const directivityLoss = calculateElementDirectivity(
+        azimuth,
+        elevation,
+        element.verticalDispersion,
+        element.horizontalDispersion
+    );
+    const directivityGain = Math.pow(10, directivityLoss / 20); // dB -> lineal
+
+    // 4. Presión base (inverse square law)
+    const pressureBase = 1 / Math.max(distance, 0.1); // Evitar división por cero
+
+    // 5. Presión con directividad
+    const pressure = pressureBase * directivityGain;
+
+    // 6. Fase (distancia + delay electrónico)
+    const timeDelay = (distance / speedOfSound) + (element.delay / 1000);
+    const phaseShift = (2 * Math.PI * frequency * timeDelay) % (2 * Math.PI);
+
+    // 7. Componentes complejas
+    const real = pressure * Math.cos(phaseShift);
+    const imag = pressure * Math.sin(phaseShift);
+
+    return {
+        real,
+        imag,
+        magnitude: pressure,
+        phase: phaseShift * (180 / Math.PI), // Convertir a grados
+        distance
+    };
+};
+
+/**
+ * Calcula la presión acústica total en un punto (suma vectorial compleja)
+ *
+ * P_total = Σ P_i × e^(jφ_i)
+ *
+ * @returns Resultado completo con magnitud, fase y contribuciones individuales
+ */
+export const calculateComplexPressureAtPoint = (
+    elements: ArrayElement[],
+    observerPoint: BeamformingPoint,
+    frequency: number,
+    speedOfSound: number = 343
+): BeamformingPointResult => {
+    let realSum = 0;
+    let imagSum = 0;
+
+    const contributors = elements.map((element) => {
+        const contrib = calculateElementContribution(element, observerPoint, frequency, speedOfSound);
+
+        realSum += contrib.real;
+        imagSum += contrib.imag;
+
+        return {
+            elementIndex: element.index,
+            pressure: contrib.magnitude,
+            phase: contrib.phase,
+            distance: contrib.distance
+        };
+    });
+
+    // Magnitud total (coherente)
+    const magnitude = Math.sqrt(realSum * realSum + imagSum * imagSum);
+
+    // Fase resultante
+    const phase = Math.atan2(imagSum, realSum) * (180 / Math.PI);
+
+    // Convertir magnitud a SPL (asumiendo presión de referencia = 1)
+    // SPL = 20 * log10(P / P_ref)
+    // Aquí usamos una referencia arbitraria, el valor absoluto dependerá del SPL nominal del driver
+    const spl = 20 * Math.log10(Math.max(magnitude, 1e-10));
+
+    return {
+        position: observerPoint,
+        spl,
+        phase,
+        magnitude,
+        contributors
+    };
+};
+
+/**
+ * Genera un grid de puntos para análisis de cobertura
+ *
+ * @param resolution - 'low' (25x25), 'medium' (50x50), 'high' (75x75), 'ultra' (100x100)
+ */
+export const generateBeamformingGrid = (
+    zMin: number,      // Distancia mínima (ej: 5m desde el escenario)
+    zMax: number,      // Distancia máxima (ej: 100m)
+    xMin: number,      // Izquierda (ej: -20m)
+    xMax: number,      // Derecha (ej: +20m)
+    yMin: number,      // Altura mínima (ej: 0m suelo)
+    yMax: number,      // Altura máxima (ej: 10m)
+    resolution: 'low' | 'medium' | 'high' | 'ultra' = 'medium'
+): BeamformingGrid => {
+    const resolutionMap = {
+        low: 25,
+        medium: 50,
+        high: 75,
+        ultra: 100
+    };
+
+    const res = resolutionMap[resolution];
+
+    return {
+        xMin,
+        xMax,
+        yMin,
+        yMax,
+        zMin,
+        zMax,
+        xResolution: res,
+        yResolution: res,
+        zResolution: 1 // 2D (solo un plano Z)
+    };
+};
+
+/**
+ * Calcula el heatmap completo para una frecuencia
+ *
+ * Esta es la función principal del motor de beamforming.
+ *
+ * @returns HeatmapData con matriz SPL completa
+ */
+export const calculateHeatmap = (
+    elements: ArrayElement[],
+    grid: BeamformingGrid,
+    frequency: number,
+    targetSPL: number,
+    elementNominalSPL: number, // SPL @ 1m del driver individual
+    speedOfSound: number = 343
+): HeatmapData => {
+    const startTime = performance.now();
+
+    const points: BeamformingPointResult[] = [];
+    const splMatrix: number[][] = [];
+
+    // Generar puntos del grid
+    const xStep = (grid.xMax - grid.xMin) / (grid.xResolution - 1);
+    const yStep = (grid.yMax - grid.yMin) / (grid.yResolution - 1);
+    const zValue = (grid.zMin + grid.zMax) / 2; // Centro del rango Z
+
+    let minSPL = Infinity;
+    let maxSPL = -Infinity;
+    let sumSPL = 0;
+    let pointsAboveTarget = 0;
+
+    for (let ix = 0; ix < grid.xResolution; ix++) {
+        const xRow: number[] = [];
+
+        for (let iy = 0; iy < grid.yResolution; iy++) {
+            const x = grid.xMin + ix * xStep;
+            const y = grid.yMin + iy * yStep;
+
+            const observerPoint: BeamformingPoint = { x, y, z: zValue };
+
+            // Calcular presión compleja en este punto
+            const result = calculateComplexPressureAtPoint(elements, observerPoint, frequency, speedOfSound);
+
+            // Escalar SPL al nivel nominal del driver
+            // result.spl es relativo, necesitamos escalarlo
+            const scaledSPL = elementNominalSPL + result.spl;
+
+            result.spl = scaledSPL;
+            points.push(result);
+            xRow.push(scaledSPL);
+
+            // Estadísticas
+            minSPL = Math.min(minSPL, scaledSPL);
+            maxSPL = Math.max(maxSPL, scaledSPL);
+            sumSPL += scaledSPL;
+
+            if (scaledSPL >= targetSPL - 6) {
+                pointsAboveTarget++;
+            }
+        }
+
+        splMatrix.push(xRow);
+    }
+
+    const totalPoints = grid.xResolution * grid.yResolution;
+    const avgSPL = sumSPL / totalPoints;
+    const coverage6dB = (pointsAboveTarget / totalPoints) * 100;
+
+    const computeTime = performance.now() - startTime;
+
+    console.log(`[Beamforming] Computed ${totalPoints} points @ ${frequency}Hz in ${computeTime.toFixed(1)}ms`);
+
+    return {
+        frequency,
+        grid,
+        points,
+        splMatrix,
+        minSPL,
+        maxSPL,
+        avgSPL,
+        coverage6dB
+    };
+};
