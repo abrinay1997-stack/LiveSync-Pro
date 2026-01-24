@@ -357,9 +357,20 @@ export const calculateBeamformingAnalysis = (
     paModelData: SpeakerModel,
     speedOfSound: number
 ): BeamformingAnalysis | null => {
-    // Verificar si beamforming está habilitado
-    const config = state.beamformingConfig;
-    if (!config || !config.enabled) {
+    // Configuración por defecto (migration para proyectos viejos)
+    const defaultConfig = {
+        enabled: true,
+        gridResolution: 'medium' as const,
+        frequencies: [1000, 2000, 4000, 8000, 16000],
+        includeGratingLobes: true,
+        useWebWorker: false
+    };
+
+    // Usar config del estado o fallback a default
+    const config = state.beamformingConfig || defaultConfig;
+
+    // Solo retornar null si explícitamente está deshabilitado
+    if (config.enabled === false) {
         return null;
     }
 
