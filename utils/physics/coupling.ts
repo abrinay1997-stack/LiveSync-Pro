@@ -460,24 +460,28 @@ export const calculateHeatmap = (
     const points: BeamformingPointResult[] = [];
     const splMatrix: number[][] = [];
 
-    // Generar puntos del grid
-    const xStep = (grid.xMax - grid.xMin) / (grid.xResolution - 1);
-    const yStep = (grid.yMax - grid.yMin) / (grid.yResolution - 1);
-    const zValue = (grid.zMin + grid.zMax) / 2; // Centro del rango Z
+    // Generar puntos del grid (HORIZONTAL PLANE - vista de arriba)
+    // Eje X del canvas = Z (distancia desde escenario)
+    // Eje Y del canvas = X (ancho del escenario)
+    // Y fijo = 1.7m (ear level de audiencia)
+    const zStep = (grid.zMax - grid.zMin) / (grid.xResolution - 1);
+    const xStep = (grid.xMax - grid.xMin) / (grid.yResolution - 1);
+    const yValue = 1.7; // Altura fija a nivel de oído
 
     let minSPL = Infinity;
     let maxSPL = -Infinity;
     let sumSPL = 0;
     let pointsAboveTarget = 0;
 
-    for (let ix = 0; ix < grid.xResolution; ix++) {
+    // Iterar sobre Z (distancia) y X (ancho)
+    for (let iz = 0; iz < grid.xResolution; iz++) {
         const xRow: number[] = [];
 
-        for (let iy = 0; iy < grid.yResolution; iy++) {
-            const x = grid.xMin + ix * xStep;
-            const y = grid.yMin + iy * yStep;
+        for (let ix = 0; ix < grid.yResolution; ix++) {
+            const z = grid.zMin + iz * zStep;  // Distancia
+            const x = grid.xMin + ix * xStep;  // Ancho
 
-            const observerPoint: BeamformingPoint = { x, y, z: zValue };
+            const observerPoint: BeamformingPoint = { x, y: yValue, z };
 
             // Calcular presión compleja en este punto
             const result = calculateComplexPressureAtPoint(elements, observerPoint, frequency, speedOfSound);
