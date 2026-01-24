@@ -303,8 +303,12 @@ const calculateElementDirectivity = (
 /**
  * Calcula la presión acústica compleja de UN elemento en un punto observador
  *
- * P = (P₀/r) × D(θ,φ) × A(d,f) × e^(jωt + φ)
- * donde A(d,f) es la atenuación atmosférica (ISO 9613-1)
+ * P = (P₀/r) × D(θ,φ) × A(d,f) × G × e^(jωt + φ)
+ * donde:
+ *   - P₀ es la presión de referencia escalada por nominalSPL
+ *   - D(θ,φ) es la directividad
+ *   - A(d,f) es la atenuación atmosférica (ISO 9613-1)
+ *   - G es la ganancia del elemento
  *
  * @returns { real, imag, magnitude, phase }
  */
@@ -336,10 +340,14 @@ export const calculateElementContribution = (
     );
     const directivityGain = Math.pow(10, directivityLoss / 20); // dB -> lineal
 
-    // 4. Presión base (inverse square law)
-    const pressureBase = 1 / Math.max(distance, 0.1); // Evitar división por cero
+    // 4. Presión base escalada por SPL nominal del elemento @ 1m
+    // P_1m = 10^(nominalSPL / 20) (presión relativa a P_ref)
+    const nominalPressure = Math.pow(10, element.nominalSPL / 20);
 
-    // 5. Atenuación atmosférica (ISO 9613-1)
+    // 5. Presión a distancia (inverse square law)
+    const pressureBase = nominalPressure / Math.max(distance, 0.1);
+
+    // 6. Atenuación atmosférica (ISO 9613-1)
     const airLoss = calculateAtmosphericLossAtFrequency(
         distance,
         temperature,
@@ -349,14 +357,17 @@ export const calculateElementContribution = (
     );
     const airAttenuation = Math.pow(10, -airLoss / 20); // dB -> lineal
 
-    // 6. Presión con directividad y absorción atmosférica
-    const pressure = pressureBase * directivityGain * airAttenuation;
+    // 7. Ganancia del elemento (si existe)
+    const gainFactor = Math.pow(10, element.gain / 20); // dB -> lineal
 
-    // 7. Fase (distancia + delay electrónico)
+    // 8. Presión total con directividad, absorción atmosférica y ganancia
+    const pressure = pressureBase * directivityGain * airAttenuation * gainFactor;
+
+    // 9. Fase (distancia + delay electrónico)
     const timeDelay = (distance / speedOfSound) + (element.delay / 1000);
     const phaseShift = (2 * Math.PI * frequency * timeDelay) % (2 * Math.PI);
 
-    // 8. Componentes complejas
+    // 10. Componentes complejas
     const real = pressure * Math.cos(phaseShift);
     const imag = pressure * Math.sin(phaseShift);
 
@@ -416,9 +427,9 @@ export const calculateComplexPressureAtPoint = (
     // Fase resultante
     const phase = Math.atan2(imagSum, realSum) * (180 / Math.PI);
 
-    // Convertir magnitud a SPL (asumiendo presión de referencia = 1)
-    // SPL = 20 * log10(P / P_ref)
-    // Aquí usamos una referencia arbitraria, el valor absoluto dependerá del SPL nominal del driver
+    // Convertir magnitud a SPL
+    // SPL = 20 * log10(P_total)
+    // donde P_total ya está escalada con los SPL nominales de cada elemento
     const spl = 20 * Math.log10(Math.max(magnitude, 1e-10));
 
     return {
@@ -470,6 +481,8 @@ export const generateBeamformingGrid = (
  * Calcula el heatmap completo para una frecuencia
  *
  * Esta es la función principal del motor de beamforming.
+ * Cada elemento ya tiene su nominalSPL incluido, por lo que el SPL
+ * resultante es absoluto y refleja la suma coherente de todos los elementos.
  *
  * @returns HeatmapData con matriz SPL completa
  */
@@ -478,7 +491,6 @@ export const calculateHeatmap = (
     grid: BeamformingGrid,
     frequency: number,
     targetSPL: number,
-    elementNominalSPL: number, // SPL @ 1m del driver individual
     temperature: number,
     humidity: number,
     altitude: number,
@@ -513,6 +525,7 @@ export const calculateHeatmap = (
             const observerPoint: BeamformingPoint = { x, y: yValue, z };
 
             // Calcular presión compleja en este punto (con absorción atmosférica)
+            // El SPL resultante es absoluto (ya incluye nominalSPL de cada elemento)
             const result = calculateComplexPressureAtPoint(
                 elements,
                 observerPoint,
@@ -523,20 +536,16 @@ export const calculateHeatmap = (
                 speedOfSound
             );
 
-            // Escalar SPL al nivel nominal del driver
-            // result.spl es relativo, necesitamos escalarlo
-            const scaledSPL = elementNominalSPL + result.spl;
-
-            result.spl = scaledSPL;
+            const spl = result.spl;
             points.push(result);
-            xRow.push(scaledSPL);
+            xRow.push(spl);
 
             // Estadísticas
-            minSPL = Math.min(minSPL, scaledSPL);
-            maxSPL = Math.max(maxSPL, scaledSPL);
-            sumSPL += scaledSPL;
+            minSPL = Math.min(minSPL, spl);
+            maxSPL = Math.max(maxSPL, spl);
+            sumSPL += spl;
 
-            if (scaledSPL >= targetSPL - 6) {
+            if (spl >= targetSPL - 6) {
                 pointsAboveTarget++;
             }
         }

@@ -138,22 +138,68 @@ export const Heatmap2D: React.FC<Heatmap2DProps> = ({
     const effectiveMinSPL = Math.min(minSPLRange, minSPL);
     const effectiveMaxSPL = Math.max(maxSPLRange, maxSPL);
 
-    const cellWidth = width / grid.xResolution;
-    const cellHeight = height / grid.yResolution;
+    // ========================================================================
+    // RENDERIZADO CON INTERPOLACIÓN BILINEAL (Suavizado profesional)
+    // ========================================================================
+    // Usar ImageData para renderizado pixel-perfect con interpolación
+    const imageData = ctx.createImageData(width, height);
+    const data = imageData.data;
 
-    // ========================================================================
-    // RENDERIZADO CON NUEVO SISTEMA DE COLORES
-    // ========================================================================
-    for (let ix = 0; ix < grid.xResolution; ix++) {
-      for (let iy = 0; iy < grid.yResolution; iy++) {
-        const spl = splMatrix[ix][iy];
-        ctx.fillStyle = getHeatmapColor(spl, effectiveMinSPL, effectiveMaxSPL, colorMode);
-        ctx.fillRect(ix * cellWidth, iy * cellHeight, cellWidth, cellHeight);
+    for (let py = 0; py < height; py++) {
+      for (let px = 0; px < width; px++) {
+        // Mapear pixel a coordenadas del grid (float)
+        const fx = (px / width) * (grid.xResolution - 1);
+        const fy = (py / height) * (grid.yResolution - 1);
+
+        // Índices de los 4 puntos vecinos
+        const ix0 = Math.floor(fx);
+        const ix1 = Math.min(ix0 + 1, grid.xResolution - 1);
+        const iy0 = Math.floor(fy);
+        const iy1 = Math.min(iy0 + 1, grid.yResolution - 1);
+
+        // Factores de interpolación
+        const tx = fx - ix0;
+        const ty = fy - iy0;
+
+        // Obtener SPL de los 4 puntos vecinos
+        const spl00 = splMatrix[ix0][iy0];
+        const spl10 = splMatrix[ix1][iy0];
+        const spl01 = splMatrix[ix0][iy1];
+        const spl11 = splMatrix[ix1][iy1];
+
+        // Interpolación bilineal
+        const splTop = spl00 * (1 - tx) + spl10 * tx;
+        const splBot = spl01 * (1 - tx) + spl11 * tx;
+        const splInterpolated = splTop * (1 - ty) + splBot * ty;
+
+        // Obtener color interpolado
+        const color = getHeatmapColor(splInterpolated, effectiveMinSPL, effectiveMaxSPL, colorMode);
+
+        // Parsear rgba
+        const match = color.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)/);
+        if (match) {
+          const r = parseInt(match[1]);
+          const g = parseInt(match[2]);
+          const b = parseInt(match[3]);
+          const a = match[4] ? parseFloat(match[4]) : 1;
+
+          const idx = (py * width + px) * 4;
+          data[idx] = r;
+          data[idx + 1] = g;
+          data[idx + 2] = b;
+          data[idx + 3] = Math.round(a * 255);
+        }
       }
     }
 
+    // Dibujar ImageData al canvas
+    ctx.putImageData(imageData, 0, 0);
+
     // Overlay grid lines (optional)
     if (showGrid) {
+      const cellWidth = width / grid.xResolution;
+      const cellHeight = height / grid.yResolution;
+
       ctx.strokeStyle = 'rgba(255, 255, 255, 0.15)';
       ctx.lineWidth = 0.5;
 

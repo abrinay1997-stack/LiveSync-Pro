@@ -539,6 +539,7 @@ export interface ArrayElement {
   model: string;                    // Modelo del altavoz
   verticalDispersion: number;       // Dispersión vertical nominal (grados)
   horizontalDispersion: number;     // Dispersión horizontal nominal (grados)
+  nominalSPL: number;               // SPL nominal @ 1m (dB) - NUEVO
 }
 
 /**
