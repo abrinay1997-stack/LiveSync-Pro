@@ -8,32 +8,99 @@ interface Heatmap2DProps {
   height: number;
   gratingLobes?: BeamformingPoint[];
   showGrid?: boolean;
+  colorMode?: 'smooth' | 'isobars'; // NEW: modo de renderizado
+}
+
+// ========================================================================
+// SISTEMA DE COLORES PROFESIONAL (Estilo EASE Focus / Meyer MAPP)
+// ========================================================================
+
+interface ColorStop {
+  val: number; // 0.0 a 1.0
+  color: { r: number; g: number; b: number; a: number };
 }
 
 /**
- * Calcula el color basado en el SPL relativo al target
- * Verde: SPL >= targetSPL
- * Amarillo: targetSPL-6dB <= SPL < targetSPL
- * Rojo: SPL < targetSPL-6dB
+ * Tabla de color stops basada en psicoacústica
+ * Diseñada para rango dinámico de 30dB (ej: 85dB a 115dB)
+ *
+ * Blanco = Clipping/Peligro (>115dB)
+ * Rojo = Peak (112dB)
+ * Naranja = Hot Zone (109dB)
+ * Amarillo = Target High (106dB)
+ * Verde Lima = Sweet Spot (103dB)
+ * Verde Medio = Cobertura Estándar (100dB)
+ * Cian = Caída Suave (97dB)
+ * Azul = Zona Fría (94dB)
+ * Azul Marino = Pérdida Inteligibilidad (91dB)
+ * Negro = Sin Cobertura (<88dB)
  */
-const getSPLColor = (spl: number, targetSPL: number): string => {
-  const deviation = spl - targetSPL;
+const COLOR_STOPS: ColorStop[] = [
+  { val: 0.00, color: { r: 0, g: 0, b: 0, a: 0.3 } },       // Negro (Fondo)
+  { val: 0.10, color: { r: 0, g: 0, b: 128, a: 1 } },       // Azul Marino
+  { val: 0.20, color: { r: 0, g: 0, b: 255, a: 1 } },       // Azul
+  { val: 0.35, color: { r: 0, g: 255, b: 255, a: 1 } },     // Cian
+  { val: 0.50, color: { r: 0, g: 170, b: 0, a: 1 } },       // Verde Medio
+  { val: 0.60, color: { r: 0, g: 255, b: 0, a: 1 } },       // Verde Lima
+  { val: 0.75, color: { r: 255, g: 255, b: 0, a: 1 } },     // Amarillo
+  { val: 0.85, color: { r: 255, g: 127, b: 0, a: 1 } },     // Naranja
+  { val: 0.95, color: { r: 255, g: 0, b: 0, a: 1 } },       // Rojo
+  { val: 1.00, color: { r: 255, g: 255, b: 255, a: 1 } }    // Blanco
+];
 
-  if (deviation >= 0) {
-    // Verde: SPL >= targetSPL
-    const intensity = Math.min(255, 120 + Math.abs(deviation) * 8);
-    return `rgb(0, ${intensity}, 0)`;
-  } else if (deviation >= -6) {
-    // Amarillo: targetSPL-6dB <= SPL < targetSPL
-    const ratio = (deviation + 6) / 6; // 0 a 1
-    const r = 255;
-    const g = Math.floor(200 + 55 * ratio);
-    return `rgb(${r}, ${g}, 0)`;
-  } else {
-    // Rojo: SPL < targetSPL-6dB
-    const intensity = Math.max(80, 255 + deviation * 5);
-    return `rgb(${intensity}, 0, 0)`;
+/**
+ * Obtiene el color interpolado para un valor de SPL
+ * Usa interpolación lineal (lerp) entre color stops
+ *
+ * @param currentSPL - SPL calculado en el punto
+ * @param minSPL - SPL mínimo del rango dinámico
+ * @param maxSPL - SPL máximo del rango dinámico
+ * @param mode - 'smooth' para degradado suave, 'isobars' para bandas de 3dB
+ */
+const getHeatmapColor = (
+  currentSPL: number,
+  minSPL: number,
+  maxSPL: number,
+  mode: 'smooth' | 'isobars' = 'smooth'
+): string => {
+  // 1. Normalizar el valor entre 0 y 1
+  let t = (currentSPL - minSPL) / (maxSPL - minSPL);
+
+  // Clamping para seguridad
+  t = Math.max(0, Math.min(1, t));
+
+  // 2. Modo Isobars: Redondear a bandas de 3dB
+  if (mode === 'isobars') {
+    const rangeDB = maxSPL - minSPL;
+    const splRelative = t * rangeDB; // dB relativo al mínimo
+    const bandWidth = 3; // Bandas de 3dB
+    const roundedSPL = Math.round(splRelative / bandWidth) * bandWidth;
+    t = roundedSPL / rangeDB;
+    t = Math.max(0, Math.min(1, t));
   }
+
+  // 3. Encontrar entre qué dos color stops estamos
+  let lowStop = COLOR_STOPS[0];
+  let highStop = COLOR_STOPS[COLOR_STOPS.length - 1];
+
+  for (let i = 0; i < COLOR_STOPS.length - 1; i++) {
+    if (t >= COLOR_STOPS[i].val && t <= COLOR_STOPS[i + 1].val) {
+      lowStop = COLOR_STOPS[i];
+      highStop = COLOR_STOPS[i + 1];
+      break;
+    }
+  }
+
+  // 4. Calcular la mezcla local entre esos dos colores
+  const rangeT = (t - lowStop.val) / (highStop.val - lowStop.val);
+
+  // 5. Interpolación RGB (Lerp)
+  const r = Math.round(lowStop.color.r + (highStop.color.r - lowStop.color.r) * rangeT);
+  const g = Math.round(lowStop.color.g + (highStop.color.g - lowStop.color.g) * rangeT);
+  const b = Math.round(lowStop.color.b + (highStop.color.b - lowStop.color.b) * rangeT);
+  const a = lowStop.color.a + (highStop.color.a - lowStop.color.a) * rangeT;
+
+  return `rgba(${r},${g},${b},${a})`;
 };
 
 export const Heatmap2D: React.FC<Heatmap2DProps> = ({
@@ -42,7 +109,8 @@ export const Heatmap2D: React.FC<Heatmap2DProps> = ({
   width,
   height,
   gratingLobes = [],
-  showGrid = false
+  showGrid = false,
+  colorMode = 'smooth' // Default: degradado suave
 }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
@@ -53,19 +121,33 @@ export const Heatmap2D: React.FC<Heatmap2DProps> = ({
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    const { splMatrix, grid } = heatmapData;
+    const { splMatrix, grid, minSPL, maxSPL } = heatmapData;
 
     // Clear canvas
     ctx.clearRect(0, 0, width, height);
 
+    // ========================================================================
+    // CALCULAR RANGO DINÁMICO (30dB recomendado para Live Sound)
+    // ========================================================================
+    // Centrado en targetSPL ± 15dB para mejor visualización
+    const dynamicRange = 30; // dB
+    const minSPLRange = targetSPL - 15;
+    const maxSPLRange = targetSPL + 15;
+
+    // Usar el rango dinámico calculado o los valores reales si son más extremos
+    const effectiveMinSPL = Math.min(minSPLRange, minSPL);
+    const effectiveMaxSPL = Math.max(maxSPLRange, maxSPL);
+
     const cellWidth = width / grid.xResolution;
     const cellHeight = height / grid.yResolution;
 
-    // Render heatmap
+    // ========================================================================
+    // RENDERIZADO CON NUEVO SISTEMA DE COLORES
+    // ========================================================================
     for (let ix = 0; ix < grid.xResolution; ix++) {
       for (let iy = 0; iy < grid.yResolution; iy++) {
         const spl = splMatrix[ix][iy];
-        ctx.fillStyle = getSPLColor(spl, targetSPL);
+        ctx.fillStyle = getHeatmapColor(spl, effectiveMinSPL, effectiveMaxSPL, colorMode);
         ctx.fillRect(ix * cellWidth, iy * cellHeight, cellWidth, cellHeight);
       }
     }
@@ -130,7 +212,7 @@ export const Heatmap2D: React.FC<Heatmap2DProps> = ({
       }
     });
 
-  }, [heatmapData, targetSPL, width, height, showGrid]);
+  }, [heatmapData, targetSPL, width, height, showGrid, colorMode]);
 
   return (
     <div className="relative" style={{ width, height }}>

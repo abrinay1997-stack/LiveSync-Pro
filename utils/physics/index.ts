@@ -350,16 +350,17 @@ const buildArrayElements = (
     // 2. DELAY TOWERS
     // ========================================================================
     if (state.towers && state.towers.length > 0) {
+        console.log(`[Beamforming] Processing ${state.towers.length} delay tower(s)`);
         let elementIndex = state.paBoxCount; // Continuar índice después del PA
 
-        state.towers.forEach((tower) => {
+        state.towers.forEach((tower, towerIndex) => {
             // Obtener datos del modelo del speaker de la torre
             const towerModelData = Object.values(SPEAKER_MODELS)
                 .flat()
                 .find(m => tower.model.includes(m.name));
 
             if (!towerModelData) {
-                console.warn(`[Beamforming] Tower model not found: ${tower.model}`);
+                console.warn(`[Beamforming] Tower ${towerIndex + 1} model not found: ${tower.model}`);
                 return; // Skip this tower
             }
 
@@ -372,6 +373,16 @@ const buildArrayElements = (
             const towerDistance = tower.distance; // Already in meters
             const distanceFromPA = towerDistance; // Distancia desde el escenario
             const timeDelay = (distanceFromPA / speedOfSound) * 1000; // En ms
+
+            console.log(`[Beamforming] Tower ${towerIndex + 1}:`, {
+                model: tower.model,
+                distance: `${towerDistance}m`,
+                height: `${tower.height}m`,
+                boxCount: tower.boxCount,
+                positions: tower.count,
+                delayMs: `${timeDelay.toFixed(1)}ms`,
+                spl: `${towerModelData.spl}dB`
+            });
 
             // Crear elementos para cada caja en la torre
             // Si hay múltiples torres (tower.count), crearlas distribuidas en X
@@ -406,6 +417,7 @@ const buildArrayElements = (
         });
     }
 
+    console.log(`[Beamforming] Built ${elements.length} total elements (${state.paBoxCount} PA + ${elements.length - state.paBoxCount} delays)`);
     return elements;
 };
 

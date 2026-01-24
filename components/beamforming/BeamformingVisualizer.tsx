@@ -5,7 +5,7 @@ import { FrequencySelector } from './FrequencySelector';
 import { StatisticsPanel } from './StatisticsPanel';
 import { GratingLobeOverlay } from './GratingLobeOverlay';
 import { ColorLegend } from './ColorLegend';
-import { AlertTriangle } from 'lucide-react';
+import { AlertTriangle, Palette } from 'lucide-react';
 
 interface BeamformingVisualizerProps {
   analysis: BeamformingAnalysis;
@@ -24,6 +24,7 @@ export const BeamformingVisualizer: React.FC<BeamformingVisualizerProps> = ({
     analysis.frequencies[0] || 1000
   );
   const [comparisonMode, setComparisonMode] = useState(false);
+  const [colorMode, setColorMode] = useState<'smooth' | 'isobars'>('smooth');
 
   if (!analysis || !analysis.enabled) {
     return null;
@@ -63,8 +64,23 @@ export const BeamformingVisualizer: React.FC<BeamformingVisualizerProps> = ({
               <h4 className="text-sm font-bold text-white uppercase tracking-wider">
                 Mapa de Cobertura SPL @ {selectedFrequency >= 1000 ? `${selectedFrequency/1000}kHz` : `${selectedFrequency}Hz`}
               </h4>
-              <div className="text-[10px] text-slate-500 bg-black/50 px-3 py-1 rounded border border-white/5">
-                Grid: {currentHeatmap.grid.xResolution}x{currentHeatmap.grid.yResolution} puntos
+              <div className="flex items-center gap-3">
+                {/* Color Mode Toggle */}
+                <button
+                  onClick={() => setColorMode(colorMode === 'smooth' ? 'isobars' : 'smooth')}
+                  className={`flex items-center gap-2 px-3 py-1.5 rounded text-[10px] font-bold uppercase tracking-wider transition-all ${
+                    colorMode === 'smooth'
+                      ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
+                      : 'bg-cyan-500/20 text-cyan-400 border border-cyan-500/30'
+                  }`}
+                  title={colorMode === 'smooth' ? 'Modo: Degradado Suave' : 'Modo: Isobaras (Bandas 3dB)'}
+                >
+                  <Palette size={12} />
+                  <span>{colorMode === 'smooth' ? 'Smooth' : 'Isobars'}</span>
+                </button>
+                <div className="text-[10px] text-slate-500 bg-black/50 px-3 py-1 rounded border border-white/5">
+                  Grid: {currentHeatmap.grid.xResolution}x{currentHeatmap.grid.yResolution} puntos
+                </div>
               </div>
             </div>
 
@@ -76,6 +92,7 @@ export const BeamformingVisualizer: React.FC<BeamformingVisualizerProps> = ({
                 height={500}
                 gratingLobes={currentHeatmap.gratingLobeLocations}
                 showGrid={false}
+                colorMode={colorMode}
               />
               <GratingLobeOverlay
                 gratingLobes={currentHeatmap.gratingLobeLocations || []}
@@ -112,6 +129,7 @@ export const BeamformingVisualizer: React.FC<BeamformingVisualizerProps> = ({
                   width={400}
                   height={300}
                   showGrid={false}
+                  colorMode={colorMode}
                 />
               </div>
               <div className="grid grid-cols-2 gap-2 text-xs">
