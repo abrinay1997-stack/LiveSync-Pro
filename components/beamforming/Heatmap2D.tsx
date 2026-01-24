@@ -94,25 +94,37 @@ export const Heatmap2D: React.FC<Heatmap2DProps> = ({
       }
     }
 
-    // Draw axis labels
+    // Draw axis labels (HORIZONTAL PLANE VIEW)
     ctx.fillStyle = '#94a3b8';
     ctx.font = '10px monospace';
     ctx.textAlign = 'center';
 
-    // X-axis labels (bottom)
-    const xLabels = [-10, -5, 0, 5, 10];
-    xLabels.forEach(label => {
-      const x = ((label - grid.xMin) / (grid.xMax - grid.xMin)) * width;
+    // X-axis labels (bottom) = DISTANCIA (Z)
+    // Generate labels dynamically based on grid.zMin and grid.zMax
+    const zRange = grid.zMax - grid.zMin;
+    const zStep = Math.ceil(zRange / 5 / 10) * 10; // Round to nearest 10m
+    const zLabels = [];
+    for (let z = Math.ceil(grid.zMin / 10) * 10; z <= grid.zMax; z += zStep) {
+      zLabels.push(z);
+    }
+    zLabels.forEach(label => {
+      const x = ((label - grid.zMin) / (grid.zMax - grid.zMin)) * width;
       if (x >= 0 && x <= width) {
         ctx.fillText(`${label}m`, x, height - 5);
       }
     });
 
-    // Y-axis labels (left)
+    // Y-axis labels (left) = ANCHO (X)
+    // Generate labels dynamically based on grid.xMin and grid.xMax
     ctx.textAlign = 'right';
-    const yLabels = [2, 4, 6, 8, 10, 12];
-    yLabels.forEach(label => {
-      const y = height - ((label - grid.yMin) / (grid.yMax - grid.yMin)) * height;
+    const xRange = grid.xMax - grid.xMin;
+    const xStep = Math.ceil(xRange / 4 / 5) * 5; // Round to nearest 5m
+    const xLabels = [];
+    for (let x = Math.ceil(grid.xMin / 5) * 5; x <= grid.xMax; x += xStep) {
+      xLabels.push(x);
+    }
+    xLabels.forEach(label => {
+      const y = height - ((label - grid.xMin) / (grid.xMax - grid.xMin)) * height;
       if (y >= 0 && y <= height) {
         ctx.fillText(`${label}m`, 25, y + 3);
       }
