@@ -58,6 +58,22 @@ export interface AcousticAnalysis {
   verticalCoveragePenalty: number; // dB loss due to Line Source Directivity (Olson)
   offAxisColoration: boolean; // True if HF loss > 6dB
 
+  // --- COUPLING ANALYSIS (NEW - Fase 3: Frequency-Dependent Coupling) ---
+  lfCouplingGain: number; // Coupling gain @ 1kHz (dB)
+  hfCouplingGain: number; // Coupling gain @ 8kHz (dB)
+  lfCouplingEfficiency: number; // Porcentaje de eficiencia LF (0-100%)
+  hfCouplingEfficiency: number; // Porcentaje de eficiencia HF (0-100%)
+  gratingLobeAnalysis: {
+    hasGratingLobes: boolean;
+    firstGratingLobeFreq: number;
+    criticalFrequencies: number[];
+    severity: 'none' | 'minor' | 'moderate' | 'severe';
+    recommendation: string;
+  };
+
+  // --- BEAMFORMING ANALYSIS (NEW - Fase 1+2: Heatmap SPL) ---
+  beamformingAnalysis: BeamformingAnalysis | null;
+
   // --- ROOM EQ CORRECTION (Indoor Only) ---
   roomEQCorrection: RoomEQCorrection | null;
 }
@@ -377,8 +393,9 @@ export interface AppState {
   amplifierModel: string | null;
   amplifierMode: 'legacy_pfc' | 'modern_pfc' | 'modern_d';
   networkConfig: NetworkConfig; 
-  fohConfig: FohConfig; 
+  fohConfig: FohConfig;
   towers: DelayTower[];
+  beamformingConfig?: BeamformingConfig; // NEW - Fase 1+2: Configuración de beamforming
 }
 
 export interface Project {
@@ -495,4 +512,101 @@ export interface ElectricalDynamics {
   voiceCoilTemp: number;
   inrushCurrentAmps: number;
   continuousCurrentAmps: number;
+}
+
+// ========================================================================
+// BEAMFORMING & HEATMAP TYPES (Fase 1+2)
+// ========================================================================
+
+/**
+ * Punto 3D en el espacio para cálculos de beamforming
+ */
+export interface BeamformingPoint {
+  x: number;  // Distancia horizontal desde el centro del escenario (m)
+  y: number;  // Altura desde el suelo (m)
+  z: number;  // Profundidad (distancia desde el escenario) (m)
+}
+
+/**
+ * Elemento individual del array (caja) con su posición y orientación
+ */
+export interface ArrayElement {
+  index: number;                    // Índice del elemento (0-based)
+  position: BeamformingPoint;       // Posición 3D del centro acústico
+  splayAngle: number;               // Ángulo de splay en grados (0 = horizontal)
+  delay: number;                    // Delay electrónico en ms
+  gain: number;                     // Nivel relativo en dB (0 = nominal)
+  model: string;                    // Modelo del altavoz
+  verticalDispersion: number;       // Dispersión vertical nominal (grados)
+  horizontalDispersion: number;     // Dispersión horizontal nominal (grados)
+}
+
+/**
+ * Grid de puntos para análisis de cobertura
+ */
+export interface BeamformingGrid {
+  xMin: number;       // Mínimo X (m)
+  xMax: number;       // Máximo X (m)
+  yMin: number;       // Mínimo Y (altura, m)
+  yMax: number;       // Máximo Y (altura, m)
+  zMin: number;       // Mínimo Z (profundidad, m)
+  zMax: number;       // Máximo Z (profundidad, m)
+  xResolution: number; // Número de puntos en X
+  yResolution: number; // Número de puntos en Y
+  zResolution: number; // Número de puntos en Z (típicamente 1 para 2D)
+}
+
+/**
+ * Resultado del cálculo de beamforming en un punto específico
+ */
+export interface BeamformingPointResult {
+  position: BeamformingPoint;
+  spl: number;          // SPL total en dB
+  phase: number;        // Fase resultante en grados
+  magnitude: number;    // Magnitud de presión compleja
+  contributors: {       // Contribución de cada elemento
+    elementIndex: number;
+    pressure: number;
+    phase: number;
+    distance: number;
+  }[];
+}
+
+/**
+ * Mapa de calor completo para una frecuencia
+ */
+export interface HeatmapData {
+  frequency: number;                          // Frecuencia de análisis (Hz)
+  grid: BeamformingGrid;                      // Definición del grid
+  points: BeamformingPointResult[];           // Resultados por punto
+  splMatrix: number[][];                      // Matriz [x][y] de SPL para visualización
+  minSPL: number;                             // SPL mínimo en el grid
+  maxSPL: number;                             // SPL máximo en el grid
+  avgSPL: number;                             // SPL promedio
+  coverage6dB: number;                        // Porcentaje del área con >targetSPL-6dB
+  gratingLobeLocations?: BeamformingPoint[];  // Ubicación de grating lobes detectados
+}
+
+/**
+ * Resultado completo del análisis de beamforming
+ */
+export interface BeamformingAnalysis {
+  enabled: boolean;                  // Si el análisis está habilitado
+  elements: ArrayElement[];          // Elementos del array
+  heatmaps: HeatmapData[];          // Heatmaps por frecuencia
+  frequencies: number[];             // Frecuencias analizadas [1k, 2k, 4k, 8k, 16k]
+  targetSPL: number;                // SPL objetivo (dB)
+  computeTimeMs: number;            // Tiempo de cómputo en ms
+  warnings: string[];               // Alertas de cobertura
+}
+
+/**
+ * Configuración para el motor de beamforming
+ */
+export interface BeamformingConfig {
+  enabled: boolean;                 // Activar/desactivar cálculo completo
+  gridResolution: 'low' | 'medium' | 'high' | 'ultra'; // Resolución del grid
+  frequencies: number[];            // Frecuencias a analizar
+  includeGratingLobes: boolean;     // Detectar ubicación de grating lobes
+  useWebWorker: boolean;            // Usar Web Worker para performance
 }

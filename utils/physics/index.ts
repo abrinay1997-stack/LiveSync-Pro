@@ -9,6 +9,8 @@ import { calculateRiggingVectors } from './rigging';
 import { calculateLineSourceDirectivity, getLayoutMultiplier, getZoneLabel } from './helpers';
 import { attenuationCoefficient, calculateAtmosphericLoss } from './atmospheric';
 import { generateRoomEQCorrection } from './roomEQ';
+import { calculateFrequencyDependentCoupling, analyzeGratingLobes, calculateCouplingEfficiency, generateBeamformingGrid, calculateHeatmap } from './coupling';
+import type { ArrayElement, BeamformingAnalysis, BeamformingConfig, BeamformingPoint } from '../../types';
 
 // --- EXPORTS ---
 export * from './acoustics';
@@ -18,6 +20,7 @@ export * from './electrical';
 export * from './rigging';
 export * from './helpers';
 export * from './roomEQ';
+export * from './coupling';
 
 // --- ORCHESTRATOR & ANALYTICS LOGIC ---
 
@@ -289,6 +292,138 @@ const calculateImpulseResponse = (
     return points;
 };
 
+// ========================================================================
+// BEAMFORMING ANALYSIS (Fase 1+2)
+// ========================================================================
+
+/**
+ * Construye el array de elementos (ArrayElement[]) a partir del estado del sistema
+ *
+ * Cada elemento representa una caja individual del line array con su posición
+ * y parámetros acústicos.
+ */
+const buildArrayElements = (
+    state: AppState,
+    paModelData: SpeakerModel
+): ArrayElement[] => {
+    const elements: ArrayElement[] = [];
+    const splayAngles = state.splayAngles
+        .split(',')
+        .map(s => parseFloat(s.trim()))
+        .filter(n => !isNaN(n));
+
+    // Posición inicial (primera caja en la parte superior)
+    let currentY = state.paHeight; // Altura inicial
+    let cumulativeAngle = 0; // Ángulo acumulado
+
+    const elementHeight = paModelData.elementHeight || 0.3;
+    const verticalDispersion = paModelData.verticalDispersion || 10;
+    const horizontalDispersion = 80; // Asumimos 80° horizontal típico
+
+    for (let i = 0; i < state.paBoxCount; i++) {
+        const splayAngle = splayAngles[i] || 0;
+        cumulativeAngle += splayAngle;
+
+        // Posición del elemento (simplificada: array vertical)
+        // En una implementación completa, esto consideraría la geometría real del rigging
+        const position: BeamformingPoint = {
+            x: 0, // Centro (stereo se manejará por separado)
+            y: currentY - (i * elementHeight * Math.cos(cumulativeAngle * Math.PI / 180)),
+            z: 0  // Posición del escenario
+        };
+
+        elements.push({
+            index: i,
+            position,
+            splayAngle: cumulativeAngle,
+            delay: 0, // Sin delay adicional (solo PA principal)
+            gain: 0,  // Sin ajuste de nivel
+            model: state.paModel,
+            verticalDispersion,
+            horizontalDispersion
+        });
+    }
+
+    return elements;
+};
+
+/**
+ * Calcula el análisis completo de beamforming para el sistema
+ *
+ * Genera heatmaps SPL en múltiples frecuencias y detecta problemas de cobertura
+ */
+export const calculateBeamformingAnalysis = (
+    state: AppState,
+    paModelData: SpeakerModel,
+    speedOfSound: number
+): BeamformingAnalysis | null => {
+    // Verificar si beamforming está habilitado
+    const config = state.beamformingConfig;
+    if (!config || !config.enabled) {
+        return null;
+    }
+
+    const startTime = performance.now();
+    const warnings: string[] = [];
+
+    // 1. Construir elementos del array
+    const elements = buildArrayElements(state, paModelData);
+
+    // 2. Definir grid de análisis
+    const maxDistance = Math.max(state.targetDistance, state.fohDistance) * 1.5;
+    const grid = generateBeamformingGrid(
+        5,              // zMin: 5m desde el escenario
+        maxDistance,    // zMax: 1.5x distancia FOH
+        -state.stageWidth / 2,  // xMin: mitad del ancho del escenario
+        state.stageWidth / 2,   // xMax
+        0,              // yMin: nivel del suelo
+        state.paHeight * 1.5,   // yMax: 1.5x altura del PA
+        config.gridResolution || 'medium'
+    );
+
+    // 3. Frecuencias de análisis
+    const frequencies = config.frequencies || [1000, 2000, 4000, 8000, 16000];
+
+    // 4. Calcular heatmaps para cada frecuencia
+    const heatmaps = frequencies.map(freq => {
+        return calculateHeatmap(
+            elements,
+            grid,
+            freq,
+            state.targetSPL,
+            paModelData.spl, // SPL nominal @ 1m
+            speedOfSound
+        );
+    });
+
+    // 5. Análisis de cobertura
+    heatmaps.forEach(heatmap => {
+        if (heatmap.coverage6dB < 60) {
+            warnings.push(
+                `COBERTURA BAJA @ ${heatmap.frequency}Hz: Solo ${heatmap.coverage6dB.toFixed(0)}% del área alcanza target SPL-6dB`
+            );
+        }
+
+        if (heatmap.maxSPL - heatmap.minSPL > 30) {
+            warnings.push(
+                `VARIACIÓN EXCESIVA @ ${heatmap.frequency}Hz: ${(heatmap.maxSPL - heatmap.minSPL).toFixed(1)}dB de diferencia (max: ${heatmap.maxSPL.toFixed(1)}dB, min: ${heatmap.minSPL.toFixed(1)}dB)`
+            );
+        }
+    });
+
+    const computeTimeMs = performance.now() - startTime;
+
+    return {
+        enabled: true,
+        elements,
+        heatmaps,
+        frequencies,
+        targetSPL: state.targetSPL,
+        computeTimeMs,
+        warnings
+    };
+};
+
 // --- Advanced Acoustic Analysis (AGGREGATOR) ---
 
 export const calculateAcousticAnalysis = (
@@ -299,11 +434,71 @@ export const calculateAcousticAnalysis = (
     subModelData: SpeakerModel
 ): AcousticAnalysis => {
 
-    const lfCouplingGain = totalPABoxes > 1 ? 20 * Math.log10(totalPABoxes) : 0;
+    // === CALCULATE OFF-AXIS ANGLE FIRST (needed for frequency-dependent coupling) ===
+    // Ángulo vertical del oyente respecto al eje del array
+    const dy = state.paHeight - 1.7; // Diferencia de altura PA - oído humano (1.7m)
+    const offAxisAngleRad = Math.atan(dy / state.targetDistance);
+    const offAxisAngleDeg = offAxisAngleRad * (180 / Math.PI);
+
+    // === FREQUENCY-DEPENDENT COUPLING (NEW - Fase 3) ===
+    // Reemplaza la suma energética simple por suma vectorial compleja
+    // LF Coupling @ 1kHz (bajas frecuencias tienen coherencia casi perfecta)
+    const lfCouplingGain = totalPABoxes > 1
+        ? calculateFrequencyDependentCoupling(
+            totalPABoxes,
+            state.splayAngles,
+            paModelData.elementHeight || 0.3,
+            offAxisAngleDeg,
+            1000, // 1kHz para LF
+            speedOfSound
+          )
+        : 0;
+
+    // HF Coupling @ 8kHz (altas frecuencias sufren más interferencia)
+    const hfCouplingGain = totalPABoxes > 1
+        ? calculateFrequencyDependentCoupling(
+            totalPABoxes,
+            state.splayAngles,
+            paModelData.elementHeight || 0.3,
+            offAxisAngleDeg,
+            8000, // 8kHz para HF
+            speedOfSound
+          )
+        : 0;
+
+    // Usar LF coupling para SPL máximo (conservador)
     const maxTheoreticalSPL = paModelData.spl + lfCouplingGain;
 
+    // Subs: mantener suma energética simple (frecuencias muy bajas, λ >> espaciado)
     const subCouplingGain = state.subBoxCount > 1 ? 20 * Math.log10(state.subBoxCount) : 0;
     const maxSubSPL = subModelData.spl + subCouplingGain;
+
+    // === GRATING LOBE ANALYSIS (NEW - Fase 3) ===
+    const gratingLobeAnalysis = analyzeGratingLobes(
+        totalPABoxes,
+        paModelData.elementHeight || 0.3,
+        state.splayAngles,
+        speedOfSound
+    );
+
+    // Calcular eficiencia de coupling (qué tan bien mantiene coherencia)
+    const lfCouplingEfficiency = calculateCouplingEfficiency(
+        totalPABoxes,
+        state.splayAngles,
+        paModelData.elementHeight || 0.3,
+        offAxisAngleDeg,
+        1000,
+        speedOfSound
+    );
+
+    const hfCouplingEfficiency = calculateCouplingEfficiency(
+        totalPABoxes,
+        state.splayAngles,
+        paModelData.elementHeight || 0.3,
+        offAxisAngleDeg,
+        8000,
+        speedOfSound
+    );
 
     // Power Alley Logic
     let powerAlleySPL = maxTheoreticalSPL;
@@ -340,6 +535,31 @@ export const calculateAcousticAnalysis = (
     }
 
     const structuralWarnings: string[] = [];
+
+    // === GRATING LOBE WARNINGS (NEW - Fase 3) ===
+    // Detectar degradación de coherencia HF vs LF
+    const couplingDegradation = lfCouplingGain - hfCouplingGain;
+    if (couplingDegradation > 15) {
+        structuralWarnings.push(
+            `ALERTA HF CRÍTICA: Coupling a 8kHz (${hfCouplingGain.toFixed(1)}dB) es ${couplingDegradation.toFixed(1)}dB menor que LF (${lfCouplingGain.toFixed(1)}dB). Grating lobes severos detectados.`
+        );
+    } else if (couplingDegradation > 10) {
+        structuralWarnings.push(
+            `ADVERTENCIA HF: Coupling a 8kHz degradado en ${couplingDegradation.toFixed(1)}dB respecto a LF. Posibles grating lobes en cobertura off-axis.`
+        );
+    }
+
+    // Alertas de eficiencia de coupling
+    if (hfCouplingEfficiency < 50) {
+        structuralWarnings.push(
+            `EFICIENCIA HF BAJA: El array mantiene solo ${hfCouplingEfficiency.toFixed(0)}% de su coupling teórico a 8kHz. Coherencia comprometida fuera del eje.`
+        );
+    }
+
+    // Alertas de grating lobes del análisis completo
+    if (gratingLobeAnalysis.severity === 'severe' || gratingLobeAnalysis.severity === 'moderate') {
+        structuralWarnings.push(`GRATING LOBES: ${gratingLobeAnalysis.recommendation}`);
+    }
 
     // --- EXPERT ACOUSTIC ANALYSES (USING IMPORTS) ---
     const roomModes: RoomMode[] = [];
@@ -578,10 +798,7 @@ export const calculateAcousticAnalysis = (
     const refraction = calculateRefraction(state.temperature, state.showtimeTemperature, state.targetDistance);
 
     // --- Harry Olson Line Directivity Penalty ---
-    const dy = state.paHeight - 1.7;
-    const offAxisAngleRad = Math.atan(dy / state.targetDistance);
-    const offAxisAngleDeg = offAxisAngleRad * (180 / Math.PI);
-
+    // (offAxisAngleDeg ya calculado al inicio de la función)
     const length = state.paBoxCount * (paModelData.elementHeight || 0.3);
     const verticalCoveragePenalty = calculateLineSourceDirectivity(length, 8000, offAxisAngleDeg, speedOfSound);
     const offAxisColoration = verticalCoveragePenalty > 6;
@@ -599,6 +816,14 @@ export const calculateAcousticAnalysis = (
         groundEffect,
         criticalDistance
     );
+
+    // --- BEAMFORMING ANALYSIS (NEW - Fase 1+2) ---
+    const beamformingAnalysis = calculateBeamformingAnalysis(state, paModelData, speedOfSound);
+
+    // Agregar warnings de beamforming a structural warnings
+    if (beamformingAnalysis && beamformingAnalysis.warnings.length > 0) {
+        structuralWarnings.push(...beamformingAnalysis.warnings);
+    }
 
     return {
         maxTheoreticalSPL,
@@ -629,7 +854,15 @@ export const calculateAcousticAnalysis = (
         refraction,
         verticalCoveragePenalty,
         offAxisColoration,
-        roomEQCorrection
+        roomEQCorrection,
+        // NEW - Fase 3: Coupling Analysis
+        lfCouplingGain,
+        hfCouplingGain,
+        lfCouplingEfficiency,
+        hfCouplingEfficiency,
+        gratingLobeAnalysis,
+        // NEW - Fase 1+2: Beamforming Analysis
+        beamformingAnalysis
     };
 };
 
