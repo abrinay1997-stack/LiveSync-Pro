@@ -9,6 +9,7 @@ import { calculateRiggingVectors } from './rigging';
 import { calculateLineSourceDirectivity, getLayoutMultiplier, getZoneLabel } from './helpers';
 import { attenuationCoefficient, calculateAtmosphericLoss } from './atmospheric';
 import { generateRoomEQCorrection } from './roomEQ';
+import { calculateFrequencyDependentCoupling, analyzeGratingLobes, calculateCouplingEfficiency } from './coupling';
 
 // --- EXPORTS ---
 export * from './acoustics';
@@ -18,6 +19,7 @@ export * from './electrical';
 export * from './rigging';
 export * from './helpers';
 export * from './roomEQ';
+export * from './coupling';
 
 // --- ORCHESTRATOR & ANALYTICS LOGIC ---
 
@@ -299,11 +301,71 @@ export const calculateAcousticAnalysis = (
     subModelData: SpeakerModel
 ): AcousticAnalysis => {
 
-    const lfCouplingGain = totalPABoxes > 1 ? 20 * Math.log10(totalPABoxes) : 0;
+    // === CALCULATE OFF-AXIS ANGLE FIRST (needed for frequency-dependent coupling) ===
+    // Ángulo vertical del oyente respecto al eje del array
+    const dy = state.paHeight - 1.7; // Diferencia de altura PA - oído humano (1.7m)
+    const offAxisAngleRad = Math.atan(dy / state.targetDistance);
+    const offAxisAngleDeg = offAxisAngleRad * (180 / Math.PI);
+
+    // === FREQUENCY-DEPENDENT COUPLING (NEW - Fase 3) ===
+    // Reemplaza la suma energética simple por suma vectorial compleja
+    // LF Coupling @ 1kHz (bajas frecuencias tienen coherencia casi perfecta)
+    const lfCouplingGain = totalPABoxes > 1
+        ? calculateFrequencyDependentCoupling(
+            totalPABoxes,
+            state.splayAngles,
+            paModelData.elementHeight || 0.3,
+            offAxisAngleDeg,
+            1000, // 1kHz para LF
+            speedOfSound
+          )
+        : 0;
+
+    // HF Coupling @ 8kHz (altas frecuencias sufren más interferencia)
+    const hfCouplingGain = totalPABoxes > 1
+        ? calculateFrequencyDependentCoupling(
+            totalPABoxes,
+            state.splayAngles,
+            paModelData.elementHeight || 0.3,
+            offAxisAngleDeg,
+            8000, // 8kHz para HF
+            speedOfSound
+          )
+        : 0;
+
+    // Usar LF coupling para SPL máximo (conservador)
     const maxTheoreticalSPL = paModelData.spl + lfCouplingGain;
 
+    // Subs: mantener suma energética simple (frecuencias muy bajas, λ >> espaciado)
     const subCouplingGain = state.subBoxCount > 1 ? 20 * Math.log10(state.subBoxCount) : 0;
     const maxSubSPL = subModelData.spl + subCouplingGain;
+
+    // === GRATING LOBE ANALYSIS (NEW - Fase 3) ===
+    const gratingLobeAnalysis = analyzeGratingLobes(
+        totalPABoxes,
+        paModelData.elementHeight || 0.3,
+        state.splayAngles,
+        speedOfSound
+    );
+
+    // Calcular eficiencia de coupling (qué tan bien mantiene coherencia)
+    const lfCouplingEfficiency = calculateCouplingEfficiency(
+        totalPABoxes,
+        state.splayAngles,
+        paModelData.elementHeight || 0.3,
+        offAxisAngleDeg,
+        1000,
+        speedOfSound
+    );
+
+    const hfCouplingEfficiency = calculateCouplingEfficiency(
+        totalPABoxes,
+        state.splayAngles,
+        paModelData.elementHeight || 0.3,
+        offAxisAngleDeg,
+        8000,
+        speedOfSound
+    );
 
     // Power Alley Logic
     let powerAlleySPL = maxTheoreticalSPL;
@@ -340,6 +402,31 @@ export const calculateAcousticAnalysis = (
     }
 
     const structuralWarnings: string[] = [];
+
+    // === GRATING LOBE WARNINGS (NEW - Fase 3) ===
+    // Detectar degradación de coherencia HF vs LF
+    const couplingDegradation = lfCouplingGain - hfCouplingGain;
+    if (couplingDegradation > 15) {
+        structuralWarnings.push(
+            `ALERTA HF CRÍTICA: Coupling a 8kHz (${hfCouplingGain.toFixed(1)}dB) es ${couplingDegradation.toFixed(1)}dB menor que LF (${lfCouplingGain.toFixed(1)}dB). Grating lobes severos detectados.`
+        );
+    } else if (couplingDegradation > 10) {
+        structuralWarnings.push(
+            `ADVERTENCIA HF: Coupling a 8kHz degradado en ${couplingDegradation.toFixed(1)}dB respecto a LF. Posibles grating lobes en cobertura off-axis.`
+        );
+    }
+
+    // Alertas de eficiencia de coupling
+    if (hfCouplingEfficiency < 50) {
+        structuralWarnings.push(
+            `EFICIENCIA HF BAJA: El array mantiene solo ${hfCouplingEfficiency.toFixed(0)}% de su coupling teórico a 8kHz. Coherencia comprometida fuera del eje.`
+        );
+    }
+
+    // Alertas de grating lobes del análisis completo
+    if (gratingLobeAnalysis.severity === 'severe' || gratingLobeAnalysis.severity === 'moderate') {
+        structuralWarnings.push(`GRATING LOBES: ${gratingLobeAnalysis.recommendation}`);
+    }
 
     // --- EXPERT ACOUSTIC ANALYSES (USING IMPORTS) ---
     const roomModes: RoomMode[] = [];
@@ -578,10 +665,7 @@ export const calculateAcousticAnalysis = (
     const refraction = calculateRefraction(state.temperature, state.showtimeTemperature, state.targetDistance);
 
     // --- Harry Olson Line Directivity Penalty ---
-    const dy = state.paHeight - 1.7;
-    const offAxisAngleRad = Math.atan(dy / state.targetDistance);
-    const offAxisAngleDeg = offAxisAngleRad * (180 / Math.PI);
-
+    // (offAxisAngleDeg ya calculado al inicio de la función)
     const length = state.paBoxCount * (paModelData.elementHeight || 0.3);
     const verticalCoveragePenalty = calculateLineSourceDirectivity(length, 8000, offAxisAngleDeg, speedOfSound);
     const offAxisColoration = verticalCoveragePenalty > 6;
@@ -629,7 +713,13 @@ export const calculateAcousticAnalysis = (
         refraction,
         verticalCoveragePenalty,
         offAxisColoration,
-        roomEQCorrection
+        roomEQCorrection,
+        // NEW - Fase 3: Coupling Analysis
+        lfCouplingGain,
+        hfCouplingGain,
+        lfCouplingEfficiency,
+        hfCouplingEfficiency,
+        gratingLobeAnalysis
     };
 };
 

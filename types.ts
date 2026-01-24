@@ -58,6 +58,19 @@ export interface AcousticAnalysis {
   verticalCoveragePenalty: number; // dB loss due to Line Source Directivity (Olson)
   offAxisColoration: boolean; // True if HF loss > 6dB
 
+  // --- COUPLING ANALYSIS (NEW - Fase 3: Frequency-Dependent Coupling) ---
+  lfCouplingGain: number; // Coupling gain @ 1kHz (dB)
+  hfCouplingGain: number; // Coupling gain @ 8kHz (dB)
+  lfCouplingEfficiency: number; // Porcentaje de eficiencia LF (0-100%)
+  hfCouplingEfficiency: number; // Porcentaje de eficiencia HF (0-100%)
+  gratingLobeAnalysis: {
+    hasGratingLobes: boolean;
+    firstGratingLobeFreq: number;
+    criticalFrequencies: number[];
+    severity: 'none' | 'minor' | 'moderate' | 'severe';
+    recommendation: string;
+  };
+
   // --- ROOM EQ CORRECTION (Indoor Only) ---
   roomEQCorrection: RoomEQCorrection | null;
 }
