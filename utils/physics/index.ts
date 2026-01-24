@@ -300,7 +300,7 @@ const calculateImpulseResponse = (
  * Construye el array de elementos (ArrayElement[]) a partir del estado del sistema
  *
  * Cada elemento representa una caja individual del line array con su posición
- * y parámetros acústicos.
+ * y parámetros acústicos. Incluye PA main + delay towers.
  */
 const buildArrayElements = (
     state: AppState,
@@ -312,7 +312,9 @@ const buildArrayElements = (
         .map(s => parseFloat(s.trim()))
         .filter(n => !isNaN(n));
 
-    // Posición inicial (primera caja en la parte superior)
+    // ========================================================================
+    // 1. PA MAIN ARRAY
+    // ========================================================================
     let currentY = state.paHeight; // Altura inicial
     let cumulativeAngle = 0; // Ángulo acumulado
 
@@ -341,6 +343,66 @@ const buildArrayElements = (
             model: state.paModel,
             verticalDispersion,
             horizontalDispersion
+        });
+    }
+
+    // ========================================================================
+    // 2. DELAY TOWERS
+    // ========================================================================
+    if (state.towers && state.towers.length > 0) {
+        let elementIndex = state.paBoxCount; // Continuar índice después del PA
+
+        state.towers.forEach((tower) => {
+            // Obtener datos del modelo del speaker de la torre
+            const towerModelData = Object.values(SPEAKER_MODELS)
+                .flat()
+                .find(m => tower.model.includes(m.name));
+
+            if (!towerModelData) {
+                console.warn(`[Beamforming] Tower model not found: ${tower.model}`);
+                return; // Skip this tower
+            }
+
+            const towerElementHeight = towerModelData.elementHeight || 0.3;
+            const towerVerticalDispersion = towerModelData.verticalDispersion || 10;
+            const towerHorizontalDispersion = 80;
+
+            // Calcular delay time para la torre (basado en distancia desde escenario)
+            const speedOfSound = 343; // m/s
+            const towerDistance = tower.distance; // Already in meters
+            const distanceFromPA = towerDistance; // Distancia desde el escenario
+            const timeDelay = (distanceFromPA / speedOfSound) * 1000; // En ms
+
+            // Crear elementos para cada caja en la torre
+            // Si hay múltiples torres (tower.count), crearlas distribuidas en X
+            for (let towerIdx = 0; towerIdx < tower.count; towerIdx++) {
+                // Calcular posición X para múltiples torres
+                // Si count=1: x=0 (centro)
+                // Si count=2: x=-width/2 y +width/2
+                // Si count=3: x=-width, 0, +width
+                const xOffset = tower.count === 1
+                    ? 0
+                    : (towerIdx - (tower.count - 1) / 2) * tower.width;
+
+                for (let boxIdx = 0; boxIdx < tower.boxCount; boxIdx++) {
+                    const position: BeamformingPoint = {
+                        x: xOffset,
+                        y: tower.height - (boxIdx * towerElementHeight), // Stack vertical
+                        z: towerDistance // Posición en profundidad
+                    };
+
+                    elements.push({
+                        index: elementIndex++,
+                        position,
+                        splayAngle: 0, // Torres típicamente sin splay (apuntan recto)
+                        delay: timeDelay, // Delay time calculado
+                        gain: tower.level || 0, // Nivel de ganancia (si existe)
+                        model: tower.model,
+                        verticalDispersion: towerVerticalDispersion,
+                        horizontalDispersion: towerHorizontalDispersion
+                    });
+                }
+            }
         });
     }
 
@@ -382,11 +444,19 @@ export const calculateBeamformingAnalysis = (
 
     // 2. Definir grid de análisis
     const maxDistance = Math.max(state.targetDistance, state.fohDistance) * 1.5;
+
+    // Calcular ancho del venue apropiado (no solo stageWidth)
+    // - Arena 360°: Coverage circular completo
+    // - Otros venues: Mínimo 40m para festivales/estadios grandes
+    const venueWidth = state.stageLayout === 'arena_360'
+        ? maxDistance * 2  // Coverage circular completo
+        : Math.max(state.stageWidth * 3, 40);  // Mínimo 40m o 3x stageWidth
+
     const grid = generateBeamformingGrid(
         5,              // zMin: 5m desde el escenario
         maxDistance,    // zMax: 1.5x distancia FOH
-        -state.stageWidth / 2,  // xMin: mitad del ancho del escenario
-        state.stageWidth / 2,   // xMax
+        -venueWidth / 2,  // xMin: ancho del venue (no solo stage)
+        venueWidth / 2,   // xMax
         0,              // yMin: nivel del suelo
         state.paHeight * 1.5,   // yMax: 1.5x altura del PA
         config.gridResolution || 'medium'
@@ -395,7 +465,7 @@ export const calculateBeamformingAnalysis = (
     // 3. Frecuencias de análisis
     const frequencies = config.frequencies || [1000, 2000, 4000, 8000, 16000];
 
-    // 4. Calcular heatmaps para cada frecuencia
+    // 4. Calcular heatmaps para cada frecuencia (con absorción atmosférica ISO 9613-1)
     const heatmaps = frequencies.map(freq => {
         return calculateHeatmap(
             elements,
@@ -403,6 +473,9 @@ export const calculateBeamformingAnalysis = (
             freq,
             state.targetSPL,
             paModelData.spl, // SPL nominal @ 1m
+            state.temperature,
+            state.humidity,
+            state.altitude,
             speedOfSound
         );
     });
