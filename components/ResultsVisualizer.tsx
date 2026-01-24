@@ -2,9 +2,10 @@
 import React, { useState } from 'react';
 import { CalculationResult, AppState } from '../types';
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, AreaChart, Area, ReferenceLine } from 'recharts';
-import { FileText, Zap, Anchor, AlignLeft, Waves, Moon, ArrowRight, Speaker, Scale, ShieldAlert, GitMerge, Network, Home, Layers, List, Activity, Clock, Microscope, Flame } from 'lucide-react';
+import { FileText, Zap, Anchor, AlignLeft, Waves, Moon, ArrowRight, Speaker, Scale, ShieldAlert, GitMerge, Network, Home, Layers, List, Activity, Clock, Microscope, Flame, Target } from 'lucide-react';
 import { HelpTrigger, HelpTopicKey } from './HelpSystem';
 import { SubPolarPlot } from './SubPolarPlot';
+import { BeamformingVisualizer } from './beamforming';
 
 interface Props {
   result: CalculationResult | null;
@@ -422,6 +423,30 @@ export const ResultsVisualizer: React.FC<Props> = ({ result, state, onOpenHelp }
                  </button>
              </div>
          </div>
+      )}
+
+      {/* 2.6 BEAMFORMING ANALYSIS (NEW - Phase 4) */}
+      {acousticAnalysis.beamformingAnalysis && acousticAnalysis.beamformingAnalysis.enabled && (
+        <div className="bg-slate-950/40 backdrop-blur-xl rounded-3xl border border-cyan-500/20 overflow-hidden shadow-2xl">
+          <div className="px-8 py-6 border-b border-cyan-500/20 bg-cyan-500/5 flex justify-between items-center">
+            <div className="flex items-center gap-3">
+              <div className="bg-cyan-500/20 p-2 rounded-lg text-cyan-400"><Target size={18}/></div>
+              <div>
+                <h3 className="text-lg font-bold text-white">Análisis de Beamforming (Motor 2D)</h3>
+                <p className="text-xs text-cyan-400 uppercase font-bold">Predicción de Cobertura Espacial · Suma Vectorial Compleja</p>
+              </div>
+            </div>
+            <HelpTrigger topic="RES_PHYSICS" onOpen={onOpenHelp} />
+          </div>
+
+          <div className="p-8">
+            <BeamformingVisualizer
+              analysis={acousticAnalysis.beamformingAnalysis}
+              targetSPL={state.targetSPL}
+              gratingLobeSeverity={acousticAnalysis.gratingLobeAnalysis?.severity || 'none'}
+            />
+          </div>
+        </div>
       )}
 
       {/* 1. DELAY ALIGNMENT TABLE */}
