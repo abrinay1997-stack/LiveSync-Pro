@@ -1,5 +1,5 @@
 import React from 'react';
-import { Calculator, Waves, AudioWaveform, Mic2, Sliders, Ruler, Zap, ShieldCheck, Box, Settings, Speaker, CheckCircle2, Plus, Trash2, LayoutTemplate, Home, ScanLine, CheckSquare, Network, Activity, Cpu, Cable, ArrowLeft, Info } from 'lucide-react';
+import { Calculator, Waves, AudioWaveform, Mic2, Sliders, Ruler, Zap, ShieldCheck, Box, Settings, Speaker, CheckCircle2, Plus, Trash2, LayoutTemplate, Home, ScanLine, CheckSquare, Network, Activity, Cpu, Cable, ArrowLeft, Info, ExternalLink } from 'lucide-react';
 import { AppState, Tab, DelayTower, MonitorConfig } from '../../types';
 import { SPEAKER_MODELS, MONITOR_MODELS, AMPLIFIER_MODELS } from '../../constants';
 import { EnvironmentalControls } from '../EnvironmentalControls';
@@ -340,23 +340,24 @@ export const ConfigurationView: React.FC<ConfigurationViewProps> = ({
           </div>   
           {/* SPL METER INTEGRATION */}
           <div className="flex justify-center pt-2">
-            <a 
-              href="https://spl.livesyncpro.com/" 
-              target="_blank" 
+            <a
+              href="https://spl.livesyncpro.com/"
+              target="_blank"
               rel="noopener noreferrer"
-              className="w-full bg-gradient-to-r from-cyan-500/20 to-blue-500/20 hover:from-cyan-500/30 hover:to-blue-500/30 border border-cyan-500/30 hover:border-cyan-400/50 rounded-xl p-4 flex items-center justify-between group transition-all duration-300 shadow-lg shadow-cyan-500/5"
+              className="w-full bg-gradient-to-r from-purple-600/30 to-violet-600/30 hover:from-purple-600/40 hover:to-violet-600/40 border-2 border-purple-500/40 hover:border-purple-400/60 rounded-xl p-4 flex items-center justify-between group transition-all duration-300 shadow-xl shadow-purple-500/10 hover:shadow-purple-500/20 hover:scale-[1.02]"
             >
               <div className="flex items-center gap-4">
-                <div className="p-3 bg-cyan-500/20 rounded-xl text-cyan-400 group-hover:scale-110 transition-transform">
+                <div className="p-3 bg-purple-500/30 rounded-xl text-purple-300 group-hover:bg-purple-500/40 group-hover:scale-110 transition-all">
                   <Activity size={24} />
                 </div>
                 <div className="text-left">
-                  <span className="text-sm font-bold text-white block">Usar Medidor SPL by LiveSync PRO</span>
-                  <span className="text-[10px] text-cyan-400/70 font-medium uppercase tracking-wider">Herramienta de Medición en Tiempo Real</span>
+                  <span className="text-sm font-bold text-white block group-hover:text-purple-100 transition-colors">Usar Medidor SPL by LiveSync PRO</span>
+                  <span className="text-[10px] text-purple-300/80 font-medium uppercase tracking-wider">Herramienta de Medición en Tiempo Real</span>
                 </div>
               </div>
-              <div className="text-cyan-400 opacity-0 group-hover:opacity-100 group-hover:translate-x-1 transition-all">
-                <Sliders size={20} />
+              <div className="flex items-center gap-2 text-purple-300 group-hover:text-purple-100 group-hover:translate-x-1 transition-all">
+                <span className="text-[10px] font-bold uppercase tracking-wider opacity-0 group-hover:opacity-100 transition-opacity">Abrir</span>
+                <ExternalLink size={20} />
               </div>
             </a>
           </div>        

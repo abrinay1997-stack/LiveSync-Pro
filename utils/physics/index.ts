@@ -342,7 +342,8 @@ const buildArrayElements = (
             gain: 0,  // Sin ajuste de nivel
             model: state.paModel,
             verticalDispersion,
-            horizontalDispersion
+            horizontalDispersion,
+            nominalSPL: paModelData.spl // SPL nominal del PA @ 1m
         });
     }
 
@@ -410,7 +411,8 @@ const buildArrayElements = (
                         gain: tower.level || 0, // Nivel de ganancia (si existe)
                         model: tower.model,
                         verticalDispersion: towerVerticalDispersion,
-                        horizontalDispersion: towerHorizontalDispersion
+                        horizontalDispersion: towerHorizontalDispersion,
+                        nominalSPL: towerModelData.spl // SPL nominal de la torre @ 1m
                     });
                 }
             }
@@ -478,13 +480,13 @@ export const calculateBeamformingAnalysis = (
     const frequencies = config.frequencies || [1000, 2000, 4000, 8000, 16000];
 
     // 4. Calcular heatmaps para cada frecuencia (con absorción atmosférica ISO 9613-1)
+    // Cada elemento ya tiene su nominalSPL, por lo que no necesitamos pasarlo aquí
     const heatmaps = frequencies.map(freq => {
         return calculateHeatmap(
             elements,
             grid,
             freq,
             state.targetSPL,
-            paModelData.spl, // SPL nominal @ 1m
             state.temperature,
             state.humidity,
             state.altitude,
