@@ -278,7 +278,8 @@ describe('Room EQ Correction Module', () => {
 
     const goodResult = generateRoomEQCorrection(goodRoom, 0.5, [], [], null, 15);
     expect(goodResult).not.toBeNull();
-    expect(goodResult!.severity).toBe('Problemas Menores');
+    // RT60 = 0.5s está en rango 0.3-0.6s = 'Sala Ideal / Controlada'
+    expect(goodResult!.severity).toBe('Sala Ideal / Controlada');
 
     // Major problems
     const badRoom = {
