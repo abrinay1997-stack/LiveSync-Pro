@@ -16,7 +16,7 @@ export const ColorLegend: React.FC<ColorLegendProps> = ({ targetSPL }) => {
           Leyenda SPL (Rango Dinámico 30dB):
         </div>
         <div className="flex items-center gap-2">
-          <div className="w-4 h-4 rounded-full bg-orange-500 border-2 border-white"></div>
+          <div className="w-4 h-4 rounded-full bg-blue-600 border-2 border-white"></div>
           <span className="text-xs text-slate-400">
             Grating Lobe
           </span>
