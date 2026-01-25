@@ -4,3 +4,7 @@ export { FrequencySelector } from './FrequencySelector';
 export { StatisticsPanel } from './StatisticsPanel';
 export { GratingLobeOverlay } from './GratingLobeOverlay';
 export { ColorLegend } from './ColorLegend';
+// B1-B4: Nuevos componentes de visualización
+export { ExportButton } from './ExportButton';
+export { VerticalSliceView } from './VerticalSliceView';
+export { PhaseCoherenceMap } from './PhaseCoherenceMap';

@@ -1,11 +1,17 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import { BeamformingAnalysis } from '../../types';
 import { Heatmap2D } from './Heatmap2D';
 import { FrequencySelector } from './FrequencySelector';
 import { StatisticsPanel } from './StatisticsPanel';
 import { GratingLobeOverlay } from './GratingLobeOverlay';
 import { ColorLegend } from './ColorLegend';
-import { AlertTriangle, Palette } from 'lucide-react';
+import { ExportButton } from './ExportButton';
+import { VerticalSliceView } from './VerticalSliceView';
+import { PhaseCoherenceMap } from './PhaseCoherenceMap';
+import { AlertTriangle, Palette, Layers, Activity, SplitSquareVertical } from 'lucide-react';
+
+// Tipo de vista disponible
+type ViewMode = 'spl' | 'phase' | 'slice';
 
 interface BeamformingVisualizerProps {
   analysis: BeamformingAnalysis;
@@ -14,6 +20,15 @@ interface BeamformingVisualizerProps {
   gratingLobeSeverity?: 'none' | 'minor' | 'moderate' | 'severe';
 }
 
+/**
+ * BeamformingVisualizer v2.0
+ *
+ * MEJORAS:
+ * - B1: Vista de corte vertical (VerticalSliceView)
+ * - B2: Mapa de coherencia de fase (PhaseCoherenceMap)
+ * - B3: Modo comparación A/B mejorado
+ * - B4: Exportar a PNG/PDF (ExportButton)
+ */
 export const BeamformingVisualizer: React.FC<BeamformingVisualizerProps> = ({
   analysis,
   targetSPL,
@@ -25,6 +40,11 @@ export const BeamformingVisualizer: React.FC<BeamformingVisualizerProps> = ({
   );
   const [comparisonMode, setComparisonMode] = useState(false);
   const [colorMode, setColorMode] = useState<'smooth' | 'isobars'>('smooth');
+  const [viewMode, setViewMode] = useState<ViewMode>('spl');
+  const [slicePosition, setSlicePosition] = useState(0.5); // Centro por defecto
+
+  // Ref para el canvas principal (para exportar)
+  const canvasRef = useRef<HTMLCanvasElement>(null);
 
   if (!analysis || !analysis.enabled) {
     return null;
@@ -62,45 +82,136 @@ export const BeamformingVisualizer: React.FC<BeamformingVisualizerProps> = ({
           <div className="bg-black/30 rounded-xl p-6 border border-white/5">
             <div className="flex justify-between items-center mb-4">
               <h4 className="text-sm font-bold text-white uppercase tracking-wider">
-                Mapa de Cobertura SPL @ {selectedFrequency >= 1000 ? `${selectedFrequency/1000}kHz` : `${selectedFrequency}Hz`}
+                {viewMode === 'spl' && `Mapa de Cobertura SPL @ ${selectedFrequency >= 1000 ? `${selectedFrequency/1000}kHz` : `${selectedFrequency}Hz`}`}
+                {viewMode === 'phase' && `Coherencia de Fase @ ${selectedFrequency >= 1000 ? `${selectedFrequency/1000}kHz` : `${selectedFrequency}Hz`}`}
+                {viewMode === 'slice' && `Corte Vertical @ ${selectedFrequency >= 1000 ? `${selectedFrequency/1000}kHz` : `${selectedFrequency}Hz`}`}
               </h4>
-              <div className="flex items-center gap-3">
-                {/* Color Mode Toggle */}
-                <button
-                  onClick={() => setColorMode(colorMode === 'smooth' ? 'isobars' : 'smooth')}
-                  className={`flex items-center gap-2 px-3 py-1.5 rounded text-[10px] font-bold uppercase tracking-wider transition-all ${
-                    colorMode === 'smooth'
-                      ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
-                      : 'bg-cyan-500/20 text-cyan-400 border border-cyan-500/30'
-                  }`}
-                  title={colorMode === 'smooth' ? 'Modo: Degradado Suave' : 'Modo: Isobaras (Bandas 3dB)'}
-                >
-                  <Palette size={12} />
-                  <span>{colorMode === 'smooth' ? 'Smooth' : 'Isobars'}</span>
-                </button>
+              <div className="flex items-center gap-2">
+                {/* View Mode Toggles (B1, B2) */}
+                <div className="flex bg-black/50 rounded border border-white/5 p-0.5">
+                  <button
+                    onClick={() => setViewMode('spl')}
+                    className={`flex items-center gap-1 px-2 py-1 rounded text-[9px] font-bold uppercase transition-all ${
+                      viewMode === 'spl' ? 'bg-blue-500/30 text-blue-400' : 'text-slate-500 hover:text-slate-300'
+                    }`}
+                    title="Mapa SPL"
+                  >
+                    <Layers size={10} />
+                    <span>SPL</span>
+                  </button>
+                  <button
+                    onClick={() => setViewMode('phase')}
+                    className={`flex items-center gap-1 px-2 py-1 rounded text-[9px] font-bold uppercase transition-all ${
+                      viewMode === 'phase' ? 'bg-purple-500/30 text-purple-400' : 'text-slate-500 hover:text-slate-300'
+                    }`}
+                    title="Coherencia de Fase"
+                  >
+                    <Activity size={10} />
+                    <span>Fase</span>
+                  </button>
+                  <button
+                    onClick={() => setViewMode('slice')}
+                    className={`flex items-center gap-1 px-2 py-1 rounded text-[9px] font-bold uppercase transition-all ${
+                      viewMode === 'slice' ? 'bg-orange-500/30 text-orange-400' : 'text-slate-500 hover:text-slate-300'
+                    }`}
+                    title="Corte Vertical"
+                  >
+                    <SplitSquareVertical size={10} />
+                    <span>Corte</span>
+                  </button>
+                </div>
+
+                {/* Color Mode Toggle (solo para SPL) */}
+                {viewMode === 'spl' && (
+                  <button
+                    onClick={() => setColorMode(colorMode === 'smooth' ? 'isobars' : 'smooth')}
+                    className={`flex items-center gap-2 px-3 py-1.5 rounded text-[10px] font-bold uppercase tracking-wider transition-all ${
+                      colorMode === 'smooth'
+                        ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
+                        : 'bg-cyan-500/20 text-cyan-400 border border-cyan-500/30'
+                    }`}
+                    title={colorMode === 'smooth' ? 'Modo: Degradado Suave' : 'Modo: Isobaras (Bandas 3dB)'}
+                  >
+                    <Palette size={12} />
+                    <span>{colorMode === 'smooth' ? 'Smooth' : 'Isobars'}</span>
+                  </button>
+                )}
+
+                {/* B4: Export Button */}
+                <ExportButton
+                  heatmapData={currentHeatmap}
+                  targetSPL={targetSPL}
+                  canvasRef={canvasRef}
+                />
+
                 <div className="text-[10px] text-slate-500 bg-black/50 px-3 py-1 rounded border border-white/5">
-                  Grid: {currentHeatmap.grid.xResolution}x{currentHeatmap.grid.yResolution} puntos
+                  Grid: {currentHeatmap.grid.xResolution}x{currentHeatmap.grid.yResolution}
                 </div>
               </div>
             </div>
 
+            {/* Slider para posición del corte (solo en modo slice) */}
+            {viewMode === 'slice' && (
+              <div className="mb-4 flex items-center gap-4">
+                <span className="text-xs text-slate-400">Posición X:</span>
+                <input
+                  type="range"
+                  min="0"
+                  max="1"
+                  step="0.01"
+                  value={slicePosition}
+                  onChange={(e) => setSlicePosition(parseFloat(e.target.value))}
+                  className="flex-1 h-2 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-orange-500"
+                />
+                <span className="text-xs text-orange-400 font-mono w-16 text-right">
+                  {(currentHeatmap.grid.xMin + slicePosition * (currentHeatmap.grid.xMax - currentHeatmap.grid.xMin)).toFixed(1)}m
+                </span>
+              </div>
+            )}
+
             <div className="relative flex justify-center">
-              <Heatmap2D
-                heatmapData={currentHeatmap}
-                targetSPL={targetSPL}
-                width={800}
-                height={500}
-                gratingLobes={currentHeatmap.gratingLobeLocations}
-                showGrid={false}
-                colorMode={colorMode}
-              />
-              <GratingLobeOverlay
-                gratingLobes={currentHeatmap.gratingLobeLocations || []}
-                severity={gratingLobeSeverity}
-                canvasWidth={800}
-                canvasHeight={500}
-                grid={currentHeatmap.grid}
-              />
+              {/* Vista SPL (default) */}
+              {viewMode === 'spl' && (
+                <>
+                  <Heatmap2D
+                    ref={canvasRef}
+                    heatmapData={currentHeatmap}
+                    targetSPL={targetSPL}
+                    width={800}
+                    height={500}
+                    gratingLobes={currentHeatmap.gratingLobeLocations}
+                    showGrid={false}
+                    colorMode={colorMode}
+                  />
+                  <GratingLobeOverlay
+                    gratingLobes={currentHeatmap.gratingLobeLocations || []}
+                    severity={gratingLobeSeverity}
+                    canvasWidth={800}
+                    canvasHeight={500}
+                    grid={currentHeatmap.grid}
+                  />
+                </>
+              )}
+
+              {/* B2: Vista de Coherencia de Fase */}
+              {viewMode === 'phase' && (
+                <PhaseCoherenceMap
+                  heatmapData={currentHeatmap}
+                  width={800}
+                  height={500}
+                />
+              )}
+
+              {/* B1: Vista de Corte Vertical */}
+              {viewMode === 'slice' && (
+                <VerticalSliceView
+                  heatmapData={currentHeatmap}
+                  targetSPL={targetSPL}
+                  slicePosition={slicePosition}
+                  width={800}
+                  height={400}
+                />
+              )}
             </div>
           </div>
 

@@ -8,9 +8,193 @@
  * - Harry Olson - Acoustical Engineering (1957)
  * - Christian Heil - WST Theory (L-Acoustics, 1992)
  * - Suma vectorial compleja de presiones acústicas
+ * - ISO 9613-1 (Atmospheric absorption)
+ * - Schultz (1972) - Crowd attenuation model
+ *
+ * MEJORAS v2.0:
+ * - A1: Directividad 3D dependiente de frecuencia
+ * - A2: Atenuación por audiencia (crowd attenuation)
+ * - A3: Reflexiones de primer orden (suelo)
  */
 
 import { SpeakerModel } from '../../types';
+
+// ============================================================================
+// A2: CROWD ATTENUATION MODEL (Schultz 1972 / ISO 9613-2)
+// ============================================================================
+
+/**
+ * Calcula la atenuación por audiencia (crowd attenuation)
+ * Basado en Schultz (1972) y refinado por ISO 9613-2 Annex A
+ *
+ * La audiencia actúa como un absorber distribuido, especialmente en HF
+ *
+ * @param distance - Distancia que atraviesa sobre la audiencia (m)
+ * @param frequency - Frecuencia en Hz
+ * @param crowdDensity - Densidad de personas (personas/m², típico 1-4)
+ * @returns Atenuación en dB
+ */
+export const calculateCrowdAttenuation = (
+    distance: number,
+    frequency: number,
+    crowdDensity: number = 2.0 // personas/m² (típico para concierto)
+): number => {
+    if (distance <= 0 || crowdDensity <= 0) return 0;
+
+    // Coeficiente de atenuación base (dB/m) según Schultz
+    // Aumenta con la frecuencia (HF se absorbe más)
+    let attenuationCoeff: number;
+
+    if (frequency < 500) {
+        attenuationCoeff = 0.01 * crowdDensity; // ~0.02 dB/m @ 250Hz
+    } else if (frequency < 1000) {
+        attenuationCoeff = 0.02 * crowdDensity; // ~0.04 dB/m @ 500Hz
+    } else if (frequency < 2000) {
+        attenuationCoeff = 0.04 * crowdDensity; // ~0.08 dB/m @ 1kHz
+    } else if (frequency < 4000) {
+        attenuationCoeff = 0.06 * crowdDensity; // ~0.12 dB/m @ 2kHz
+    } else if (frequency < 8000) {
+        attenuationCoeff = 0.10 * crowdDensity; // ~0.20 dB/m @ 4kHz
+    } else {
+        attenuationCoeff = 0.15 * crowdDensity; // ~0.30 dB/m @ 8kHz+
+    }
+
+    // Atenuación total (limitada a 20dB máximo para evitar valores extremos)
+    return Math.min(attenuationCoeff * distance, 20);
+};
+
+// ============================================================================
+// A3: GROUND REFLECTION MODEL (Image Source Method)
+// ============================================================================
+
+/**
+ * Calcula la contribución de la reflexión del suelo usando el método de fuente imagen
+ *
+ * El suelo actúa como espejo acústico, creando una fuente virtual debajo del suelo.
+ * Esto puede causar comb filtering dependiendo de la diferencia de camino.
+ *
+ * @param sourceHeight - Altura de la fuente (m)
+ * @param receiverHeight - Altura del receptor (m) - típico 1.7m (ear level)
+ * @param horizontalDistance - Distancia horizontal fuente-receptor (m)
+ * @param frequency - Frecuencia en Hz
+ * @param groundAbsorption - Coeficiente de absorción del suelo (0-1, 0=reflectivo, 1=absorbente)
+ * @param speedOfSound - Velocidad del sonido (m/s)
+ * @returns { magnitude: factor de atenuación/amplificación, phase: fase adicional en radianes }
+ */
+export const calculateGroundReflection = (
+    sourceHeight: number,
+    receiverHeight: number,
+    horizontalDistance: number,
+    frequency: number,
+    groundAbsorption: number = 0.1, // Concreto/asfalto típico
+    speedOfSound: number = 343
+): { magnitude: number; phase: number } => {
+    // Altura de la fuente imagen (debajo del suelo)
+    const imageSourceHeight = -sourceHeight;
+
+    // Distancia directa
+    const directDistance = Math.sqrt(
+        horizontalDistance * horizontalDistance +
+        Math.pow(sourceHeight - receiverHeight, 2)
+    );
+
+    // Distancia reflejada (desde fuente imagen)
+    const reflectedDistance = Math.sqrt(
+        horizontalDistance * horizontalDistance +
+        Math.pow(imageSourceHeight - receiverHeight, 2)
+    );
+
+    // Diferencia de camino
+    const pathDifference = reflectedDistance - directDistance;
+
+    // Coeficiente de reflexión del suelo
+    // R = (1 - absorción) con inversión de fase para superficies duras
+    const reflectionCoeff = (1 - groundAbsorption) * 0.9; // Factor 0.9 por pérdidas
+
+    // Fase de la reflexión (diferencia de camino + inversión por reflexión)
+    const wavelength = speedOfSound / frequency;
+    const phaseShift = (2 * Math.PI * pathDifference / wavelength) + Math.PI; // +π por inversión
+
+    // Factor de atenuación por distancia adicional
+    const distanceRatio = directDistance / Math.max(reflectedDistance, 0.1);
+
+    // Magnitud de la reflexión relativa al directo
+    const magnitude = reflectionCoeff * distanceRatio;
+
+    return {
+        magnitude,
+        phase: phaseShift % (2 * Math.PI)
+    };
+};
+
+// ============================================================================
+// A1: FREQUENCY-DEPENDENT DIRECTIVITY MODEL
+// ============================================================================
+
+/**
+ * Calcula la directividad dependiente de frecuencia
+ *
+ * A bajas frecuencias: directividad más amplia (casi omnidireccional)
+ * A altas frecuencias: directividad más estrecha (beaming)
+ *
+ * Basado en el modelo de pistón circular/rectangular
+ *
+ * @param azimuth - Ángulo horizontal (grados)
+ * @param elevation - Ángulo vertical (grados)
+ * @param nominalVerticalDispersion - Dispersión vertical nominal (grados) @ 1-2kHz
+ * @param nominalHorizontalDispersion - Dispersión horizontal nominal (grados) @ 1-2kHz
+ * @param frequency - Frecuencia en Hz
+ * @returns Atenuación en dB (0 = on-axis, negativo = off-axis)
+ */
+export const calculateFrequencyDependentDirectivity = (
+    azimuth: number,
+    elevation: number,
+    nominalVerticalDispersion: number,
+    nominalHorizontalDispersion: number,
+    frequency: number
+): number => {
+    // Frecuencia de referencia para dispersión nominal
+    const refFrequency = 2000; // Hz
+
+    // Factor de escala de frecuencia (beaming effect)
+    // A frecuencias más altas, el patrón se estrecha
+    // A frecuencias más bajas, el patrón se ensancha
+    const freqRatio = frequency / refFrequency;
+
+    // Dispersión efectiva (se estrecha con frecuencia)
+    // Modelo: dispersión ∝ 1/sqrt(f) para pistón
+    const verticalDispersion = nominalVerticalDispersion / Math.sqrt(Math.max(freqRatio, 0.25));
+    const horizontalDispersion = nominalHorizontalDispersion / Math.sqrt(Math.max(freqRatio, 0.25));
+
+    // Limitar dispersión mínima y máxima
+    const effectiveVertical = Math.max(5, Math.min(verticalDispersion, 180));
+    const effectiveHorizontal = Math.max(10, Math.min(horizontalDispersion, 180));
+
+    // Directividad vertical (modelo sinc para line array)
+    const verticalAngleNorm = Math.abs(elevation) / (effectiveVertical / 2);
+    let verticalLoss = 0;
+    if (verticalAngleNorm > 1) {
+        // Fuera del lóbulo principal: roll-off más pronunciado en HF
+        const rolloffFactor = 1 + (freqRatio - 1) * 0.3; // Más roll-off en HF
+        verticalLoss = -20 * rolloffFactor * Math.log10(Math.max(0.05, 1 / verticalAngleNorm));
+    } else {
+        // Dentro del lóbulo: gaussian taper
+        verticalLoss = -3 * Math.pow(verticalAngleNorm, 2);
+    }
+
+    // Directividad horizontal (modelo cosine^n para waveguides)
+    const horizontalAngleNorm = Math.abs(azimuth) / (effectiveHorizontal / 2);
+    let horizontalLoss = 0;
+    if (horizontalAngleNorm > 1) {
+        const rolloffFactor = 1 + (freqRatio - 1) * 0.2;
+        horizontalLoss = -20 * rolloffFactor * Math.log10(Math.max(0.05, 1 / horizontalAngleNorm));
+    } else {
+        horizontalLoss = -6 * Math.pow(horizontalAngleNorm, 2);
+    }
+
+    // Límite de atenuación máxima
+    return Math.max(-40, verticalLoss + horizontalLoss);
+};
 
 /**
  * Calcula el coupling gain dependiente de frecuencia para un line array.
@@ -303,12 +487,15 @@ const calculateElementDirectivity = (
 /**
  * Calcula la presión acústica compleja de UN elemento en un punto observador
  *
- * P = (P₀/r) × D(θ,φ) × A(d,f) × G × e^(jωt + φ)
+ * P = (P₀/r) × D(θ,φ,f) × A(d,f) × C(d,f) × G × e^(jωt + φ)
  * donde:
  *   - P₀ es la presión de referencia escalada por nominalSPL
- *   - D(θ,φ) es la directividad
+ *   - D(θ,φ,f) es la directividad DEPENDIENTE DE FRECUENCIA (A1)
  *   - A(d,f) es la atenuación atmosférica (ISO 9613-1)
+ *   - C(d,f) es la atenuación por audiencia (A2 - crowd attenuation)
  *   - G es la ganancia del elemento
+ *
+ * MEJORAS v2.0: A1 (directividad por frecuencia), A2 (crowd attenuation)
  *
  * @returns { real, imag, magnitude, phase }
  */
@@ -319,7 +506,8 @@ export const calculateElementContribution = (
     temperature: number,      // Temperatura en °C
     humidity: number,         // Humedad relativa 0-100%
     altitude: number,         // Altitud en metros
-    speedOfSound: number = 343
+    speedOfSound: number = 343,
+    crowdDensity: number = 2.0 // A2: Densidad de audiencia (personas/m²)
 ): { real: number; imag: number; magnitude: number; phase: number; distance: number } => {
     // 1. Distancia al observador
     const distance = calculateDistance3D(element.position, observerPoint);
@@ -331,12 +519,13 @@ export const calculateElementContribution = (
         element.splayAngle
     );
 
-    // 3. Directividad del elemento
-    const directivityLoss = calculateElementDirectivity(
+    // 3. [A1] Directividad DEPENDIENTE DE FRECUENCIA
+    const directivityLoss = calculateFrequencyDependentDirectivity(
         azimuth,
         elevation,
         element.verticalDispersion,
-        element.horizontalDispersion
+        element.horizontalDispersion,
+        frequency
     );
     const directivityGain = Math.pow(10, directivityLoss / 20); // dB -> lineal
 
@@ -346,12 +535,6 @@ export const calculateElementContribution = (
 
     // 5. Presión a distancia (inverse square law)
     const pressureBase = nominalPressure / Math.max(distance, 0.1);
-
-    // DEBUG: Log para torres (delay > 0 indica torre)
-    if (element.delay > 0 && Math.random() < 0.01) { // Log 1% de cálculos de torres
-        const splAtDistance = element.nominalSPL - 20 * Math.log10(distance);
-        console.log(`[Tower Debug] Element ${element.index}: ${element.model}, dist=${distance.toFixed(1)}m, nominalSPL=${element.nominalSPL}dB, splAtDist=${splAtDistance.toFixed(1)}dB`);
-    }
 
     // 6. Atenuación atmosférica (ISO 9613-1)
     const airLoss = calculateAtmosphericLossAtFrequency(
@@ -363,17 +546,31 @@ export const calculateElementContribution = (
     );
     const airAttenuation = Math.pow(10, -airLoss / 20); // dB -> lineal
 
-    // 7. Ganancia del elemento (si existe)
+    // 7. [A2] Atenuación por audiencia (crowd attenuation)
+    // Solo aplicar si el observador está a nivel de audiencia (y < 2m) y hay distancia horizontal
+    const horizontalDist = Math.sqrt(
+        Math.pow(observerPoint.x - element.position.x, 2) +
+        Math.pow(observerPoint.z - element.position.z, 2)
+    );
+    let crowdAttenuation = 1.0;
+    if (observerPoint.y < 2.0 && horizontalDist > 5 && crowdDensity > 0) {
+        // Estimar distancia sobre la audiencia (desde ~5m del escenario)
+        const crowdDistance = Math.max(0, horizontalDist - 5);
+        const crowdLoss = calculateCrowdAttenuation(crowdDistance, frequency, crowdDensity);
+        crowdAttenuation = Math.pow(10, -crowdLoss / 20);
+    }
+
+    // 8. Ganancia del elemento (si existe)
     const gainFactor = Math.pow(10, element.gain / 20); // dB -> lineal
 
-    // 8. Presión total con directividad, absorción atmosférica y ganancia
-    const pressure = pressureBase * directivityGain * airAttenuation * gainFactor;
+    // 9. Presión total con todas las atenuaciones
+    const pressure = pressureBase * directivityGain * airAttenuation * crowdAttenuation * gainFactor;
 
-    // 9. Fase (distancia + delay electrónico)
+    // 10. Fase (distancia + delay electrónico)
     const timeDelay = (distance / speedOfSound) + (element.delay / 1000);
     const phaseShift = (2 * Math.PI * frequency * timeDelay) % (2 * Math.PI);
 
-    // 10. Componentes complejas
+    // 11. Componentes complejas
     const real = pressure * Math.cos(phaseShift);
     const imag = pressure * Math.sin(phaseShift);
 
@@ -389,7 +586,10 @@ export const calculateElementContribution = (
 /**
  * Calcula la presión acústica total en un punto (suma vectorial compleja)
  *
- * P_total = Σ P_i × e^(jφ_i)
+ * P_total = Σ P_i × e^(jφ_i) + Σ P_reflected_i × e^(jφ_reflected_i)
+ *
+ * MEJORAS v2.0:
+ * - A3: Incluye reflexiones de primer orden del suelo
  *
  * @returns Resultado completo con magnitud, fase y contribuciones individuales
  */
@@ -400,12 +600,15 @@ export const calculateComplexPressureAtPoint = (
     temperature: number,
     humidity: number,
     altitude: number,
-    speedOfSound: number = 343
+    speedOfSound: number = 343,
+    includeGroundReflection: boolean = true, // A3: Habilitar reflexiones
+    groundAbsorption: number = 0.1 // Coeficiente de absorción del suelo
 ): BeamformingPointResult => {
     let realSum = 0;
     let imagSum = 0;
 
     const contributors = elements.map((element) => {
+        // Contribución directa
         const contrib = calculateElementContribution(
             element,
             observerPoint,
@@ -419,6 +622,33 @@ export const calculateComplexPressureAtPoint = (
         realSum += contrib.real;
         imagSum += contrib.imag;
 
+        // [A3] Contribución de reflexión del suelo
+        if (includeGroundReflection && element.position.y > 0.5) {
+            const horizontalDist = Math.sqrt(
+                Math.pow(observerPoint.x - element.position.x, 2) +
+                Math.pow(observerPoint.z - element.position.z, 2)
+            );
+
+            // Solo calcular reflexión si hay distancia horizontal significativa
+            if (horizontalDist > 1) {
+                const reflection = calculateGroundReflection(
+                    element.position.y,
+                    observerPoint.y,
+                    horizontalDist,
+                    frequency,
+                    groundAbsorption,
+                    speedOfSound
+                );
+
+                // Añadir contribución reflejada (escalada por magnitud de reflexión)
+                const reflectedMag = contrib.magnitude * reflection.magnitude;
+                const reflectedPhase = (contrib.phase * Math.PI / 180) + reflection.phase;
+
+                realSum += reflectedMag * Math.cos(reflectedPhase);
+                imagSum += reflectedMag * Math.sin(reflectedPhase);
+            }
+        }
+
         return {
             elementIndex: element.index,
             pressure: contrib.magnitude,
@@ -427,7 +657,7 @@ export const calculateComplexPressureAtPoint = (
         };
     });
 
-    // Magnitud total (coherente)
+    // Magnitud total (coherente con reflexiones)
     const magnitude = Math.sqrt(realSum * realSum + imagSum * imagSum);
 
     // Fase resultante
@@ -435,20 +665,7 @@ export const calculateComplexPressureAtPoint = (
 
     // Convertir magnitud a SPL
     // SPL = 20 * log10(P_total)
-    // donde P_total ya está escalada con los SPL nominales de cada elemento
     const spl = 20 * Math.log10(Math.max(magnitude, 1e-10));
-
-    // DEBUG LOG: Ver contribución de cada tipo de elemento
-    if (Math.random() < 0.001) { // Log 0.1% de los puntos para no saturar consola
-        const paElements = contributors.filter(c => c.elementIndex < 20); // Asume primeros 20 son PA
-        const delayElements = contributors.filter(c => c.elementIndex >= 20);
-        console.log(`[Beamforming Debug] Point (${observerPoint.x.toFixed(1)}, ${observerPoint.z.toFixed(1)}m):`, {
-            totalSPL: spl.toFixed(1) + 'dB',
-            pa: paElements.length,
-            delays: delayElements.length,
-            magnitude: magnitude.toFixed(6)
-        });
-    }
 
     return {
         position: observerPoint,

@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, forwardRef, useImperativeHandle } from 'react';
 import { HeatmapData, BeamformingPoint } from '../../types';
 
 interface Heatmap2DProps {
@@ -103,7 +103,7 @@ const getHeatmapColor = (
   return `rgba(${r},${g},${b},${a})`;
 };
 
-export const Heatmap2D: React.FC<Heatmap2DProps> = ({
+export const Heatmap2D = forwardRef<HTMLCanvasElement, Heatmap2DProps>(({
   heatmapData,
   targetSPL,
   width,
@@ -111,8 +111,11 @@ export const Heatmap2D: React.FC<Heatmap2DProps> = ({
   gratingLobes = [],
   showGrid = false,
   colorMode = 'smooth' // Default: degradado suave
-}) => {
+}, ref) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+
+  // Exponer el canvas ref al padre para exportar (B4)
+  useImperativeHandle(ref, () => canvasRef.current as HTMLCanvasElement);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -270,4 +273,7 @@ export const Heatmap2D: React.FC<Heatmap2DProps> = ({
       />
     </div>
   );
-};
+});
+
+// Display name for debugging
+Heatmap2D.displayName = 'Heatmap2D';
