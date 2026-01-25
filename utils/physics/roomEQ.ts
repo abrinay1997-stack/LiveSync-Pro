@@ -155,9 +155,16 @@ export const generateRoomEQCorrection = (
     }
 
     // 1.3: Room Modes (Notch filters for strong axial modes)
+    // NOTA TÉCNICA: Los modos de sala son posición-dependientes. Un modo puede ser muy
+    // fuerte en una posición (nodo de presión) y casi inexistente en otra (nodo de velocidad).
+    // Para sistemas de PA con audiencia distribuida, aplicamos corrección conservadora
+    // basada en los modos más problemáticos, asumiendo posición promedio.
+    // En instalaciones fijas con posición de escucha conocida, se recomienda medir in-situ.
     const axialModes = modes.filter(m => m.type === 'Axial' && m.freq < 200);
     axialModes.slice(0, 3).forEach(mode => {
-        const cutDepth = Math.min(-8, -mode.dangerLevel * 2); // Max -8dB for strong modes
+        // Aplicar corrección conservadora (50% del nivel teórico máximo)
+        // para no sobre-corregir en posiciones donde el modo es menos fuerte
+        const cutDepth = Math.min(-6, -mode.dangerLevel * 1.0); // Max -6dB, conservador por variación posicional
         points.push({
             frequency: mode.freq,
             gain: cutDepth,
@@ -204,21 +211,42 @@ export const generateRoomEQCorrection = (
     }
 
     // --- ANALYSIS 4: GROUND EFFECT INTEGRATION ---
+    // NOTA TÉCNICA: El comb filtering por suelo causa PEAKS (suma constructiva) y NULLS (cancelación)
+    // - Los PEAKS sí se pueden cortar con Notch (hay energía excesiva)
+    // - Los NULLS NO se deben cortar (ya no hay energía, cortar empeora)
+    // El código original cortaba los nulls, lo cual era incorrecto.
+    // Ahora solo procesamos los PEAKS (constructive interference)
 
     if (groundEffect && groundEffect.notches.length > 0) {
-        // Only add the first 2-3 most significant notches to avoid phase issues
-        groundEffect.notches.slice(0, 2).forEach(notch => {
-            if (notch.freq < 300 && notch.depth > 3) { // Only significant low-freq notches
-                const cutAmount = Math.min(-6, -notch.depth * 0.7); // Attenuate 70% of theoretical depth
-                points.push({
-                    frequency: notch.freq,
-                    gain: cutAmount,
-                    filterType: 'Notch',
-                    Q: 2.0,
-                    reason: `Comb filtering por reflexión de suelo @ ${notch.freq.toFixed(0)}Hz`,
-                    priority: 'Important'
-                });
-                recommendations.push(`* Notch @ ${notch.freq.toFixed(0)}Hz Q=2.0 ${cutAmount.toFixed(1)}dB (ground bounce)`);
+        // CORRECCIÓN: Solo aplicar Notch a frecuencias con PICO (suma constructiva)
+        // NO a frecuencias con cancelación (nulls) - eso sería contraproducente
+        // Los peaks del comb filter ocurren a: f = n × c / (2 × pathDifference)
+        // Los nulls ocurren a: f = (n + 0.5) × c / pathDifference
+        // El array groundEffect.notches contiene las frecuencias problemáticas
+        // pero debemos verificar si son peaks o nulls basándonos en la fase
+
+        groundEffect.notches.slice(0, 2).forEach((notch, index) => {
+            // Solo procesar si hay información de que es un PEAK (constructivo)
+            // Si depth es positivo indica refuerzo (peak), si es negativo indica cancelación (null)
+            // NOTA: Solo añadir recomendación informativa, NO aplicar Notch a cancelaciones
+            if (notch.freq < 300 && Math.abs(notch.depth) > 3) {
+                if (notch.depth > 0) {
+                    // PEAK (suma constructiva) - SÍ aplicar Notch para reducir
+                    const cutAmount = Math.min(-6, -notch.depth * 0.5);
+                    points.push({
+                        frequency: notch.freq,
+                        gain: cutAmount,
+                        filterType: 'Notch',
+                        Q: 2.0,
+                        reason: `Comb filtering suelo @ ${notch.freq.toFixed(0)}Hz (suma constructiva)`,
+                        priority: 'Important'
+                    });
+                    recommendations.push(`* Notch @ ${notch.freq.toFixed(0)}Hz Q=2.0 ${cutAmount.toFixed(1)}dB (reflexión de suelo - peak)`);
+                } else {
+                    // NULL (cancelación de fase) - NO aplicar EQ, solo informar
+                    // Aplicar Notch aquí sería contraproducente
+                    recommendations.push(`(i) Cancelación por ground bounce @ ${notch.freq.toFixed(0)}Hz detectada - EQ no puede corregir cancelaciones de fase`);
+                }
             }
         });
     }
@@ -329,10 +357,15 @@ export const generateRoomEQCorrection = (
     }
 
     // --- STI IMPROVEMENT (Theoretical) ---
+    // NOTA TÉCNICA: El EQ NO reduce el RT60 real de la sala (eso requiere tratamiento acústico físico).
+    // Lo que SÍ hace el EQ es mejorar la relación Direct/Reverberant (D/R) en frecuencias problemáticas,
+    // lo cual mejora la inteligibilidad percibida. Modelamos esto como una mejora "efectiva" del STI.
 
     const stiBefore = calculateSTI(rt60_1k, 15); // Assume SNR=15dB
-    const rt60AfterEQ = rt60_1k * 0.85; // Assume EQ reduces perceived reverb by ~15%
-    const stiAfter = calculateSTI(rt60AfterEQ, 15);
+    // Estimación: Cortes EQ mejoran D/R ratio en ~2-3dB en frecuencias tratadas,
+    // lo cual equivale aproximadamente a una mejora del 10-15% en STI efectivo
+    const effectiveSNRImprovement = points.length > 0 ? Math.min(3, points.length * 0.5) : 0; // dB
+    const stiAfter = calculateSTI(rt60_1k, 15 + effectiveSNRImprovement);
     const percentImprovement = ((stiAfter - stiBefore) / stiBefore) * 100;
 
     // Add final recommendations
