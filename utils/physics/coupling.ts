@@ -170,30 +170,30 @@ export const calculateFrequencyDependentDirectivity = (
     const effectiveVertical = Math.max(5, Math.min(verticalDispersion, 180));
     const effectiveHorizontal = Math.max(10, Math.min(horizontalDispersion, 180));
 
-    // Directividad vertical (modelo sinc para line array)
+    // Directividad vertical (modelo sinc para line array) - CONSERVADOR
     const verticalAngleNorm = Math.abs(elevation) / (effectiveVertical / 2);
     let verticalLoss = 0;
     if (verticalAngleNorm > 1) {
-        // Fuera del lóbulo principal: roll-off más pronunciado en HF
-        const rolloffFactor = 1 + (freqRatio - 1) * 0.3; // Más roll-off en HF
-        verticalLoss = -20 * rolloffFactor * Math.log10(Math.max(0.05, 1 / verticalAngleNorm));
+        // Fuera del lóbulo principal: roll-off más suave para no penalizar excesivamente
+        const rolloffFactor = 1 + (freqRatio - 1) * 0.15; // Reducido de 0.3 a 0.15
+        verticalLoss = -12 * rolloffFactor * Math.log10(Math.max(0.1, 1 / verticalAngleNorm)); // -12 en vez de -20
     } else {
-        // Dentro del lóbulo: gaussian taper
-        verticalLoss = -3 * Math.pow(verticalAngleNorm, 2);
+        // Dentro del lóbulo: gaussian taper suave
+        verticalLoss = -2 * Math.pow(verticalAngleNorm, 2); // -2 en vez de -3
     }
 
-    // Directividad horizontal (modelo cosine^n para waveguides)
+    // Directividad horizontal (modelo cosine^n para waveguides) - CONSERVADOR
     const horizontalAngleNorm = Math.abs(azimuth) / (effectiveHorizontal / 2);
     let horizontalLoss = 0;
     if (horizontalAngleNorm > 1) {
-        const rolloffFactor = 1 + (freqRatio - 1) * 0.2;
-        horizontalLoss = -20 * rolloffFactor * Math.log10(Math.max(0.05, 1 / horizontalAngleNorm));
+        const rolloffFactor = 1 + (freqRatio - 1) * 0.1; // Reducido de 0.2 a 0.1
+        horizontalLoss = -12 * rolloffFactor * Math.log10(Math.max(0.1, 1 / horizontalAngleNorm)); // -12 en vez de -20
     } else {
-        horizontalLoss = -6 * Math.pow(horizontalAngleNorm, 2);
+        horizontalLoss = -4 * Math.pow(horizontalAngleNorm, 2); // -4 en vez de -6
     }
 
-    // Límite de atenuación máxima
-    return Math.max(-40, verticalLoss + horizontalLoss);
+    // Límite de atenuación máxima más conservador
+    return Math.max(-25, verticalLoss + horizontalLoss); // -25dB max en vez de -40dB
 };
 
 /**
@@ -546,17 +546,26 @@ export const calculateElementContribution = (
     );
     const airAttenuation = Math.pow(10, -airLoss / 20); // dB -> lineal
 
-    // 7. [A2] Atenuación por audiencia (crowd attenuation)
-    // Solo aplicar si el observador está a nivel de audiencia (y < 2m) y hay distancia horizontal
+    // 7. [A2] Atenuación por audiencia (crowd attenuation) - CONSERVADOR
+    // Solo aplicar atenuación muy conservadora para evitar penalizar excesivamente al PA
+    // La audiencia solo atenúa el sonido que pasa SOBRE ella (no el sonido directo elevado)
+    let crowdAttenuation = 1.0;
+
+    // Solo aplicar si:
+    // - El observador está a nivel de audiencia (y < 2m)
+    // - La fuente está relativamente baja (torres de delay) O muy lejos
+    // - Hay suficiente distancia horizontal
     const horizontalDist = Math.sqrt(
         Math.pow(observerPoint.x - element.position.x, 2) +
         Math.pow(observerPoint.z - element.position.z, 2)
     );
-    let crowdAttenuation = 1.0;
-    if (observerPoint.y < 2.0 && horizontalDist > 5 && crowdDensity > 0) {
-        // Estimar distancia sobre la audiencia (desde ~5m del escenario)
-        const crowdDistance = Math.max(0, horizontalDist - 5);
-        const crowdLoss = calculateCrowdAttenuation(crowdDistance, frequency, crowdDensity);
+
+    // Solo aplicar para torres de delay (element.delay > 0) que están a nivel del público
+    // El PA principal está elevado y su sonido pasa por encima de la audiencia
+    if (observerPoint.y < 2.0 && element.delay > 0 && element.position.y < 5 && horizontalDist > 10 && crowdDensity > 0) {
+        // Atenuación muy conservadora (50% de lo calculado)
+        const crowdDistance = Math.max(0, horizontalDist - 10);
+        const crowdLoss = calculateCrowdAttenuation(crowdDistance, frequency, crowdDensity) * 0.5;
         crowdAttenuation = Math.pow(10, -crowdLoss / 20);
     }
 
@@ -589,7 +598,11 @@ export const calculateElementContribution = (
  * P_total = Σ P_i × e^(jφ_i) + Σ P_reflected_i × e^(jφ_reflected_i)
  *
  * MEJORAS v2.0:
- * - A3: Incluye reflexiones de primer orden del suelo
+ * - A3: Incluye reflexiones de primer orden del suelo (DESHABILITADO por defecto)
+ *
+ * NOTA: La reflexión de suelo está deshabilitada por defecto porque el modelo
+ * simplificado puede causar interferencia destructiva irreal. Habilitar solo
+ * para análisis específicos de comb filtering.
  *
  * @returns Resultado completo con magnitud, fase y contribuciones individuales
  */
@@ -601,8 +614,8 @@ export const calculateComplexPressureAtPoint = (
     humidity: number,
     altitude: number,
     speedOfSound: number = 343,
-    includeGroundReflection: boolean = true, // A3: Habilitar reflexiones
-    groundAbsorption: number = 0.1 // Coeficiente de absorción del suelo
+    includeGroundReflection: boolean = false, // A3: DESHABILITADO por defecto (causa interferencia)
+    groundAbsorption: number = 0.3 // Aumentado para reducir reflexión si se habilita
 ): BeamformingPointResult => {
     let realSum = 0;
     let imagSum = 0;
