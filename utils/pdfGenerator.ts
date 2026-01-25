@@ -105,6 +105,56 @@ export const generateSystemReportPDF = async (state: AppState, activeProject: Pr
 
     currentY = Math.max((doc as any).lastAutoTable.finalY, currentY + 60) + 10;
 
+    // --- SPL COVERAGE ANALYSIS (Beamforming Results) ---
+    if (acousticAnalysis.beamformingAnalysis && acousticAnalysis.beamformingAnalysis.enabled) {
+        const beamforming = acousticAnalysis.beamformingAnalysis;
+        // Get the 1kHz heatmap as reference (or first available)
+        const refHeatmap = beamforming.heatmaps.find(h => h.frequency === 1000) || beamforming.heatmaps[0];
+
+        if (refHeatmap) {
+            const variation = refHeatmap.maxSPL - refHeatmap.minSPL;
+
+            doc.setFontSize(12);
+            doc.text("ANÁLISIS DE COBERTURA SPL (BEAMFORMING 2D)", 14, currentY);
+            currentY += 5;
+
+            autoTable(doc, {
+                startY: currentY,
+                head: [['MÉTRICA', 'VALOR', 'ESTADO']],
+                body: [
+                    ['SPL Mínimo', `${refHeatmap.minSPL.toFixed(1)} dB`, refHeatmap.minSPL < state.targetSPL - 6 ? '⚠ Bajo cobertura' : '✓ OK'],
+                    ['SPL Máximo', `${refHeatmap.maxSPL.toFixed(1)} dB`, refHeatmap.maxSPL > state.targetSPL + 6 ? '⚠ Posible clipping' : '✓ OK'],
+                    ['SPL Promedio', `${refHeatmap.avgSPL.toFixed(1)} dB`, Math.abs(refHeatmap.avgSPL - state.targetSPL) < 3 ? '✓ En target' : '(i) Revisar niveles'],
+                    ['Cobertura -6dB', `${refHeatmap.coverage6dB.toFixed(0)}%`, refHeatmap.coverage6dB >= 80 ? '✓ Excelente' : refHeatmap.coverage6dB >= 70 ? '(i) Aceptable' : '⚠ Insuficiente'],
+                    ['Variación (Max-Min)', `${variation.toFixed(1)} dB`, variation <= 12 ? '✓ Uniforme' : variation <= 20 ? '(i) Aceptable' : '⚠ Alta variación'],
+                    ['Tiempo de Cómputo', `${beamforming.computeTimeMs.toFixed(0)} ms`, 'Referencia'],
+                    ['Frecuencia de Referencia', `${refHeatmap.frequency >= 1000 ? `${refHeatmap.frequency/1000} kHz` : `${refHeatmap.frequency} Hz`}`, `Grid: ${refHeatmap.grid.xResolution}x${refHeatmap.grid.yResolution}`]
+                ],
+                theme: 'grid',
+                headStyles: { fillColor: [59, 130, 246] }, // Blue
+                columnStyles: {
+                    0: { fontStyle: 'bold', cellWidth: 50 },
+                    1: { halign: 'center', cellWidth: 40 },
+                    2: { cellWidth: 50 }
+                }
+            });
+            currentY = (doc as any).lastAutoTable.finalY + 10;
+
+            // Add warnings if any
+            if (beamforming.warnings && beamforming.warnings.length > 0) {
+                autoTable(doc, {
+                    startY: currentY,
+                    head: [['ADVERTENCIAS DE COBERTURA BEAMFORMING']],
+                    body: beamforming.warnings.map(w => [`• ${w}`]),
+                    headStyles: { fillColor: [249, 115, 22], textColor: 255, fontStyle: 'bold' },
+                    bodyStyles: { textColor: [180, 83, 9], fontSize: 8 },
+                    theme: 'grid'
+                });
+                currentY = (doc as any).lastAutoTable.finalY + 10;
+            }
+        }
+    }
+
     // --- NEW: ADVANCED PHYSICS SECTION ---
     doc.setFontSize(12);
     doc.text("FÍSICA AVANZADA & ACÚSTICA (WST)", 14, currentY);

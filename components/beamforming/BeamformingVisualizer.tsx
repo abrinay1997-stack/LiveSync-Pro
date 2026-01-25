@@ -8,7 +8,7 @@ import { ColorLegend } from './ColorLegend';
 import { ExportButton } from './ExportButton';
 import { VerticalSliceView } from './VerticalSliceView';
 import { PhaseCoherenceMap } from './PhaseCoherenceMap';
-import { AlertTriangle, Palette, Layers, Activity, SplitSquareVertical } from 'lucide-react';
+import { AlertTriangle, Palette, Layers, Activity, SplitSquareVertical, ChevronDown, ChevronUp, Map } from 'lucide-react';
 
 // Tipo de vista disponible
 type ViewMode = 'spl' | 'phase' | 'slice';
@@ -42,6 +42,8 @@ export const BeamformingVisualizer: React.FC<BeamformingVisualizerProps> = ({
   const [colorMode, setColorMode] = useState<'smooth' | 'isobars'>('smooth');
   const [viewMode, setViewMode] = useState<ViewMode>('spl');
   const [slicePosition, setSlicePosition] = useState(0.5); // Centro por defecto
+  const [showCoverageMap, setShowCoverageMap] = useState(false); // Mapa oculto por defecto
+  const [warningsExpanded, setWarningsExpanded] = useState(false); // Warnings colapsadas por defecto
 
   // Ref para el canvas principal (para exportar)
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -76,9 +78,33 @@ export const BeamformingVisualizer: React.FC<BeamformingVisualizerProps> = ({
         onComparisonToggle={() => setComparisonMode(!comparisonMode)}
       />
 
-      {/* Heatmap Visualization */}
-      {!comparisonMode ? (
-        <div className="space-y-4">
+      {/* Statistics Panel - Always visible */}
+      <StatisticsPanel
+        heatmapData={currentHeatmap}
+        targetSPL={targetSPL}
+        computeTimeMs={analysis.computeTimeMs}
+      />
+
+      {/* Toggle Button for Coverage Map */}
+      <button
+        onClick={() => setShowCoverageMap(!showCoverageMap)}
+        className={`
+          w-full flex items-center justify-center gap-3 py-4 px-6 rounded-xl
+          border transition-all duration-300 font-bold uppercase tracking-wider text-sm
+          ${showCoverageMap
+            ? 'bg-blue-500/20 border-blue-500/40 text-blue-400 hover:bg-blue-500/30'
+            : 'bg-slate-800/50 border-white/10 text-slate-300 hover:bg-slate-800/70 hover:border-white/20'
+          }
+        `}
+      >
+        <Map size={20} />
+        <span>{showCoverageMap ? 'Ocultar Mapa de Cobertura SPL' : 'Ver Mapa de Cobertura SPL'}</span>
+        {showCoverageMap ? <ChevronUp size={20} /> : <ChevronDown size={20} />}
+      </button>
+
+      {/* Heatmap Visualization - Toggleable */}
+      {showCoverageMap && !comparisonMode && (
+        <div className="space-y-4 animate-in slide-in-from-top-4 duration-300">
           <div className="bg-black/30 rounded-xl p-6 border border-white/5">
             <div className="flex justify-between items-center mb-4">
               <h4 className="text-sm font-bold text-white uppercase tracking-wider">
@@ -217,16 +243,11 @@ export const BeamformingVisualizer: React.FC<BeamformingVisualizerProps> = ({
 
           {/* Color Legend */}
           <ColorLegend targetSPL={targetSPL} />
-
-          {/* Statistics */}
-          <StatisticsPanel
-            heatmapData={currentHeatmap}
-            targetSPL={targetSPL}
-            computeTimeMs={analysis.computeTimeMs}
-          />
         </div>
-      ) : (
-        // Comparison Mode (2 heatmaps side by side)
+      )}
+
+      {/* Comparison Mode (2 heatmaps side by side) */}
+      {showCoverageMap && comparisonMode && (
         <div className="grid grid-cols-2 gap-6">
           {analysis.heatmaps.slice(0, 2).map((heatmap) => (
             <div key={heatmap.frequency} className="space-y-4">
@@ -262,23 +283,37 @@ export const BeamformingVisualizer: React.FC<BeamformingVisualizerProps> = ({
         </div>
       )}
 
-      {/* Warnings */}
+      {/* Warnings - Collapsible */}
       {analysis.warnings && analysis.warnings.length > 0 && (
-        <div className="bg-orange-500/10 border border-orange-500/30 rounded-xl p-4">
-          <div className="flex items-center gap-2 mb-3">
-            <AlertTriangle size={18} className="text-orange-400" />
-            <h4 className="text-sm font-bold text-orange-400 uppercase tracking-wider">
-              Advertencias de Beamforming
-            </h4>
-          </div>
-          <ul className="space-y-2 text-sm text-slate-300">
-            {analysis.warnings.map((warning, idx) => (
-              <li key={idx} className="leading-relaxed flex items-start gap-2">
-                <span className="text-orange-500 mt-1">•</span>
-                <span>{warning}</span>
-              </li>
-            ))}
-          </ul>
+        <div className="bg-orange-500/10 border border-orange-500/30 rounded-xl overflow-hidden">
+          <button
+            onClick={() => setWarningsExpanded(!warningsExpanded)}
+            className="w-full flex items-center justify-between p-4 hover:bg-orange-500/5 transition-colors"
+          >
+            <div className="flex items-center gap-2">
+              <AlertTriangle size={18} className="text-orange-400" />
+              <h4 className="text-sm font-bold text-orange-400 uppercase tracking-wider">
+                Advertencias de Beamforming ({analysis.warnings.length})
+              </h4>
+            </div>
+            {warningsExpanded ? (
+              <ChevronUp size={20} className="text-orange-400" />
+            ) : (
+              <ChevronDown size={20} className="text-orange-400" />
+            )}
+          </button>
+          {warningsExpanded && (
+            <div className="px-4 pb-4 animate-in slide-in-from-top-2 duration-200">
+              <ul className="space-y-2 text-sm text-slate-300">
+                {analysis.warnings.map((warning, idx) => (
+                  <li key={idx} className="leading-relaxed flex items-start gap-2">
+                    <span className="text-orange-500 mt-1">•</span>
+                    <span>{warning}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
         </div>
       )}
     </div>
