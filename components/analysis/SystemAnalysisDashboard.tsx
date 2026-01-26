@@ -325,12 +325,29 @@ export const SystemAnalysisDashboard: React.FC<SystemAnalysisDashboardProps> = (
             />
           </div>
 
-          {/* Metrics Grid */}
+          {/* Metrics Grid - SPL del Sistema Completo */}
           <div>
             <h3 className="text-[10px] uppercase tracking-widest text-slate-500 font-bold mb-3">
-              Métricas Detalladas
+              Métricas SPL del Sistema Integrado
             </h3>
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+            <p className="text-[10px] text-slate-600 mb-3">
+              Valores calculados considerando PA Principal + Subwoofers + Fills
+            </p>
+            <div className="grid grid-cols-2 md:grid-cols-5 gap-3 mb-6">
+              <MetricCard
+                label="SPL Mínimo"
+                value={result.metrics.minSPL}
+                unit="dB"
+                icon={<Volume2 size={14} />}
+                colorClass="text-blue-400"
+              />
+              <MetricCard
+                label="SPL Máximo"
+                value={result.metrics.maxSPL}
+                unit="dB"
+                icon={<Volume2 size={14} />}
+                colorClass="text-red-400"
+              />
               <MetricCard
                 label="SPL Promedio"
                 value={result.metrics.avgSPL}
@@ -339,18 +356,32 @@ export const SystemAnalysisDashboard: React.FC<SystemAnalysisDashboardProps> = (
                 colorClass="text-cyan-400"
               />
               <MetricCard
+                label="Cobertura -6dB"
+                value={result.metrics.coverage6dB}
+                unit="%"
+                icon={<Target size={14} />}
+                colorClass={result.metrics.coverage6dB >= 85 ? 'text-emerald-400' : result.metrics.coverage6dB >= 70 ? 'text-yellow-400' : 'text-orange-400'}
+              />
+              <MetricCard
+                label="Variación"
+                value={result.metrics.maxSPL - result.metrics.minSPL}
+                unit="dB"
+                icon={<BarChart3 size={14} />}
+                colorClass={(result.metrics.maxSPL - result.metrics.minSPL) <= 6 ? 'text-emerald-400' : (result.metrics.maxSPL - result.metrics.minSPL) <= 10 ? 'text-yellow-400' : 'text-orange-400'}
+                subtext={(result.metrics.maxSPL - result.metrics.minSPL) <= 6 ? 'Excelente' : (result.metrics.maxSPL - result.metrics.minSPL) <= 10 ? 'Aceptable' : 'Revisar'}
+              />
+            </div>
+
+            <h3 className="text-[10px] uppercase tracking-widest text-slate-500 font-bold mb-3">
+              Métricas de Coherencia y Timing
+            </h3>
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6">
+              <MetricCard
                 label="Uniformidad SPL"
                 value={result.metrics.splUniformity}
                 unit="%"
                 icon={<BarChart3 size={14} />}
                 colorClass={result.metrics.splUniformity >= 80 ? 'text-emerald-400' : 'text-yellow-400'}
-              />
-              <MetricCard
-                label="Cobertura -6dB"
-                value={result.metrics.coverage6dB}
-                unit="%"
-                icon={<Target size={14} />}
-                colorClass={result.metrics.coverage6dB >= 90 ? 'text-emerald-400' : 'text-yellow-400'}
               />
               <MetricCard
                 label="Coherencia Promedio"
@@ -374,8 +405,14 @@ export const SystemAnalysisDashboard: React.FC<SystemAnalysisDashboardProps> = (
                 icon={<Clock size={14} />}
                 colorClass={result.metrics.correctTimingPercent >= 85 ? 'text-emerald-400' : 'text-yellow-400'}
               />
+            </div>
+
+            <h3 className="text-[10px] uppercase tracking-widest text-slate-500 font-bold mb-3">
+              Métricas de Subwoofer
+            </h3>
+            <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
               <MetricCard
-                label="Rechazo Trasero Subs"
+                label="Rechazo Trasero"
                 value={result.metrics.avgSubRearRejection}
                 unit="dB"
                 icon={<Layers size={14} />}
@@ -387,6 +424,14 @@ export const SystemAnalysisDashboard: React.FC<SystemAnalysisDashboardProps> = (
                 unit="%"
                 icon={<Layers size={14} />}
                 colorClass={result.metrics.subUniformity >= 75 ? 'text-emerald-400' : 'text-yellow-400'}
+              />
+              <MetricCard
+                label="Cómputo"
+                value={result.computeTimeMs}
+                unit="ms"
+                icon={<Clock size={14} />}
+                colorClass="text-slate-400"
+                subtext="Tiempo de análisis"
               />
             </div>
           </div>

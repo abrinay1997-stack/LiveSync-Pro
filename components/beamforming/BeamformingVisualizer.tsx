@@ -2,7 +2,8 @@ import React, { useState, useRef } from 'react';
 import { BeamformingAnalysis } from '../../types';
 import { Heatmap2D } from './Heatmap2D';
 import { FrequencySelector } from './FrequencySelector';
-import { StatisticsPanel } from './StatisticsPanel';
+// StatisticsPanel ya no se usa aquí - las métricas SPL integradas
+// ahora se muestran en "Análisis del Sistema PA" -> "Métricas Detalladas"
 import { GratingLobeOverlay } from './GratingLobeOverlay';
 import { ColorLegend } from './ColorLegend';
 import { ExportButton } from './ExportButton';
@@ -78,12 +79,13 @@ export const BeamformingVisualizer: React.FC<BeamformingVisualizerProps> = ({
         onComparisonToggle={() => setComparisonMode(!comparisonMode)}
       />
 
-      {/* Statistics Panel - Always visible */}
-      <StatisticsPanel
-        heatmapData={currentHeatmap}
-        targetSPL={targetSPL}
-        computeTimeMs={analysis.computeTimeMs}
-      />
+      {/*
+        NOTA: StatisticsPanel removido de aquí porque:
+        - Solo mostraba métricas del PA principal (no del sistema completo)
+        - Las métricas SPL integradas (PA + Subs + Fills) ahora se muestran
+          en "Análisis del Sistema PA" -> "Métricas Detalladas"
+        - Evita confusión al usuario con dos conjuntos de métricas diferentes
+      */}
 
       {/* Toggle Button for Coverage Map */}
       <button
