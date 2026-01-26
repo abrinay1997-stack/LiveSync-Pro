@@ -15,7 +15,9 @@ export type HelpTopicKey =
   // EXPERT KEYS
   | 'RES_WST' | 'RES_OLSON' | 'RES_THERMAL' | 'RES_ROOM_MODES' | 'STAGE_MONITORS'
   // USER REQUESTED KEYS
-  | 'FOH_DETAILS' | 'INFRA_POWER' | 'INFRA_NETWORK';
+  | 'FOH_DETAILS' | 'INFRA_POWER' | 'INFRA_NETWORK'
+  // SYSTEM ANALYSIS KEY
+  | 'RES_SYSTEM_ANALYSIS';
 
 interface HelpContent {
   title: string;
@@ -226,6 +228,13 @@ export const HELP_DB: Record<HelpTopicKey, HelpContent> = {
       basic: "Dante y AVB son idiomas digitales. Ambos llevan audio por cable de red, pero no se entienden entre sí. Elige el que usen tus equipos.",
       advanced: "PROTOCOLO: Dante (Layer 3) usa IP estándar, es flexible pero requiere configuración de switches. AVB/Milan (Layer 2) reserva ancho de banda por hardware, es determinista y robusto pero requiere switches certificados (Avnu). SAMPLE RATE: 96kHz ofrece menos latencia y mejor calidad, pero consume el doble de ancho de banda que 48kHz.",
       proTip: "Nunca mezcle tráfico de Audio con tráfico de Iluminación (ArtNet) o Wi-Fi público en la misma VLAN. Use switches separados o VLANs estrictas."
+  },
+
+  RES_SYSTEM_ANALYSIS: {
+      title: "Análisis del Sistema PA",
+      basic: "Análisis unificado que evalúa todo el sistema: PA Principal, Subwoofers y Fills trabajando juntos. Muestra métricas SPL integradas, coherencia de fase, timing y advertencias consolidadas para ayudarte a optimizar el sistema completo.",
+      advanced: "MÉTRICAS SPL INTEGRADAS: Calcula la suma científica de todas las fuentes: SPL_total = 10*log10(Σ10^(SPLn/10)). Incluye PA Principal + Subwoofers + Fills.\n\nCOHERENCIA: Mide qué tan bien se alinean las fases entre fuentes en la frecuencia de crossover. Valores >0.8 indican buena suma.\n\nTIMING: Verifica que todas las fuentes lleguen al público en el orden correcto (PA antes que Delays) con el margen Haas configurado.\n\nUNIFORMIDAD: Evalúa la variación de SPL en el área de cobertura. ±3dB = Excelente, ±6dB = Aceptable, >10dB = Revisar.",
+      proTip: "El Score Global pondera todas las métricas. Priorice resolver advertencias de Timing primero (afectan la inteligibilidad), luego Coherencia (afecta el cuerpo del sonido) y finalmente SPL (afecta el nivel pero no la calidad)."
   }
 };
 

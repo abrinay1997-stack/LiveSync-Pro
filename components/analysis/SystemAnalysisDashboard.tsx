@@ -9,7 +9,6 @@
 import React, { useState } from 'react';
 import {
   Activity,
-  ChevronDown,
   Volume2,
   Target,
   Radio,
@@ -17,22 +16,14 @@ import {
   Layers,
   Zap,
   AlertTriangle,
-  Settings,
   BarChart3,
-  RefreshCw,
-  FileText
+  RefreshCw
 } from 'lucide-react';
 import { AccordionSection } from '../UILib';
 import { ScoreCard } from './ScoreCard';
 import { WarningsPanel } from './WarningsPanel';
 import { RecommendationsPanel } from './RecommendationsPanel';
-import { ProcessorPresetPanel } from './ProcessorPresetPanel';
-import type {
-  UnifiedAnalysisResult,
-  UnifiedAnalysisSummary,
-  UnifiedMetrics,
-  WarningCategory
-} from '../../utils/physics/unifiedAnalysis/types';
+import type { UnifiedAnalysisResult } from '../../utils/physics/unifiedAnalysis/types';
 
 interface SystemAnalysisDashboardProps {
   /** Analysis result data */
@@ -74,105 +65,6 @@ const MetricCard: React.FC<{
 );
 
 /**
- * Category score button for filtering
- */
-const CategoryScoreButton: React.FC<{
-  category: WarningCategory;
-  score: number;
-  label: string;
-  icon: React.ReactNode;
-  active: boolean;
-  onClick: () => void;
-}> = ({ category, score, label, icon, active, onClick }) => {
-  const getScoreColor = (s: number) => {
-    if (s >= 90) return 'text-emerald-400';
-    if (s >= 75) return 'text-cyan-400';
-    if (s >= 60) return 'text-yellow-400';
-    if (s >= 40) return 'text-orange-400';
-    return 'text-red-400';
-  };
-
-  return (
-    <button
-      onClick={onClick}
-      className={`
-        flex items-center gap-3 p-3 rounded-xl
-        transition-all duration-200
-        ${active
-          ? 'bg-cyan-500/20 border-cyan-500/30 border shadow-[0_0_15px_rgba(6,182,212,0.1)]'
-          : 'bg-slate-900/40 border-white/5 border hover:border-white/10'
-        }
-      `}
-    >
-      <div className={`p-2 rounded-lg ${active ? 'bg-cyan-500/20 text-cyan-400' : 'bg-white/5 text-slate-500'}`}>
-        {icon}
-      </div>
-      <div className="text-left">
-        <div className="text-[10px] uppercase tracking-wider text-slate-500">{label}</div>
-        <div className={`text-xl font-bold font-mono ${getScoreColor(score)}`}>
-          {Math.round(score)}
-        </div>
-      </div>
-    </button>
-  );
-};
-
-/**
- * Summary text card
- */
-const SummaryCard: React.FC<{
-  summary: UnifiedAnalysisSummary;
-}> = ({ summary }) => (
-  <div className="rounded-2xl bg-gradient-to-br from-slate-900/60 to-slate-900/40 border border-white/5 p-5">
-    <div className="flex items-start gap-3 mb-4">
-      <div className="p-2 rounded-xl bg-cyan-500/20">
-        <FileText size={18} className="text-cyan-400" />
-      </div>
-      <div>
-        <h4 className="font-bold text-white">Resumen Ejecutivo</h4>
-        <p className="text-sm text-slate-400 mt-1">{summary.oneLiner}</p>
-      </div>
-    </div>
-
-    <p className="text-sm text-slate-300 leading-relaxed mb-4">
-      {summary.paragraph}
-    </p>
-
-    {summary.topIssues.length > 0 && (
-      <div className="mb-4">
-        <h5 className="text-[10px] uppercase tracking-wider text-slate-500 font-bold mb-2">
-          Problemas Principales
-        </h5>
-        <ul className="space-y-1">
-          {summary.topIssues.map((issue, idx) => (
-            <li key={idx} className="flex items-start gap-2 text-sm text-slate-400">
-              <AlertTriangle size={12} className="text-yellow-400 mt-1 shrink-0" />
-              {issue}
-            </li>
-          ))}
-        </ul>
-      </div>
-    )}
-
-    {summary.topRecommendations.length > 0 && (
-      <div>
-        <h5 className="text-[10px] uppercase tracking-wider text-slate-500 font-bold mb-2">
-          Recomendaciones Clave
-        </h5>
-        <ul className="space-y-1">
-          {summary.topRecommendations.map((rec, idx) => (
-            <li key={idx} className="flex items-start gap-2 text-sm text-slate-400">
-              <Zap size={12} className="text-cyan-400 mt-1 shrink-0" />
-              {rec}
-            </li>
-          ))}
-        </ul>
-      </div>
-    )}
-  </div>
-);
-
-/**
  * Loading skeleton
  */
 const LoadingSkeleton: React.FC = () => (
@@ -195,7 +87,6 @@ export const SystemAnalysisDashboard: React.FC<SystemAnalysisDashboardProps> = (
   initialOpen = false
 }) => {
   const [isOpen, setIsOpen] = useState(initialOpen);
-  const [activeCategory, setActiveCategory] = useState<WarningCategory | null>(null);
 
   // If no result and not loading, show placeholder
   if (!result && !isLoading) {
@@ -207,7 +98,7 @@ export const SystemAnalysisDashboard: React.FC<SystemAnalysisDashboardProps> = (
         isOpen={isOpen}
         onToggle={() => setIsOpen(!isOpen)}
         icon={<Activity size={22} />}
-        onOpenHelp={onOpenHelp ? () => onOpenHelp('system-analysis') : undefined}
+        onOpenHelp={onOpenHelp ? () => onOpenHelp('RES_SYSTEM_ANALYSIS') : undefined}
       >
         <div className="text-center py-12">
           <Activity size={48} className="mx-auto text-slate-700 mb-4" />
@@ -245,7 +136,7 @@ export const SystemAnalysisDashboard: React.FC<SystemAnalysisDashboardProps> = (
       isOpen={isOpen}
       onToggle={() => setIsOpen(!isOpen)}
       icon={<Activity size={22} />}
-      onOpenHelp={onOpenHelp ? () => onOpenHelp('system-analysis') : undefined}
+      onOpenHelp={onOpenHelp ? () => onOpenHelp('RES_SYSTEM_ANALYSIS') : undefined}
     >
       {isLoading ? (
         <LoadingSkeleton />
@@ -280,50 +171,6 @@ export const SystemAnalysisDashboard: React.FC<SystemAnalysisDashboardProps> = (
             status={result.summary.status}
             large
           />
-
-          {/* Category Scores Grid */}
-          <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
-            <CategoryScoreButton
-              category="spl"
-              score={result.summary.categoryScores.spl}
-              label="SPL"
-              icon={<Volume2 size={18} />}
-              active={activeCategory === 'spl'}
-              onClick={() => setActiveCategory(activeCategory === 'spl' ? null : 'spl')}
-            />
-            <CategoryScoreButton
-              category="coverage"
-              score={result.summary.categoryScores.coverage}
-              label="Cobertura"
-              icon={<Target size={18} />}
-              active={activeCategory === 'coverage'}
-              onClick={() => setActiveCategory(activeCategory === 'coverage' ? null : 'coverage')}
-            />
-            <CategoryScoreButton
-              category="coherence"
-              score={result.summary.categoryScores.coherence}
-              label="Coherencia"
-              icon={<Radio size={18} />}
-              active={activeCategory === 'coherence'}
-              onClick={() => setActiveCategory(activeCategory === 'coherence' ? null : 'coherence')}
-            />
-            <CategoryScoreButton
-              category="timing"
-              score={result.summary.categoryScores.timing}
-              label="Timing"
-              icon={<Clock size={18} />}
-              active={activeCategory === 'timing'}
-              onClick={() => setActiveCategory(activeCategory === 'timing' ? null : 'timing')}
-            />
-            <CategoryScoreButton
-              category="subwoofer"
-              score={result.summary.categoryScores.subwoofer}
-              label="Subwoofer"
-              icon={<Layers size={18} />}
-              active={activeCategory === 'subwoofer'}
-              onClick={() => setActiveCategory(activeCategory === 'subwoofer' ? null : 'subwoofer')}
-            />
-          </div>
 
           {/* Metrics Grid - SPL del Sistema Completo */}
           <div>
@@ -373,9 +220,9 @@ export const SystemAnalysisDashboard: React.FC<SystemAnalysisDashboardProps> = (
             </div>
 
             <h3 className="text-[10px] uppercase tracking-widest text-slate-500 font-bold mb-3">
-              Métricas de Coherencia y Timing
+              Métricas de Coherencia, Timing y Subwoofer
             </h3>
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6">
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
               <MetricCard
                 label="Uniformidad SPL"
                 value={result.metrics.splUniformity}
@@ -405,14 +252,8 @@ export const SystemAnalysisDashboard: React.FC<SystemAnalysisDashboardProps> = (
                 icon={<Clock size={14} />}
                 colorClass={result.metrics.correctTimingPercent >= 85 ? 'text-emerald-400' : 'text-yellow-400'}
               />
-            </div>
-
-            <h3 className="text-[10px] uppercase tracking-widest text-slate-500 font-bold mb-3">
-              Métricas de Subwoofer
-            </h3>
-            <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
               <MetricCard
-                label="Rechazo Trasero"
+                label="Rechazo Trasero Subs"
                 value={result.metrics.avgSubRearRejection}
                 unit="dB"
                 icon={<Layers size={14} />}
@@ -436,47 +277,36 @@ export const SystemAnalysisDashboard: React.FC<SystemAnalysisDashboardProps> = (
             </div>
           </div>
 
-          {/* Summary Card */}
-          <SummaryCard summary={result.summary} />
-
           {/* Warnings Panel */}
-          <div>
-            <h3 className="text-[10px] uppercase tracking-widest text-slate-500 font-bold mb-3 flex items-center gap-2">
-              <AlertTriangle size={14} />
-              Advertencias ({result.warnings.length})
-            </h3>
-            <WarningsPanel
-              warnings={result.warnings}
-              filterCategory={activeCategory ? [activeCategory] : undefined}
-              maxVisible={5}
-            />
-          </div>
+          {result.warnings.length > 0 && (
+            <div>
+              <h3 className="text-[10px] uppercase tracking-widest text-slate-500 font-bold mb-3 flex items-center gap-2">
+                <AlertTriangle size={14} />
+                Advertencias ({result.warnings.length})
+              </h3>
+              <WarningsPanel
+                warnings={result.warnings}
+                maxVisible={5}
+              />
+            </div>
+          )}
 
-          {/* Recommendations Panel */}
-          <div>
-            <h3 className="text-[10px] uppercase tracking-widest text-slate-500 font-bold mb-3 flex items-center gap-2">
-              <Zap size={14} />
-              Recomendaciones ({result.recommendations.length})
-            </h3>
-            <RecommendationsPanel
-              recommendations={result.recommendations}
-              maxVisible={5}
-            />
-          </div>
+          {/* Recommendations Panel - Filtrar recomendaciones de delay (ya están en Tabla de Alineación) */}
+          {result.recommendations.filter(r => r.action !== 'adjust-delay').length > 0 && (
+            <div>
+              <h3 className="text-[10px] uppercase tracking-widest text-slate-500 font-bold mb-3 flex items-center gap-2">
+                <Zap size={14} />
+                Recomendaciones ({result.recommendations.filter(r => r.action !== 'adjust-delay').length})
+              </h3>
+              <RecommendationsPanel
+                recommendations={result.recommendations.filter(r => r.action !== 'adjust-delay')}
+                maxVisible={5}
+              />
+            </div>
+          )}
 
-          {/* Processor Preset */}
-          <div>
-            <h3 className="text-[10px] uppercase tracking-widest text-slate-500 font-bold mb-3 flex items-center gap-2">
-              <Settings size={14} />
-              Configuración de Procesador Recomendada
-            </h3>
-            <ProcessorPresetPanel
-              preset={result.processorPreset}
-              onExport={(format) => {
-                console.log('Export preset as', format);
-              }}
-            />
-          </div>
+          {/* NOTA: ProcessorPresetPanel eliminado - los datos de Delay, Ganancia, Polaridad y Filtros
+              ahora se muestran directamente en la Tabla de Alineación del ResultsVisualizer */}
         </div>
       ) : null}
     </AccordionSection>
