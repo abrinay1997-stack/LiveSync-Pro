@@ -350,7 +350,83 @@ function enrichWarnings(
     });
   });
 
-  return enrichedWarnings;
+  // CONSOLIDAR advertencias similares para evitar duplicados
+  return consolidateSimilarWarnings(enrichedWarnings);
+}
+
+/**
+ * Consolida advertencias similares en una sola con resumen
+ * Agrupa por código y categoría, resumiendo los detalles
+ */
+function consolidateSimilarWarnings(warnings: UnifiedWarning[]): UnifiedWarning[] {
+  const grouped = new Map<string, UnifiedWarning[]>();
+
+  // Agrupar por código + categoría
+  warnings.forEach(w => {
+    const key = `${w.category}-${w.code}`;
+    if (!grouped.has(key)) {
+      grouped.set(key, []);
+    }
+    grouped.get(key)!.push(w);
+  });
+
+  const consolidated: UnifiedWarning[] = [];
+
+  grouped.forEach((group, key) => {
+    if (group.length === 1) {
+      // Si solo hay una, mantenerla como está
+      consolidated.push(group[0]);
+    } else {
+      // Consolidar múltiples advertencias similares
+      const first = group[0];
+      const values: number[] = [];
+      const sources: string[] = [];
+      const zones: string[] = [];
+
+      group.forEach(w => {
+        if (w.currentValue !== undefined) values.push(w.currentValue);
+        if (w.affectedSources) sources.push(...w.affectedSources);
+        if (w.affectedZones) zones.push(...w.affectedZones);
+      });
+
+      // Crear mensaje consolidado
+      let consolidatedMessage = '';
+
+      // Detectar tipos específicos de advertencias para mensajes más claros
+      if (first.code === 'PROBLEM_ZONE' || first.message.includes('cancelación') || first.message.includes('contrafase')) {
+        const avgLoss = values.length > 0 ? (values.reduce((a, b) => a + b, 0) / values.length) : 0;
+        const minLoss = values.length > 0 ? Math.min(...values) : 0;
+        const maxLoss = values.length > 0 ? Math.max(...values) : 0;
+        consolidatedMessage = `${group.length} zonas con cancelación/contrafase detectadas. Pérdida: ${minLoss.toFixed(1)}dB a ${maxLoss.toFixed(1)}dB (promedio ${avgLoss.toFixed(1)}dB)`;
+      } else if (first.message.includes('comb filtering') || first.message.includes('interferencia')) {
+        consolidatedMessage = `${group.length} zonas con interferencia detectadas (comb filtering). Verificar alineación temporal.`;
+      } else if (first.message.includes('desalineación') || first.message.includes('coherencia reducida')) {
+        consolidatedMessage = `${group.length} zonas con desalineación temporal. Coherencia reducida en múltiples puntos.`;
+      } else {
+        // Mensaje genérico para otros tipos
+        consolidatedMessage = `${first.message} (${group.length} ocurrencias)`;
+      }
+
+      consolidated.push({
+        id: `consolidated-${key}`,
+        severity: first.severity,
+        category: first.category,
+        code: first.code,
+        message: consolidatedMessage,
+        source: 'unified',
+        affectedSources: [...new Set(sources)],
+        affectedZones: [...new Set(zones)],
+        currentValue: values.length > 0 ? values.reduce((a, b) => a + b, 0) / values.length : undefined,
+        targetValue: first.targetValue
+      });
+    }
+  });
+
+  // Ordenar por severidad
+  return consolidated.sort((a, b) => {
+    const order: Record<string, number> = { critical: 0, warning: 1, info: 2 };
+    return (order[a.severity] || 2) - (order[b.severity] || 2);
+  });
 }
 
 /**
