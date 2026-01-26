@@ -6,6 +6,7 @@ import { FileText, Zap, Anchor, AlignLeft, Waves, Moon, ArrowRight, Speaker, Sca
 import { HelpTrigger, HelpTopicKey } from './HelpSystem';
 import { SubPolarPlot } from './SubPolarPlot';
 import { BeamformingVisualizer } from './beamforming';
+import { SystemAnalysisDashboard } from './analysis';
 
 interface Props {
   result: CalculationResult | null;
@@ -148,6 +149,13 @@ export const ResultsVisualizer: React.FC<Props> = ({ result, state, onOpenHelp }
          </div>
       )}
 
+      {/* UNIFIED SYSTEM ANALYSIS DASHBOARD */}
+      <SystemAnalysisDashboard
+        result={null}
+        isLoading={false}
+        onOpenHelp={(topic: string) => onOpenHelp(topic as HelpTopicKey)}
+        initialOpen={false}
+      />
 
       {/* 2. ADVANCED PHYSICS MODULES (NEW) */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
