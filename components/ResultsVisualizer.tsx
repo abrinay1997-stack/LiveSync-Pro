@@ -515,7 +515,7 @@ export const ResultsVisualizer: React.FC<Props> = ({ result, state, onOpenHelp }
         </div>
       )}
 
-      {/* 1. DELAY ALIGNMENT TABLE */}
+      {/* 1. DELAY ALIGNMENT TABLE - Tabla de Configuración del Procesador */}
       <div className="bg-slate-950/40 backdrop-blur-xl rounded-3xl border border-white/10 overflow-hidden shadow-2xl">
         <div className="px-8 py-6 border-b border-white/5 flex justify-between items-center bg-black/20">
           <h3 className="flex items-center gap-3 text-lg font-bold text-white">
@@ -525,58 +525,89 @@ export const ResultsVisualizer: React.FC<Props> = ({ result, state, onOpenHelp }
           <div className="flex items-center gap-4">
              <HelpTrigger topic="RES_ALIGNMENT" onOpen={onOpenHelp} />
              <span className="text-[10px] font-bold text-emerald-400 bg-emerald-500/10 px-3 py-1 rounded-full border border-emerald-500/20 uppercase tracking-wider">Target: {state.targetSPL}dB</span>
+             {/* Botones Copiar y Exportar */}
+             <button
+               onClick={() => {
+                 const text = result.towers.map(t =>
+                   `${t.id}\t${t.delayTime.toFixed(2)}ms\t${t.gainTrim > 0 ? 'MAX' : t.gainTrim.toFixed(1) + 'dB'}\tNormal\tHPF ${state.crossoverFreq}Hz`
+                 ).join('\n');
+                 navigator.clipboard.writeText(`Fuente\tDelay\tGanancia\tPolaridad\tFiltros\n${text}`);
+               }}
+               className="flex items-center gap-1.5 px-3 py-1.5 bg-white/5 hover:bg-white/10 text-slate-400 hover:text-white rounded-lg text-[10px] font-bold uppercase tracking-wider transition-all"
+               title="Copiar tabla al portapapeles"
+             >
+               <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+               Copiar
+             </button>
           </div>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-left">
             <thead className="bg-white/5 text-slate-400 text-[10px] uppercase tracking-widest font-bold">
               <tr>
-                <th className="px-8 py-4">ID</th>
-                <th className="px-8 py-4">Dist. Real (Slant)</th>
-                <th className="px-8 py-4 text-emerald-400">
-                   Delay Time
+                <th className="px-6 py-4">Fuente</th>
+                <th className="px-4 py-4 text-emerald-400">
+                   Delay
                    <span className="block text-[9px] text-emerald-600 normal-case font-medium">Incl. {state.precedenceMs}ms Haas</span>
                 </th>
-                <th className="px-8 py-4">Predicción SPL</th>
-                <th className="px-8 py-4 text-cyan-400 flex items-center gap-1">
-                    Gain Trim
-                    <HelpTrigger topic="DELAY_GAIN" onOpen={onOpenHelp} className="w-3 h-3 ml-1 bg-cyan-500/20 text-cyan-400" />
-                </th>
-                <th className="px-8 py-4">Air Loss (12k)</th>
+                <th className="px-4 py-4 text-cyan-400">Ganancia</th>
+                <th className="px-4 py-4 text-purple-400">Polaridad</th>
+                <th className="px-4 py-4 text-orange-400">Filtros</th>
+                <th className="px-4 py-4 text-slate-500">Dist. Slant</th>
+                <th className="px-4 py-4 text-slate-500">SPL Predicho</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-white/5 text-sm">
               {result.towers.map((tower) => (
                 <tr key={tower.id} className="hover:bg-white/5 transition-colors">
-                  <td className="px-8 py-5 font-bold text-white">
+                  <td className="px-6 py-4 font-bold text-white">
                     {tower.id}
                     {!tower.id.includes('Main PA') && state.mainPASetup === 'stereo' ? ' (L/R)' : ''}
                     {tower.id.includes('Main PA') && <span className="ml-2 text-[9px] bg-cyan-500 text-black px-1.5 py-0.5 rounded font-bold">MAIN</span>}
                   </td>
-                  <td className="px-8 py-5 text-slate-300 font-mono">
-                      {tower.slantDistanceMeters > 0 ? tower.slantDistanceMeters.toFixed(1) : '-'} m
+                  <td className="px-4 py-4 font-mono text-emerald-400 font-bold text-base bg-emerald-500/5">
+                    {tower.delayTime.toFixed(2)} ms
                   </td>
-                  <td className="px-8 py-5 font-mono text-emerald-400 font-bold text-base bg-emerald-500/5">{tower.delayTime.toFixed(2)} ms</td>
-                  <td className="px-8 py-5">
-                    <span className={`font-mono font-bold ${tower.splAtTarget < 85 ? 'text-orange-400' : 'text-white'}`}>
+                  <td className="px-4 py-4 font-mono">
+                    {tower.id.includes('Main') ? (
+                      <span className="text-slate-500">0.0 dB</span>
+                    ) : (
+                      <span className={`font-bold ${tower.gainTrim > 0 ? 'text-orange-400' : 'text-cyan-400'}`}>
+                        {tower.gainTrim > 0 ? 'MAX' : `${tower.gainTrim.toFixed(1)} dB`}
+                      </span>
+                    )}
+                  </td>
+                  <td className="px-4 py-4">
+                    <span className="inline-flex items-center gap-1.5 px-2 py-1 rounded bg-purple-500/10 text-purple-400 text-xs font-mono">
+                      <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 5v14M5 12h14"/></svg>
+                      Normal
+                    </span>
+                  </td>
+                  <td className="px-4 py-4">
+                    <span className="inline-flex items-center gap-1 text-xs">
+                      <span className="px-1.5 py-0.5 rounded bg-orange-500/10 text-orange-400 font-mono">
+                        HPF {state.crossoverFreq}Hz
+                      </span>
+                    </span>
+                  </td>
+                  <td className="px-4 py-4 text-slate-400 font-mono text-xs">
+                    {tower.slantDistanceMeters > 0 ? tower.slantDistanceMeters.toFixed(1) : '-'} m
+                  </td>
+                  <td className="px-4 py-4">
+                    <span className={`font-mono text-xs ${tower.splAtTarget < 85 ? 'text-orange-400' : 'text-slate-300'}`}>
                       {tower.splAtTarget.toFixed(1)} dB
                     </span>
-                    {tower.headroomWarning && <span className="ml-2 text-orange-400 text-xs" title="Low Headroom">⚠️</span>}
-                  </td>
-                  <td className="px-8 py-5 font-mono">
-                      {tower.id.includes('Main') ? '-' : (
-                          <span className={`font-bold ${tower.gainTrim > 0 ? 'text-orange-400' : 'text-cyan-400'}`}>
-                              {tower.gainTrim > 0 ? 'MAX' : `${tower.gainTrim.toFixed(1)} dB`}
-                          </span>
-                      )}
-                  </td>
-                  <td className="px-8 py-5 text-slate-400 font-mono">
-                    {tower.id.includes('Main') ? '-' : `+${tower.atmosphericLoss[12000]?.toFixed(1) || 0} dB`}
+                    {tower.headroomWarning && <span className="ml-1 text-orange-400 text-xs" title="Low Headroom">⚠️</span>}
                   </td>
                 </tr>
               ))}
             </tbody>
           </table>
+        </div>
+        {/* Notas al pie */}
+        <div className="px-6 py-3 bg-black/20 border-t border-white/5 text-[10px] text-slate-500">
+          <span className="text-slate-400 font-bold">Nota:</span> Los valores de delay incluyen el margen de precedencia Haas de {state.precedenceMs}ms.
+          Los valores de ganancia son trim relativos al nivel nominal del sistema.
         </div>
       </div>
 
