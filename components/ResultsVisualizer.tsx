@@ -12,6 +12,7 @@ import {
   appStateToSources,
   appStateToVenue,
   appStateToOptions,
+  enrichAnalysisWithExistingData,
   UnifiedAnalysisResult
 } from '../utils/physics/unifiedAnalysis';
 
@@ -41,8 +42,10 @@ export const ResultsVisualizer: React.FC<Props> = ({ result, state, onOpenHelp }
   const [unifiedAnalysisResult, setUnifiedAnalysisResult] = useState<UnifiedAnalysisResult | null>(null);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
 
-  // Run unified analysis when component mounts or state changes
+  // Run unified analysis when component mounts or result/state changes
   useEffect(() => {
+    if (!result) return;
+
     const runAnalysis = async () => {
       setIsAnalyzing(true);
       try {
@@ -50,8 +53,13 @@ export const ResultsVisualizer: React.FC<Props> = ({ result, state, onOpenHelp }
         const venue = appStateToVenue(state);
         const options = appStateToOptions(state);
 
-        const analysisResult = await analyzePA(sources, venue, [], options);
-        setUnifiedAnalysisResult(analysisResult);
+        // Run base analysis
+        const baseResult = await analyzePA(sources, venue, [], options);
+
+        // Enrich with existing calculation data (beamforming, alignment table, etc.)
+        const enrichedResult = enrichAnalysisWithExistingData(baseResult, result, state);
+
+        setUnifiedAnalysisResult(enrichedResult);
       } catch (error) {
         console.error('Unified analysis failed:', error);
         setUnifiedAnalysisResult(null);
@@ -60,17 +68,21 @@ export const ResultsVisualizer: React.FC<Props> = ({ result, state, onOpenHelp }
     };
 
     runAnalysis();
-  }, [state]);
+  }, [result, state]);
 
   const handleReanalyze = async () => {
+    if (!result) return;
+
     setIsAnalyzing(true);
     try {
       const sources = appStateToSources(state);
       const venue = appStateToVenue(state);
       const options = appStateToOptions(state);
 
-      const analysisResult = await analyzePA(sources, venue, [], options);
-      setUnifiedAnalysisResult(analysisResult);
+      const baseResult = await analyzePA(sources, venue, [], options);
+      const enrichedResult = enrichAnalysisWithExistingData(baseResult, result, state);
+
+      setUnifiedAnalysisResult(enrichedResult);
     } catch (error) {
       console.error('Unified analysis failed:', error);
     }

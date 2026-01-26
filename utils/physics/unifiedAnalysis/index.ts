@@ -26,6 +26,9 @@ export {
   AppStateAdapter
 } from './appStateAdapter';
 
+// Re-export result integrator
+export { enrichAnalysisWithExistingData } from './resultIntegrator';
+
 // Re-export helpers
 export {
   DEFAULT_UNIFIED_OPTIONS,

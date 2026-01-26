@@ -36,6 +36,10 @@ interface WarningsPanelProps {
   filterSeverity?: WarningSeverity[];
   /** Filter by category */
   filterCategory?: WarningCategory[];
+  /** Enable grouped view by category */
+  groupByCategory?: boolean;
+  /** Compact mode for dense display */
+  compact?: boolean;
 }
 
 /**
@@ -236,15 +240,94 @@ const SummaryBadge: React.FC<{
   );
 };
 
+/**
+ * Category group component for grouped view
+ */
+const CategoryGroup: React.FC<{
+  category: WarningCategory;
+  warnings: UnifiedWarning[];
+  expandedId: string | null;
+  setExpandedId: (id: string | null) => void;
+  defaultExpanded?: boolean;
+}> = ({ category, warnings, expandedId, setExpandedId, defaultExpanded = false }) => {
+  const [isExpanded, setIsExpanded] = useState(defaultExpanded);
+
+  const criticalCount = warnings.filter(w => w.severity === 'critical').length;
+  const warningCount = warnings.filter(w => w.severity === 'warning').length;
+
+  const maxSeverity: WarningSeverity = criticalCount > 0
+    ? 'critical'
+    : warningCount > 0
+      ? 'warning'
+      : 'info';
+
+  const colors = getSeverityColors(maxSeverity);
+
+  return (
+    <div className={`rounded-xl border ${colors.border} overflow-hidden`}>
+      <button
+        onClick={() => setIsExpanded(!isExpanded)}
+        className={`
+          w-full px-3 py-2 flex items-center justify-between
+          ${colors.bg} hover:bg-white/5 transition-colors
+        `}
+      >
+        <div className="flex items-center gap-2">
+          {getCategoryIcon(category, 16)}
+          <span className="font-semibold text-white text-sm">
+            {getCategoryLabel(category)}
+          </span>
+          <span className="text-xs text-slate-500">
+            ({warnings.length})
+          </span>
+        </div>
+        <div className="flex items-center gap-2">
+          {criticalCount > 0 && (
+            <span className="text-xs px-1.5 py-0.5 rounded bg-red-500/20 text-red-400 font-mono">
+              {criticalCount}
+            </span>
+          )}
+          {warningCount > 0 && (
+            <span className="text-xs px-1.5 py-0.5 rounded bg-yellow-500/20 text-yellow-400 font-mono">
+              {warningCount}
+            </span>
+          )}
+          <ChevronDown
+            size={14}
+            className={`text-slate-500 transition-transform ${isExpanded ? 'rotate-180' : ''}`}
+          />
+        </div>
+      </button>
+      {isExpanded && (
+        <div className="p-2 space-y-2 bg-black/20">
+          {warnings.map(warning => (
+            <WarningItem
+              key={warning.id}
+              warning={warning}
+              expanded={expandedId === warning.id}
+              onToggle={() => setExpandedId(
+                expandedId === warning.id ? null : warning.id
+              )}
+            />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+};
+
 export const WarningsPanel: React.FC<WarningsPanelProps> = ({
   warnings,
   collapsedByDefault = false,
   maxVisible = 5,
   filterSeverity,
-  filterCategory
+  filterCategory,
+  groupByCategory = false,
+  compact = false
 }) => {
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [showAll, setShowAll] = useState(false);
+  const [viewMode, setViewMode] = useState<'list' | 'grouped'>(groupByCategory ? 'grouped' : 'list');
 
   // Filter warnings
   let filteredWarnings = warnings;
@@ -268,6 +351,15 @@ export const WarningsPanel: React.FC<WarningsPanelProps> = ({
     };
     return severityOrder[a.severity] - severityOrder[b.severity];
   });
+
+  // Group by category
+  const groupedWarnings = sortedWarnings.reduce((acc, warning) => {
+    if (!acc[warning.category]) {
+      acc[warning.category] = [];
+    }
+    acc[warning.category].push(warning);
+    return acc;
+  }, {} as Record<WarningCategory, UnifiedWarning[]>);
 
   // Count by severity
   const criticalCount = sortedWarnings.filter(w => w.severity === 'critical').length;
@@ -296,52 +388,113 @@ export const WarningsPanel: React.FC<WarningsPanelProps> = ({
 
   return (
     <div className="space-y-4">
-      {/* Summary badges */}
-      <div className="flex flex-wrap gap-2">
-        <SummaryBadge count={criticalCount} severity="critical" label="críticas" />
-        <SummaryBadge count={warningCount} severity="warning" label="alertas" />
-        <SummaryBadge count={infoCount} severity="info" label="info" />
+      {/* Header with summary badges and view toggle */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap gap-2">
+          <SummaryBadge count={criticalCount} severity="critical" label="críticas" />
+          <SummaryBadge count={warningCount} severity="warning" label="alertas" />
+          <SummaryBadge count={infoCount} severity="info" label="info" />
+        </div>
+
+        {/* View mode toggle (only show if more than 3 warnings) */}
+        {sortedWarnings.length > 3 && (
+          <div className="flex items-center gap-1 bg-white/5 rounded-lg p-0.5">
+            <button
+              onClick={() => setViewMode('list')}
+              className={`
+                px-2 py-1 text-[10px] rounded uppercase tracking-wider transition-colors
+                ${viewMode === 'list'
+                  ? 'bg-cyan-500/20 text-cyan-400'
+                  : 'text-slate-500 hover:text-slate-300'
+                }
+              `}
+            >
+              Lista
+            </button>
+            <button
+              onClick={() => setViewMode('grouped')}
+              className={`
+                px-2 py-1 text-[10px] rounded uppercase tracking-wider transition-colors
+                ${viewMode === 'grouped'
+                  ? 'bg-cyan-500/20 text-cyan-400'
+                  : 'text-slate-500 hover:text-slate-300'
+                }
+              `}
+            >
+              Agrupado
+            </button>
+          </div>
+        )}
       </div>
 
-      {/* Warnings list */}
-      <div className="space-y-2">
-        {visibleWarnings.map(warning => (
-          <WarningItem
-            key={warning.id}
-            warning={warning}
-            expanded={expandedId === warning.id}
-            onToggle={() => setExpandedId(
-              expandedId === warning.id ? null : warning.id
-            )}
-          />
-        ))}
-      </div>
+      {/* Grouped view */}
+      {viewMode === 'grouped' ? (
+        <div className="space-y-2">
+          {(Object.entries(groupedWarnings) as [WarningCategory, UnifiedWarning[]][])
+            .sort((a, b) => {
+              // Sort categories by max severity in each
+              const getSeverityScore = (warns: UnifiedWarning[]) => {
+                if (warns.some(w => w.severity === 'critical')) return 0;
+                if (warns.some(w => w.severity === 'warning')) return 1;
+                return 2;
+              };
+              return getSeverityScore(a[1]) - getSeverityScore(b[1]);
+            })
+            .map(([category, categoryWarnings]) => (
+              <CategoryGroup
+                key={category}
+                category={category}
+                warnings={categoryWarnings}
+                expandedId={expandedId}
+                setExpandedId={setExpandedId}
+                defaultExpanded={categoryWarnings.some(w => w.severity === 'critical')}
+              />
+            ))
+          }
+        </div>
+      ) : (
+        /* List view */
+        <>
+          <div className={`space-y-2 ${compact ? 'max-h-[300px] overflow-y-auto pr-2' : ''}`}>
+            {visibleWarnings.map(warning => (
+              <WarningItem
+                key={warning.id}
+                warning={warning}
+                expanded={expandedId === warning.id}
+                onToggle={() => setExpandedId(
+                  expandedId === warning.id ? null : warning.id
+                )}
+              />
+            ))}
+          </div>
 
-      {/* Show more button */}
-      {hiddenCount > 0 && (
-        <button
-          onClick={() => setShowAll(true)}
-          className="
-            w-full py-2 text-sm text-slate-500
-            hover:text-white hover:bg-white/5
-            rounded-lg transition-colors
-          "
-        >
-          Mostrar {hiddenCount} más...
-        </button>
-      )}
+          {/* Show more button */}
+          {hiddenCount > 0 && (
+            <button
+              onClick={() => setShowAll(true)}
+              className="
+                w-full py-2 text-sm text-slate-500
+                hover:text-white hover:bg-white/5
+                rounded-lg transition-colors
+              "
+            >
+              Mostrar {hiddenCount} más...
+            </button>
+          )}
 
-      {showAll && sortedWarnings.length > maxVisible && (
-        <button
-          onClick={() => setShowAll(false)}
-          className="
-            w-full py-2 text-sm text-slate-500
-            hover:text-white hover:bg-white/5
-            rounded-lg transition-colors
-          "
-        >
-          Mostrar menos
-        </button>
+          {showAll && sortedWarnings.length > maxVisible && (
+            <button
+              onClick={() => setShowAll(false)}
+              className="
+                w-full py-2 text-sm text-slate-500
+                hover:text-white hover:bg-white/5
+                rounded-lg transition-colors
+              "
+            >
+              Mostrar menos
+            </button>
+          )}
+        </>
       )}
     </div>
   );
