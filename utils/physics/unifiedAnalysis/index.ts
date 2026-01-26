@@ -18,6 +18,14 @@
 // Re-export all types
 export * from './types';
 
+// Re-export adapter
+export {
+  appStateToSources,
+  appStateToVenue,
+  appStateToOptions,
+  AppStateAdapter
+} from './appStateAdapter';
+
 // Re-export helpers
 export {
   DEFAULT_UNIFIED_OPTIONS,

@@ -1,5 +1,5 @@
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { CalculationResult, AppState } from '../types';
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, AreaChart, Area, ReferenceLine } from 'recharts';
 import { FileText, Zap, Anchor, AlignLeft, Waves, Moon, ArrowRight, Speaker, Scale, ShieldAlert, GitMerge, Network, Home, Layers, List, Activity, Clock, Microscope, Flame, Target } from 'lucide-react';
@@ -7,6 +7,13 @@ import { HelpTrigger, HelpTopicKey } from './HelpSystem';
 import { SubPolarPlot } from './SubPolarPlot';
 import { BeamformingVisualizer } from './beamforming';
 import { SystemAnalysisDashboard } from './analysis';
+import {
+  analyzePA,
+  appStateToSources,
+  appStateToVenue,
+  appStateToOptions,
+  UnifiedAnalysisResult
+} from '../utils/physics/unifiedAnalysis';
 
 interface Props {
   result: CalculationResult | null;
@@ -31,6 +38,44 @@ const MetricCard = ({ label, value, unit, subtext, colorClass = "text-white", he
 
 export const ResultsVisualizer: React.FC<Props> = ({ result, state, onOpenHelp }) => {
   const [activeAnalysisTab, setActiveAnalysisTab] = useState<'eq' | 'impulse'>('eq');
+  const [unifiedAnalysisResult, setUnifiedAnalysisResult] = useState<UnifiedAnalysisResult | null>(null);
+  const [isAnalyzing, setIsAnalyzing] = useState(false);
+
+  // Run unified analysis when component mounts or state changes
+  useEffect(() => {
+    const runAnalysis = async () => {
+      setIsAnalyzing(true);
+      try {
+        const sources = appStateToSources(state);
+        const venue = appStateToVenue(state);
+        const options = appStateToOptions(state);
+
+        const analysisResult = await analyzePA(sources, venue, [], options);
+        setUnifiedAnalysisResult(analysisResult);
+      } catch (error) {
+        console.error('Unified analysis failed:', error);
+        setUnifiedAnalysisResult(null);
+      }
+      setIsAnalyzing(false);
+    };
+
+    runAnalysis();
+  }, [state]);
+
+  const handleReanalyze = async () => {
+    setIsAnalyzing(true);
+    try {
+      const sources = appStateToSources(state);
+      const venue = appStateToVenue(state);
+      const options = appStateToOptions(state);
+
+      const analysisResult = await analyzePA(sources, venue, [], options);
+      setUnifiedAnalysisResult(analysisResult);
+    } catch (error) {
+      console.error('Unified analysis failed:', error);
+    }
+    setIsAnalyzing(false);
+  };
 
   if (!result) return null;
 
@@ -151,10 +196,11 @@ export const ResultsVisualizer: React.FC<Props> = ({ result, state, onOpenHelp }
 
       {/* UNIFIED SYSTEM ANALYSIS DASHBOARD */}
       <SystemAnalysisDashboard
-        result={null}
-        isLoading={false}
+        result={unifiedAnalysisResult}
+        isLoading={isAnalyzing}
+        onReanalyze={handleReanalyze}
         onOpenHelp={(topic: string) => onOpenHelp(topic as HelpTopicKey)}
-        initialOpen={false}
+        initialOpen={true}
       />
 
       {/* 2. ADVANCED PHYSICS MODULES (NEW) */}
