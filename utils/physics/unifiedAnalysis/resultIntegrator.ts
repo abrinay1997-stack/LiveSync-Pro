@@ -92,7 +92,11 @@ export function enrichAnalysisWithExistingData(
 }
 
 /**
- * Enriquece métricas con datos reales del beamforming
+ * Enriquece métricas con datos reales del beamforming y sistema completo
+ *
+ * NOTA: El beamforming solo analiza el PA principal. Para métricas del sistema
+ * completo (incluyendo subs, frontfills, outfills), hacemos suma científica
+ * de presiones sonoras donde es posible.
  */
 function enrichMetrics(
   metrics: UnifiedMetrics,
@@ -100,13 +104,16 @@ function enrichMetrics(
   calcResult: CalculationResult,
   state: AppState
 ): UnifiedMetrics {
-  let avgSPL = metrics.avgSPL;
-  let minSPL = metrics.minSPL;
-  let maxSPL = metrics.maxSPL;
-  let splUniformity = metrics.splUniformity;
-  let coverage6dB = metrics.coverage6dB;
+  const acoustic = calcResult.acousticAnalysis;
 
-  // Usar datos del beamforming si existen y tienen datos válidos
+  // Datos base del PA (de beamforming si existe)
+  let paAvgSPL = 0;
+  let paMinSPL = 0;
+  let paMaxSPL = 0;
+  let paCoverage6dB = 0;
+  let hasBeamformingData = false;
+
+  // Verificar si hay datos válidos del beamforming
   const hasValidBeamforming = beamforming &&
     beamforming.enabled &&
     beamforming.heatmaps &&
@@ -114,54 +121,125 @@ function enrichMetrics(
     beamforming.heatmaps[0].avgSPL > 0;
 
   if (hasValidBeamforming) {
-    // Usar el heatmap de 1kHz como referencia principal (índice 0)
+    // Usar el heatmap de 1kHz como referencia principal
     const primaryHeatmap = beamforming.heatmaps[0];
-
-    avgSPL = primaryHeatmap.avgSPL;
-    minSPL = primaryHeatmap.minSPL;
-    maxSPL = primaryHeatmap.maxSPL;
-    coverage6dB = primaryHeatmap.coverage6dB;
-
-    // Calcular uniformidad basada en variación
-    const variation = maxSPL - minSPL;
-    splUniformity = Math.max(0, 100 - variation * 3); // -3% por cada dB de variación
+    paAvgSPL = primaryHeatmap.avgSPL;
+    paMinSPL = primaryHeatmap.minSPL;
+    paMaxSPL = primaryHeatmap.maxSPL;
+    paCoverage6dB = primaryHeatmap.coverage6dB;
+    hasBeamformingData = true;
   } else {
-    // Si no hay beamforming válido, usar datos de la acústica básica
-    const acoustic = calcResult.acousticAnalysis;
+    // Estimar basándose en datos acústicos básicos
     const theoreticalSPL = acoustic.maxTheoreticalSPL || state.targetSPL || 95;
+    paMaxSPL = theoreticalSPL;
+    paAvgSPL = theoreticalSPL - 6; // Típico -6dB promedio vs máximo
+    paMinSPL = theoreticalSPL - 12; // Variación típica
 
-    maxSPL = theoreticalSPL;
-    avgSPL = theoreticalSPL - 6; // Estimación: promedio 6dB por debajo del máximo
-    minSPL = theoreticalSPL - 12; // Estimación típica de -12dB variación
-
-    // Cobertura basada en si alcanzamos la distancia objetivo
+    // Cobertura estimada basada en distancia
     const coverageDepth = acoustic.coverageDepth || state.targetDistance;
-    coverage6dB = coverageDepth >= state.targetDistance ? 85 : 70;
-    splUniformity = 75; // Valor por defecto cuando no hay datos de beamforming
+    const coverageRatio = Math.min(1, coverageDepth / state.targetDistance);
+    paCoverage6dB = coverageRatio * 85; // Máximo 85% sin beamforming
   }
 
-  // Calcular coherencia basada en datos existentes
-  const avgCoherence = calcResult.acousticAnalysis.predictedCoherence || 0.8;
+  // Contribución de subwoofers (suma científica en banda LF)
+  let subContributionSPL = 0;
+  if (state.subBoxCount > 0) {
+    // Cada sub contribuye aproximadamente +3dB por duplicación
+    const subCoupling = Math.log2(state.subBoxCount) * 3;
+    // SPL base de subs (típico 130dB @ 1m, -6dB por distancia)
+    const subDistance = state.subDistance || 5;
+    const subAttenuation = 20 * Math.log10(subDistance / 1);
+    subContributionSPL = 130 + subCoupling - subAttenuation;
+  }
+
+  // Sistema completo: suma científica de PA + Subs (donde aplica)
+  // Para frecuencias cruzadas, la suma es: SPL_total = 10*log10(10^(SPL1/10) + 10^(SPL2/10))
+  let avgSPL = paAvgSPL;
+  let minSPL = paMinSPL;
+  let maxSPL = paMaxSPL;
+
+  // En la región de crossover, hay suma de energía
+  if (subContributionSPL > 0 && paAvgSPL > 0) {
+    // Suma aproximada solo para el promedio (crossover region)
+    const summedSPL = 10 * Math.log10(
+      Math.pow(10, paAvgSPL / 10) + Math.pow(10, subContributionSPL / 10) * 0.3
+    );
+    // Limitar el incremento a algo razonable (+2-4dB por subs)
+    avgSPL = Math.min(paAvgSPL + 4, summedSPL);
+  }
+
+  // Uniformidad SPL: basada en variación real
+  const variation = maxSPL - minSPL;
+  let splUniformity: number;
+  if (variation <= 0) {
+    splUniformity = 100;
+  } else if (variation <= 3) {
+    splUniformity = 95; // Excelente: ±1.5dB
+  } else if (variation <= 6) {
+    splUniformity = 85; // Bueno: ±3dB
+  } else if (variation <= 10) {
+    splUniformity = 70; // Aceptable: ±5dB
+  } else if (variation <= 15) {
+    splUniformity = 55; // Marginal: ±7.5dB
+  } else {
+    splUniformity = Math.max(30, 100 - variation * 3); // Pobre
+  }
+
+  // Cobertura -6dB: más realista
+  let coverage6dB: number;
+  if (hasBeamformingData && paCoverage6dB > 0 && paCoverage6dB < 100) {
+    // Usar dato real del beamforming
+    coverage6dB = paCoverage6dB;
+  } else {
+    // Estimar basándose en geometría y física
+    const throwDistance = acoustic.coverageDepth || state.targetDistance;
+    const targetDistance = state.targetDistance;
+
+    // Factores que afectan cobertura
+    const distanceRatio = Math.min(1, throwDistance / targetDistance);
+    const boxCount = state.paBoxCount || 1;
+    const arrayCoverage = Math.min(1, boxCount / 8); // Más cajas = mejor cobertura lateral
+
+    // Penalizaciones
+    const isOutdoor = state.venueType === 'outdoor';
+    const outdoorPenalty = isOutdoor ? 0.9 : 1.0; // -10% outdoor
+    const humidityPenalty = state.humidity > 70 ? 0.95 : 1.0; // Alta humedad
+
+    // Cálculo final
+    const baseCoverage = (distanceRatio * 0.6 + arrayCoverage * 0.4) * 100;
+    coverage6dB = Math.min(95, baseCoverage * outdoorPenalty * humidityPenalty);
+    coverage6dB = Math.max(50, coverage6dB); // Mínimo 50% si el sistema existe
+  }
+
+  // Coherencia
+  const avgCoherence = acoustic.predictedCoherence || 0.8;
   const goodCoherencePercent = avgCoherence * 100;
 
-  // Calcular timing basado en torres
-  const towers = calcResult.towers.filter(t => !t.id.includes('Main PA'));
-  let avgTemporalSpread = 0;
+  // Timing
+  const delayTowers = calcResult.towers.filter(t => !t.id.includes('Main PA'));
+  let avgTemporalSpread = state.precedenceMs;
   let correctTimingPercent = 100;
 
-  if (towers.length > 0) {
-    // Verificar si los delays están correctamente configurados
-    const timingIssues = towers.filter(t => t.headroomWarning).length;
-    correctTimingPercent = ((towers.length - timingIssues) / towers.length) * 100;
-    avgTemporalSpread = state.precedenceMs; // Spread objetivo
+  if (delayTowers.length > 0) {
+    const timingIssues = delayTowers.filter(t => t.headroomWarning).length;
+    correctTimingPercent = ((delayTowers.length - timingIssues) / delayTowers.length) * 100;
   }
 
-  // Datos de subwoofer
-  const subStats = calcResult.acousticAnalysis.subArrayStats;
+  // Subwoofer metrics
+  const subStats = acoustic.subArrayStats;
   const avgSubRearRejection = subStats?.rearRejectionDB || 0;
-  const subUniformity = subStats ? 80 : 100; // Si hay config de subs, asumir 80%
 
-  // Calcular score global
+  // Uniformidad de subs basada en configuración
+  let subUniformity = 100;
+  if (state.subBoxCount > 0) {
+    if (state.subArrayMode === 'cardioid' || state.subArrayMode === 'end-fire') {
+      subUniformity = 85; // Configuraciones direccionales tienen mejor uniformidad
+    } else {
+      subUniformity = 70; // Omni tiene más variación en el venue
+    }
+  }
+
+  // Score global
   const overallScore = calculateOverallScore({
     avgSPL,
     minSPL,
