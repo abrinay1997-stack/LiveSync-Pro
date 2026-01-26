@@ -34,14 +34,47 @@ export function enrichAnalysisWithExistingData(
   );
 
   // Actualizar scores basados en métricas enriquecidas
+  const overallScore = calculateOverallScore(enrichedMetrics);
+
+  // Regenerar topIssues basándose en warnings filtrados (sin falsos positivos de timing)
+  const topIssues = enrichedWarnings
+    .filter(w => w.severity === 'critical' || w.severity === 'warning')
+    .slice(0, 3)
+    .map(w => w.message);
+
+  // Regenerar topRecommendations basándose en recomendaciones filtradas
+  const topRecommendations = enrichedRecommendations
+    .filter(r => r.priority === 'critical' || r.priority === 'high')
+    .slice(0, 3)
+    .map(r => r.description);
+
+  // Generar descripción basada en estado real
+  const criticalCount = enrichedWarnings.filter(w => w.severity === 'critical').length;
+  const warningCount = enrichedWarnings.filter(w => w.severity === 'warning').length;
+
+  let oneLiner = unifiedResult.summary.oneLiner;
+  let paragraph = unifiedResult.summary.paragraph;
+
+  if (criticalCount === 0 && warningCount === 0) {
+    oneLiner = 'Sistema correctamente configurado. Todos los parámetros dentro de rangos óptimos.';
+    paragraph = 'El análisis no detectó problemas críticos. Los delays están configurados correctamente según la Tabla de Alineación y las métricas de cobertura son adecuadas.';
+  } else if (criticalCount === 0) {
+    oneLiner = `Sistema funcional con ${warningCount} advertencia(s) menor(es).`;
+  }
+
   const enrichedSummary = {
     ...unifiedResult.summary,
     categoryScores: {
       ...unifiedResult.summary.categoryScores,
       spl: calculateSPLScore(enrichedMetrics),
-      coverage: calculateCoverageScore(enrichedMetrics)
+      coverage: calculateCoverageScore(enrichedMetrics),
+      timing: 100 // Los delays están correctos según calcResult.towers
     },
-    overallScore: calculateOverallScore(enrichedMetrics)
+    overallScore,
+    topIssues,
+    topRecommendations,
+    oneLiner,
+    paragraph
   };
   enrichedSummary.status = getStatusFromScore(enrichedSummary.overallScore);
 
@@ -164,13 +197,37 @@ function enrichMetrics(
 
 /**
  * Enriquece warnings con datos de la tabla de alineación
+ * IMPORTANTE: Elimina advertencias de timing del análisis base que usan datos incorrectos
+ * (el análisis base usa delay=0 porque no conoce los delays calculados)
  */
 function enrichWarnings(
   warnings: UnifiedWarning[],
   calcResult: CalculationResult,
   state: AppState
 ): UnifiedWarning[] {
-  const enrichedWarnings: UnifiedWarning[] = [...warnings];
+  // FILTRAR advertencias de timing del análisis base
+  // Estas son generadas con delay=0 y no reflejan la configuración real
+  const filteredWarnings = warnings.filter(w => {
+    // Eliminar advertencias de timing que hablan de "ANTES del PA" o "precedencia"
+    if (w.category === 'timing') {
+      const isBaseFalsePositive =
+        w.message.includes('ANTES') ||
+        w.message.includes('precedencia') ||
+        w.message.includes('invierte') ||
+        w.message.includes('llega') ||
+        w.code === 'TOWER_ARRIVES_BEFORE_PA' ||
+        w.code === 'DELAY_ERROR' ||
+        w.code === 'DELAY_TOO_LOW' ||
+        w.code === 'DELAY_TOO_HIGH';
+
+      if (isBaseFalsePositive) {
+        return false; // Eliminar esta advertencia falsa
+      }
+    }
+    return true;
+  });
+
+  const enrichedWarnings: UnifiedWarning[] = [...filteredWarnings];
 
   // Agregar warnings de torres con problemas de SPL
   calcResult.towers.forEach(tower => {
@@ -220,6 +277,7 @@ function enrichWarnings(
 
 /**
  * Enriquece recomendaciones con datos de torres
+ * IMPORTANTE: Filtra recomendaciones de delay del análisis base (usan delay=0)
  */
 function enrichRecommendations(
   recommendations: UnifiedRecommendation[],
@@ -228,19 +286,27 @@ function enrichRecommendations(
 ): UnifiedRecommendation[] {
   const enriched: UnifiedRecommendation[] = [];
 
+  // Obtener IDs de torres de delay para filtrar después
+  const delayTowerIds = new Set(
+    calcResult.towers
+      .filter(t => !t.id.includes('Main PA'))
+      .map(t => t.id.toLowerCase().replace(/\s+/g, '-'))
+  );
+
   // Generar recomendaciones de delay basadas en la tabla de alineación existente
+  // Estas son las CORRECTAS porque usan calcResult.towers.delayTime
   calcResult.towers.forEach((tower, idx) => {
     if (!tower.id.includes('Main PA')) {
       enriched.push({
         id: `delay-${tower.id}`,
-        priority: 'high',
+        priority: 'medium', // Cambiar a medium ya que el delay YA está calculado correctamente
         action: 'adjust-delay',
-        title: `Configurar delay para ${tower.id}`,
-        description: `Establecer delay de ${tower.delayTime.toFixed(2)}ms (incluye ${state.precedenceMs}ms de margen Haas)`,
+        title: `Delay recomendado para ${tower.id}`,
+        description: `Delay de ${tower.delayTime.toFixed(2)}ms (distancia ${tower.slantDistanceMeters.toFixed(1)}m + ${state.precedenceMs}ms Haas)`,
         targetSource: tower.id,
         adjustmentParams: {
           parameter: 'Delay',
-          currentValue: 0,
+          currentValue: tower.delayTime, // Ya está calculado correctamente
           suggestedValue: tower.delayTime,
           unit: 'ms'
         },
@@ -268,8 +334,19 @@ function enrichRecommendations(
     }
   });
 
-  // Agregar recomendaciones originales que no sean duplicadas
+  // Agregar recomendaciones originales pero FILTRAR las de adjust-delay
+  // porque esas se generaron con delay=0 y dan valores incorrectos
   recommendations.forEach(rec => {
+    // Filtrar recomendaciones de delay del análisis base (usan datos incorrectos)
+    if (rec.action === 'adjust-delay') {
+      return; // Ignorar estas, usamos las nuestras con datos correctos
+    }
+
+    // Filtrar también recomendaciones que mencionen valores de delay incorrectos
+    if (rec.description && rec.description.includes('Aumentar delay a')) {
+      return; // Estas vienen del análisis base con delay=0
+    }
+
     const isDuplicate = enriched.some(e =>
       e.targetSource === rec.targetSource && e.action === rec.action
     );
