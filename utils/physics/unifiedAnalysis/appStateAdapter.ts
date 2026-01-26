@@ -268,15 +268,23 @@ function createDelayTowerSources(state: AppState): UnifiedSource[] {
     const speakerData = findSpeakerModel(tower.model);
     const nominalSPL = speakerData?.spl || 138;
 
-    // Cada torre puede tener múltiples stacks (count)
+    // Use tower.id directly as the name (matches calcResult.towers naming)
+    // Only add position suffix if count > 1
+    const baseName = tower.id || `Delay Tower ${towerIdx + 1}`;
+
     for (let i = 0; i < tower.count; i++) {
       const xPos = tower.count === 1
         ? 0
         : (i - (tower.count - 1) / 2) * (tower.width / (tower.count - 1 || 1));
 
+      // Use consistent naming with calcResult.towers
+      const sourceName = tower.count > 1
+        ? `${baseName} (Posición ${i + 1})`
+        : baseName;
+
       sources.push({
-        id: `delay-${towerIdx + 1}-${i + 1}`,
-        name: `${tower.id}${tower.count > 1 ? ` Stack ${i + 1}` : ''}`,
+        id: tower.count === 1 ? tower.id.toLowerCase().replace(/\s+/g, '-') : `delay-${towerIdx + 1}-${i + 1}`,
+        name: sourceName,
         type: 'delay-tower',
         position: {
           x: xPos,

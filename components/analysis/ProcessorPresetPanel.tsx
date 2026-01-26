@@ -100,6 +100,7 @@ export const ProcessorPresetPanel: React.FC<ProcessorPresetPanelProps> = ({
   const [copied, setCopied] = useState(false);
   const [showNotes, setShowNotes] = useState(false);
   const [showVerification, setShowVerification] = useState(false);
+  const [showExportMenu, setShowExportMenu] = useState(false);
 
   const handleCopy = () => {
     const text = preset.sourceSettings.map(s =>
@@ -146,41 +147,45 @@ export const ProcessorPresetPanel: React.FC<ProcessorPresetPanelProps> = ({
               {copied ? 'Copiado' : 'Copiar'}
             </button>
             {onExport && (
-              <div className="relative group">
-                <button className="
-                  flex items-center gap-1.5 px-3 py-1.5 rounded-lg
-                  text-sm bg-white/5 text-slate-400
-                  hover:text-white hover:bg-white/10 transition-colors
-                ">
+              <div className="relative">
+                <button
+                  onClick={() => setShowExportMenu(!showExportMenu)}
+                  className="
+                    flex items-center gap-1.5 px-3 py-1.5 rounded-lg
+                    text-sm bg-white/5 text-slate-400
+                    hover:text-white hover:bg-white/10 transition-colors
+                  "
+                >
                   <Download size={14} />
                   Exportar
-                  <ChevronDown size={12} />
+                  <ChevronDown size={12} className={`transform transition-transform ${showExportMenu ? 'rotate-180' : ''}`} />
                 </button>
-                <div className="
-                  absolute right-0 top-full mt-1 py-1
-                  bg-slate-900 border border-white/10 rounded-lg
-                  opacity-0 invisible group-hover:opacity-100 group-hover:visible
-                  transition-all z-10 min-w-[120px]
-                ">
-                  <button
-                    onClick={() => onExport('json')}
-                    className="w-full px-3 py-1.5 text-left text-sm text-slate-400 hover:text-white hover:bg-white/5"
-                  >
-                    JSON
-                  </button>
-                  <button
-                    onClick={() => onExport('csv')}
-                    className="w-full px-3 py-1.5 text-left text-sm text-slate-400 hover:text-white hover:bg-white/5"
-                  >
-                    CSV
-                  </button>
-                  <button
-                    onClick={() => onExport('txt')}
-                    className="w-full px-3 py-1.5 text-left text-sm text-slate-400 hover:text-white hover:bg-white/5"
-                  >
-                    Texto
-                  </button>
-                </div>
+                {showExportMenu && (
+                  <div className="
+                    absolute right-0 top-full mt-1 py-1
+                    bg-slate-900 border border-white/10 rounded-lg
+                    z-10 min-w-[120px] shadow-xl
+                  ">
+                    <button
+                      onClick={() => { onExport('json'); setShowExportMenu(false); }}
+                      className="w-full px-3 py-1.5 text-left text-sm text-slate-400 hover:text-white hover:bg-white/5"
+                    >
+                      JSON
+                    </button>
+                    <button
+                      onClick={() => { onExport('csv'); setShowExportMenu(false); }}
+                      className="w-full px-3 py-1.5 text-left text-sm text-slate-400 hover:text-white hover:bg-white/5"
+                    >
+                      CSV
+                    </button>
+                    <button
+                      onClick={() => { onExport('txt'); setShowExportMenu(false); }}
+                      className="w-full px-3 py-1.5 text-left text-sm text-slate-400 hover:text-white hover:bg-white/5"
+                    >
+                      Texto
+                    </button>
+                  </div>
+                )}
               </div>
             )}
           </div>
