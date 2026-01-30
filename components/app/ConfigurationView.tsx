@@ -360,7 +360,30 @@ export const ConfigurationView: React.FC<ConfigurationViewProps> = ({
                 <ExternalLink size={20} />
               </div>
             </a>
-          </div>        
+          </div>
+          {/* LIVESYNC AXIOM INTEGRATION */}
+          <div className="flex justify-center pt-2">
+            <a
+              href="https://axiom.livesyncpro.com/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="w-full bg-gradient-to-r from-cyan-600/30 to-blue-600/30 hover:from-cyan-600/40 hover:to-blue-600/40 border-2 border-cyan-500/40 hover:border-cyan-400/60 rounded-xl p-4 flex items-center justify-between group transition-all duration-300 shadow-xl shadow-cyan-500/10 hover:shadow-cyan-500/20 hover:scale-[1.02]"
+            >
+              <div className="flex items-center gap-4">
+                <div className="p-3 bg-cyan-500/30 rounded-xl text-cyan-300 group-hover:bg-cyan-500/40 group-hover:scale-110 transition-all">
+                  <Waves size={24} />
+                </div>
+                <div className="text-left">
+                  <span className="text-sm font-bold text-white block group-hover:text-cyan-100 transition-colors">LiveSync Axiom — Analizador Acústico</span>
+                  <span className="text-[10px] text-cyan-300/80 font-medium uppercase tracking-wider">Medición de Impulso y Corrección de Sala en Tiempo Real</span>
+                </div>
+              </div>
+              <div className="flex items-center gap-2 text-cyan-300 group-hover:text-cyan-100 group-hover:translate-x-1 transition-all">
+                <span className="text-[10px] font-bold uppercase tracking-wider opacity-0 group-hover:opacity-100 transition-opacity">Abrir</span>
+                <ExternalLink size={20} />
+              </div>
+            </a>
+          </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6 md:gap-8">
               <InputGroup label="Offset Físico Subs (m)" icon={<ArrowLeft size={14}/>}><StyledInput type="number" step="0.1" value={state.subDistance} onChange={e => actions.updateProjectData({subDistance: parseFloat(e.target.value)})} /><div className="text-[10px] text-slate-500 mt-1">Distancia física entre Mains y Subs (e.g., Subs delante del escenario).</div></InputGroup>
              <div className="grid grid-cols-2 gap-4">
