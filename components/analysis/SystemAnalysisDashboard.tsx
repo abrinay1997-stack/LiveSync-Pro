@@ -17,7 +17,9 @@ import {
   Zap,
   AlertTriangle,
   BarChart3,
-  RefreshCw
+  RefreshCw,
+  Waves,
+  ExternalLink
 } from 'lucide-react';
 import { AccordionSection } from '../UILib';
 import { ScoreCard } from './ScoreCard';
@@ -305,8 +307,29 @@ export const SystemAnalysisDashboard: React.FC<SystemAnalysisDashboardProps> = (
             </div>
           )}
 
-          {/* NOTA: ProcessorPresetPanel eliminado - los datos de Delay, Ganancia, Polaridad y Filtros
-              ahora se muestran directamente en la Tabla de Alineación del ResultsVisualizer */}
+          {/* LiveSync Axiom - Verificar predicción con medición real */}
+          <div className="pt-2">
+            <a
+              href="https://axiom.livesyncpro.com/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="w-full bg-gradient-to-r from-cyan-600/20 to-blue-600/20 hover:from-cyan-600/30 hover:to-blue-600/30 border border-cyan-500/30 hover:border-cyan-400/50 rounded-xl p-4 flex items-center justify-between group transition-all duration-300"
+            >
+              <div className="flex items-center gap-4">
+                <div className="p-3 bg-cyan-500/20 rounded-xl text-cyan-300 group-hover:bg-cyan-500/30 group-hover:scale-110 transition-all">
+                  <Waves size={22} />
+                </div>
+                <div className="text-left">
+                  <span className="text-sm font-bold text-white block group-hover:text-cyan-100 transition-colors">Verificar con LiveSync Axiom</span>
+                  <span className="text-[10px] text-cyan-300/70 font-medium uppercase tracking-wider">Medir respuesta real del sistema y corregir sala</span>
+                </div>
+              </div>
+              <div className="flex items-center gap-2 text-cyan-300 group-hover:text-cyan-100 group-hover:translate-x-1 transition-all">
+                <span className="text-[10px] font-bold uppercase tracking-wider opacity-0 group-hover:opacity-100 transition-opacity">Abrir</span>
+                <ExternalLink size={18} />
+              </div>
+            </a>
+          </div>
         </div>
       ) : null}
     </AccordionSection>
