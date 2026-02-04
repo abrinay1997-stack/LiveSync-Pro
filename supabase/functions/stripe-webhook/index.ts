@@ -39,16 +39,12 @@ const webhookSecret = Deno.env.get('STRIPE_WEBHOOK_SECRET') || ''
 // Optional: Resend for emails
 const resendApiKey = Deno.env.get('RESEND_API_KEY')
 
-// Price ID to Tier mapping - UPDATE THESE WITH YOUR ACTUAL PRICE IDs
+// Price ID to Tier mapping - LiveSync Pro Production
 const PRICE_TO_TIER: Record<string, { tier: string; name: string }> = {
-  // Development/Test
-  'price_core_annual': { tier: 'standard', name: 'Core Annual ($97/año)' },
-  'price_partner_annual': { tier: 'standard', name: 'Partner Estándar ($199/año)' },
-  'price_corporate_annual': { tier: 'corporate', name: 'Corporativo PRO ($499/año)' },
-  // Add your actual Stripe Price IDs here:
-  // 'price_1XXXXXX': { tier: 'standard', name: 'Core Annual ($97/año)' },
-  // 'price_1YYYYYY': { tier: 'standard', name: 'Partner Estándar ($199/año)' },
-  // 'price_1ZZZZZZ': { tier: 'corporate', name: 'Corporativo PRO ($499/año)' },
+  // Production Price IDs
+  'price_1SwwXORZDFOe5umEGH70HM6C': { tier: 'standard', name: 'Core Annual ($97/año)' },
+  'price_1SwwYRRZDFOe5umEeBJmAoBQ': { tier: 'standard', name: 'Partner Estándar ($199/año)' },
+  'price_1SwwZkRZDFOe5umEc0eM3ln6': { tier: 'corporate', name: 'Corporativo PRO ($499/año)' },
 }
 
 /**
