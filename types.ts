@@ -413,9 +413,17 @@ export interface UserProfile {
   id: string;
   email: string;
   subscription_status: 'active' | 'expired' | 'partner' | 'trial';
-  subscription_tier?: 'standard' | 'corporate'; 
-  team_id?: string | null; 
-  role?: 'owner' | 'member' | 'admin'; 
+  subscription_tier?: 'standard' | 'corporate';
+  subscription_end_date?: string;
+  // Stripe fields
+  stripe_customer_id?: string;
+  stripe_subscription_id?: string;
+  stripe_price_id?: string;
+  payment_method?: 'stripe' | 'paypal_legacy' | 'manual' | 'none';
+  cancel_at_period_end?: boolean;
+  // Team fields
+  team_id?: string | null;
+  role?: 'owner' | 'member' | 'admin';
 }
 
 export interface ArrayCouplingResult {
