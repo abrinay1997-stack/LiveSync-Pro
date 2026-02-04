@@ -1,7 +1,8 @@
 
 import React, { useState, useEffect } from 'react';
 import { Project, AppState, UserProfile } from '../types';
-import { FolderOpen, Plus, Trash2, Calendar, MapPin, Speaker, Mic2, Search, Edit2, Copy, MoreVertical, Layout, Box, AlertTriangle, RefreshCw, Loader2, Users, Crown, LogOut, Lock, Star, ShieldCheck, UserMinus, Globe, Unlock, AlertOctagon } from 'lucide-react';
+import { FolderOpen, Plus, Trash2, Calendar, MapPin, Speaker, Mic2, Search, Edit2, Copy, MoreVertical, Layout, Box, AlertTriangle, RefreshCw, Loader2, Users, Crown, LogOut, Lock, Star, ShieldCheck, UserMinus, Globe, Unlock, AlertOctagon, CreditCard, Settings } from 'lucide-react';
+import { useStripe } from '../hooks/useStripe';
 
 interface ProjectHubProps {
   projects: Project[];
@@ -62,39 +63,20 @@ export const ProjectHub: React.FC<ProjectHubProps> = ({
     console.log('[EFFECT] teamMembers.length:', teamMembers.length);
   }, [teamMembers]);
 
-  // --- RESTORED PAYPAL LOGIC FOR UPGRADE MODAL ---
-  useEffect(() => {
-    if (showUpgradeModal) {
-        const scriptId = 'paypal-sdk-script';
-        
-        const renderButton = () => {
-            if ((window as any).paypal) {
-                const container = document.getElementById('paypal-button-container-upgrade-corporate');
-                if (container) {
-                    container.innerHTML = '';
-                    (window as any).paypal.Buttons({
-                        style: { shape: 'rect', color: 'gold', layout: 'vertical', label: 'subscribe' },
-                        createSubscription: (data: any, actions: any) => actions.subscription.create({ plan_id: 'P-40M74619EP649391VNETWU5Q' }), // $499 Plan
-                        onApprove: (data: any) => alert('Suscripción Corporativa Exitosa: ' + data.subscriptionID)
-                    }).render('#paypal-button-container-upgrade-corporate').catch(console.warn);
-                }
-            }
-        };
+  // Stripe hook for upgrades
+  const { createCheckout, openCustomerPortal, loading: stripeLoading, error: stripeError } = useStripe();
 
-        if (!document.getElementById(scriptId)) {
-            const script = document.createElement('script');
-            script.id = scriptId;
-            script.src = "https://www.paypal.com/sdk/js?client-id=AcIjfVo6DT8GJ5m1KR2yD_GUrrWdNR5oIkWHgBcY1Id1e6b16vy2hgbClB4nu_NMKUPoYxUsOYOmyRw_&vault=true&intent=subscription";
-            script.setAttribute('data-sdk-integration-source', 'button-factory');
-            script.async = true;
-            script.onload = renderButton;
-            document.body.appendChild(script);
-        } else {
-            // Wait slightly for DOM to be ready if script exists
-            setTimeout(renderButton, 500);
-        }
-    }
-  }, [showUpgradeModal]);
+  // Handle corporate upgrade via Stripe
+  const handleCorporateUpgrade = async () => {
+    if (!currentUser?.id || !currentUser?.email) return;
+    await createCheckout('corporate', currentUser.id, currentUser.email);
+  };
+
+  // Handle opening Stripe portal for subscription management
+  const handleManageSubscription = async () => {
+    if (!currentUser?.id) return;
+    await openCustomerPortal(currentUser.id);
+  };
 
   // Filter projects
   const filteredProjects = projects.filter(p => 
@@ -248,6 +230,24 @@ export const ProjectHub: React.FC<ProjectHubProps> = ({
                                   </button>
                               )}
                           </div>
+                      )}
+
+                      {/* Subscription Management for Stripe Users */}
+                      {currentUser.payment_method === 'stripe' && (
+                          <button
+                            onClick={handleManageSubscription}
+                            disabled={stripeLoading}
+                            className="bg-emerald-500/10 border border-emerald-500/20 rounded-lg px-4 py-2 flex items-center gap-2 hover:bg-emerald-500/20 transition-all"
+                          >
+                            {stripeLoading ? (
+                              <Loader2 size={14} className="animate-spin text-emerald-400" />
+                            ) : (
+                              <Settings size={14} className="text-emerald-400" />
+                            )}
+                            <span className="text-xs font-bold text-emerald-300 uppercase tracking-wider">
+                              Gestionar Suscripción
+                            </span>
+                          </button>
                       )}
                   </div>
               )}
@@ -424,9 +424,31 @@ export const ProjectHub: React.FC<ProjectHubProps> = ({
                          <div className="text-xs text-center text-cyan-400 font-bold uppercase tracking-widest mb-1 flex items-center justify-center gap-2">
                              <Star size={12} className="fill-cyan-400"/> Suscripción Anual ($499)
                          </div>
-                         <div id="paypal-button-container-upgrade-corporate" className="w-full min-h-[50px] relative z-10"></div>
-                         
-                         <button 
+                         {stripeError && (
+                           <div className="bg-red-500/10 border border-red-500/20 rounded-lg p-2 mb-2">
+                             <p className="text-xs text-red-400 text-center">{stripeError.message}</p>
+                           </div>
+                         )}
+                         <button
+                           onClick={handleCorporateUpgrade}
+                           disabled={stripeLoading}
+                           className="w-full py-3.5 bg-gradient-to-r from-purple-600 to-cyan-500 hover:from-purple-500 hover:to-cyan-400
+                                      text-white font-bold text-sm rounded-xl transition-all duration-300
+                                      shadow-[0_0_20px_rgba(168,85,247,0.3)] hover:shadow-[0_0_30px_rgba(168,85,247,0.5)]
+                                      flex items-center justify-center gap-2 disabled:opacity-50"
+                         >
+                           {stripeLoading ? (
+                             <Loader2 size={18} className="animate-spin" />
+                           ) : (
+                             <CreditCard size={18} />
+                           )}
+                           Upgrade a Corporativo PRO
+                         </button>
+                         <p className="text-[9px] text-slate-500 text-center">
+                           Pago seguro con tarjeta vía Stripe
+                         </p>
+
+                         <button
                             onClick={() => setShowUpgradeModal(false)}
                             className="text-slate-500 hover:text-white text-xs font-bold uppercase tracking-widest py-2 mt-2"
                          >
