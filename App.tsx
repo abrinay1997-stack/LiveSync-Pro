@@ -1,5 +1,6 @@
-import React, { useState, useCallback } from 'react';
-import { Lock, ClipboardCopy, CheckSquare, Zap, Users, RefreshCw, Mail, LogOut, Database } from 'lucide-react';
+import React, { useState, useCallback, useEffect } from 'react';
+import { Lock, ClipboardCopy, CheckSquare, Zap, Users, RefreshCw, Mail, LogOut, Database, ShoppingCart, CreditCard, Crown, Loader2 } from 'lucide-react';
+import { useStripe } from './hooks/useStripe';
 import { AppState, Tab, DelayTower, CalculationResult, MonitorConfig } from './types';
 import { generateSystemReportPDF } from './utils/pdfGenerator';
 import { generateSystemDXF } from './utils/dxfGenerator';
@@ -53,6 +54,28 @@ const App: React.FC = () => {
 
   // State to handle auto-opening the pricing modal on landing page
   const [landingAction, setLandingAction] = useState<'pricing' | null>(null);
+
+  // Stripe checkout hook
+  const { createCheckout, loading: stripeLoading, error: stripeError, clearError: clearStripeError } = useStripe();
+
+  // Check for pending plan selection from landing page
+  const [pendingPlan, setPendingPlan] = useState<'core' | 'partner' | 'corporate' | null>(null);
+
+  useEffect(() => {
+    const savedPlan = sessionStorage.getItem('livesync_selected_plan') as 'core' | 'partner' | 'corporate' | null;
+    if (savedPlan) {
+      setPendingPlan(savedPlan);
+      sessionStorage.removeItem('livesync_selected_plan');
+    }
+  }, [viewMode]);
+
+  // Handle Stripe checkout
+  const handleStripeCheckout = async (plan: 'core' | 'partner' | 'corporate') => {
+    if (!currentUser?.id || !currentUser?.email) return;
+    clearStripeError();
+    // createCheckout handles the redirect internally
+    await createCheckout(plan, currentUser.id, currentUser.email);
+  };
 
   // --- UI Helpers ---
 
@@ -306,7 +329,7 @@ ${JSON.stringify(result, null, 2)}
             </div>
 
             {/* JOIN TEAM OPTION */}
-            <div className="bg-slate-800/50 p-4 rounded-xl border border-white/10 w-full mb-6 text-left">
+            <div className="bg-slate-800/50 p-4 rounded-xl border border-white/10 w-full mb-4 text-left">
               <p className="text-[10px] text-cyan-400 uppercase font-bold mb-2 flex items-center gap-1">
                 <Users size={12} /> Tengo un Código de Equipo
               </p>
@@ -329,6 +352,63 @@ ${JSON.stringify(result, null, 2)}
                   Unirse
                 </button>
               </div>
+            </div>
+
+            {/* STRIPE CHECKOUT SECTION */}
+            <div className="bg-gradient-to-br from-purple-900/20 to-cyan-900/20 p-4 rounded-xl border border-purple-500/20 w-full mb-6">
+              <p className="text-[10px] text-purple-400 uppercase font-bold mb-3 flex items-center gap-1">
+                <CreditCard size={12} /> Obtener Nueva Licencia
+              </p>
+              {stripeError && (
+                <div className="bg-red-500/10 border border-red-500/20 rounded-lg p-2 mb-3">
+                  <p className="text-xs text-red-400">{stripeError?.message}</p>
+                </div>
+              )}
+              {pendingPlan && (
+                <div className="bg-cyan-500/10 border border-cyan-500/20 rounded-lg p-2 mb-3">
+                  <p className="text-xs text-cyan-400">
+                    Plan seleccionado: <strong>{pendingPlan === 'core' ? 'Core Annual' : pendingPlan === 'partner' ? 'Partner Estándar' : 'Corporativo PRO'}</strong>
+                  </p>
+                </div>
+              )}
+              <div className="grid grid-cols-1 gap-2">
+                <button
+                  onClick={() => handleStripeCheckout('core')}
+                  disabled={stripeLoading}
+                  className={`py-2.5 rounded-lg text-xs font-bold flex items-center justify-center gap-2 transition-all
+                    ${pendingPlan === 'core'
+                      ? 'bg-gradient-to-r from-cyan-500 to-purple-500 text-white shadow-[0_0_15px_rgba(6,182,212,0.3)]'
+                      : 'bg-white/10 hover:bg-white/20 text-white border border-white/10'}`}
+                >
+                  {stripeLoading ? <Loader2 size={14} className="animate-spin" /> : <ShoppingCart size={14} />}
+                  Core Annual - $97/año
+                </button>
+                <button
+                  onClick={() => handleStripeCheckout('partner')}
+                  disabled={stripeLoading}
+                  className={`py-2.5 rounded-lg text-xs font-bold flex items-center justify-center gap-2 transition-all
+                    ${pendingPlan === 'partner'
+                      ? 'bg-gradient-to-r from-cyan-500 to-purple-500 text-white shadow-[0_0_15px_rgba(6,182,212,0.3)]'
+                      : 'bg-white/10 hover:bg-white/20 text-white border border-white/10'}`}
+                >
+                  {stripeLoading ? <Loader2 size={14} className="animate-spin" /> : <ShoppingCart size={14} />}
+                  Partner Estándar - $199/año
+                </button>
+                <button
+                  onClick={() => handleStripeCheckout('corporate')}
+                  disabled={stripeLoading}
+                  className={`py-2.5 rounded-lg text-xs font-bold flex items-center justify-center gap-2 transition-all
+                    ${pendingPlan === 'corporate'
+                      ? 'bg-gradient-to-r from-purple-600 to-purple-500 text-white shadow-[0_0_15px_rgba(168,85,247,0.3)]'
+                      : 'bg-white/10 hover:bg-white/20 text-white border border-white/10'}`}
+                >
+                  {stripeLoading ? <Loader2 size={14} className="animate-spin" /> : <Crown size={14} />}
+                  Corporativo PRO - $499/año
+                </button>
+              </div>
+              <p className="text-[9px] text-slate-500 text-center mt-2">
+                Pago seguro con tarjeta vía Stripe
+              </p>
             </div>
 
             <div className="grid grid-cols-2 gap-3 w-full">

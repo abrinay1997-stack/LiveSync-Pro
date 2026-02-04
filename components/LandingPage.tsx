@@ -387,70 +387,16 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLoginClick, onOpenDi
         return () => { document.body.style.overflow = 'unset'; };
     }, [activePolicy, showPartners, showLicense]);
 
-    // Robust PayPal Loader
-    const loadPayPalScript = (scriptId: string, callback: () => void) => {
-        const existingScript = document.getElementById(scriptId);
-        if (!existingScript) {
-            const script = document.createElement('script');
-            script.id = scriptId;
-            script.src = "https://www.paypal.com/sdk/js?client-id=AcIjfVo6DT8GJ5m1KR2yD_GUrrWdNR5oIkWHgBcY1Id1e6b16vy2hgbClB4nu_NMKUPoYxUsOYOmyRw_&vault=true&intent=subscription";
-            script.setAttribute('data-sdk-integration-source', 'button-factory');
-            script.async = true;
-            script.onload = () => setTimeout(callback, 500); // Debounce check
-            document.body.appendChild(script);
-        } else {
-            // Script already exists, wait a bit
-            setTimeout(callback, 500);
-        }
+    // Handle plan selection - store plan and redirect to login
+    const handleSelectPlan = (plan: 'core' | 'partner' | 'corporate') => {
+        // Store selected plan in sessionStorage for after login
+        sessionStorage.setItem('livesync_selected_plan', plan);
+        // Close any open modals
+        setShowLicense(false);
+        setShowPartners(false);
+        // Trigger login flow
+        onLoginClick();
     };
-
-    // PayPal Integration for Partners
-    useEffect(() => {
-        if (showPartners) {
-            loadPayPalScript('paypal-sdk-script', () => {
-                const containerStd = document.getElementById('paypal-button-container-P-1T596709PG339233ENETWSOY');
-                const containerCorp = document.getElementById('paypal-button-container-P-40M74619EP649391VNETWU5Q');
-                
-                if ((window as any).paypal && (containerStd || containerCorp)) {
-                    // Clean previous buttons to avoid duplicate ID errors
-                    if (containerStd) containerStd.innerHTML = '';
-                    if (containerCorp) containerCorp.innerHTML = '';
-
-                    if (containerStd) {
-                        (window as any).paypal.Buttons({
-                            style: { shape: 'pill', color: 'gold', layout: 'vertical', label: 'subscribe' },
-                            createSubscription: (data: any, actions: any) => actions.subscription.create({ plan_id: 'P-1T596709PG339233ENETWSOY' }),
-                            onApprove: (data: any) => alert('Suscripción Estándar Exitosa: ' + data.subscriptionID)
-                        }).render('#paypal-button-container-P-1T596709PG339233ENETWSOY').catch((err: any) => console.warn("PayPal Render Warning:", err));
-                    }
-                    if (containerCorp) {
-                        (window as any).paypal.Buttons({
-                            style: { shape: 'rect', color: 'gold', layout: 'vertical', label: 'subscribe' },
-                            createSubscription: (data: any, actions: any) => actions.subscription.create({ plan_id: 'P-40M74619EP649391VNETWU5Q' }),
-                            onApprove: (data: any) => alert('Suscripción Corporativa Exitosa: ' + data.subscriptionID)
-                        }).render('#paypal-button-container-P-40M74619EP649391VNETWU5Q').catch((err: any) => console.warn("PayPal Render Warning:", err));
-                    }
-                }
-            });
-        }
-    }, [showPartners]);
-
-    // License Modal PayPal
-    useEffect(() => {
-        if (showLicense) {
-            loadPayPalScript('paypal-sdk-script', () => {
-                const container = document.getElementById('paypal-button-container-P-6T200600EV722014WNE4KADY');
-                if (container && (window as any).paypal) {
-                    container.innerHTML = '';
-                    (window as any).paypal.Buttons({
-                        style: { shape: 'rect', color: 'gold', layout: 'vertical', label: 'subscribe' },
-                        createSubscription: (data: any, actions: any) => actions.subscription.create({ plan_id: 'P-6T200600EV722014WNE4KADY' }),
-                        onApprove: (data: any) => alert('Suscripción Anual Exitosa: ' + data.subscriptionID)
-                    }).render('#paypal-button-container-P-6T200600EV722014WNE4KADY').catch((err: any) => console.warn("PayPal Render Warning:", err));
-                }
-            });
-        }
-    }, [showLicense]);
 
     const scrollTo = (id: string) => {
         setMobileMenuOpen(false);
@@ -593,10 +539,19 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLoginClick, onOpenDi
                                     <CheckItem text="Soporte Técnico Prioritario" />
                                 </div>
                                 <div className="mt-auto space-y-3 pt-4 border-t border-white/5">
-                                    {/* PayPal Button Container */}
-                                    <div id="paypal-button-container-P-6T200600EV722014WNE4KADY" className="w-full min-h-[50px]"></div>
+                                    {/* Stripe Checkout Button */}
+                                    <button
+                                        onClick={() => handleSelectPlan('core')}
+                                        className="w-full py-3.5 bg-gradient-to-r from-cyan-500 to-purple-500 hover:from-cyan-400 hover:to-purple-400
+                                                   text-white font-bold text-sm rounded-xl transition-all duration-300
+                                                   shadow-[0_0_20px_rgba(6,182,212,0.3)] hover:shadow-[0_0_30px_rgba(6,182,212,0.5)]
+                                                   flex items-center justify-center gap-2"
+                                    >
+                                        <ShoppingCart size={18} />
+                                        Obtener Licencia Anual
+                                    </button>
                                     <p className="text-[10px] text-center text-[#444]">
-                                        Pago seguro vía PayPal. Acceso inmediato.
+                                        Pago seguro con tarjeta vía Stripe. Acceso inmediato.
                                         <br/>Garantía de devolución de 7 días.
                                     </p>
                                 </div>
@@ -645,7 +600,15 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLoginClick, onOpenDi
                                                 {["Ficha en Directorio", "Búsqueda por Ciudad", "Contacto Directo"].map((item, i) => (<li key={i} className="flex items-center gap-2 text-xs text-slate-300"><CheckCircle2 size={14} className="text-slate-500"/> {item}</li>))}
                                                 <li className="flex items-center gap-2 text-xs font-bold text-emerald-400"><Zap size={14} /> BONUS: 1 Licencia Pro</li>
                                             </ul>
-                                            <div id="paypal-button-container-P-1T596709PG339233ENETWSOY" className="mt-auto w-full min-h-[50px]"></div>
+                                            <button
+                                                onClick={() => handleSelectPlan('partner')}
+                                                className="mt-auto w-full py-3 bg-white/10 hover:bg-white/20 border border-white/20
+                                                           text-white font-bold text-sm rounded-xl transition-all duration-300
+                                                           flex items-center justify-center gap-2"
+                                            >
+                                                <ShoppingCart size={16} />
+                                                Suscribirse - $199/año
+                                            </button>
                                         </div>
 
                                         <div className="bg-slate-900/80 border border-purple-500/30 rounded-2xl p-5 md:p-6 flex flex-col relative shadow-[0_0_30px_rgba(168,85,247,0.15)] transform md:-translate-y-2 mt-4 md:mt-0">
@@ -663,7 +626,17 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLoginClick, onOpenDi
                                                 <li className="flex items-center gap-2 text-xs text-slate-300"><ShieldCheck size={14} className="text-purple-500"/> Perfil Verificado & Badges</li>
                                                 <li className="flex items-center gap-2 text-xs font-bold text-emerald-400"><Zap size={14} /> 5 Licencias Incluidas</li>
                                             </ul>
-                                            <div id="paypal-button-container-P-40M74619EP649391VNETWU5Q" className="mt-auto w-full min-h-[50px]"></div>
+                                            <button
+                                                onClick={() => handleSelectPlan('corporate')}
+                                                className="mt-auto w-full py-3 bg-gradient-to-r from-purple-600 to-purple-500
+                                                           hover:from-purple-500 hover:to-purple-400
+                                                           text-white font-bold text-sm rounded-xl transition-all duration-300
+                                                           shadow-[0_0_15px_rgba(168,85,247,0.3)] hover:shadow-[0_0_25px_rgba(168,85,247,0.5)]
+                                                           flex items-center justify-center gap-2"
+                                            >
+                                                <ShoppingCart size={16} />
+                                                Suscribirse - $499/año
+                                            </button>
                                         </div>
                                     </div>
                                 </div>
