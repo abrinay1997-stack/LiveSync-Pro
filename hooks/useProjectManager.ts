@@ -193,6 +193,14 @@ export const useProjectManager = () => {
                 email: email,
                 subscription_status: finalStatus,
                 subscription_tier: tierLower as any,
+                subscription_end_date: profile?.subscription_end_date,
+                // Stripe fields
+                stripe_customer_id: profile?.stripe_customer_id,
+                stripe_subscription_id: profile?.stripe_subscription_id,
+                stripe_price_id: profile?.stripe_price_id,
+                payment_method: profile?.payment_method || 'none',
+                cancel_at_period_end: profile?.cancel_at_period_end || false,
+                // Team fields
                 team_id: profile?.team_id,
                 role: profile?.role
             };
