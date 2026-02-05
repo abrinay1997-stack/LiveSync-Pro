@@ -40,18 +40,18 @@ const webhookSecret = Deno.env.get('STRIPE_WEBHOOK_SECRET') || ''
 const resendApiKey = Deno.env.get('RESEND_API_KEY')
 
 // Price ID to Tier mapping - LiveSync Pro Production
-const PRICE_TO_TIER: Record<string, { tier: string; name: string }> = {
+const PRICE_TO_TIER: Record<string, { tier: string; name: string; role: string }> = {
   // Production Price IDs
-  'price_1SwwXORZDFOe5umEGH70HM6C': { tier: 'standard', name: 'Core Annual ($97/año)' },
-  'price_1SwwYRRZDFOe5umEeBJmAoBQ': { tier: 'standard', name: 'Partner Estándar ($199/año)' },
-  'price_1SwwZkRZDFOe5umEc0eM3ln6': { tier: 'corporate', name: 'Corporativo PRO ($499/año)' },
+  'price_1SwwXORZDFOe5umEGH70HM6C': { tier: 'standard', name: 'Core Annual ($97/año)', role: 'member' },
+  'price_1SwwYRRZDFOe5umEeBJmAoBQ': { tier: 'standard', name: 'Partner Estándar ($199/año)', role: 'member' },
+  'price_1SwwZkRZDFOe5umEc0eM3ln6': { tier: 'corporate', name: 'Corporativo PRO ($499/año)', role: 'owner' },
 }
 
 /**
  * Get tier info from price ID
  */
-function getTierFromPrice(priceId: string): { tier: string; name: string } {
-  return PRICE_TO_TIER[priceId] || { tier: 'standard', name: 'Unknown Plan' }
+function getTierFromPrice(priceId: string): { tier: string; name: string; role: string } {
+  return PRICE_TO_TIER[priceId] || { tier: 'standard', name: 'Unknown Plan', role: 'member' }
 }
 
 /**
@@ -182,12 +182,15 @@ async function activateSubscription(
     .eq('id', userId)
     .single()
 
-  // Update profile
+  // Update profile with tier and role
+  // Corporate PRO users get 'owner' role (can create teams)
+  // Standard users get 'member' role
   const { error: updateError } = await supabaseAdmin
     .from('profiles')
     .update({
       subscription_status: 'active',
       subscription_tier: tierInfo.tier,
+      role: tierInfo.role, // 'owner' for corporate, 'member' for standard
       subscription_end_date: new Date(subscription.current_period_end * 1000).toISOString(),
       stripe_customer_id: session.customer as string,
       stripe_subscription_id: subscription.id,
@@ -420,11 +423,12 @@ async function handleSubscriptionUpdated(subscription: Stripe.Subscription): Pro
     .eq('id', targetUserId)
     .single()
 
-  // Update profile
+  // Update profile (including role for upgrades/downgrades)
   await supabaseAdmin
     .from('profiles')
     .update({
       subscription_tier: tierInfo.tier,
+      role: tierInfo.role, // Update role on plan change
       stripe_price_id: priceId,
       cancel_at_period_end: subscription.cancel_at_period_end,
       subscription_end_date: new Date(subscription.current_period_end * 1000).toISOString(),
