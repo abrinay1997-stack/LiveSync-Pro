@@ -1,0 +1,6 @@
+# Supabase Edge Functions Configuration
+
+[functions.stripe-webhook]
+# Disable JWT verification for Stripe webhook
+# Stripe uses its own signature verification (stripe-signature header)
+verify_jwt = false
