@@ -125,18 +125,53 @@ async function logEvent(data: {
  * New subscription created successfully
  */
 async function handleCheckoutCompleted(session: Stripe.Checkout.Session): Promise<void> {
-  const userId = session.metadata?.supabase_user_id ||
-    (session.subscription as Stripe.Subscription)?.metadata?.supabase_user_id
+  console.log(`[stripe-webhook] Processing checkout session: ${session.id}`)
+
+  // First, retrieve the full subscription object to get metadata
+  const subscriptionId = session.subscription as string
+  if (!subscriptionId) {
+    console.error('[stripe-webhook] No subscription ID in session')
+    return
+  }
+
+  const subscription = await stripe.subscriptions.retrieve(subscriptionId)
+
+  // Get userId from subscription metadata (where we stored it during checkout)
+  const userId = subscription.metadata?.supabase_user_id || session.metadata?.supabase_user_id
 
   if (!userId) {
-    console.error('[stripe-webhook] No user ID in session metadata')
+    // Fallback: try to find user by customer ID
+    console.log('[stripe-webhook] No user ID in metadata, trying customer lookup...')
+    const { data: profile } = await supabaseAdmin
+      .from('profiles')
+      .select('id')
+      .eq('stripe_customer_id', session.customer as string)
+      .single()
+
+    if (!profile) {
+      console.error('[stripe-webhook] Could not find user for session:', session.id)
+      return
+    }
+
+    console.log(`[stripe-webhook] Found user by customer ID: ${profile.id}`)
+
+    // Continue with this user ID
+    await activateSubscription(profile.id, session, subscription)
     return
   }
 
   console.log(`[stripe-webhook] Checkout completed for user: ${userId}`)
+  await activateSubscription(userId, session, subscription)
+}
 
-  // Get subscription details
-  const subscription = await stripe.subscriptions.retrieve(session.subscription as string)
+/**
+ * Activate subscription for a user
+ */
+async function activateSubscription(
+  userId: string,
+  session: Stripe.Checkout.Session,
+  subscription: Stripe.Subscription
+): Promise<void> {
   const priceId = subscription.items.data[0]?.price.id
   const tierInfo = getTierFromPrice(priceId)
 
