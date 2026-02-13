@@ -750,6 +750,66 @@ LiveSync-Pro/
 
 ### 🧩 Módulos Principales
 
+### 🧱 Diagrama técnico de capas
+
+```mermaid
+graph TD
+  A[Capa de Presentación
+React + Vite
+App.tsx, components/*] --> B[Capa de Orquestación
+Hooks + Servicios
+useProjectManager, useStripe]
+  B --> C[Capa de Dominio
+Motor de Simulación
+runSystemSimulation + utils/physics/*]
+  C --> D[Capa de Integración
+Supabase Client + Edge Functions]
+  D --> E[Capa de Datos
+Postgres + Auth + Storage]
+
+  C --> F[Salidas Técnicas
+Resultados acústicos/logísticos
+PDF/DXF]
+```
+
+### 🔄 Flujo técnico de datos (end-to-end)
+
+```mermaid
+sequenceDiagram
+  participant U as Usuario
+  participant UI as UI (React)
+  participant PM as useProjectManager
+  participant SE as runSystemSimulation
+  participant PH as utils/physics/*
+  participant SB as Supabase
+  participant EF as Edge Functions (Stripe)
+
+  U->>UI: Configura parámetros (PA, subs, venue, clima)
+  UI->>PM: updateProjectData(...)
+  PM->>SB: autosave project (debounced)
+
+  U->>UI: Ejecutar cálculo
+  UI->>SE: runSystemSimulation(state)
+  SE->>PH: Cálculos acústicos/elétricos/rigging
+  PH-->>SE: Métricas (SPL, RT60, STI, delay, warnings)
+  SE-->>UI: CalculationResult tipado
+  UI-->>U: Visualización + recomendaciones + exportes
+
+  U->>UI: Comprar/activar licencia
+  UI->>EF: checkout/webhook
+  EF->>SB: Actualiza profile/subscription_status
+  SB-->>PM: Estado de sesión/permisos
+  PM-->>UI: viewMode app|locked|checking
+```
+
+### 🧭 Contrato de datos por capa
+
+- **Presentación → Orquestación:** eventos UI y formularios (`Partial<AppState>`).
+- **Orquestación → Dominio:** estado consolidado de proyecto (`AppState`).
+- **Dominio → Presentación:** resultado de simulación (`CalculationResult`) con métricas acústicas, eléctricas y logísticas.
+- **Orquestación ↔ Integración:** persistencia/sincronización (`projects`, `profiles`) y control de acceso/licencias.
+- **Integración → Datos:** tablas Supabase + funciones Edge para Stripe y portal de suscripción.
+
 **1. Physics Engine (`utils/physics/`)**
 - Motor de cálculo científico
 - Sin dependencias externas (física pura)
