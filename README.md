@@ -1051,10 +1051,10 @@ LiveSync Pro es software **propietario** desarrollado por **LiveSync Technologie
 [livesyncpro.com](https://livesyncpro.com)
 
 ### 📧 Email
-- **Soporte Técnico**: soporte@livesyncpro.com
-- **Ventas**: ventas@livesyncpro.com
-- **Prensa**: prensa@livesyncpro.com
-- **General**: contacto@livesyncpro.com
+- **Soporte Técnico**: abrinay@livesyncpro.com
+- **Ventas**: abrinay@livesyncpro.com
+- **Prensa**: abrinay@livesyncpro.com
+- **General**: abrinay@livesyncpro.com
 
 ### 🌍 Redes Sociales
 - **Instagram**: [@livesyncpro](https://instagram.com/livesyncpro)
@@ -1069,16 +1069,6 @@ LiveSync Pro es software **propietario** desarrollado por **LiveSync Technologie
 ---
 
 <div align="center">
-
-## 🌟 ¿Te gusta LiveSync Pro?
-
-**Dale una ⭐ al repositorio y compártelo con otros ingenieros de audio!**
-
-[![Star on GitHub](https://img.shields.io/github/stars/tu-usuario/LiveSync-Pro?style=social)](https://github.com/tu-usuario/LiveSync-Pro)
-
----
-
-**Hecho con ❤️ por ingenieros de audio, para ingenieros de audio**
 
 *"No más hojas de cálculo. No más aproximaciones. Solo física real."*
 
