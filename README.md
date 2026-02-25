@@ -1053,19 +1053,6 @@ LiveSync Pro es software **propietario** desarrollado por **LiveSync Technologie
 ### 📧 Email
 - **Soporte Técnico**: abrinay@livesyncpro.com
 - **Ventas**: abrinay@livesyncpro.com
-- **Prensa**: abrinay@livesyncpro.com
-- **General**: abrinay@livesyncpro.com
-
-### 🌍 Redes Sociales
-- **Instagram**: [@livesyncpro](https://instagram.com/livesyncpro)
-- **YouTube**: [LiveSync Pro](https://youtube.com/@livesyncpro)
-- **LinkedIn**: [LiveSync Technologies](https://linkedin.com/company/livesyncpro)
-- **Twitter/X**: [@livesyncpro](https://twitter.com/livesyncpro)
-
-### 💬 Comunidad
-- **Discord**: [discord.gg/livesyncpro](https://discord.gg/livesyncpro)
-- **Facebook Group**: [LiveSync Pro Users](https://facebook.com/groups/livesyncpro)
-
 ---
 
 <div align="center">
