@@ -142,8 +142,11 @@ export const SubscriptionManager: React.FC<SubscriptionManagerProps> = ({
     );
   }
 
-  // Manual or Partner accounts
-  if (user.payment_method === 'manual' || user.subscription_status === 'partner') {
+  // Manual or Partner accounts (without a Stripe customer).
+  // If a Stripe customer_id exists we fall through to the Stripe branch so the
+  // user can still manage their subscription via the Billing Portal, even if
+  // their status was set to 'partner' or their payment_method was flagged manual.
+  if ((user.payment_method === 'manual' || user.subscription_status === 'partner') && !user.stripe_customer_id) {
     return (
       <div className={`bg-slate-900/50 border border-purple-500/20 rounded-xl ${compact ? 'p-4' : 'p-6'}`}>
         <div className="flex items-center gap-3 mb-4">
@@ -180,8 +183,12 @@ export const SubscriptionManager: React.FC<SubscriptionManagerProps> = ({
     );
   }
 
-  // Stripe users - full management UI
-  const hasStripe = user.stripe_customer_id && user.payment_method === 'stripe';
+  // Stripe users - full management UI.
+  // Having a stripe_customer_id is sufficient to open the Billing Portal; we
+  // intentionally don't require payment_method === 'stripe' because the webhook
+  // that sets that flag may be delayed or missed, which would otherwise leave
+  // paying customers unable to manage their subscription.
+  const hasStripe = !!user.stripe_customer_id;
 
   return (
     <div className={`bg-slate-900/50 border border-white/10 rounded-xl ${compact ? 'p-4' : 'p-6'} space-y-4`}>
