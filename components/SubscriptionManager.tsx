@@ -142,11 +142,8 @@ export const SubscriptionManager: React.FC<SubscriptionManagerProps> = ({
     );
   }
 
-  // Manual or Partner accounts (without a Stripe customer).
-  // If a Stripe customer_id exists we fall through to the Stripe branch so the
-  // user can still manage their subscription via the Billing Portal, even if
-  // their status was set to 'partner' or their payment_method was flagged manual.
-  if ((user.payment_method === 'manual' || user.subscription_status === 'partner') && !user.stripe_customer_id) {
+  // Manual or Partner accounts
+  if (user.payment_method === 'manual' || user.subscription_status === 'partner') {
     return (
       <div className={`bg-slate-900/50 border border-purple-500/20 rounded-xl ${compact ? 'p-4' : 'p-6'}`}>
         <div className="flex items-center gap-3 mb-4">
@@ -183,11 +180,52 @@ export const SubscriptionManager: React.FC<SubscriptionManagerProps> = ({
     );
   }
 
-  // Stripe users - full management UI.
-  // Having a stripe_customer_id is sufficient to open the Billing Portal; we
-  // intentionally don't require payment_method === 'stripe' because the webhook
-  // that sets that flag may be delayed or missed, which would otherwise leave
-  // paying customers unable to manage their subscription.
+  // Corporate team members — inherit subscription from owner, no Stripe portal needed
+  if (user.team_id && user.role === 'member' && user.subscription_status === 'active') {
+    return (
+      <div className={`bg-slate-900/50 border border-cyan-500/20 rounded-xl ${compact ? 'p-4' : 'p-6'}`}>
+        <div className="flex items-center gap-3 mb-4">
+          <div className="p-2 bg-cyan-500/20 rounded-lg">
+            <Users size={20} className="text-cyan-400" />
+          </div>
+          <div>
+            <h3 className="text-sm font-bold text-white">Licencia Corporativa</h3>
+            <p className="text-[10px] text-cyan-400">Miembro del Equipo</p>
+          </div>
+        </div>
+
+        <div className="bg-cyan-500/10 border border-cyan-500/20 rounded-lg p-3 mb-4">
+          <p className="text-xs text-cyan-200/80">
+            Tu acceso está incluido en la licencia Corporativa PRO del equipo.
+            Para gestionar o cancelar la suscripción, contacta al administrador de tu cuenta.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-2 gap-3 text-xs">
+          <div>
+            <span className="text-slate-500">Estado:</span>
+            <span className={`ml-2 px-2 py-0.5 rounded-full text-[10px] font-bold border ${statusBadge.className}`}>
+              {statusBadge.text}
+            </span>
+          </div>
+          <div>
+            <span className="text-slate-500">Plan:</span>
+            <span className="ml-2 text-cyan-400 font-medium">Corporativo PRO</span>
+          </div>
+        </div>
+
+        {user.subscription_end_date && (
+          <p className="text-[10px] text-slate-500 mt-3">
+            Válido hasta: {formatDate(user.subscription_end_date)}
+          </p>
+        )}
+      </div>
+    );
+  }
+
+  // Stripe users - full management UI
+  // A user has Stripe access if they have a stripe_customer_id,
+  // regardless of payment_method field (defensive: webhook may have failed to set it)
   const hasStripe = !!user.stripe_customer_id;
 
   return (

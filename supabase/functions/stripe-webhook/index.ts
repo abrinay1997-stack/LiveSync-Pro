@@ -18,12 +18,12 @@
  */
 
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts'
-import Stripe from 'https://esm.sh/stripe@13.10.0?target=deno'
+import Stripe from 'https://esm.sh/stripe@16.12.0?target=deno'
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.39.0'
 
 // Initialize Stripe
 const stripe = new Stripe(Deno.env.get('STRIPE_SECRET_KEY') || '', {
-  apiVersion: '2023-10-16',
+  apiVersion: '2024-06-20',
   httpClient: Stripe.createFetchHttpClient(),
 })
 
@@ -52,6 +52,16 @@ const PRICE_TO_TIER: Record<string, { tier: string; name: string; role: string }
  */
 function getTierFromPrice(priceId: string): { tier: string; name: string; role: string } {
   return PRICE_TO_TIER[priceId] || { tier: 'standard', name: 'Unknown Plan', role: 'member' }
+}
+
+/**
+ * Get subscription period end — compatible with Stripe API 2023 and 2024+
+ * In API 2024-09-30+, current_period_end moved from Subscription root to SubscriptionItem
+ */
+function getPeriodEnd(subscription: Stripe.Subscription): number {
+  return (subscription as any).current_period_end
+    ?? subscription.items.data[0]?.current_period_end
+    ?? Math.floor(Date.now() / 1000) + 365 * 24 * 3600 // fallback: 1 year
 }
 
 /**
@@ -191,7 +201,7 @@ async function activateSubscription(
       subscription_status: 'active',
       subscription_tier: tierInfo.tier,
       role: tierInfo.role, // 'owner' for corporate, 'member' for standard
-      subscription_end_date: new Date(subscription.current_period_end * 1000).toISOString(),
+      subscription_end_date: new Date(getPeriodEnd(subscription) * 1000).toISOString(),
       stripe_customer_id: session.customer as string,
       stripe_subscription_id: subscription.id,
       stripe_price_id: priceId,
@@ -286,7 +296,7 @@ async function handleInvoicePaid(invoice: Stripe.Invoice): Promise<void> {
     .from('profiles')
     .update({
       subscription_status: 'active',
-      subscription_end_date: new Date(subscription.current_period_end * 1000).toISOString(),
+      subscription_end_date: new Date(getPeriodEnd(subscription) * 1000).toISOString(),
       cancel_at_period_end: false,
       updated_at: new Date().toISOString(),
     })
@@ -387,10 +397,10 @@ async function handleInvoicePaymentFailed(invoice: Stripe.Invoice): Promise<void
  * Plan changed, cancellation scheduled, or other updates
  */
 async function handleSubscriptionUpdated(subscription: Stripe.Subscription): Promise<void> {
-  const userId = subscription.metadata.supabase_user_id
+  // Resolve user ID — prefer metadata, fall back to customer lookup (single query)
+  let targetUserId: string | undefined = subscription.metadata?.supabase_user_id
 
-  if (!userId) {
-    // Try to find by customer ID
+  if (!targetUserId) {
     const { data: profile } = await supabaseAdmin
       .from('profiles')
       .select('id')
@@ -398,18 +408,11 @@ async function handleSubscriptionUpdated(subscription: Stripe.Subscription): Pro
       .single()
 
     if (!profile) {
-      console.error('[stripe-webhook] User not found for subscription update')
+      console.error('[stripe-webhook] User not found for subscription update:', subscription.customer)
       return
     }
+    targetUserId = profile.id
   }
-
-  const targetUserId = userId || (await supabaseAdmin
-    .from('profiles')
-    .select('id')
-    .eq('stripe_customer_id', subscription.customer as string)
-    .single()).data?.id
-
-  if (!targetUserId) return
 
   console.log(`[stripe-webhook] Subscription updated for user: ${targetUserId}`)
 
@@ -424,14 +427,16 @@ async function handleSubscriptionUpdated(subscription: Stripe.Subscription): Pro
     .single()
 
   // Update profile (including role for upgrades/downgrades)
+  // Always set payment_method to 'stripe' to ensure portal access works
   await supabaseAdmin
     .from('profiles')
     .update({
       subscription_tier: tierInfo.tier,
       role: tierInfo.role, // Update role on plan change
       stripe_price_id: priceId,
+      payment_method: 'stripe',
       cancel_at_period_end: subscription.cancel_at_period_end,
-      subscription_end_date: new Date(subscription.current_period_end * 1000).toISOString(),
+      subscription_end_date: new Date(getPeriodEnd(subscription) * 1000).toISOString(),
       updated_at: new Date().toISOString(),
     })
     .eq('id', targetUserId)
