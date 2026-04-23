@@ -233,7 +233,7 @@ export const ProjectHub: React.FC<ProjectHubProps> = ({
                       )}
 
                       {/* Subscription Management for Stripe Users */}
-                      {currentUser.payment_method === 'stripe' && (
+                      {!!currentUser.stripe_customer_id && (
                           <button
                             onClick={handleManageSubscription}
                             disabled={stripeLoading}
