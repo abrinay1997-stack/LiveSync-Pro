@@ -106,7 +106,7 @@ export const DirectoryView: React.FC<DirectoryViewProps> = ({ onClose }) => {
 
   // ... (Keep existing JSX for the UI components)
   return (
-    <div className="fixed inset-0 z-[200] bg-[#080112] text-slate-200 overflow-hidden flex flex-col animate-in fade-in duration-300">
+    <div className="fixed inset-0 z-[200] bg-[#050505] text-slate-200 overflow-hidden flex flex-col animate-in fade-in duration-300">
       
       {/* HEADER */}
       <div className="flex-none bg-slate-950/80 backdrop-blur-md border-b border-white/10 px-6 py-4 flex justify-between items-center z-20">
