@@ -1,5 +1,5 @@
 
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
     Waves, Thermometer, Zap, PenTool, ShieldCheck, FileText, Activity,
     ChevronRight, ChevronLeft, CheckCircle2, Menu, X, ArrowRight,
@@ -118,64 +118,15 @@ const POLICY_CONTENT: Record<string, { title: string; content: React.ReactNode }
     support: { title: "Centro de Soporte", content: ( <div className="space-y-4 text-slate-300 text-sm leading-relaxed"><p>Estamos aquí para ayudarte a sacar el máximo provecho de LiveSync PRO.</p><div className="bg-white/5 p-4 rounded-lg border border-white/10 mt-4"><h4 className="text-white font-semibold mb-2 flex items-center gap-2"><Mail size={16}/> Contacto Directo</h4><p className="mb-2">Para consultas técnicas o problemas de facturación:</p><a href="mailto:support@livesync.pro" className="text-cyan-400 hover:underline">support@livesync.pro</a><p className="text-xs text-slate-500 mt-2">Tiempo de respuesta estimado: 24 horas hábiles.</p></div><h4 className="text-white font-semibold mt-6">Preguntas Frecuentes</h4><ul className="list-disc pl-5 space-y-2"><li><strong>¿Funciona offline?</strong> Sí, LiveSync PRO es una PWA y funciona sin internet una vez cargada.</li><li><strong>¿Puedo usarlo en múltiples dispositivos?</strong> Sí, tu licencia permite acceso desde tu laptop y tablet simultáneamente.</li></ul></div> ) }
 };
 
-// ... (Background, FeatureCard, LicenseFeatureCard, FeatureReview, CheckItem, Comparison remain unchanged)
-const Background = () => {
-    const [isMobile, setIsMobile] = useState(false);
-
-    useEffect(() => {
-        setIsMobile(window.innerWidth < 768);
-        const handleResize = () => setIsMobile(window.innerWidth <768);
-        window.addEventListener('resize', handleResize);
-        return () => window.removeEventListener('resize', handleResize);
-    }, []);
-
-    const width = 1920;
-    const height = 1080;
-
-    const generatePaths = (config: any) => {
-        const paths = [];
-        const lines = isMobile ? Math.floor(config.lines * 0.3) : config.lines;
-        
-        for (let i = 0; i < lines; i++) {
-            const p = i / lines;
-            const sx = config.startX + (config.spreadSX * i);
-            const sy = config.startY + (config.spreadSY * i);
-            const ex = config.endX + (config.spreadEX * i);
-            const ey = config.endY + (config.spreadEY * i);
-            const turbX = Math.sin(p * Math.PI * 1.5) * config.turbulence;
-            const turbY = Math.cos(p * Math.PI * 1.5) * config.turbulence;
-            const cp1x = sx + config.ctrl1OffsetX + turbX;
-            const cp1y = sy + config.ctrl1OffsetY + turbY;
-            const cp2x = ex + config.ctrl2OffsetX - turbX;
-            const cp2y = ey + config.ctrl2OffsetY + turbY;
-            const d = `M ${sx},${sy} C ${cp1x},${cp1y} ${cp2x},${cp2y} ${ex},${ey}`;
-
-            paths.push(
-                <path key={i} d={d} stroke={`url(#${config.gradient})`} strokeWidth={config.strokeWidth} fill="none" strokeOpacity={config.opacity} />
-            );
-        }
-        return paths;
-    };
-
-    const layer1 = useMemo(() => generatePaths({ lines: 12, gradient: "gradMagenta", startX: -600, startY: height + 100, endX: width + 500, endY: 400, spreadSX: 4, spreadSY: -8, spreadEX: -2, spreadEY: 6, ctrl1OffsetX: -500, ctrl1OffsetY: -1100, ctrl2OffsetX: 500, ctrl2OffsetY: 900, turbulence: 120, opacity: 0.4, strokeWidth: 0.8 }), [isMobile]);
-    const layer2 = useMemo(() => generatePaths({ lines: 10, gradient: "gradCyan", startX: 100, startY: -200, endX: width/2 + 200, endY: height + 200, spreadSX: 8, spreadSY: 0, spreadEX: 12, spreadEY: 0, ctrl1OffsetX: 300, ctrl1OffsetY: 900, ctrl2OffsetX: -300, ctrl2OffsetY: -500, turbulence: 90, strokeWidth: 0.6, opacity: 0.35 }), [isMobile]);
-    const layer3 = useMemo(() => generatePaths({ lines: 8, gradient: "gradPurple", startX: -300, startY: height * 0.7, endX: width + 300, endY: height * 0.3, spreadSX: 2, spreadSY: 15, spreadEX: 2, spreadEY: -15, ctrl1OffsetX: 900, ctrl1OffsetY: -600, ctrl2OffsetX: -900, ctrl2OffsetY: 600, turbulence: 60, strokeWidth: 0.5, opacity: 0.25 }), [isMobile]);
-    
-    return (
-        <div className="fixed top-0 left-0 w-full h-full z-0 pointer-events-none overflow-hidden bg-[#080112]">
-            <svg viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="xMidYMid slice" className="w-full h-full mix-blend-screen" style={{ display: 'block' }}>
-                <defs>
-                    <linearGradient id="gradCyan" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stopColor="#00f2ff" /><stop offset="100%" stopColor="#4361ee" /></linearGradient>
-                    <linearGradient id="gradMagenta" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stopColor="#f72585" /><stop offset="100%" stopColor="#7209b7" /></linearGradient>
-                    <linearGradient id="gradPurple" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stopColor="#cc00ff" /><stop offset="100%" stopColor="#3a0ca3" /></linearGradient>
-                </defs>
-                <g className={isMobile ? "" : "wave-group"}>{layer1}</g>
-                <g className={isMobile ? "" : "wave-group"} style={{ animationDelay: '-2s', animationDuration: '14s' }}>{layer2}</g>
-                <g className={isMobile ? "" : "wave-group"} style={{ animationDelay: '-5s', animationDuration: '18s' }}>{layer3}</g>
-            </svg>
-        </div>
-    );
-};
+// Lightweight static backdrop: near-black base with a couple of subtle CSS glow
+// blobs. Replaces the old animated SVG line-mesh (heavy on GPU / laggy in browsers).
+const Background = () => (
+    <div className="fixed inset-0 w-full h-full z-0 pointer-events-none overflow-hidden bg-[#050505]">
+        <div className="absolute top-[-10%] right-[-5%] w-[45vw] h-[45vw] max-w-[600px] max-h-[600px] bg-cyan-500/[0.07] rounded-full blur-[120px]"></div>
+        <div className="absolute bottom-[-15%] left-[-5%] w-[40vw] h-[40vw] max-w-[520px] max-h-[520px] bg-purple-600/[0.06] rounded-full blur-[130px]"></div>
+        <div className="absolute inset-0 bg-gradient-to-b from-transparent via-transparent to-black/40"></div>
+    </div>
+);
 
 const FeatureCard = ({ feature, minimal = false, active = true }: { feature: any, minimal?: boolean, active?: boolean }) => {
     const Icon = feature.icon;
@@ -328,7 +279,7 @@ const Comparison = () => {
                     <div className="border-l border-slate-800 pl-6 flex flex-col items-center justify-between h-full">
                         <div className="text-center">
                             <div className="text-[10px] font-mono text-slate-500 mb-2">STATUS</div>
-                            <div className={`w-16 h-8 rounded border flex items-center justify-center font-mono font-bold shadow-[inset_0_0_10px_rgba(0,0,0,1)] transition-colors ${isPowered ? 'bg-[#080112] text-cyan-400 border-cyan-500/30' : 'bg-[#111] text-slate-700 border-slate-800'}`}>{isPowered ? "LIVE" : "OFF"}</div>
+                            <div className={`w-16 h-8 rounded border flex items-center justify-center font-mono font-bold shadow-[inset_0_0_10px_rgba(0,0,0,1)] transition-colors ${isPowered ? 'bg-[#050505] text-cyan-400 border-cyan-500/30' : 'bg-[#111] text-slate-700 border-slate-800'}`}>{isPowered ? "LIVE" : "OFF"}</div>
                         </div>
                         <div className="relative h-32 w-12 flex justify-center cursor-pointer group" onClick={togglePower}>
                             <div className="w-2 h-full bg-black rounded-full shadow-[inset_0_0_4px_rgba(0,0,0,1)] mx-auto relative"><div className="absolute top-0 left-1/2 -translate-x-1/2 w-[1px] h-full bg-slate-800"></div></div>
@@ -410,19 +361,19 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLoginClick, onOpenDi
 
     // ... (Return JSX is identical to previous, ensuring structure is preserved)
     return (
-        <div className="relative min-h-screen font-sans text-slate-300 selection:bg-cyan-500/30 selection:text-white overflow-x-hidden bg-[#080112]">
+        <div className="relative min-h-screen font-sans text-slate-300 selection:bg-cyan-500/30 selection:text-white overflow-x-hidden bg-[#050505]">
             <Background />
             
             {/* Policy Modals */}
             {activePolicy && POLICY_CONTENT[activePolicy] && (
                 <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 sm:p-6 bg-black/60 backdrop-blur-md animate-in fade-in duration-300" onClick={() => setActivePolicy(null)}>
                     <div className="bg-[#0f172a] border border-white/10 w-full max-w-2xl max-h-[80vh] rounded-2xl shadow-2xl flex flex-col overflow-hidden animate-in zoom-in-95 duration-300" onClick={(e) => e.stopPropagation()}>
-                        <div className="flex items-center justify-between p-6 border-b border-white/5 bg-[#080112]/50">
+                        <div className="flex items-center justify-between p-6 border-b border-white/5 bg-[#050505]/50">
                             <h3 className="text-xl font-bold text-white flex items-center gap-2">{activePolicy === 'privacy' && <Shield size={20} className="text-cyan-400"/>}{activePolicy === 'terms' && <FileCheck size={20} className="text-cyan-400"/>}{activePolicy === 'support' && <Mail size={20} className="text-cyan-400"/>}{POLICY_CONTENT[activePolicy].title}</h3>
                             <button onClick={() => setActivePolicy(null)} className="p-2 rounded-full hover:bg-white/10 text-slate-400 hover:text-white transition-colors"><X size={20} /></button>
                         </div>
                         <div className="p-6 overflow-y-auto custom-scrollbar">{POLICY_CONTENT[activePolicy].content}</div>
-                        <div className="p-4 border-t border-white/5 bg-[#080112]/30 flex justify-end"><button onClick={() => setActivePolicy(null)} className="px-4 py-2 rounded-lg bg-white/5 hover:bg-white/10 text-white text-sm font-medium transition-colors">Cerrar Panel</button></div>
+                        <div className="p-4 border-t border-white/5 bg-[#050505]/30 flex justify-end"><button onClick={() => setActivePolicy(null)} className="px-4 py-2 rounded-lg bg-white/5 hover:bg-white/10 text-white text-sm font-medium transition-colors">Cerrar Panel</button></div>
                     </div>
                 </div>
             )}
@@ -648,7 +599,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLoginClick, onOpenDi
 
             <nav className={`fixed top-0 left-0 right-0 z-50 transition-all duration-500 ${scrolled ? 'py-3' : 'py-8'}`}>
                 <div className="max-w-6xl mx-auto px-4">
-                    <div className={`relative rounded-full px-6 h-16 flex items-center justify-between transition-all duration-500 ${scrolled ? 'bg-[#080112]/80 backdrop-blur-xl border border-white/15 shadow-[0_10px_30px_-10px_rgba(0,0,0,0.5)]' : 'bg-transparent border border-transparent'}`}>
+                    <div className={`relative rounded-full px-6 h-16 flex items-center justify-between transition-all duration-500 ${scrolled ? 'bg-[#050505]/80 backdrop-blur-xl border border-white/15 shadow-[0_10px_30px_-10px_rgba(0,0,0,0.5)]' : 'bg-transparent border border-transparent'}`}>
                         <div className="flex items-center gap-3">
                             <img src="https://hostedimages-cdn.aweber-static.com/MjM0MTQ0NQ==/optimized/20657f92efa544489526caee3beef9d2.png" alt="LiveSync PRO Logo" className="h-8 w-auto object-contain brightness-125 drop-shadow-[0_0_10px_rgba(6,182,212,0.5)]" />
                             <span className="text-lg font-bold text-white tracking-tight hidden sm:block">LiveSync <span className="text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 to-purple-400 font-extrabold ml-1">PRO</span></span>
@@ -672,7 +623,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLoginClick, onOpenDi
 
                             <div className="h-4 w-px bg-white/10"></div>
                             <button onClick={onLoginClick} className="flex items-center gap-2 text-slate-300 hover:text-white transition-colors"><User size={16} /><span>Log In</span></button>
-                            <button onClick={() => scrollTo('pricing')} className="bg-white text-[#080112] px-6 py-2.5 rounded-full font-bold border border-transparent hover:bg-cyan-400 hover:shadow-[0_0_20px_rgba(6,182,212,0.4)] transition-all duration-300 flex items-center gap-2 group">Obtener Licencia<ChevronRight size={14} className="text-[#080112] group-hover:translate-x-0.5 transition-transform"/></button>
+                            <button onClick={() => scrollTo('pricing')} className="bg-white text-[#050505] px-6 py-2.5 rounded-full font-bold border border-transparent hover:bg-cyan-400 hover:shadow-[0_0_20px_rgba(6,182,212,0.4)] transition-all duration-300 flex items-center gap-2 group">Obtener Licencia<ChevronRight size={14} className="text-[#050505] group-hover:translate-x-0.5 transition-transform"/></button>
                         </div>
                         <div className="md:hidden flex items-center gap-4">
                             <button onClick={onLoginClick} className="text-sm font-medium text-white">Log In</button>
@@ -681,7 +632,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLoginClick, onOpenDi
                     </div>
                 </div>
                 {mobileMenuOpen && (
-                    <div className="absolute top-24 left-4 right-4 p-6 rounded-3xl border border-white/15 shadow-[0_20px_50px_rgba(0,0,0,0.8)] backdrop-blur-3xl bg-[#080112]/95 z-50">
+                    <div className="absolute top-24 left-4 right-4 p-6 rounded-3xl border border-white/15 shadow-[0_20px_50px_rgba(0,0,0,0.8)] backdrop-blur-3xl bg-[#050505]/95 z-50">
                         <button onClick={() => scrollTo('features')} className="text-left text-xl text-white font-light border-b border-white/10 pb-4 flex justify-between items-center group w-full mb-4">Prestaciones <ChevronRight size={16} className="opacity-50 group-hover:opacity-100 group-hover:translate-x-1 transition-all"/></button>
                         <button onClick={() => scrollTo('comparison')} className="text-left text-xl text-white font-light border-b border-white/10 pb-4 flex justify-between items-center group w-full mb-4">Arquitectura <ChevronRight size={16} className="opacity-50 group-hover:opacity-100 group-hover:translate-x-1 transition-all"/></button>
                         <button onClick={() => scrollTo('testimonials')} className="text-left text-xl text-white font-light border-b border-white/10 pb-4 flex justify-between items-center group w-full mb-4">Marcas <ChevronRight size={16} className="opacity-50 group-hover:opacity-100 group-hover:translate-x-1 transition-all"/></button>
