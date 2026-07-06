@@ -1,0 +1,117 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`Regresión: proyecto de referencia (12×K2 estéreo + 12×KS28 + 2 torres Kara II @60m) > alineación de crossover sub/main 1`] = `
+{
+  "filterGroupDelay": 6.25,
+  "phaseDelta": 0,
+  "polarityInvert": false,
+  "recommendedSubDelay": 6.25,
+  "summationDB": 6,
+}
+`;
+
+exports[`Regresión: proyecto de referencia (12×K2 estéreo + 12×KS28 + 2 torres Kara II @60m) > curva de respuesta en frecuencia a distancia objetivo (pérdida total por banda) 1`] = `
+{
+  "1000": -29.6,
+  "10000": -30.07,
+  "12000": -30.29,
+  "125": -29.59,
+  "16000": -30.82,
+  "2000": -29.61,
+  "250": -29.59,
+  "31.5": -29.57,
+  "4000": -29.67,
+  "500": -29.6,
+  "63": -29.59,
+  "8000": -29.9,
+}
+`;
+
+exports[`Regresión: proyecto de referencia (12×K2 estéreo + 12×KS28 + 2 torres Kara II @60m) > delays y SPL por torre 1`] = `
+[
+  {
+    "delayTime": 0,
+    "gainTrim": 0,
+    "id": "Main PA (L/R)",
+    "slant": 0,
+    "splAtTarget": 0,
+  },
+  {
+    "delayTime": 190.54,
+    "gainTrim": -24.1,
+    "id": "Delay 1",
+    "slant": 60.3,
+    "splAtTarget": 124.5,
+  },
+]
+`;
+
+exports[`Regresión: proyecto de referencia (12×K2 estéreo + 12×KS28 + 2 torres Kara II @60m) > heatmaps de beamforming (estadísticas por frecuencia) 1`] = `
+[
+  {
+    "avg": 137.7,
+    "coverage6dB": 100,
+    "freq": 1000,
+    "max": 153,
+    "min": 115.4,
+  },
+  {
+    "avg": 138.5,
+    "coverage6dB": 100,
+    "freq": 2000,
+    "max": 159.3,
+    "min": 112.2,
+  },
+  {
+    "avg": 141.6,
+    "coverage6dB": 100,
+    "freq": 4000,
+    "max": 166.1,
+    "min": 107,
+  },
+  {
+    "avg": 149.8,
+    "coverage6dB": 100,
+    "freq": 8000,
+    "max": 176.9,
+    "min": 116.9,
+  },
+  {
+    "avg": 160.6,
+    "coverage6dB": 100,
+    "freq": 16000,
+    "max": 186.3,
+    "min": 130.9,
+  },
+]
+`;
+
+exports[`Regresión: proyecto de referencia (12×K2 estéreo + 12×KS28 + 2 torres Kara II @60m) > logística y potencia 1`] = `
+{
+  "amplifiers": 16,
+  "bandwidthMbps": 88.47,
+  "dampingFactor": 29.6,
+  "dspChannels": 7,
+  "neutral": 17,
+  "totalAmps": 101,
+  "totalBoxes": 52,
+  "totalWeight": 3168,
+}
+`;
+
+exports[`Regresión: proyecto de referencia (12×K2 estéreo + 12×KS28 + 2 torres Kara II @60m) > números acústicos clave 1`] = `
+{
+  "estimatedCapacity": 250,
+  "hfCouplingGain": -19.7,
+  "lfCouplingGain": 8.2,
+  "maxSubSPL": 166.6,
+  "maxTheoreticalSPL": 155.2,
+  "powerAlleySPL": 158.2,
+  "predictedCoherence": 0.83,
+  "soundSpeed": 343.51,
+  "sti": 1,
+  "subAlignmentDelay": 0,
+  "systemHeadroom": 20.6,
+  "verticalCoveragePenalty": 41.3,
+}
+`;
