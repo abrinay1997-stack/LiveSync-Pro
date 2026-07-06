@@ -325,13 +325,18 @@ export const SNAKE_LIMITS = {
   DIGITAL_FIBER_MAX_M: 2000 // Multi-mode / Single-mode typical
 };
 
-export const GROUND_ABSORPTION: Record<string, number> = {
+// Coeficiente de REFLECTIVIDAD del suelo (magnitud de presión, incidencia rasante).
+// 1.0 = espejo perfecto, 0 = totalmente absorbente.
+// Nota: la tabla anterior se llamaba GROUND_ABSORPTION pero contenía estos
+// mismos valores de reflectividad, y el código los invertía (R = 1 - valor),
+// dejando al concreto casi absorbente y a la multitud reflectante.
+export const GROUND_REFLECTIVITY: Record<string, number> = {
   concrete: 0.95,
-  wood: 0.85,
-  carpet: 0.70,
-  sand: 0.60,
-  grass: 0.50,
-  crowd: 0.40
+  wood: 0.80,
+  carpet: 0.40,
+  sand: 0.35,
+  grass: 0.30,
+  crowd: 0.20
 };
 
 // Sabine Absorption Coefficients (Average at 1kHz)

@@ -193,14 +193,14 @@ describe('Room EQ Correction Module', () => {
     }
   });
 
-  it('8. Should integrate ground effect notches', () => {
+  it('8. Should cut ground effect PEAKS and never cut NULLS', () => {
     const groundEffect = {
       notches: [
-        { freq: 85, depth: 8 },
-        { freq: 170, depth: 6 },
-        { freq: 255, depth: 4 }
+        { freq: 85, depthDb: -20, kind: 'null' as const },   // cancelación: NO cortar
+        { freq: 170, depthDb: 5.8, kind: 'peak' as const },  // refuerzo: SÍ cortar
+        { freq: 255, depthDb: -20, kind: 'null' as const }
       ],
-      reflectionCoeff: 0.6
+      reflectionCoeff: 0.95
     };
 
     const result = generateRoomEQCorrection(
@@ -214,13 +214,20 @@ describe('Room EQ Correction Module', () => {
 
     expect(result).not.toBeNull();
 
-    // Should integrate ground effect notches (first 2-3, freq < 300Hz, depth > 3dB)
-    const groundNotches = result!.points.filter(p =>
+    const groundCuts = result!.points.filter(p =>
       p.filterType === 'Notch' && p.reason.includes('suelo')
     );
 
-    expect(groundNotches.length).toBeGreaterThan(0);
-    expect(groundNotches.length).toBeLessThanOrEqual(2); // Only first 2 to avoid phase issues
+    // Solo el peak (170 Hz) recibe corte; los nulls jamás
+    expect(groundCuts.length).toBe(1);
+    expect(groundCuts[0].frequency).toBe(170);
+    expect(groundCuts[0].gain).toBeLessThan(0);
+    expect(groundCuts[0].gain).toBeGreaterThanOrEqual(-6);
+
+    // Los nulls generan recomendación informativa, no filtro
+    const nullInfo = result!.recommendations.filter(r => r.includes('no puede corregir'));
+    expect(nullInfo.length).toBeGreaterThan(0);
+    expect(result!.points.some(p => p.frequency === 85 && p.filterType === 'Notch')).toBe(false);
   });
 
   it('9. Should generate frequency response curve', () => {

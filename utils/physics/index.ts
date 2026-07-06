@@ -1,8 +1,8 @@
-import { FREQUENCIES, GROUND_ABSORPTION, SAFETY_CONSTANTS, CABLE_RESISTANCE_OHMS_PER_M, AMP_DAMPING_FACTOR, MATERIAL_ABSORPTION, DIGITAL_AUDIO, DRIVE_PROCESSOR_CAPS, SNAKE_LIMITS, SPEAKER_MODELS, MONITOR_MODELS, AMPLIFIER_MODELS } from '../../constants';
+import { FREQUENCIES, SAFETY_CONSTANTS, CABLE_RESISTANCE_OHMS_PER_M, AMP_DAMPING_FACTOR, MATERIAL_ABSORPTION, DIGITAL_AUDIO, DRIVE_PROCESSOR_CAPS, SNAKE_LIMITS, SPEAKER_MODELS, MONITOR_MODELS, AMPLIFIER_MODELS } from '../../constants';
 import { LogisticsReport, AppState, AcousticAnalysis, SpeakerModel, DriftAnalysis, ArrayCouplingResult, PatchLine, FrequencyPoint, ImpulsePoint, FohValidation, PhaseAlignmentResult, RiggingVectorResult, RoomMode, ImageSourceReflection, WSTAnalysis, RefractionAnalysis, ElectricalDynamics, DelayTower, BillOfMaterials, EquipmentItem } from '../../types';
 
 // --- SUB-MODULE IMPORTS ---
-import { calculateRoomModes, calculateImageSourceReflections, analyzeWSTCriteria, calculateRefraction, calculateSTI, calculateRoomAcoustics, calculateOccupancyCorrection } from './acoustics';
+import { calculateRoomModes, calculateImageSourceReflections, analyzeWSTCriteria, calculateRefraction, calculateSTI, calculateRoomAcoustics, calculateOccupancyCorrection, calculateGroundEffect, analyzeArrayCoupling } from './acoustics';
 import { calculateComplexAlignment } from './alignment';
 import { calculateElectricalDynamics, generateElectricalDistribution } from './electrical';
 import { calculateRiggingVectors } from './rigging';
@@ -26,103 +26,9 @@ export * from './coupling';
 
 const KELVIN_C = 273.15;
 
-// --- Improved Ground Effect (Comb Filtering) ---
-export const calculateGroundEffect = (
-    hs: number, // Source Height
-    hr: number, // Receiver Height (typ 1.7m)
-    d: number,  // Distance
-    groundType: string,
-    speedOfSound: number
-) => {
-    const r1 = Math.sqrt(d * d + Math.pow(hs - hr, 2)); // Direct Path
-    const r2 = Math.sqrt(d * d + Math.pow(hs + hr, 2)); // Reflected Path
-    const pathDiff = r2 - r1;
-
-    if (pathDiff <= 0.01) return null; // Too far or same height
-
-    const firstNotchFreq = speedOfSound / (2 * pathDiff);
-    const R = 1 - (GROUND_ABSORPTION[groundType] || 0.5); // Reflection Coefficient
-
-    const notches = [];
-    // Calculate first 3 odd harmonics (1st, 3rd, 5th)
-    for (let n = 1; n <= 5; n += 2) {
-        const freq = firstNotchFreq * n;
-        if (freq > 20000) break;
-
-        const k = (2 * Math.PI * freq) / speedOfSound;
-        const phaseDiff = k * pathDiff;
-        // Interference Magnitude: sqrt(1 + R^2 + 2R*cos(delta))
-        // Since we want the NOTCH (destructive), cos(delta) is -1.
-        // Simplified depth calculation based on ideal cancellation offset by R
-        const magnitude = Math.sqrt(1 + R * R + 2 * R * Math.cos(Math.PI)); // Max cancellation
-        const depth = -20 * Math.log10(magnitude); // dB drop
-
-        notches.push({ freq, depth: Math.min(depth, 30) }); // Cap at 30dB for realism
-    }
-
-    return { notches, reflectionCoeff: R };
-};
-
-// --- Array Fingerprint Analysis ---
-export const analyzeArrayCoupling = (
-    splayAnglesStr: string,
-    boxCount: number,
-    modelDispersion: number
-): ArrayCouplingResult | null => {
-    if (!splayAnglesStr || boxCount <= 0) return null;
-
-    const angles = splayAnglesStr.split(',').map(s => parseFloat(s.trim())).filter(n => !isNaN(n));
-
-    if (angles.length === 0) return null;
-
-    const segments = [];
-    let score = 100;
-    const issues: string[] = [];
-
-    for (let i = 0; i < Math.min(angles.length, boxCount - 1); i++) {
-        const angle = angles[i];
-        let status: 'optimal' | 'gap' | 'overlap' = 'optimal';
-
-        // Check for Broken Line Source (Gap > Dispersion)
-        // Most line arrays allow splays up to their dispersion, but best coupling is < dispersion/2
-        if (angle > modelDispersion) {
-            status = 'gap';
-            score -= 15;
-            if (!issues.includes("Broken Line Source (Gap > Nominal Dispersion)")) {
-                issues.push("Broken Line Source (Gap > Nominal Dispersion)");
-            }
-        }
-
-        // Check for abrupt progression change (> 5 deg)
-        if (i > 0) {
-            const prev = angles[i - 1];
-            if (Math.abs(angle - prev) > 5) {
-                score -= 10;
-                if (!issues.includes("Progresión de splay inconsistente (Cambio > 5°)")) {
-                    issues.push("Progresión de splay inconsistente (Cambio > 5°)");
-                }
-            }
-        }
-
-        segments.push({ index: i, angle, status });
-    }
-
-    if (angles.length < boxCount - 1) {
-        issues.push(`Faltan ángulos: ${boxCount - 1} requeridos, ${angles.length} definidos.`);
-        score -= 20;
-    }
-
-    let recommendation = "Acoplamiento geométrico óptimo.";
-    if (score < 60) recommendation = "CRÍTICO: El arreglo tiene 'roturas' (Broken Line). Revise los ángulos mayores a la dispersión nominal.";
-    else if (score < 90) recommendation = "Aceptable, pero verifique la progresión suave de ángulos (J-Shape).";
-
-    return {
-        score: Math.max(0, score),
-        issues,
-        segmentMap: segments,
-        recommendation
-    };
-};
+// NOTA: calculateGroundEffect y analyzeArrayCoupling viven en ./acoustics
+// (antes estaban duplicados textualmente aqui). Se importan arriba y se
+// re-exportan via `export * from './acoustics'`.
 
 // --- Automated Patch Generator ---
 export const generatePatchList = (state: AppState, towers: AppState['towers']): PatchLine[] => {

@@ -48,7 +48,7 @@ export const generateRoomEQCorrection = (
     rt60: number,
     modes: RoomMode[],
     reflections: ImageSourceReflection[],
-    groundEffect: { notches: { freq: number; depth: number }[]; reflectionCoeff: number } | null,
+    groundEffect: { notches: { freq: number; depthDb: number; kind: 'null' | 'peak' }[]; reflectionCoeff: number } | null,
     criticalDistance: number
 ): RoomEQCorrection | null => {
     // Only for indoor venues
@@ -218,37 +218,33 @@ export const generateRoomEQCorrection = (
     // Ahora solo procesamos los PEAKS (constructive interference)
 
     if (groundEffect && groundEffect.notches.length > 0) {
-        // CORRECCIÓN: Solo aplicar Notch a frecuencias con PICO (suma constructiva)
-        // NO a frecuencias con cancelación (nulls) - eso sería contraproducente
-        // Los peaks del comb filter ocurren a: f = n × c / (2 × pathDifference)
-        // Los nulls ocurren a: f = (n + 0.5) × c / pathDifference
-        // El array groundEffect.notches contiene las frecuencias problemáticas
-        // pero debemos verificar si son peaks o nulls basándonos en la fase
+        // Contrato explícito del productor (calculateGroundEffect):
+        // kind === 'peak'  → refuerzo por suma constructiva (depthDb > 0): SÍ se corta
+        // kind === 'null'  → cancelación de fase (depthDb < 0): el EQ NO puede
+        //                    rellenar un null; solo se informa (la solución es
+        //                    física: altura de fuente/receptor o distancia)
+        let processed = 0;
+        for (const notch of groundEffect.notches) {
+            if (processed >= 2) break;
+            if (notch.freq >= 300 || Math.abs(notch.depthDb) <= 3) continue;
 
-        groundEffect.notches.slice(0, 2).forEach((notch, index) => {
-            // Solo procesar si hay información de que es un PEAK (constructivo)
-            // Si depth es positivo indica refuerzo (peak), si es negativo indica cancelación (null)
-            // NOTA: Solo añadir recomendación informativa, NO aplicar Notch a cancelaciones
-            if (notch.freq < 300 && Math.abs(notch.depth) > 3) {
-                if (notch.depth > 0) {
-                    // PEAK (suma constructiva) - SÍ aplicar Notch para reducir
-                    const cutAmount = Math.min(-6, -notch.depth * 0.5);
-                    points.push({
-                        frequency: notch.freq,
-                        gain: cutAmount,
-                        filterType: 'Notch',
-                        Q: 2.0,
-                        reason: `Comb filtering suelo @ ${notch.freq.toFixed(0)}Hz (suma constructiva)`,
-                        priority: 'Important'
-                    });
-                    recommendations.push(`* Notch @ ${notch.freq.toFixed(0)}Hz Q=2.0 ${cutAmount.toFixed(1)}dB (reflexión de suelo - peak)`);
-                } else {
-                    // NULL (cancelación de fase) - NO aplicar EQ, solo informar
-                    // Aplicar Notch aquí sería contraproducente
-                    recommendations.push(`(i) Cancelación por ground bounce @ ${notch.freq.toFixed(0)}Hz detectada - EQ no puede corregir cancelaciones de fase`);
-                }
+            if (notch.kind === 'peak') {
+                // Corte proporcional a la altura del pico, máximo −6 dB
+                const cutAmount = Math.max(-6, -notch.depthDb);
+                points.push({
+                    frequency: notch.freq,
+                    gain: cutAmount,
+                    filterType: 'Notch',
+                    Q: 2.0,
+                    reason: `Comb filtering suelo @ ${notch.freq.toFixed(0)}Hz (suma constructiva +${notch.depthDb.toFixed(1)}dB)`,
+                    priority: 'Important'
+                });
+                recommendations.push(`* Notch @ ${notch.freq.toFixed(0)}Hz Q=2.0 ${cutAmount.toFixed(1)}dB (reflexión de suelo - peak)`);
+            } else {
+                recommendations.push(`(i) Cancelación por ground bounce @ ${notch.freq.toFixed(0)}Hz (${notch.depthDb.toFixed(1)}dB) - EQ no puede corregirla; ajustar altura de PA o posición`);
             }
-        });
+            processed++;
+        }
     }
 
     // --- ANALYSIS 5: FIELD TYPE (Direct vs Reverberant) ---

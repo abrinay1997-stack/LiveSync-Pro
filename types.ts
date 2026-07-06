@@ -7,8 +7,9 @@ export interface AcousticAnalysis {
   lineArrayTransitionDist: number;
   
   // Updated Ground Effect Structure
+  // depthDb con signo: negativo = cancelación (null), positivo = refuerzo (peak)
   groundEffect: {
-    notches: { freq: number; depth: number }[];
+    notches: { freq: number; depthDb: number; kind: 'null' | 'peak' }[];
     reflectionCoeff: number;
   } | null;
 

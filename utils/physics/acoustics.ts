@@ -1,4 +1,4 @@
-import { MATERIAL_ABSORPTION, GROUND_ABSORPTION } from '../../constants';
+import { MATERIAL_ABSORPTION, GROUND_REFLECTIVITY } from '../../constants';
 import { AppState, RoomMode, ImageSourceReflection, WSTAnalysis, RefractionAnalysis, ArrayCouplingResult } from '../../types';
 
 // --- EXPERT MODULE: Room Eigenmodes (Modes) ---
@@ -282,6 +282,11 @@ export const calculateRoomAcoustics = (state: AppState, boxCount: number = 8, sp
 };
 
 // --- Improved Ground Effect (Comb Filtering) ---
+// Modelo de fuente imagen: el suelo refleja con coeficiente R (reflectividad,
+// sin inversión de fase para suelo duro). El peine resultante tiene:
+// - Cancelaciones (nulls) en múltiplos IMPARES de f1 = c/(2·Δr): |1 − R|
+// - Refuerzos (peaks) en múltiplos PARES: (1 + R)
+// depthDb va con signo: negativo = null, positivo = peak.
 export const calculateGroundEffect = (
     hs: number, // Source Height
     hr: number, // Receiver Height (typ 1.7m)
@@ -296,23 +301,21 @@ export const calculateGroundEffect = (
     if (pathDiff <= 0.01) return null; // Too far or same height
 
     const firstNotchFreq = speedOfSound / (2 * pathDiff);
-    const R = 1 - (GROUND_ABSORPTION[groundType] || 0.5); // Reflection Coefficient
+    const R = GROUND_REFLECTIVITY[groundType] ?? 0.5;
 
-    const notches = [];
-    // Calculate first 3 odd harmonics (1st, 3rd, 5th)
-    for (let n = 1; n <= 5; n += 2) {
+    const notches: { freq: number; depthDb: number; kind: 'null' | 'peak' }[] = [];
+    const nullDepthDb = Math.max(-30, 20 * Math.log10(Math.max(1 - R, 0.0316))); // cap −30 dB
+    const peakGainDb = 20 * Math.log10(1 + R);
+
+    // Primeros nulls (n impar) y peaks (n par) intercalados
+    for (let n = 1; n <= 6; n++) {
         const freq = firstNotchFreq * n;
         if (freq > 20000) break;
-
-        const k = (2 * Math.PI * freq) / speedOfSound;
-        const phaseDiff = k * pathDiff;
-        // Interference Magnitude: sqrt(1 + R^2 + 2R*cos(delta))
-        // Since we want the NOTCH (destructive), cos(delta) is -1.
-        // Simplified depth calculation based on ideal cancellation offset by R
-        const magnitude = Math.sqrt(1 + R*R + 2*R*Math.cos(Math.PI)); // Max cancellation
-        const depth = -20 * Math.log10(magnitude); // dB drop
-
-        notches.push({ freq, depth: Math.min(depth, 30) }); // Cap at 30dB for realism
+        if (n % 2 === 1) {
+            notches.push({ freq, depthDb: nullDepthDb, kind: 'null' });
+        } else {
+            notches.push({ freq, depthDb: peakGainDb, kind: 'peak' });
+        }
     }
 
     return { notches, reflectionCoeff: R };
