@@ -2,20 +2,39 @@ import { FREQUENCIES } from '../../constants';
 
 // --- Atmospheric Loss (ISO 9613-1) ---
 
+/**
+ * Coeficiente de atenuación atmosférica α en dB/m según ISO 9613-1.
+ *
+ * @param pressure - Presión atmosférica en kPa
+ * @param tempK    - Temperatura en Kelvin
+ * @param humidity - Humedad relativa en % (0-100)
+ * @param freq     - Frecuencia en Hz
+ *
+ * Unidades internas (según el estándar):
+ * - T01 = 273.16 K (isoterma del punto triple del agua) para p_sat
+ * - h = concentración molar de vapor de agua en PORCENTAJE:
+ *   h = hr · (p_sat/p_ref) / (p_a/p_ref), con hr = humedad relativa en %
+ *
+ * Valores de referencia (20 °C, 50 % HR, 101.325 kPa), fórmula exacta:
+ *   1 kHz → 4.66 dB/km · 4 kHz → 29.7 dB/km · 8 kHz → 105.3 dB/km
+ */
 export function attenuationCoefficient(pressure: number, tempK: number, humidity: number, freq: number): number {
-  const pr = 101.325; 
-  const tr = 293.15; 
-  const pressureRatio = pressure / pr; 
+  const pr = 101.325;   // kPa, presión de referencia
+  const tr = 293.15;    // K, temperatura de referencia (20 °C)
+  const T01 = 273.16;   // K, isoterma del punto triple (ISO 9613-1 §B.3)
+  const pressureRatio = pressure / pr;
   const T_Tr = tempK / tr;
-  
-  const C = -6.8346 * Math.pow(tr / tempK, 1.261) + 4.6151;
-  const psat = pr * Math.pow(10, C);
-  // ISO 9613-1: Molar concentration of water vapor
-  // h = (RH% / 100) * (psat / pressure)
-  const h = (humidity / 100) * (psat / pressure);
+
+  // Presión de saturación relativa p_sat/p_ref (ISO 9613-1 ec. B.3)
+  const C = -6.8346 * Math.pow(T01 / tempK, 1.261) + 4.6151;
+  const psatRatio = Math.pow(10, C);
+
+  // Concentración molar de vapor de agua en % (ISO 9613-1 ec. B.1)
+  const h = humidity * psatRatio / pressureRatio;
+
   const frO = pressureRatio * (24 + 4.04e4 * h * ((0.02 + h) / (0.391 + h)));
   const frN = pressureRatio * Math.pow(T_Tr, -0.5) * (9 + 280 * h * Math.exp(-4.17 * (Math.pow(T_Tr, -1/3) - 1)));
-  
+
   const alpha = 8.686 * freq * freq * (
     1.84e-11 * Math.sqrt(T_Tr) / pressureRatio +
     Math.pow(T_Tr, -2.5) * (
@@ -23,7 +42,7 @@ export function attenuationCoefficient(pressure: number, tempK: number, humidity
       (0.1068 * Math.exp(-3352 / tempK)) / (frN + (freq*freq)/frN)
     )
   );
-  
+
   return alpha;
 }
 

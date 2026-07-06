@@ -12,18 +12,18 @@ exports[`Regresión: proyecto de referencia (12×K2 estéreo + 12×KS28 + 2 torr
 
 exports[`Regresión: proyecto de referencia (12×K2 estéreo + 12×KS28 + 2 torres Kara II @60m) > curva de respuesta en frecuencia a distancia objetivo (pérdida total por banda) 1`] = `
 {
-  "1000": -29.6,
-  "10000": -30.07,
-  "12000": -30.29,
-  "125": -29.59,
-  "16000": -30.82,
-  "2000": -29.61,
-  "250": -29.59,
-  "31.5": -29.57,
-  "4000": -29.67,
-  "500": -29.6,
-  "63": -29.59,
-  "8000": -29.9,
+  "1000": -29.68,
+  "10000": -34.31,
+  "12000": -36.17,
+  "125": -29.56,
+  "16000": -40.48,
+  "2000": -29.84,
+  "250": -29.58,
+  "31.5": -29.54,
+  "4000": -30.43,
+  "500": -29.62,
+  "63": -29.55,
+  "8000": -32.7,
 }
 `;
 
@@ -49,39 +49,39 @@ exports[`Regresión: proyecto de referencia (12×K2 estéreo + 12×KS28 + 2 torr
 exports[`Regresión: proyecto de referencia (12×K2 estéreo + 12×KS28 + 2 torres Kara II @60m) > heatmaps de beamforming (estadísticas por frecuencia) 1`] = `
 [
   {
-    "avg": 137.7,
+    "avg": 137.6,
     "coverage6dB": 100,
     "freq": 1000,
     "max": 153,
-    "min": 115.4,
+    "min": 115.2,
   },
   {
-    "avg": 138.5,
+    "avg": 138.3,
     "coverage6dB": 100,
     "freq": 2000,
-    "max": 159.3,
-    "min": 112.2,
+    "max": 159.2,
+    "min": 113.6,
   },
   {
-    "avg": 141.6,
+    "avg": 141,
     "coverage6dB": 100,
     "freq": 4000,
     "max": 166.1,
-    "min": 107,
+    "min": 112.1,
   },
   {
-    "avg": 149.8,
+    "avg": 148,
     "coverage6dB": 100,
     "freq": 8000,
-    "max": 176.9,
-    "min": 116.9,
+    "max": 176.6,
+    "min": 104.4,
   },
   {
-    "avg": 160.6,
+    "avg": 154.3,
     "coverage6dB": 100,
     "freq": 16000,
-    "max": 186.3,
-    "min": 130.9,
+    "max": 185.2,
+    "min": 120.5,
   },
 ]
 `;
