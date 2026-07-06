@@ -108,6 +108,12 @@ ref = punto de cobertura de la torre: torre + 30% hacia el fondo, z = 1.7 m
 
 ## Fase 2 — Motor de suma SPL unificado y ruteo completo — tamaño L
 
+> **Añadidos de la auditoría de rectificación (`AUDITORIA_RECTIFICACION.md`, C1–C4):**
+> - **C1 (F2.1):** realimentar la corrección por ocupación (`correctedTemperature`/`correctedHumidity`) a `calculatePhysics` y `attenuationCoefficient` **antes** de calcular la física. Hoy se computa y se descarta.
+> - **C2 (F2.5):** el cálculo de capacidad (`index.ts:700`) debe llamar a `attenuationCoefficient` real, no al `0.5 dB/100m` hardcodeado (quedó a ½ del valor real tras F1.1).
+> - **C3 (F2.1):** la capacidad no debe usar `maxTheoreticalSPL` (pico coherente de 1 array) como SPL entregado; usar `systemSPLAtPoint` energético.
+> - **C4 (F2.1):** promediar SPL en energía en heatmap y lfHeatmap (hoy media aritmética de dB → −3.8 a −12 dB de sesgo); `frequencyResponse` etiquetar como "curva de aire", no "respuesta del sistema".
+
 ### F2.1 `utils/physics/splEngine.ts` — la única suma del sistema
 Nueva API, consumida por dashboard, PDF y tarjetas:
 ```
