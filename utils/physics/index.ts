@@ -25,6 +25,7 @@ export * from './roomEQ';
 export * from './coupling';
 export * from './crossoverFilters';
 export * from './delays';
+export * from './splEngine';
 
 // --- ORCHESTRATOR & ANALYTICS LOGIC ---
 
