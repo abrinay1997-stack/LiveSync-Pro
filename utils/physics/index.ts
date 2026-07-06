@@ -10,6 +10,7 @@ import { calculateLineSourceDirectivity, getLayoutMultiplier, getZoneLabel } fro
 import { attenuationCoefficient, calculateAtmosphericLoss } from './atmospheric';
 import { generateRoomEQCorrection } from './roomEQ';
 import { getFilterTotalRotationDeg } from './crossoverFilters';
+import { calculateTowerDelayMs } from './delays';
 import { calculateFrequencyDependentCoupling, analyzeGratingLobes, calculateCouplingEfficiency, generateBeamformingGrid, calculateHeatmap } from './coupling';
 import type { ArrayElement, BeamformingAnalysis, BeamformingConfig, BeamformingPoint } from '../../types';
 
@@ -23,6 +24,7 @@ export * from './helpers';
 export * from './roomEQ';
 export * from './coupling';
 export * from './crossoverFilters';
+export * from './delays';
 
 // --- ORCHESTRATOR & ANALYTICS LOGIC ---
 
@@ -212,7 +214,8 @@ const calculateImpulseResponse = (
  */
 const buildArrayElements = (
     state: AppState,
-    paModelData: SpeakerModel
+    paModelData: SpeakerModel,
+    speedOfSound: number = 343
 ): ArrayElement[] => {
     const elements: ArrayElement[] = [];
     const splayAngles = state.splayAngles
@@ -259,7 +262,6 @@ const buildArrayElements = (
     // 2. DELAY TOWERS
     // ========================================================================
     if (state.towers && state.towers.length > 0) {
-        console.log(`[Beamforming] Processing ${state.towers.length} delay tower(s)`);
         let elementIndex = state.paBoxCount; // Continuar índice después del PA
 
         state.towers.forEach((tower, towerIndex) => {
@@ -277,44 +279,19 @@ const buildArrayElements = (
             const towerVerticalDispersion = towerModelData.verticalDispersion || 10;
             const towerHorizontalDispersion = 80;
 
-            // ========================================================================
-            // CÁLCULO DE DELAY ÓPTIMO (FOCUS POINT ALGORITHM - EASE Focus 5 Style)
-            // ========================================================================
-            // En vez de simplemente delay = distancia/velocidad (que causa desfase),
-            // calculamos el delay para que torre y PA lleguen en fase al "focus point"
-
-            const speedOfSound = 343; // m/s
             const towerDistance = tower.distance;
 
-            // Focus Point: 2/3 de la distancia entre PA y torre (estándar de la industria)
-            // Este es el punto donde queremos suma constructiva máxima
-            const focusPointDistance = towerDistance * 0.67;
-
-            // Distancia del PA al focus point
-            const paToFocusDistance = Math.sqrt(
-                Math.pow(focusPointDistance, 2) +
-                Math.pow(state.paHeight - 1.7, 2) // Considerar altura del PA
-            );
-
-            // Distancia de la torre al focus point
-            const towerToFocusDistance = Math.sqrt(
-                Math.pow(towerDistance - focusPointDistance, 2) +
-                Math.pow((tower.height || 0) - 1.7, 2) // Considerar altura de la torre
-            );
-
-            // Delay óptimo para sincronización en fase
-            // Si la torre está más cerca del focus point, necesita delay
-            const timeDelay = ((paToFocusDistance - towerToFocusDistance) / speedOfSound) * 1000;
-
-            console.log(`[Beamforming] Tower ${towerIndex + 1}:`, {
-                model: tower.model,
-                distance: `${towerDistance}m`,
-                height: `${tower.height}m`,
-                boxCount: tower.boxCount,
-                positions: tower.count,
-                focusPoint: `${focusPointDistance.toFixed(1)}m`,
-                delayMs: `${timeDelay.toFixed(1)}ms (optimized for coherent sum)`,
-                spl: `${towerModelData.spl}dB`
+            // Delay unificado (delays.ts): la torre se alinea en su zona de
+            // cobertura real (torre + 30% hacia el fondo) y llega 'precedenceMs'
+            // después del PA. El "focus point 2/3" anterior alineaba en un punto
+            // DELANTE de la torre y la dejaba ~2/3·d/c adelantada (eco).
+            const { delayMs: timeDelay } = calculateTowerDelayMs({
+                paHeight: state.paHeight,
+                towerDistance,
+                towerHeight: tower.height || 0,
+                venueDepth: Math.max(state.targetDistance, towerDistance + 20),
+                precedenceMs: state.precedenceMs || 0,
+                speedOfSound
             });
 
             // Crear elementos para cada caja en la torre
@@ -351,7 +328,6 @@ const buildArrayElements = (
         });
     }
 
-    console.log(`[Beamforming] Built ${elements.length} total elements (${state.paBoxCount} PA + ${elements.length - state.paBoxCount} delays)`);
     return elements;
 };
 
@@ -386,7 +362,7 @@ export const calculateBeamformingAnalysis = (
     const warnings: string[] = [];
 
     // 1. Construir elementos del array
-    const elements = buildArrayElements(state, paModelData);
+    const elements = buildArrayElements(state, paModelData, speedOfSound);
 
     // 2. Definir grid de análisis
     const maxDistance = Math.max(state.targetDistance, state.fohDistance) * 1.5;

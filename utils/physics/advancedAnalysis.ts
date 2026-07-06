@@ -8,6 +8,7 @@
 
 import { ArrayElement, BeamformingPoint, BeamformingGrid, HeatmapData } from '../../types';
 import { calculateComplexPressureAtPoint } from './coupling';
+import { calculateTowerDelayMs } from './delays';
 
 // ============================================================================
 // D1: STI (SPEECH TRANSMISSION INDEX) MAP
@@ -261,7 +262,8 @@ export const autoOptimize = (
   elements: ArrayElement[],
   heatmapData: HeatmapData,
   targetSPL: number,
-  speedOfSound: number = 343
+  speedOfSound: number = 343,
+  precedenceMs: number = 10
 ): OptimizationResult => {
   const { splMatrix, grid, coverage6dB, minSPL, maxSPL } = heatmapData;
 
@@ -313,32 +315,25 @@ export const autoOptimize = (
         });
       }
 
-      // Optimizar delay basado en distancia a PA principal
+      // Optimizar delay con la fuente única de verdad (delays.ts): alineación
+      // en la zona de cobertura real de la torre, no en un "focus point"
+      // delante de ella (el método anterior dejaba la torre ~2/3·d/c adelantada).
       const paElements = optimizedElements.filter(e => e.delay === 0);
       if (paElements.length > 0) {
         const paCenter = {
-          x: paElements.reduce((s, e) => s + e.position.x, 0) / paElements.length,
-          y: paElements.reduce((s, e) => s + e.position.y, 0) / paElements.length,
-          z: paElements.reduce((s, e) => s + e.position.z, 0) / paElements.length
+          y: paElements.reduce((s, e) => s + e.position.y, 0) / paElements.length
         };
 
-        // Focus point: a 2/3 de la distancia de la torre
         const towerDist = element.position.z;
-        const focusPointZ = towerDist * 0.66;
+        const { delayMs: optimalDelay, referenceDepth } = calculateTowerDelayMs({
+          paHeight: paCenter.y,
+          towerDistance: towerDist,
+          towerHeight: element.position.y,
+          venueDepth: grid.zMax,
+          precedenceMs: precedenceMs,
+          speedOfSound
+        });
 
-        // Calcular delay óptimo
-        const paToFocus = Math.sqrt(
-          Math.pow(paCenter.x, 2) +
-          Math.pow(paCenter.y - 1.7, 2) +
-          Math.pow(focusPointZ, 2)
-        );
-        const towerToFocus = Math.sqrt(
-          Math.pow(element.position.x, 2) +
-          Math.pow(element.position.y - 1.7, 2) +
-          Math.pow(towerDist - focusPointZ, 2)
-        );
-
-        const optimalDelay = ((paToFocus - towerToFocus) / speedOfSound) * 1000;
         const delayDifference = optimalDelay - element.delay;
 
         if (Math.abs(delayDifference) > 0.5) {
@@ -347,7 +342,7 @@ export const autoOptimize = (
             elementIndex: idx,
             delayChange: delayDifference,
             gainChange: 0,
-            reason: `Delay optimizado para focus point @ ${focusPointZ.toFixed(1)}m`
+            reason: `Delay alineado en zona de cobertura @ ${referenceDepth.toFixed(1)}m (+${precedenceMs}ms precedencia)`
           });
         }
       }

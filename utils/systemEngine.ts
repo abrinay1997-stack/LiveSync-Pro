@@ -3,15 +3,16 @@
 
 import { AppState, CalculationResult, SpeakerModel } from '../types';
 import { SPEAKER_MODELS } from '../constants';
-import { 
-  calculatePhysics, 
-  calculateComplexAlignment, 
-  calculateGainShading, 
-  calculateAtmosphericLoss, 
-  getLayoutMultiplier, 
-  calculateAcousticAnalysis, 
-  generateLogisticsReport, 
-  calculateTemporalDrift 
+import {
+  calculatePhysics,
+  calculateComplexAlignment,
+  calculateGainShading,
+  calculateAtmosphericLoss,
+  getLayoutMultiplier,
+  calculateAcousticAnalysis,
+  generateLogisticsReport,
+  calculateTemporalDrift,
+  calculateTowerDelayMs
 } from './physics';
 
 export const runSystemSimulation = (currentState: AppState): CalculationResult => {
@@ -97,10 +98,18 @@ export const runSystemSimulation = (currentState: AppState): CalculationResult =
     currentState.towers.forEach(t => {
       const horizontalDistM = t.distanceUnit === 'ft' ? t.distance * 0.3048 : t.distance;
       const heightM = t.height || 0;
-      
+
       const slantDistM = Math.sqrt(Math.pow(horizontalDistM, 2) + Math.pow(heightM, 2));
-      const baseDelay = (slantDistM / physics.speedOfSound) * 1000;
-      const delayTime = baseDelay + currentState.precedenceMs;
+      // Delay unificado (delays.ts): alineación en la zona de cobertura de la
+      // torre + margen de precedencia. Mismo cálculo que usa el beamforming.
+      const { delayMs: delayTime } = calculateTowerDelayMs({
+        paHeight: currentState.paHeight,
+        towerDistance: horizontalDistM,
+        towerHeight: heightM,
+        venueDepth: Math.max(currentState.targetDistance, horizontalDistM + 20),
+        precedenceMs: currentState.precedenceMs,
+        speedOfSound: physics.speedOfSound
+      });
 
       const refDist = 1; 
       const splDrop = 20 * Math.log10(slantDistM / refDist);

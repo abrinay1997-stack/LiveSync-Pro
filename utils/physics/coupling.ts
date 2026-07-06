@@ -805,8 +805,6 @@ export const calculateHeatmap = (
 
     const computeTime = performance.now() - startTime;
 
-    console.log(`[Beamforming] Computed ${totalPoints} points @ ${frequency}Hz in ${computeTime.toFixed(1)}ms`);
-
     return {
         frequency,
         grid,
