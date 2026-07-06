@@ -5,7 +5,7 @@ exports[`Regresión: proyecto de referencia (12×K2 estéreo + 12×KS28 + 2 torr
   "filterGroupDelay": 6.25,
   "phaseDelta": 0,
   "polarityInvert": false,
-  "recommendedSubDelay": 6.25,
+  "recommendedSubDelay": 0,
   "summationDB": 6,
 }
 `;
