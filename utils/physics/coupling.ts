@@ -170,30 +170,31 @@ export const calculateFrequencyDependentDirectivity = (
     const effectiveVertical = Math.max(5, Math.min(verticalDispersion, 180));
     const effectiveHorizontal = Math.max(10, Math.min(horizontalDispersion, 180));
 
-    // Directividad vertical (modelo sinc para line array) - CONSERVADOR
+    // Directividad vertical: taper cuadrático dentro del lóbulo (0 → −3 dB en el
+    // borde) y roll-off logarítmico continuo fuera (−3 dB − pendiente·log10(norm)).
+    // El roll-off se endurece ligeramente con la frecuencia (beaming).
     const verticalAngleNorm = Math.abs(elevation) / (effectiveVertical / 2);
     let verticalLoss = 0;
     if (verticalAngleNorm > 1) {
-        // Fuera del lóbulo principal: roll-off más suave para no penalizar excesivamente
-        const rolloffFactor = 1 + (freqRatio - 1) * 0.15; // Reducido de 0.3 a 0.15
-        verticalLoss = -12 * rolloffFactor * Math.log10(Math.max(0.1, 1 / verticalAngleNorm)); // -12 en vez de -20
+        const rolloffFactor = 1 + (freqRatio - 1) * 0.15;
+        verticalLoss = -3 - 12 * rolloffFactor * Math.log10(verticalAngleNorm);
     } else {
-        // Dentro del lóbulo: gaussian taper suave
-        verticalLoss = -2 * Math.pow(verticalAngleNorm, 2); // -2 en vez de -3
+        verticalLoss = -3 * Math.pow(verticalAngleNorm, 2);
     }
 
-    // Directividad horizontal (modelo cosine^n para waveguides) - CONSERVADOR
+    // Directividad horizontal: mismo modelo con borde de lóbulo en −6 dB
     const horizontalAngleNorm = Math.abs(azimuth) / (effectiveHorizontal / 2);
     let horizontalLoss = 0;
     if (horizontalAngleNorm > 1) {
-        const rolloffFactor = 1 + (freqRatio - 1) * 0.1; // Reducido de 0.2 a 0.1
-        horizontalLoss = -12 * rolloffFactor * Math.log10(Math.max(0.1, 1 / horizontalAngleNorm)); // -12 en vez de -20
+        const rolloffFactor = 1 + (freqRatio - 1) * 0.1;
+        horizontalLoss = -6 - 12 * rolloffFactor * Math.log10(horizontalAngleNorm);
     } else {
-        horizontalLoss = -4 * Math.pow(horizontalAngleNorm, 2); // -4 en vez de -6
+        horizontalLoss = -6 * Math.pow(horizontalAngleNorm, 2);
     }
 
-    // Límite de atenuación máxima más conservador
-    return Math.max(-25, verticalLoss + horizontalLoss); // -25dB max en vez de -40dB
+    // Piso de atenuación: fuera del patrón nunca hay ganancia, y el rechazo
+    // real de una caja se agota en torno a −30 dB (difracción/leakage).
+    return Math.max(-30, Math.min(0, verticalLoss + horizontalLoss));
 };
 
 /**
@@ -458,30 +459,27 @@ const calculateElementDirectivity = (
     verticalDispersion: number,
     horizontalDispersion: number
 ): number => {
-    // Directividad vertical (modelo sinc simplificado)
+    // Directividad vertical: taper cuadrático (0 → −3 dB en el borde del lóbulo)
+    // y roll-off logarítmico continuo fuera del lóbulo.
     const verticalAngleNorm = Math.abs(elevation) / (verticalDispersion / 2);
     let verticalLoss = 0;
     if (verticalAngleNorm > 1) {
-        // Fuera del lóbulo principal: roll-off rápido
-        verticalLoss = -20 * Math.log10(Math.max(0.1, 1 / verticalAngleNorm));
+        verticalLoss = -3 - 20 * Math.log10(verticalAngleNorm);
     } else {
-        // Dentro del lóbulo: cosine taper
-        verticalLoss = -3 * (verticalAngleNorm * verticalAngleNorm); // -3dB en el borde
+        verticalLoss = -3 * (verticalAngleNorm * verticalAngleNorm);
     }
 
-    // Directividad horizontal (modelo cosine^n para waveguides)
+    // Directividad horizontal: borde de lóbulo en −6 dB, mismo roll-off
     const horizontalAngleNorm = Math.abs(azimuth) / (horizontalDispersion / 2);
     let horizontalLoss = 0;
     if (horizontalAngleNorm > 1) {
-        // Fuera del lóbulo principal
-        horizontalLoss = -20 * Math.log10(Math.max(0.1, 1 / horizontalAngleNorm));
+        horizontalLoss = -6 - 20 * Math.log10(horizontalAngleNorm);
     } else {
-        // Dentro del lóbulo: cosine taper
-        horizontalLoss = -6 * (horizontalAngleNorm * horizontalAngleNorm); // -6dB en el borde
+        horizontalLoss = -6 * (horizontalAngleNorm * horizontalAngleNorm);
     }
 
-    // Combinar pérdidas
-    return verticalLoss + horizontalLoss;
+    // Nunca ganancia fuera de eje; rechazo máximo realista ~−30 dB
+    return Math.max(-30, Math.min(0, verticalLoss + horizontalLoss));
 };
 
 /**
