@@ -13,21 +13,13 @@
 
 import { CrossoverAnalysis, SubwooferElement, Position3D } from './types';
 import { ArrayElement } from '../../../types';
+import { getFilterRelativePhaseDeg } from '../crossoverFilters';
 
 // ============================================================================
 // CONSTANTS
 // ============================================================================
 
 const SPEED_OF_SOUND = 343;
-
-// Tipos de filtro de crossover y sus características de fase
-const CROSSOVER_PHASE_SHIFT: Record<string, number> = {
-  'LR24': 360, // Linkwitz-Riley 24dB/oct - 360° de rotación (en fase a crossover)
-  'LR48': 720, // Linkwitz-Riley 48dB/oct - 720° (en fase)
-  'BW12': 90,  // Butterworth 12dB/oct - 90° por filtro
-  'BW18': 135, // Butterworth 18dB/oct
-  'BW24': 180, // Butterworth 24dB/oct - 180° (fuera de fase sin corrección)
-};
 
 // ============================================================================
 // MAIN ANALYSIS FUNCTION
@@ -95,8 +87,8 @@ export const analyzeCrossoverRegion = (
   // Fase por diferencia de tiempo de llegada
   const phaseFromTimeDelta = (timeDelta / 1000) * crossoverFrequency * 360;
 
-  // Fase inherente del tipo de filtro
-  const filterPhaseShift = CROSSOVER_PHASE_SHIFT[filterType] || 0;
+  // Fase relativa LP−HP del filtro (fuente única: crossoverFilters.ts)
+  const filterPhaseShift = getFilterRelativePhaseDeg(filterType);
 
   // Considerar polaridad de subs
   const subPolarityPhase = subElements.some(s => s.polarity === 'inverted') ? 180 : 0;
@@ -112,14 +104,11 @@ export const analyzeCrossoverRegion = (
   // 3. CALCULAR COHERENCIA Y RESPUESTA SUMADA
   // ========================================================================
 
-  // Desviación de fase de la suma perfecta (0° o ±360°)
-  const phaseDeviation = Math.min(
-    Math.abs(phaseAtCrossover),
-    Math.abs(180 - Math.abs(phaseAtCrossover))
-  );
-
-  // Índice de coherencia: 1 = en fase perfecta, 0 = en contrafase
-  const coherenceIndex = Math.cos((phaseDeviation * Math.PI) / 180);
+  // Índice de coherencia: cos(φ). 1 = en fase (suma +6dB), 0 = 90°,
+  // −1 = contrafase (cancelación). La métrica anterior usaba
+  // min(|φ|, |180−|φ||), que puntuaba la CONTRAFASE como alineación
+  // perfecta y castigaba los 90° — exactamente al revés.
+  const coherenceIndex = Math.cos((phaseAtCrossover * Math.PI) / 180);
 
   // Respuesta sumada en dB (relativa a un solo sistema)
   // En fase: +6dB, 90°: +3dB, 180°: cancelación

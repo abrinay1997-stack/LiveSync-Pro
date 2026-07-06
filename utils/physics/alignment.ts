@@ -1,5 +1,6 @@
 import { AppState, DriftAnalysis, PhaseAlignmentResult } from '../../types';
 import { calculatePhysics, attenuationCoefficient } from '../physics';
+import { getFilterRelativePhaseDeg, getFilterGroupDelayMs } from './crossoverFilters';
 
 // --- Temporal Drift Calculation (Time Alignment Stability) ---
 export const calculateTemporalDrift = (
@@ -78,32 +79,11 @@ export const calculateComplexAlignment = (
   const timeFlight = (subDistance / speedOfSound) * 1000; // ms
   const physicalPhaseDeg = (subDistance / wavelength) * 360;
 
-  let filterPhaseDeg = 0;
-  let groupDelayMs = 0;
-
-  switch(filterType) {
-      case 'LR24':
-          filterPhaseDeg = 360;
-          groupDelayMs = (1000 / crossoverFreq) * 0.5; // Theoretical LR24 group delay
-          break;
-      case 'LR48':
-          filterPhaseDeg = 720;
-          groupDelayMs = (1000 / crossoverFreq) * 1.0; // Theoretical LR48 group delay
-          break;
-      case 'BW24':
-          filterPhaseDeg = 360;
-          groupDelayMs = (1000 / crossoverFreq) * 0.5; // Theoretical BW24 group delay
-          break;
-      case 'BW18':
-          filterPhaseDeg = 270;
-          groupDelayMs = (1000 / crossoverFreq) * 0.375; // Theoretical BW18 group delay
-          break;
-      case 'BW12':
-          filterPhaseDeg = 180;
-          groupDelayMs = (1000 / crossoverFreq) * 0.25; // Theoretical BW12 group delay
-          break;
-      default: filterPhaseDeg = 360;
-  }
+  // Fase relativa LP−HP en fc desde la fuente única de verdad (crossoverFilters.ts)
+  const filterPhaseDeg = getFilterRelativePhaseDeg(filterType);
+  // Group delay informativo (NO se suma a la alineación: LP y HP comparten
+  // group delay similar en fc, no hay nada que compensar entre ramas)
+  const groupDelayMs = getFilterGroupDelayMs(filterType, crossoverFreq);
 
   // Handle perfect alignment case (zero distance)
   if (subDistance === 0) {

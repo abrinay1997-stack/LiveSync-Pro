@@ -9,6 +9,7 @@ import { calculateRiggingVectors } from './rigging';
 import { calculateLineSourceDirectivity, getLayoutMultiplier, getZoneLabel } from './helpers';
 import { attenuationCoefficient, calculateAtmosphericLoss } from './atmospheric';
 import { generateRoomEQCorrection } from './roomEQ';
+import { getFilterTotalRotationDeg } from './crossoverFilters';
 import { calculateFrequencyDependentCoupling, analyzeGratingLobes, calculateCouplingEfficiency, generateBeamformingGrid, calculateHeatmap } from './coupling';
 import type { ArrayElement, BeamformingAnalysis, BeamformingConfig, BeamformingPoint } from '../../types';
 
@@ -21,6 +22,7 @@ export * from './rigging';
 export * from './helpers';
 export * from './roomEQ';
 export * from './coupling';
+export * from './crossoverFilters';
 
 // --- ORCHESTRATOR & ANALYTICS LOGIC ---
 
@@ -694,11 +696,9 @@ export const calculateAcousticAnalysis = (
 
     sti = calculateSTI(rt60, 105 - 85);
 
-    let phaseShiftAtXover = 0;
-    if (state.crossoverFilterType.includes('LR24')) phaseShiftAtXover = 360;
-    else if (state.crossoverFilterType.includes('BW24')) phaseShiftAtXover = 180;
-    else if (state.crossoverFilterType.includes('BW12')) phaseShiftAtXover = 90;
-    else if (state.crossoverFilterType.includes('LR48')) phaseShiftAtXover = 720;
+    // Rotación total del filtro (display "DSP Phase Shift"). La tabla inline
+    // anterior mezclaba convenciones (BW24: 180 era la fase de una rama, no la rotación).
+    const phaseShiftAtXover = getFilterTotalRotationDeg(state.crossoverFilterType);
 
     const arrayCoupling = analyzeArrayCoupling(state.splayAngles, state.paBoxCount, paModelData.verticalDispersion);
 
