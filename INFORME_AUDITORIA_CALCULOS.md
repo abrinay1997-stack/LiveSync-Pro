@@ -243,4 +243,60 @@ Ningún altavoz en `SPEAKER_MODELS` define `elementHeight`, así que **todas** l
 
 ---
 
+## 7. Adenda: ruteo de las sumas de SPL (pico y promedio) — ¿qué fuentes entran en cada número?
+
+Pregunta auditada: *¿las sumas de SPL contemplan todas las torres, subwoofers y PA, y el pico/promedio está bien manejado?* Respuesta corta: **no**. No existe en toda la aplicación una sola suma de SPL que combine PA + subs + torres + fills con los niveles reales configurados. Cada número visible viene de un subconjunto distinto de fuentes, y conviven **tres convenciones de suma incompatibles** para las mismas cajas.
+
+### 7.1 Mapa de ruteo — qué incluye cada número que ve el usuario
+
+| Número mostrado | PA | Subs | Torres | Front/Out-fills | Tipo de suma |
+|---|---|---|---|---|---|
+| "SPL Máx" del PA / headroom / PDF (`maxTheoreticalSPL`, `index.ts:592,637`) | ✓ (un solo array) | ✗ | ✗ | ✗ | Coherente `+20·log10(N)` @1 kHz |
+| "Sub SPL (Max)" (`maxSubSPL`, `index.ts:595`) | ✗ | ✓ | ✗ | ✗ | Coherente `+20·log10(N)` |
+| "Power Alley" (`index.ts:626-631`) | ✓ | **✗** | ✗ | ✗ | Heurística (−3+6 estéreo / +12 arena). Nota: el power alley físico es un fenómeno **de subs**, y aquí se calcula solo con el PA. El módulo LF que sí lo calcula (`lfHeatmapCalculator.powerAlley`) no está conectado |
+| Heatmaps beamforming: SPL Mín/Máx/Promedio, cobertura −6 dB, y el "⚠ Posible clipping" del PDF (`coupling.ts:737`, `pdfGenerator.ts:126`) | ✓ **solo mono al centro** | ✗ | ✓ (con el delay erróneo del hallazgo 2.4) | ✗ | Vectorial compleja |
+| Dashboard unificado, métricas "del sistema" (`resultIntegrator.ts:120-170`) | ✓ (vía heatmap 1 kHz) | proxy **inventado** (ver 7.3) | ✓ (vía heatmap) | ✗ | Mixta |
+| Análisis de zonas (`flexibleZones/zoneAnalysis.ts:47-119`) | ✓ L y R | ✓ caja por caja | ✓ | ✓ | Energética `10·log10(Σ10^(SPL/10))` — **la única ruta completa de la app** |
+| `splAtTarget` por torre en la tabla de delays (`systemEngine.ts:106-109`) | ✗ | ✗ | cada torre aislada | ✗ | Ninguna (nunca se suma con el PA ni entre torres) |
+| Gráfico de impulso (`index.ts:803-813`) | ✓ | ✓ | **solo `towers[0]`** | ✗ | Visual (gaussianas) |
+| Heatmap 3D del visualizador (`heatmapEngine.ts`) | ✓ | ✓ | ✓ | ✓ | Energética, pero con niveles ficticios "calibrados" (sección 4.4) — ruteo completo, física falsa |
+
+### 7.2 Tres convenciones de ganancia de array para las mismas cajas
+
+- Ruta clásica (`index.ts:592-595`, `systemEngine.ts:48`): **+6 dB por duplicación** (`20·log10(N)`, suma coherente).
+- Adaptador unificado (`appStateAdapter.ts:442-445`): **+3 dB por duplicación** (`3·log2(N)`, suma energética) para PA y torres.
+- `resultIntegrator.ts:146-152`: +3 dB por duplicación **sobre una base inventada de 130 dB** que ignora el modelo de sub configurado.
+
+Con 12 cajas, la diferencia entre paneles es de **~11 dB para el mismo sistema** (+21.6 vs +10.8). Los subs, además, en la ruta clásica reciben +20·log10(N) explícito, pero en zonas se suman energéticamente caja por caja (+3 dB/dupl. implícito): el mismo arreglo de 8 subs "vale" +18 dB en una tarjeta y +9 dB en otra.
+
+### 7.3 La única suma PA+Subs de los números principales es fabricada
+
+`resultIntegrator.ts:144-170`: la contribución de subs al "SPL del sistema" se construye con SPL base **hardcodeado en 130 dB** (ignora `subModel`), atenuado por `20·log10(subDistance)` — que es la distancia del sub **al escenario** (típ. 5 m), no al público — luego multiplicado por un factor arbitrario **0.3** en potencia y con tope de **+4 dB**. Ninguno de esos cuatro pasos tiene justificación física; el resultado no responde a la configuración real.
+
+### 7.4 En estéreo, el motor de beamforming modela un solo array
+
+`index.ts:329-333`: todos los elementos del PA se crean en `x: 0` con el comentario "stereo se manejará por separado" — y nunca se maneja. Los heatmaps, su cobertura −6 dB, las estadísticas del panel y el PDF ignoran el segundo hang completo: ni el nivel extra en el eje central ni el ancho de cobertura real de L/R aparecen en el mapa.
+
+### 7.5 Pico vs promedio: el factor de cresta existe pero nunca se usa
+
+- Todos los SPL de la app parten del **SPL pico de datasheet** (`constants.ts`, ej. K2 = 147 dB es pico).
+- `crestFactor = 18` se define (`index.ts:638`), se tipa (`types.ts:34`), se retorna (`index.ts:965`)… y **ningún componente ni cálculo lo consume**. Verificado con búsqueda global.
+- Consecuencia: el headroom del PDF (`Target SPL … Headroom`, `pdfGenerator.ts:55`) compara capacidad **pico** contra un objetivo que la propia app trata como **LEQ sostenido** (la advertencia de 108 dB en `index.ts:747-749` habla de "dB LEQ sostenido"). Sin restar el factor de cresta (12–18 dB para programa musical), el headroom mostrado responde a una pregunta distinta de la que el usuario cree estar haciendo.
+- Además hay **dos definiciones de "SPL Promedio"**: el heatmap de beamforming promedia los dB aritméticamente (`coupling.ts:794,806` — media geométrica de presión), mientras zonas promedia en potencia lineal (`zoneAnalysis.ts:111-112` — media energética, dominada por los puntos calientes). Para la misma malla pueden diferir varios dB.
+
+### 7.6 Detalles adicionales de ruteo detectados en esta pasada
+
+1. **Signo de `subDistance` contradictorio**: el gráfico de impulso coloca los subs *más lejos* que el PA (`targetDistance + subDistance`, `index.ts:804`), mientras el heatmap 3D (`heatmapEngine.ts:54`) y el adaptador unificado (`appStateAdapter.ts:475`) los colocan *más cerca* del público (misma variable, sentido opuesto). La semántica de la alineación (`recommendedSubDelay` retrasa al sub) implica subs adelantados, así que el impulso desplaza la llegada del sub en la dirección equivocada por `2·subDistance/c`.
+2. **El análisis de zonas no aplica directividad ni aire**: todas las fuentes son omnidireccionales y sin absorción atmosférica (`zoneAnalysis.ts:47-75`) — detrás del escenario se predice el mismo SPL que delante, y el promedio de zonas lejanas es optimista en HF. Como suma energética de "promedio" es defendible; como número absoluto por zona, no.
+3. **`resultIntegrator` asume que `heatmaps[0]` es 1 kHz** (`resultIntegrator.ts:124-126`): es cierto solo con las frecuencias por defecto; si el usuario cambia `beamformingConfig.frequencies`, la "referencia 1 kHz" pasa a ser otra frecuencia sin aviso.
+4. La tabla de torres (`systemEngine.ts:106-109`) calcula el SPL de cada torre usando la distancia **escenario→torre** como distancia de propagación desde la torre, y el `gainTrim` compara el SPL del main en la torre contra el SPL a 1 m de la torre (hallazgo ya listado en 4; afecta el head­room por torre de esta misma tabla).
+
+### 7.7 Conclusión de la adenda
+
+- **¿La suma contempla PA + subs + torres?** Solo el análisis de zonas del dashboard unificado (y el heatmap 3D decorativo). Los números principales — SPL máx, headroom, heatmaps de beamforming, PDF — usan subconjuntos: PA solo, subs solos, o PA+torres sin subs. En estéreo, además, falta medio sistema en los heatmaps.
+- **¿Pico y promedio están bien manejados?** No: todo parte de SPL pico de datasheet, el factor de cresta declarado jamás se aplica, el objetivo se trata como LEQ, y hay dos definiciones distintas de "promedio" según el panel.
+- **Reparación sugerida**: definir una sola función de suma del sistema (fuentes = PA L/R + subs + torres + fills, suma energética para promedio y cota coherente para pico), un solo `arrayGain`, y aplicar `crestFactor` explícitamente al comparar capacidad pico contra objetivos LEQ. Conectar el power alley de subs real y modelar el segundo hang en estéreo.
+
+---
+
 *Notas de método: los valores ISO se recalcularon con la fórmula completa del estándar y se contrastaron con las tablas publicadas (20 °C/50 % HR). Las verificaciones de directividad y delays son evaluaciones numéricas directas de las funciones del repo. No se modificó ningún archivo de código en esta auditoría.*
