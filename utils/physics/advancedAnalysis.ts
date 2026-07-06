@@ -292,12 +292,13 @@ export const autoOptimize = (
       // Este es una torre de delay
 
       // Calcular distancia promedio a zonas de baja cobertura
+      // (element.position: {x: ancho, y: profundidad, z: altura})
       const avgDistanceToLowZones = lowCoverageZones.reduce((sum, zone) => {
-        const zPos = grid.zMin + (zone.iz / (grid.xResolution - 1)) * (grid.zMax - grid.zMin);
+        const depthPos = grid.zMin + (zone.iz / (grid.xResolution - 1)) * (grid.zMax - grid.zMin);
         const xPos = grid.xMin + (zone.ix / (grid.yResolution - 1)) * (grid.xMax - grid.xMin);
         const dist = Math.sqrt(
           Math.pow(element.position.x - xPos, 2) +
-          Math.pow(element.position.z - zPos, 2)
+          Math.pow(element.position.y - depthPos, 2)
         );
         return sum + dist;
       }, 0) / Math.max(1, lowCoverageZones.length);
@@ -320,15 +321,16 @@ export const autoOptimize = (
       // delante de ella (el método anterior dejaba la torre ~2/3·d/c adelantada).
       const paElements = optimizedElements.filter(e => e.delay === 0);
       if (paElements.length > 0) {
+        // Convención: y = profundidad, z = altura
         const paCenter = {
-          y: paElements.reduce((s, e) => s + e.position.y, 0) / paElements.length
+          z: paElements.reduce((s, e) => s + e.position.z, 0) / paElements.length
         };
 
-        const towerDist = element.position.z;
+        const towerDist = element.position.y;
         const { delayMs: optimalDelay, referenceDepth } = calculateTowerDelayMs({
-          paHeight: paCenter.y,
+          paHeight: paCenter.z,
           towerDistance: towerDist,
-          towerHeight: element.position.y,
+          towerHeight: element.position.z,
           venueDepth: grid.zMax,
           precedenceMs: precedenceMs,
           speedOfSound

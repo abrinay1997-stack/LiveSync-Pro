@@ -528,12 +528,14 @@ export interface ElectricalDynamics {
 // ========================================================================
 
 /**
- * Punto 3D en el espacio para cálculos de beamforming
+ * Punto 3D en el espacio para cálculos de beamforming.
+ * CONVENCIÓN ÚNICA DE EJES (F1.7a): la misma que timeAlignment/subwoofer/
+ * unifiedAnalysis — {x: ancho, y: profundidad, z: altura}.
  */
 export interface BeamformingPoint {
-  x: number;  // Distancia horizontal desde el centro del escenario (m)
-  y: number;  // Altura desde el suelo (m)
-  z: number;  // Profundidad (distancia desde el escenario) (m)
+  x: number;  // Ancho: distancia horizontal desde el centro del escenario (m)
+  y: number;  // Profundidad: distancia desde la línea de escenario, + hacia el público (m)
+  z: number;  // Altura desde el suelo (m)
 }
 
 /**

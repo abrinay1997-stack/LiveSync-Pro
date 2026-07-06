@@ -238,11 +238,11 @@ const buildArrayElements = (
         cumulativeAngle += splayAngle;
 
         // Posición del elemento (simplificada: array vertical)
-        // En una implementación completa, esto consideraría la geometría real del rigging
+        // Convención: {x: ancho, y: profundidad, z: altura}
         const position: BeamformingPoint = {
             x: 0, // Centro (stereo se manejará por separado)
-            y: currentY - (i * elementHeight * Math.cos(cumulativeAngle * Math.PI / 180)),
-            z: 0  // Posición del escenario
+            y: 0, // En la línea de escenario
+            z: currentY - (i * elementHeight * Math.cos(cumulativeAngle * Math.PI / 180))
         };
 
         elements.push({
@@ -308,8 +308,8 @@ const buildArrayElements = (
                 for (let boxIdx = 0; boxIdx < tower.boxCount; boxIdx++) {
                     const position: BeamformingPoint = {
                         x: xOffset,
-                        y: tower.height - (boxIdx * towerElementHeight), // Stack vertical
-                        z: towerDistance // Posición en profundidad
+                        y: towerDistance, // Profundidad de la torre
+                        z: tower.height - (boxIdx * towerElementHeight) // Stack vertical
                     };
 
                     elements.push({

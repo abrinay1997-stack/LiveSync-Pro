@@ -16,13 +16,14 @@ import { REFERENCE_STATE } from '../../fixtures/referenceProject';
 
 const C = 343; // m/s
 
-// Nota de geometría: los elementos y el observador se colocan a y=2.5 m para
-// quedar fuera del gate de "crowd attenuation" de calculateElementContribution
-// (se activa con observador < 2 m y elemento con delay > 0), que de otro modo
-// rompería la simetría de los casos de interferencia pura.
+// Nota de geometría (convención {x: ancho, y: profundidad, z: altura}):
+// los elementos y el observador se colocan a z=2.5 m de altura para quedar
+// fuera del gate de "crowd attenuation" de calculateElementContribution
+// (se activa con observador < 2 m de altura y elemento con delay > 0), que
+// de otro modo rompería la simetría de los casos de interferencia pura.
 const makeElement = (overrides: Partial<ArrayElement> = {}): ArrayElement => ({
     index: 0,
-    position: { x: 0, y: 2.5, z: 0 },
+    position: { x: 0, y: 0, z: 2.5 },
     splayAngle: 0,
     delay: 0,
     gain: 0,
@@ -59,7 +60,7 @@ const makeSub = (overrides: Partial<SubwooferElement> = {}): SubwooferElement =>
 });
 
 // Punto de observación en el eje (elevación y azimut = 0 respecto a los elementos)
-const onAxisPoint = (distance: number) => ({ x: 0, y: 2.5, z: distance });
+const onAxisPoint = (distance: number) => ({ x: 0, y: distance, z: 2.5 });
 
 const env = { freq: 1000, temp: 20, hum: 50, alt: 0 };
 

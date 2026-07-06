@@ -429,16 +429,17 @@ const calculateAngles = (
     observerPos: BeamformingPoint,
     elementSplayAngle: number
 ): { azimuth: number; elevation: number } => {
+    // Convención de ejes: x = ancho, y = profundidad, z = altura
     const dx = observerPos.x - elementPos.x;
     const dy = observerPos.y - elementPos.y;
     const dz = observerPos.z - elementPos.z;
 
-    // Ángulo horizontal (azimuth)
-    const azimuth = Math.atan2(dx, dz) * (180 / Math.PI);
+    // Ángulo horizontal (azimuth) en el plano ancho-profundidad
+    const azimuth = Math.atan2(dx, dy) * (180 / Math.PI);
 
     // Ángulo vertical (elevation) considerando el splay del elemento
-    const horizontalDist = Math.sqrt(dx * dx + dz * dz);
-    const elevationRaw = Math.atan2(dy, horizontalDist) * (180 / Math.PI);
+    const horizontalDist = Math.sqrt(dx * dx + dy * dy);
+    const elevationRaw = Math.atan2(dz, horizontalDist) * (180 / Math.PI);
     const elevation = elevationRaw - elementSplayAngle; // Corregir por splay
 
     return { azimuth, elevation };
@@ -550,17 +551,17 @@ export const calculateElementContribution = (
     let crowdAttenuation = 1.0;
 
     // Solo aplicar si:
-    // - El observador está a nivel de audiencia (y < 2m)
+    // - El observador está a nivel de audiencia (altura z < 2m)
     // - La fuente está relativamente baja (torres de delay) O muy lejos
     // - Hay suficiente distancia horizontal
     const horizontalDist = Math.sqrt(
         Math.pow(observerPoint.x - element.position.x, 2) +
-        Math.pow(observerPoint.z - element.position.z, 2)
+        Math.pow(observerPoint.y - element.position.y, 2)
     );
 
     // Solo aplicar para torres de delay (element.delay > 0) que están a nivel del público
     // El PA principal está elevado y su sonido pasa por encima de la audiencia
-    if (observerPoint.y < 2.0 && element.delay > 0 && element.position.y < 5 && horizontalDist > 10 && crowdDensity > 0) {
+    if (observerPoint.z < 2.0 && element.delay > 0 && element.position.z < 5 && horizontalDist > 10 && crowdDensity > 0) {
         // Atenuación muy conservadora (50% de lo calculado)
         const crowdDistance = Math.max(0, horizontalDist - 10);
         const crowdLoss = calculateCrowdAttenuation(crowdDistance, frequency, crowdDensity) * 0.5;
@@ -748,12 +749,12 @@ export const calculateHeatmap = (
     const splMatrix: number[][] = [];
 
     // Generar puntos del grid (HORIZONTAL PLANE - vista de arriba)
-    // Eje X del canvas = Z (distancia desde escenario)
-    // Eje Y del canvas = X (ancho del escenario)
-    // Y fijo = 1.7m (ear level de audiencia)
+    // grid.zMin/zMax almacenan el rango de PROFUNDIDAD del plano analizado;
+    // grid.xMin/xMax el ancho. La altura del plano es fija (oído: 1.7 m).
+    // Convención de posiciones: {x: ancho, y: profundidad, z: altura}.
     const zStep = (grid.zMax - grid.zMin) / (grid.xResolution - 1);
     const xStep = (grid.xMax - grid.xMin) / (grid.yResolution - 1);
-    const yValue = 1.7; // Altura fija a nivel de oído
+    const earHeight = 1.7; // Altura fija a nivel de oído
 
     let minSPL = Infinity;
     let maxSPL = -Infinity;
@@ -765,10 +766,10 @@ export const calculateHeatmap = (
         const xRow: number[] = [];
 
         for (let ix = 0; ix < grid.yResolution; ix++) {
-            const z = grid.zMin + iz * zStep;  // Distancia
-            const x = grid.xMin + ix * xStep;  // Ancho
+            const depth = grid.zMin + iz * zStep;  // Distancia desde el escenario
+            const x = grid.xMin + ix * xStep;      // Ancho
 
-            const observerPoint: BeamformingPoint = { x, y: yValue, z };
+            const observerPoint: BeamformingPoint = { x, y: depth, z: earHeight };
 
             // Calcular presión compleja en este punto (con absorción atmosférica)
             // El SPL resultante es absoluto (ya incluye nominalSPL de cada elemento)
