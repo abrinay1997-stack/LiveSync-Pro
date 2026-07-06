@@ -6,8 +6,48 @@
  * y asegurar consistencia.
  */
 
-import type { CalculationResult, AppState } from '../../../types';
+import type { CalculationResult, AppState, SpeakerModel, ArrayElement } from '../../../types';
 import type { UnifiedAnalysisResult, UnifiedMetrics, UnifiedWarning, UnifiedRecommendation } from './types';
+import type { SubwooferAnalysisResult } from '../subwoofer/types';
+import { calculateSubwooferAnalysis } from '../subwoofer';
+import { SPEAKER_MODELS } from '../../../constants';
+
+/**
+ * Ejecuta el motor REAL de subwoofers usando el AppState.
+ *
+ * El orquestador genérico (basado en UnifiedSource[]) devuelve null porque
+ * no posee el AppState. Aquí, en el puente con AppState, sí lo tenemos, así
+ * que corremos la física real (boundary/mutual coupling, heatmaps LF,
+ * crossover). Nunca se fabrican valores: si no hay subs o el motor falla,
+ * se devuelve null y la UI muestra "no disponible".
+ */
+function runRealSubwooferAnalysis(
+  calcResult: CalculationResult,
+  state: AppState
+): SubwooferAnalysisResult | null {
+  if (!state.subBoxCount || state.subBoxCount <= 0) return null;
+
+  const subModelData = Object.values(SPEAKER_MODELS)
+    .flat()
+    .find(m => state.subModel.includes(m.name)) as SpeakerModel | undefined;
+  if (!subModelData) return null;
+
+  // Elementos del PA principal (delay === 0) desde el beamforming ya calculado.
+  // Solo se usan para el análisis de crossover sub/main.
+  const beamElements = calcResult.acousticAnalysis.beamformingAnalysis?.elements ?? [];
+  const paElements: ArrayElement[] = beamElements.filter(e => e.delay === 0);
+
+  try {
+    return calculateSubwooferAnalysis(state, subModelData, paElements, {
+      speedOfSound: calcResult.soundSpeed,
+      listenerHeight: 1.2,
+      includeCrossoverAnalysis: paElements.length > 0
+    });
+  } catch (err) {
+    console.error('Subwoofer analysis failed:', err);
+    return null;
+  }
+}
 
 /**
  * Enriquece el resultado del análisis unificado con datos del CalculationResult existente
@@ -20,8 +60,11 @@ export function enrichAnalysisWithExistingData(
   // Obtener datos de beamforming si existen
   const beamforming = calcResult.acousticAnalysis.beamformingAnalysis;
 
-  // Enriquecer métricas con datos reales del beamforming
-  const enrichedMetrics = enrichMetrics(unifiedResult.metrics, beamforming, calcResult, state);
+  // Motor real de subwoofers (el orquestador genérico devuelve null)
+  const realSubwooferAnalysis = runRealSubwooferAnalysis(calcResult, state);
+
+  // Enriquecer métricas con datos reales del beamforming + motor de subs
+  const enrichedMetrics = enrichMetrics(unifiedResult.metrics, beamforming, calcResult, state, realSubwooferAnalysis);
 
   // Enriquecer warnings con información de la tabla de alineación
   const enrichedWarnings = enrichWarnings(unifiedResult.warnings, calcResult, state);
@@ -83,6 +126,7 @@ export function enrichAnalysisWithExistingData(
 
   return {
     ...unifiedResult,
+    subwooferAnalysis: realSubwooferAnalysis,
     metrics: enrichedMetrics,
     warnings: enrichedWarnings,
     recommendations: enrichedRecommendations,
@@ -102,7 +146,8 @@ function enrichMetrics(
   metrics: UnifiedMetrics,
   beamforming: CalculationResult['acousticAnalysis']['beamformingAnalysis'],
   calcResult: CalculationResult,
-  state: AppState
+  state: AppState,
+  realSubwooferAnalysis: SubwooferAnalysisResult | null = null
 ): UnifiedMetrics {
   const acoustic = calcResult.acousticAnalysis;
 
@@ -225,17 +270,24 @@ function enrichMetrics(
     correctTimingPercent = ((delayTowers.length - timingIssues) / delayTowers.length) * 100;
   }
 
-  // Subwoofer metrics
-  const subStats = acoustic.subArrayStats;
-  const avgSubRearRejection = subStats?.rearRejectionDB || 0;
+  // Subwoofer metrics: preferir el motor REAL (rechazo/uniformidad calculados
+  // desde los heatmaps LF). Solo si el motor no está disponible se recurre a
+  // las heurísticas por modo/subArrayStats.
+  let avgSubRearRejection: number;
+  let subUniformity: number;
 
-  // Uniformidad de subs basada en configuración
-  let subUniformity = 100;
-  if (state.subBoxCount > 0) {
-    if (state.subArrayMode === 'cardioid' || state.subArrayMode === 'end-fire') {
-      subUniformity = 85; // Configuraciones direccionales tienen mejor uniformidad
-    } else {
-      subUniformity = 70; // Omni tiene más variación en el venue
+  if (realSubwooferAnalysis && realSubwooferAnalysis.enabled && realSubwooferAnalysis.metrics.length > 0) {
+    avgSubRearRejection = realSubwooferAnalysis.summary.avgRejection;
+    // uniformity del motor = stdDev de SPL (dB); menor stdDev = más uniforme.
+    // Mapear a 0-100: 0 dB → 100%, 12 dB → 0%.
+    const avgStdDev = realSubwooferAnalysis.metrics.reduce((s, m) => s + m.uniformity, 0) / realSubwooferAnalysis.metrics.length;
+    subUniformity = Math.max(0, Math.min(100, 100 - (avgStdDev / 12) * 100));
+  } else {
+    const subStats = acoustic.subArrayStats;
+    avgSubRearRejection = subStats?.rearRejectionDB || 0;
+    subUniformity = 100;
+    if (state.subBoxCount > 0) {
+      subUniformity = (state.subArrayMode === 'cardioid' || state.subArrayMode === 'end-fire') ? 85 : 70;
     }
   }
 
