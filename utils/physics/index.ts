@@ -711,7 +711,12 @@ export const calculateAcousticAnalysis = (
     const frequencyResponse = calculateFrequencyResponse(state.targetDistance, tempK, state.humidity, pressureKPa);
 
     const mainSlant = Math.sqrt(Math.pow(state.targetDistance, 2) + Math.pow(hs - hr, 2));
-    const subSlant = Math.sqrt(Math.pow(state.targetDistance + state.subDistance, 2) + Math.pow(0.5 - hr, 2));
+    // subDistance = subs por DELANTE de la línea de PA (hacia el público, F2.6):
+    // el sub está MÁS CERCA del punto de audiencia, no más lejos. La versión
+    // anterior sumaba (targetDistance + subDistance), desplazando la llegada del
+    // sub en el sentido opuesto al resto de módulos.
+    const subHorizontal = Math.max(0, state.targetDistance - state.subDistance);
+    const subSlant = Math.sqrt(Math.pow(subHorizontal, 2) + Math.pow(0.5 - hr, 2));
 
     let delaySlant = 0;
     if (state.towers.length > 0) {

@@ -362,7 +362,11 @@ export interface AppState {
   cableLengthMeters: number; 
   subModel: string;
   subBoxCount: number;
-  subArrayMode: 'omni' | 'cardioid' | 'end-fire'; 
+  subArrayMode: 'omni' | 'cardioid' | 'end-fire';
+  // Profundidad de los subs por DELANTE de la línea del PA, en metros hacia el
+  // público (convención única F2.6: positivo = más cerca de la audiencia).
+  // Un punto de audiencia a targetDistance queda a (targetDistance − subDistance)
+  // de los subs. appStateAdapter, heatmapEngine y splEngine ya lo usan así.
   subDistance: number;
   crossoverFreq: number;
   crossoverFilterType: 'LR24' | 'BW24' | 'LR48' | 'BW18' | 'BW12'; 
