@@ -1,5 +1,38 @@
 import { describe, it, expect } from 'vitest';
-import { calculateElectricalDynamics } from '../../../utils/physics';
+import { calculateElectricalDynamics, inrushMultiplierForTopology, generateElectricalDistribution } from '../../../utils/physics';
+import { REFERENCE_STATE } from '../../fixtures/referenceProject';
+
+describe('Inrush por topología (F3.2) y breaker por fase (F3.1)', () => {
+  it('inrush: AB alto, D medio, PFC bajo (física correcta)', () => {
+    expect(inrushMultiplierForTopology('legacy_ab')).toBe(10);
+    expect(inrushMultiplierForTopology('modern_d')).toBe(4);
+    expect(inrushMultiplierForTopology('modern_pfc')).toBe(1.5);
+    expect(inrushMultiplierForTopology(undefined)).toBe(4);
+  });
+
+  it('calculateElectricalDynamics usa el multiplicador pasado', () => {
+    const ab = calculateElectricalDynamics(100, 1, 10);
+    const pfc = calculateElectricalDynamics(100, 1, 1.5);
+    expect(ab.inrushCurrentAmps).toBe(1000);
+    expect(pfc.inrushCurrentAmps).toBe(150);
+  });
+
+  it('F3.1: el breaker trifásico se dimensiona por fase (~⅓), no por total', () => {
+    // Mismo total de carga; fases equilibradas ≈ total/3.
+    const phaseLoads = { l1: 30, l2: 30, l3: 30 }; // 90A total repartido
+    const threePhase = generateElectricalDistribution(
+      { ...REFERENCE_STATE, powerPhase: 'three' } as any,
+      [], 8, 3500, phaseLoads, 0.95, 4
+    );
+    const singlePhase = generateElectricalDistribution(
+      { ...REFERENCE_STATE, powerPhase: 'single' } as any,
+      [], 8, 3500, { l1: 90, l2: 0, l3: 0 }, 0.95, 4
+    );
+    // Trifásico dimensiona por la fase (30A) → breaker mucho menor que el
+    // monofásico que ve toda la corriente. Antes trifásico usaba el total.
+    expect(threePhase.mainBreaker.rating).toBeLessThan(singlePhase.mainBreaker.rating);
+  });
+});
 
 describe('Electrical Safety Calculations (calculateElectricalDynamics)', () => {
   

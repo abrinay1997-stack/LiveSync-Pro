@@ -4,7 +4,7 @@ import { LogisticsReport, AppState, AcousticAnalysis, SpeakerModel, DriftAnalysi
 // --- SUB-MODULE IMPORTS ---
 import { calculateRoomModes, calculateImageSourceReflections, analyzeWSTCriteria, calculateRefraction, calculateSTI, calculateRoomAcoustics, calculateOccupancyCorrection, calculateGroundEffect, analyzeArrayCoupling } from './acoustics';
 import { calculateComplexAlignment } from './alignment';
-import { calculateElectricalDynamics, generateElectricalDistribution } from './electrical';
+import { calculateElectricalDynamics, generateElectricalDistribution, inrushMultiplierForTopology } from './electrical';
 import { calculateRiggingVectors } from './rigging';
 import { calculateLineSourceDirectivity, getLayoutMultiplier, getZoneLabel } from './helpers';
 import { attenuationCoefficient, calculateAtmosphericLoss } from './atmospheric';
@@ -1046,13 +1046,9 @@ export const generateLogisticsReport = (
                 avgWattsPerAmp = selectedAmp.maxPower * 1.15;
                 pf = selectedAmp.powerFactor;
 
-                // Inrush multipliers based on topology
-                switch (selectedAmp.ampTopology) {
-                    case 'modern_pfc': inrushMultiplier = 1.2; break;
-                    case 'modern_d': inrushMultiplier = 4; break;
-                    case 'legacy_ab': inrushMultiplier = 10; break;
-                    default: inrushMultiplier = 4;
-                }
+                // Inrush por topología (fuente única: electrical.ts). Antes había
+                // un switch aquí con valores distintos a los de constants.ts.
+                inrushMultiplier = inrushMultiplierForTopology(selectedAmp.ampTopology);
                 usingGenericAmp = false;
             }
         }
@@ -1111,7 +1107,7 @@ export const generateLogisticsReport = (
     }
 
     // New Dynamics using Exponential Model
-    const electricalDynamics = calculateElectricalDynamics(requiredAmps, 2); // Assume 2h show
+    const electricalDynamics = calculateElectricalDynamics(requiredAmps, 2, inrushMultiplier); // 2h show
 
     // --- ELECTRICAL CABLE ---
     const speakerImpedance = 4;
@@ -1347,14 +1343,15 @@ export const generateBillOfMaterials = (
         });
     }
 
-    // Delay Towers
+    // Delay Towers — modelo REAL de la torre (antes listaba state.paModel) y
+    // multiplicador de layout coherente con el patch (antes usaba 2 si estéreo).
+    const towerMultiplier = getLayoutMultiplier(state.stageLayout);
     towers.forEach((tower, idx) => {
         if (tower.boxCount > 0) {
-            const multiplier = state.mainPASetup === 'stereo' ? 2 : 1;
             audio.push({
                 category: 'Delay Towers',
-                item: `${state.paModel} (${tower.id})`,
-                quantity: tower.boxCount * tower.count * multiplier,
+                item: `${tower.model} (${tower.id})`,
+                quantity: tower.boxCount * tower.count * towerMultiplier,
                 unit: 'pcs',
                 notes: `${tower.count} torre(s) a ${tower.distance}m`
             });

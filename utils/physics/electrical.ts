@@ -42,10 +42,27 @@ export interface ElectricalDistribution {
   };
 }
 
+/**
+ * Multiplicador de inrush por topología de amplificador — FUENTE ÚNICA (F3.2).
+ * Antes convivían tres valores contradictorios: el switch de index.ts, el 4×
+ * fijo de electrical.ts y los datos (invertidos) de constants.ts.
+ * Física: Class-AB con toroidal grande → inrush alto; Class-D con SMPS → medio;
+ * con PFC → bajo (el PFC limita la corriente de arranque).
+ */
+export const inrushMultiplierForTopology = (topology?: string): number => {
+    switch (topology) {
+        case 'modern_pfc': return 1.5;
+        case 'modern_d': return 4;
+        case 'legacy_ab': return 10;
+        default: return 4;
+    }
+};
+
 // --- EXPERT MODULE: Electrical Dynamics (Updated Exponential) ---
 export const calculateElectricalDynamics = (
     totalAmps: number,
-    runtimeHours: number = 1
+    runtimeHours: number = 1,
+    inrushMultiplier: number = 4
 ): ElectricalDynamics => {
     // 1. Power Compression (Exponential Model)
     // Temp = Tamb + (P * Rth) * (1 - e^(-t/tau))
@@ -63,11 +80,8 @@ export const calculateElectricalDynamics = (
     const rRatio = 1 + (0.00393 * tempRise);
     const compression = 10 * Math.log10(rRatio); // Power Compression
     
-    // 2. Inrush Current
-    // Switch Mode Power Supplies (SMPS) have capacitor banks.
-    // Inrush is typically 4x to 10x steady state for 5ms.
-    // We use conservative 4x.
-    const inrush = totalAmps * 4;
+    // 2. Inrush Current — multiplicador según topología (F3.2), antes fijo 4×
+    const inrush = totalAmps * inrushMultiplier;
 
     return {
         powerCompressionDB: parseFloat(compression.toFixed(1)),
@@ -146,11 +160,19 @@ export const generateElectricalDistribution = (
   const pf = powerFactor;
   const totalCurrent = (totalAmplifiers * avgWattsPerAmp) / (voltage * pf);
 
-  // Calculate inrush using REAL multiplier from amplifier datasheet (CONSERVATIVE)
-  const inrushAmps = totalAmplifiers * avgWattsPerAmp / (voltage * pf) * inrushMultiplier;
+  // F3.1: el breaker principal y el feeder se dimensionan por la corriente
+  // POR FASE, no por la corriente total monofásica-equivalente. En trifásico
+  // la carga se reparte en 3 fases (index.ts ya calcula currentL1/L2/L3).
+  // Antes se dimensionaba con totalCurrent → breaker ~3× sobredimensionado.
+  const perPhaseCurrent = state.powerPhase === 'three'
+    ? Math.max(phaseLoads.l1, phaseLoads.l2, phaseLoads.l3)
+    : totalCurrent;
 
-  // Main breaker sizing
-  const mainBreakerRating = calculateBreakerSize(totalCurrent);
+  // Inrush por fase (coherente con el dimensionamiento por fase)
+  const inrushAmps = perPhaseCurrent * inrushMultiplier;
+
+  // Main breaker sizing (por fase)
+  const mainBreakerRating = calculateBreakerSize(perPhaseCurrent);
   const busbarRating = Math.ceil(mainBreakerRating * 1.25); // 125% of breaker
 
   // Group patchList by zone
@@ -229,9 +251,9 @@ export const generateElectricalDistribution = (
     });
   }
 
-  // Main feeder cable
+  // Main feeder cable (por conductor de fase)
   const mainCableLength = 10; // Typically short from generator to distro
-  const mainCable = calculateCableSize(totalCurrent, mainCableLength, 2.0, voltage);
+  const mainCable = calculateCableSize(perPhaseCurrent, mainCableLength, 2.0, voltage);
 
   // Sub-feeders per zone
   const subFeeders = breakers.map(b => ({
@@ -243,10 +265,10 @@ export const generateElectricalDistribution = (
   // Earthing system (depends on region)
   const earthingSystem = state.venueType === 'outdoor' ? 'TT' : 'TN-S';
   const earthStakeRequired = earthingSystem === 'TT';
-  const earthCableSize = calculateCableSize(totalCurrent / 2, 5, 5.0, voltage).mm2; // Earth is half size of phase
+  const earthCableSize = calculateCableSize(perPhaseCurrent / 2, 5, 5.0, voltage).mm2; // Earth is half size of phase
 
-  // Generator can handle check
-  const generatorRatedAmps = totalCurrent * 1.5; // 150% sizing
+  // Generator can handle check (por fase, coherente con el inrush por fase)
+  const generatorRatedAmps = perPhaseCurrent * 1.5; // 150% sizing
   const generatorCanHandle = inrushAmps <= generatorRatedAmps * 2;
 
   return {
