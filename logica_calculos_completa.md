@@ -2,6 +2,28 @@
 ## LiveSync-Pro Audio System Design Platform
 **Fecha de Compilación:** 2026-01-23  
 **Propósito:** Documentación técnica completa de todos los cálculos físicos y su visualización para análisis con expertos.
+
+---
+
+> ## ⚠️ ACTUALIZACIÓN 2026-07-07 — CÁLCULOS AUDITADOS Y CORREGIDOS
+>
+> Una auditoría clínica posterior (ver **`CORRECCIONES_APLICADAS.md`**,
+> **`INFORME_AUDITORIA_CALCULOS.md`** y **`AUDITORIA_RECTIFICACION.md`**) encontró
+> y **corrigió 28 hallazgos**, incluyendo varias fórmulas que este documento
+> describía con errores. Los bloques marcados **`[ACTUALIZADO 2026-07-07]`**
+> reflejan la implementación **actual y correcta**.
+>
+> **La sección «✅ VALIDACIÓN DE CÓDIGO (Auditoría 2026-01-23)» al final es
+> HISTÓRICA y quedó SUPERADA**: declaraba como correctos varios cálculos que la
+> nueva auditoría demostró erróneos (absorción ISO 9613-1, fase de filtros,
+> directividad, delay de torres, etc.). Se conserva solo como referencia.
+>
+> Resumen de lo corregido: absorción atmosférica ISO 9613-1 (T01 y h),
+> signo de directividad off-axis, reflectividad de suelo, tabla de fase de
+> filtros y coherencia, delay de torres, STI real IEC 60268-16, coupling con
+> splay real, y el ruteo de la suma de SPL (motor único `splEngine`:
+> PA+subs+torres+fills en energía, headroom LEQ con factor de cresta).
+
 ---
 ## 📚 TABLA DE CONTENIDOS
 1. [Módulos de Física](#módulos-de-física)
@@ -94,17 +116,23 @@ R = |1/K| / 1000  // Radio de curvatura en km
 - **Inversión (ΔT < -2°C):** Sonido curva ABAJO (alcance extendido)
 - **Neutral:** Propagación rectilinea
 ---
-#### 1.5 STI (Speech Transmission Index)
+#### 1.5 STI (Speech Transmission Index) — `[ACTUALIZADO 2026-07-07]`
 ```typescript
-calculateSTI(rt60, snr=15)
+calculateSTI(rt60, snr=15, rt60ByBand?)
 ```
-**Aproximación basada en MTF (Modulation Transfer Function):**
+**Método MTF completo (IEC 60268-16).** La versión anterior era una heurística
+`m_reverb = 1/(1+0.5·RT60)` × `m_noise = (SNR+15)/30` que subestimaba
+fuertemente (RT60=1s daba ~0.22 donde el método real da ~0.57).
+
+Ahora, para 7 bandas de octava (125–8000 Hz) × 14 frecuencias de modulación
+(0.63–12.5 Hz):
 ```
-m_reverb = 1 / (1 + 0.5 * RT60)
-m_noise = (SNR + 15) / 30
-STI = m_reverb * m_noise
+m(F) = 1/√(1 + (2π·F·RT60/13.8)²) · 1/(1 + 10^(−SNR/10))
+SNR_aparente = clamp(10·log10(m/(1−m)), −15, +15)
+TI_banda = promedio_F( (SNR_aparente + 15)/30 )
+STI = Σ_banda(TI_banda · peso_banda) / Σ pesos   (pesos voz masculina)
 ```
-Corrección si `RT60 > 1.5s`: `STI *= 0.8`
+Valores verificados: RT60 0.3s→0.79, 1.0s→0.57, 2.0s→0.43.
 **Escala:**
 - 0.00-0.30: Mala
 - 0.30-0.45: Pobre
@@ -153,14 +181,17 @@ pathDiff = r2 - r1
 ```
 f_notch1 = c / (2 * pathDiff)
 ```
-**Para armónicos impares (n=1,3,5):**
+**`[ACTUALIZADO 2026-07-07]`** El peine de interferencia se emite con contrato
+explícito `{freq, depthDb (con signo), kind: 'null' | 'peak'}`:
 ```
-k = 2π*f / c
-phaseDiff = k * pathDiff
-magnitude = √(1 + R² + 2R*cos(π))  // Cancelación destructiva
-depth = -20*log10(magnitude)
+R = GROUND_REFLECTIVITY[groundType]   // reflectividad, NO 1 − absorción
+nulls (n impar):  depthDb = 20·log10(1 − R)   (negativo, cap −30 dB)
+peaks (n par):    depthDb = +20·log10(1 + R)
 ```
-Donde `R = 1 - absorption_coefficient(groundType)`
+Antes se usaba `R = 1 − absorción` con una tabla que ya contenía
+reflectividades, dejando al concreto casi absorbente (R≈0.05) y a la multitud
+reflectante — al revés. Ahora `GROUND_REFLECTIVITY`: concreto 0.95 … multitud
+0.20. El Room EQ solo corta los `peak` (los `null` no se pueden rellenar con EQ).
 ---
 #### 1.8 Array Coupling Analysis (Fingerprint)
 ```typescript
@@ -198,13 +229,18 @@ Humidity factors:
 - Outdoor: 0.02
 - Semi-outdoor: 0.10
 - Indoor: 0.15
-**Absorción por Crowd (dB/100m adicional):**
+**Absorción por Crowd — `[ACTUALIZADO 2026-07-07]` (dB/m, no dB/100m):**
 ```
-1kHz: occupancy * 0.05
-2kHz: occupancy * 0.08
-4kHz: occupancy * 0.12
-8kHz: occupancy * 0.15
+densidad_efectiva = (occupancy/100) * 2   // ~2 personas/m² al 100%
+1kHz: 0.04 * densidad_efectiva   // dB/m
+2kHz: 0.06 * densidad_efectiva
+4kHz: 0.10 * densidad_efectiva
+8kHz: 0.15 * densidad_efectiva
 ```
+Antes estaba en dB/100m (~200× menor), inconsistente con `calculateCrowdAttenuation`
+(coupling.ts). Ahora ambos usan los mismos coeficientes por metro. Además, la
+temperatura/humedad corregidas SÍ se realimentan a la física (velocidad del
+sonido y absorción) — antes se calculaban y se descartaban.
 **Factor de Coherencia:**
 ```
 coherenceReduction = occupancy * 0.30  // Max 30%
@@ -542,23 +578,27 @@ STI_after = calculateSTI(RT60_after, SNR=15)
 ### Orchestrator: [calculateAcousticAnalysis()](file:///c:/Users/MIPC/Desktop/DESARROLLOS/LIVESYNCPRO/REPO/utils/physics/index.ts#294-635)
 Este es el motor central que unifica todos los módulos.
 **Input:** `AppState, speedOfSound, totalPABoxes, paModelData, subModelData`
-**Pipeline de Cálculo:**
+**Pipeline de Cálculo:** `[ACTUALIZADO 2026-07-07]`
 ```typescript
-// 1. COUPLING GAIN
-lfCouplingGain = 20*log10(totalPABoxes)
+// 1. COUPLING GAIN — con splay real y estable (F4.4)
+//    calculateFrequencyDependentCoupling ahora suma el factor de array de una
+//    línea CURVADA por el splay acumulado, promediado en 1/3 de octava (antes:
+//    sinc de línea recta que ignoraba splay y caía en nulos → hf −19.8 dB).
+lfCouplingGain = calculateFrequencyDependentCoupling(N, splay, elemH, offAxis, 1000)
 maxTheoreticalSPL = paModelData.spl + lfCouplingGain
 maxSubSPL = subModelData.spl + 20*log10(subBoxCount)
-// 2. POWER ALLEY
-if (stereo):
-  powerAlleySPL = (maxSPL - 3dB) + 6dB  // Summation centerline
-if (arena_360):
-  powerAlleySPL = maxSPL + 12dB  // "Power Flower"
-// 3. HEADROOM
-distLoss = 20*log10(targetDistance)
-requiredSPLat1m = targetSPL + distLoss
-systemHeadroom = maxTheoreticalSPL - requiredSPLat1m
-// 4. LINE ARRAY TRANSITION
-arrayHeight = boxCount * 0.35m
+
+// 2. SUMA DEL SISTEMA (splEngine) — PA L/R + subs + torres + fills en ENERGÍA
+//    systemProgramAtTarget = nivel entregado real en el punto objetivo
+//    (antes: ningún número principal sumaba todas las fuentes juntas).
+
+// 3. HEADROOM en LEQ con factor de cresta (D1, default 12 dB)
+//    systemHeadroom = (systemProgramAtTarget − crestFactor) − targetSPL
+//    Antes: maxTheoreticalSPL(1 array) − requiredSPLat1m, sin restar cresta
+//    (optimista ~+12 dB; ref. 20.6 → 15.6 dB honestos).
+
+// 4. LINE ARRAY TRANSITION — altura de caja REAL por modelo (F3.4)
+arrayHeight = boxCount * getElementHeight(paModelData)  // antes 0.35m fijo
 f_ref = 1000Hz
 nearFieldLimit = (arrayHeight² * f_ref) / (2c)
 // 5. GROUND EFFECT
@@ -1083,9 +1123,16 @@ Lista de warnings críticos:
 - d&b audiotechnik ArrayCalc methodology
 - Meyer Sound MAPP methodology
 ---
-## ✅ VALIDACIÓN DE CÓDIGO (Auditoría 2026-01-23)
-**Status:** ✅ **CÓDIGO VERIFICADO Y APROBADO**
-Se realizó auditoría exhaustiva comparando esta documentación con el código fuente real. Resultado: **100% de concordancia** en fórmulas, constantes y lógica.
+## ⛔ VALIDACIÓN DE CÓDIGO (Auditoría 2026-01-23) — HISTÓRICA / SUPERADA
+> **Esta sección quedó SUPERADA por la auditoría del 2026-07-07.** Verificaba
+> que la documentación coincidía con el código, pero **no verificó que las
+> fórmulas fueran físicamente correctas**: varios de los "✅ verificado" de abajo
+> resultaron ser bugs (absorción ISO 9613-1 con T01 y h mal, fase de filtros
+> que mezclaba convenciones, directividad con signo invertido, delay de torres).
+> Ver `CORRECCIONES_APLICADAS.md`. Se conserva solo como referencia histórica.
+
+**Status (2026-01-23):** "CÓDIGO VERIFICADO Y APROBADO" — concordancia doc↔código,
+NO corrección física.
 ### 🔍 Módulos Verificados (12/12)
 | Módulo | Status | Notas |
 |--------|--------|-------|
