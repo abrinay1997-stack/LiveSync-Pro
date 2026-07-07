@@ -541,11 +541,12 @@ export const Visualizer3D: React.FC<Props> = ({ state }) => {
        </div>
 
        {showHeatmap && (
-           <div className="absolute top-4 left-1/2 -translate-x-1/2 flex items-center gap-4 bg-black/60 backdrop-blur-md px-4 py-2 rounded-full border border-white/10 text-[10px] font-bold text-white pointer-events-none">
-               <div className="flex items-center gap-1"><div className="w-2 h-2 rounded-full bg-blue-500"></div> &lt;85dB</div>
-               <div className="flex items-center gap-1"><div className="w-2 h-2 rounded-full bg-green-500"></div> 95dB</div>
-               <div className="flex items-center gap-1"><div className="w-2 h-2 rounded-full bg-yellow-500"></div> 100dB</div>
-               <div className="flex items-center gap-1"><div className="w-2 h-2 rounded-full bg-red-500"></div> 105dB</div>
+           <div className="absolute top-4 left-1/2 -translate-x-1/2 flex items-center gap-3 bg-black/60 backdrop-blur-md px-4 py-2 rounded-full border border-white/10 text-[10px] font-bold text-white pointer-events-none">
+               <span className="text-slate-400 normal-case font-normal">Relativo al pico:</span>
+               <div className="flex items-center gap-1"><div className="w-2 h-2 rounded-full bg-red-500"></div> −3dB</div>
+               <div className="flex items-center gap-1"><div className="w-2 h-2 rounded-full bg-yellow-500"></div> −9dB</div>
+               <div className="flex items-center gap-1"><div className="w-2 h-2 rounded-full bg-green-500"></div> −12dB</div>
+               <div className="flex items-center gap-1"><div className="w-2 h-2 rounded-full bg-blue-500"></div> −24dB</div>
            </div>
        )}
 

@@ -174,16 +174,16 @@ const calculateFrequencyResponse = (
 const calculateImpulseResponse = (
     mainDist: number,
     subDist: number,
-    delayTowerDist: number,
+    delayArrivalsMs: number[], // F3.8: llegada de CADA torre (antes solo towers[0])
     speedOfSound: number
 ): ImpulsePoint[] => {
     const mainTimeMs = (mainDist / speedOfSound) * 1000;
     const subTimeMs = (subDist / speedOfSound) * 1000;
-    const delayTimeMs = (delayTowerDist / speedOfSound) * 1000;
 
     const points: ImpulsePoint[] = [];
     const windowStart = Math.min(mainTimeMs, subTimeMs) - 10;
-    const windowEnd = Math.max(mainTimeMs, subTimeMs, delayTimeMs) + 20;
+    const latestDelay = delayArrivalsMs.length > 0 ? Math.max(...delayArrivalsMs) : 0;
+    const windowEnd = Math.max(mainTimeMs, subTimeMs, latestDelay) + 20;
 
     const gaussian = (t: number, peakTime: number, width: number) => {
         return Math.exp(-Math.pow(t - peakTime, 2) / (2 * Math.pow(width, 2)));
@@ -192,7 +192,10 @@ const calculateImpulseResponse = (
     for (let t = windowStart; t <= windowEnd; t += 0.5) {
         const mainE = gaussian(t, mainTimeMs, 0.5);
         const subE = gaussian(t, subTimeMs, 1.5);
-        const delayE = delayTowerDist > 0 ? gaussian(t, delayTimeMs, 0.5) : 0;
+        // Suma de TODAS las torres (cada una con su llegada)
+        let delayE = 0;
+        for (const arr of delayArrivalsMs) delayE += gaussian(t, arr, 0.5);
+        delayE = Math.min(1, delayE);
 
         points.push({
             timeMs: parseFloat(t.toFixed(1)),
@@ -729,14 +732,15 @@ export const calculateAcousticAnalysis = (
     const subHorizontal = Math.max(0, state.targetDistance - state.subDistance);
     const subSlant = Math.sqrt(Math.pow(subHorizontal, 2) + Math.pow(0.5 - hr, 2));
 
-    let delaySlant = 0;
-    if (state.towers.length > 0) {
-        const t = state.towers[0];
-        const hM = t.distanceUnit === 'ft' ? t.distance * 0.3048 : t.distance;
-        delaySlant = Math.sqrt(Math.pow(hM, 2) + Math.pow(t.height || 0, 2));
-    }
+    // Llegada de TODAS las torres (F3.8, antes solo towers[0]). Cada torre se
+    // alinea para llegar ~precedenceMs después del PA en su zona; se separan 2ms
+    // en el impulso para distinguirlas visualmente cuando hay varias.
+    const mainArrivalMs = (mainSlant / speedOfSound) * 1000;
+    const delayArrivalsMs = state.towers.map((_, i) =>
+        mainArrivalMs + (state.precedenceMs || 0) + i * 2
+    );
 
-    const impulseResponse = calculateImpulseResponse(mainSlant, subSlant, delaySlant, speedOfSound);
+    const impulseResponse = calculateImpulseResponse(mainSlant, subSlant, delayArrivalsMs, speedOfSound);
 
     // --- REALISTIC CAPACITY CALCULATION ---
     // Factor 1: SPL entregado real = suma energética del SISTEMA en el punto

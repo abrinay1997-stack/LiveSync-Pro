@@ -148,10 +148,12 @@ export const analyzePrecedence = (
     recommendedDelay = Math.max(0, secondary.delay + delayAdjustment);
   }
 
-  // Para frontfills: deben llegar 5-10ms ANTES del PA
+  // Para frontfills (D2/F3.8): SINCRONIZADOS al main, con precedencia al PA.
+  // Deben llegar CON el PA o ligeramente después (~+2ms) para que la imagen se
+  // localice hacia el escenario, no hacia el borde. Antes se les daba −8ms
+  // (Haas invertido), lo que tiraba la imagen hacia el frontfill.
   if (secondary.type === 'frontfill') {
-    // Frontfill llega antes = timeDifference negativo
-    const targetMargin = -8; // 8ms antes del PA
+    const targetMargin = 2; // 2ms DESPUÉS del PA (precedencia al main)
     const currentMargin = timeDifference;
     const delayAdjustment = targetMargin - currentMargin;
     recommendedDelay = Math.max(0, secondary.delay + delayAdjustment);
@@ -197,7 +199,7 @@ export const analyzeFrontfillAlignment = (
   frontfill: SoundSource,
   mainPA: SoundSource,
   targetCoverageDepth: number = 8,
-  precedenceMargin: number = -8,
+  precedenceMargin: number = 2, // D2/F3.8: sincronizado al main, +2ms (antes -8)
   speedOfSound: number = 343
 ): FrontfillAlignment => {
   // Punto de referencia: centro de la zona de cobertura del frontfill
@@ -221,9 +223,8 @@ export const analyzeFrontfillAlignment = (
   // Tiempo de propagación del frontfill al punto de referencia
   const ffPropagationTime = ffArrival.propagationTime;
 
-  // Delay óptimo: frontfill debe llegar 'precedenceMargin' ms ANTES del PA
-  // ffDelay + ffPropagation = paArrival + precedenceMargin
-  // ffDelay = paArrival + precedenceMargin - ffPropagation
+  // Delay óptimo: frontfill llega 'precedenceMargin' ms respecto al PA
+  // (positivo = después → precedencia al main). ffDelay = paArrival + margin − ffProp
   const optimalDelay = paArrival.totalArrivalTime + precedenceMargin - ffPropagationTime;
 
   // Asegurar delay no negativo
@@ -247,27 +248,25 @@ export const analyzeFrontfillAlignment = (
   const delayError = Math.abs(frontfill.delay - safeOptimalDelay);
   const timeDiff = precedenceWithPA.timeDifference;
 
-  if (timeDiff > 0) {
-    // Frontfill llega DESPUÉS del PA - INCORRECTO
+  // D2/F3.8: correcto = frontfill CON el PA o ligeramente después (0 a +8ms).
+  // timeDiff = llegada(ff) − llegada(PA): positivo = ff después del PA.
+  if (timeDiff < -3) {
+    // Frontfill llega ANTES del PA → tira la imagen hacia el borde. Añadir delay.
     status = 'needs-delay';
-    recommendation = `CRÍTICO: Frontfill llega ${timeDiff.toFixed(1)}ms DESPUÉS del PA. Debe llegar antes. Reducir delay a ${safeOptimalDelay.toFixed(2)}ms.`;
-  } else if (timeDiff > -3) {
-    // Casi simultáneo - podría causar comb filtering
-    status = 'needs-delay';
-    recommendation = `Frontfill llega casi simultáneo con PA (${Math.abs(timeDiff).toFixed(1)}ms antes). Aumentar precedencia reduciendo delay a ${safeOptimalDelay.toFixed(2)}ms.`;
-  } else if (timeDiff > -15) {
-    // Rango óptimo (-3ms a -15ms)
+    recommendation = `Frontfill llega ${Math.abs(timeDiff).toFixed(1)}ms ANTES del PA: tira la imagen hacia el escenario delantero. Aumentar delay a ${safeOptimalDelay.toFixed(2)}ms para sincronizar con el main.`;
+  } else if (timeDiff <= 8) {
+    // Rango óptimo: sincronizado con precedencia al main (0 a +8ms)
     if (Math.abs(gainAdjustment) > 3) {
       status = 'needs-gain';
-      recommendation = `Timing OK. Ajustar ganancia: ${gainAdjustment > 0 ? 'reducir' : 'aumentar'} ${Math.abs(gainAdjustment).toFixed(1)}dB.`;
+      recommendation = `Timing OK (sincronizado al main). Ajustar ganancia: ${gainAdjustment > 0 ? 'reducir' : 'aumentar'} ${Math.abs(gainAdjustment).toFixed(1)}dB.`;
     } else {
       status = 'optimal';
-      recommendation = 'Alineación de frontfill óptima. Precedencia y nivel correctos.';
+      recommendation = 'Alineación de frontfill óptima: sincronizado al main con precedencia correcta y nivel adecuado.';
     }
   } else {
-    // Demasiado adelantado
+    // Demasiado retrasado → riesgo de eco perceptible
     status = 'needs-delay';
-    recommendation = `Frontfill llega muy adelantado (${Math.abs(timeDiff).toFixed(1)}ms). Considerar añadir delay para sincronizar mejor con contenido visual.`;
+    recommendation = `Frontfill llega ${timeDiff.toFixed(1)}ms después del PA (posible eco). Reducir delay a ${safeOptimalDelay.toFixed(2)}ms.`;
   }
 
   // Verificar si está fuera de rango
@@ -388,9 +387,11 @@ export const analyzeMultiSourcePrecedence = (
         );
       }
 
-      if (source.type === 'frontfill' && analysis.timeDifference > 0) {
+      // D2/F3.8: el conflicto es que el frontfill llegue ANTES del PA (tira la
+      // imagen). Sincronizado o ligeramente después es correcto.
+      if (source.type === 'frontfill' && analysis.timeDifference < -3) {
         conflicts.push(
-          `Frontfill "${source.name}" llega ${analysis.timeDifference.toFixed(1)}ms después del PA. Reducir delay.`
+          `Frontfill "${source.name}" llega ${Math.abs(analysis.timeDifference).toFixed(1)}ms ANTES del PA. Aumentar delay para sincronizar con el main.`
         );
       }
 
@@ -435,13 +436,13 @@ const createEmptyArrival = (): ArrivalTime => ({
  * @param sources - Todas las fuentes
  * @param speedOfSound - Velocidad del sonido (m/s)
  * @param delayMargin - Margen para delays (ms)
- * @param frontfillMargin - Margen para frontfills (ms, típicamente negativo)
+ * @param frontfillMargin - Margen para frontfills (ms; positivo = después del PA, D2)
  */
 export const calculateOptimalDelays = (
   sources: SoundSource[],
   speedOfSound: number = 343,
   delayMargin: number = 10,
-  frontfillMargin: number = -8
+  frontfillMargin: number = 2
 ): { sourceId: string; currentDelay: number; optimalDelay: number; adjustment: number }[] => {
   const mainPA = sources.find(s => s.type === 'main-pa');
 
