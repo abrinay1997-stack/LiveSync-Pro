@@ -229,32 +229,46 @@ export const calculateFrequencyDependentCoupling = (
         return 20 * Math.log10(boxCount);
     }
 
-    // 3. Si λ ≈ espaciado: usar directividad de line source (suma vectorial)
-    const arrayLength = boxCount * elementHeight;
-    const angleRad = (observerAngleDeg * Math.PI) / 180;
+    // 3. Factor de array de una línea CURVADA por el splay real (F4.4).
+    // Antes se usaba el sinc de una línea RECTA (ignorando splayAngles, que se
+    // aceptaba y nunca se usaba) con nulos profundos que hacían el "SPL máximo"
+    // inestable (±decenas de dB con 0.5° de cambio). Ahora:
+    //  - se colocan las N cajas con su ángulo de splay acumulado (J-shape),
+    //  - se suma la contribución compleja de cada caja en el ángulo del oyente,
+    //  - se promedia en 1/3 de octava para eliminar los nulos numéricos.
+    const angles = splayAngles
+        ? splayAngles.split(',').map(s => parseFloat(s.trim())).filter(n => !isNaN(n))
+        : [];
 
-    // Modelo de Line Source de Olson (función sinc)
-    // R(θ) = |sin(x)/x| donde x = (π × L / λ) × sin(θ)
-    const x = (Math.PI * arrayLength / wavelength) * Math.sin(angleRad);
-
-    // Función sinc (cardinal sine)
-    let sinc: number;
-    if (Math.abs(x) < 0.01) {
-        // Límite cuando x → 0: sinc(0) = 1
-        sinc = 1;
-    } else {
-        sinc = Math.sin(x) / x;
+    // Posiciones de las cajas a lo largo del array curvado
+    const positions: { z: number; y: number }[] = [];
+    let z = 0, y = 0, cumAngle = 0;
+    for (let i = 0; i < boxCount; i++) {
+        positions.push({ z, y });
+        cumAngle += angles[i] || 0;
+        const a = (cumAngle * Math.PI) / 180;
+        z -= elementHeight * Math.cos(a); // apilado hacia abajo
+        y += elementHeight * Math.sin(a); // curvatura hacia adelante
     }
 
-    // 4. Coupling gain corregido
-    // Ganancia teórica (suma energética)
-    const energySum = 20 * Math.log10(boxCount);
+    const observerRad = (observerAngleDeg * Math.PI) / 180;
+    // Promediado en 1/3 de octava (±1/6 de octava) para suavizar nulos
+    const subFreqs = [frequency / Math.pow(2, 1 / 6), frequency, frequency * Math.pow(2, 1 / 6)];
+    let afSum = 0;
+    for (const f of subFreqs) {
+        const k = (2 * Math.PI * f) / speedOfSound;
+        let re = 0, im = 0;
+        for (const p of positions) {
+            const phase = k * (p.z * Math.sin(observerRad) + p.y * Math.cos(observerRad));
+            re += Math.cos(phase);
+            im += Math.sin(phase);
+        }
+        afSum += Math.sqrt(re * re + im * im); // |factor de array|, on-axis recto = N
+    }
+    const arrayFactor = afSum / subFreqs.length;
 
-    // Pérdida por directividad (interferencia)
-    const directivityLoss = -20 * Math.log10(Math.max(Math.abs(sinc), 0.001));
-
-    // Coupling real = Suma energética - Pérdida directiva
-    return energySum - directivityLoss;
+    // Coupling = ganancia del factor de array (on-axis coherente = 20·log10(N))
+    return 20 * Math.log10(Math.max(arrayFactor, 0.001));
 };
 
 /**
