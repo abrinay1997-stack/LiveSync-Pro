@@ -49,35 +49,35 @@ exports[`Regresión: proyecto de referencia (12×K2 estéreo + 12×KS28 + 2 torr
 exports[`Regresión: proyecto de referencia (12×K2 estéreo + 12×KS28 + 2 torres Kara II @60m) > heatmaps de beamforming (estadísticas por frecuencia) 1`] = `
 [
   {
-    "avg": 120.1,
+    "avg": 121.5,
     "coverage6dB": 99.7,
     "freq": 1000,
     "max": 127.4,
     "min": 96.4,
   },
   {
-    "avg": 110.1,
+    "avg": 113.1,
     "coverage6dB": 94.9,
     "freq": 2000,
     "max": 130.6,
     "min": 78,
   },
   {
-    "avg": 103.9,
+    "avg": 109.4,
     "coverage6dB": 78.8,
     "freq": 4000,
     "max": 128.6,
     "min": 72.7,
   },
   {
-    "avg": 100.2,
+    "avg": 104.6,
     "coverage6dB": 58.5,
     "freq": 8000,
     "max": 119.2,
     "min": 70,
   },
   {
-    "avg": 92.2,
+    "avg": 98.8,
     "coverage6dB": 18.6,
     "freq": 16000,
     "max": 114.4,

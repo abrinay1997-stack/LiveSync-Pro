@@ -144,7 +144,8 @@ export const calculateLFHeatmap = (
   // Tracking para estadísticas
   let minSPL = Infinity;
   let maxSPL = -Infinity;
-  let totalSPL = 0;
+  let totalSPL = 0;       // suma de dB (para la media aritmética usada en stdDev)
+  let powerSum = 0;       // suma de potencia (para el promedio ENERGÉTICO, C4)
   let splSquaredSum = 0;
   let pointCount = 0;
 
@@ -200,6 +201,7 @@ export const calculateLFHeatmap = (
         minSPL = Math.min(minSPL, result.spl);
         maxSPL = Math.max(maxSPL, result.spl);
         totalSPL += result.spl;
+        powerSum += Math.pow(10, result.spl / 10);
         splSquaredSum += result.spl * result.spl;
         pointCount++;
 
@@ -228,9 +230,12 @@ export const calculateLFHeatmap = (
   }
 
   // Calcular estadísticas finales
-  const avgSPL = pointCount > 0 ? totalSPL / pointCount : 0;
+  // avgSPL: promedio ENERGÉTICO (C4). stdDev: dispersión de los dB alrededor
+  // de su media aritmética (métrica de uniformidad, dominio dB).
+  const avgSPL = pointCount > 0 ? 10 * Math.log10(powerSum / pointCount) : 0;
+  const dbMean = pointCount > 0 ? totalSPL / pointCount : 0;
   const variance = pointCount > 0
-    ? (splSquaredSum / pointCount) - (avgSPL * avgSPL)
+    ? (splSquaredSum / pointCount) - (dbMean * dbMean)
     : 0;
   const stdDev = Math.sqrt(Math.max(0, variance));
 

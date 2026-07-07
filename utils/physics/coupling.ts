@@ -790,7 +790,8 @@ export const calculateHeatmap = (
             // Estadísticas
             minSPL = Math.min(minSPL, spl);
             maxSPL = Math.max(maxSPL, spl);
-            sumSPL += spl;
+            // Acumular POTENCIA para el promedio energético (C4), no dB aritmético
+            sumSPL += Math.pow(10, spl / 10);
 
             if (spl >= targetSPL - 6) {
                 pointsAboveTarget++;
@@ -801,7 +802,9 @@ export const calculateHeatmap = (
     }
 
     const totalPoints = grid.xResolution * grid.yResolution;
-    const avgSPL = sumSPL / totalPoints;
+    // Promedio ENERGÉTICO: 10·log10(mean(10^(spl/10))). La media aritmética de
+    // dB sesgaba −3.8 a −12 dB (auditoría C4).
+    const avgSPL = 10 * Math.log10(sumSPL / totalPoints);
     const coverage6dB = (pointsAboveTarget / totalPoints) * 100;
 
     const computeTime = performance.now() - startTime;
