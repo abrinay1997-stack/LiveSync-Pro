@@ -4,16 +4,16 @@ import { SpeakerBrand, Provider } from './types';
 
 export const SPEAKER_MODELS: SpeakerBrand = {
   "L-Acoustics": [
-    { name: "K1 (SPL 149)", category: "top", type: "line_array_large", spl: 149, weight: 106, verticalDispersion: 5, impedance: 8 },
-    { name: "K2 (SPL 147)", category: "top", type: "line_array_large", spl: 147, weight: 56, verticalDispersion: 10, impedance: 8 },
-    { name: "K3 (SPL 143)", category: "top", type: "line_array_medium", spl: 143, weight: 43, verticalDispersion: 10, impedance: 8 },
-    { name: "Kara II (SPL 142)", category: "top", type: "line_array_medium", spl: 142, weight: 26, verticalDispersion: 10, impedance: 8 },
-    { name: "Kiva II (SPL 138)", category: "top", type: "line_array_medium", spl: 138, weight: 14, verticalDispersion: 15, impedance: 16 },
+    { name: "K1 (SPL 149)", category: "top", type: "line_array_large", spl: 149, weight: 106, verticalDispersion: 5, impedance: 8, elementHeight: 0.44 },
+    { name: "K2 (SPL 147)", category: "top", type: "line_array_large", spl: 147, weight: 56, verticalDispersion: 10, impedance: 8, elementHeight: 0.35 },
+    { name: "K3 (SPL 143)", category: "top", type: "line_array_medium", spl: 143, weight: 43, verticalDispersion: 10, impedance: 8, elementHeight: 0.31 },
+    { name: "Kara II (SPL 142)", category: "top", type: "line_array_medium", spl: 142, weight: 26, verticalDispersion: 10, impedance: 8, elementHeight: 0.25 },
+    { name: "Kiva II (SPL 138)", category: "top", type: "line_array_medium", spl: 138, weight: 14, verticalDispersion: 15, impedance: 16, elementHeight: 0.17 },
     { name: "KS28 (SPL 145)", category: "sub", type: "subwoofer", spl: 145, weight: 79, verticalDispersion: 0, impedance: 4 },
     { name: "SB28 (SPL 142)", category: "sub", type: "subwoofer", spl: 142, weight: 93, verticalDispersion: 0, impedance: 4 }
   ],
   "Meyer Sound": [
-    { name: "Panther (SPL 150)", category: "top", type: "line_array_large", spl: 150, weight: 68, verticalDispersion: 7, impedance: 8 },
+    { name: "Panther (SPL 150)", category: "top", type: "line_array_large", spl: 150, weight: 68, verticalDispersion: 7, impedance: 8, elementHeight: 0.28 },
     { name: "LEO-M (SPL 146)", category: "top", type: "line_array_large", spl: 146, weight: 120, verticalDispersion: 5, impedance: 8 },
     { name: "Lyon-M (SPL 144)", category: "top", type: "line_array_large", spl: 144, weight: 90, verticalDispersion: 9, impedance: 8 },
     { name: "Leopard (SPL 139)", category: "top", type: "line_array_medium", spl: 139, weight: 34, verticalDispersion: 10, impedance: 8 },
@@ -23,7 +23,7 @@ export const SPEAKER_MODELS: SpeakerBrand = {
     { name: "750-LFC (SPL 135)", category: "sub", type: "subwoofer", spl: 135, weight: 47, verticalDispersion: 0, impedance: 4 }
   ],
   "d&b audiotechnik": [
-    { name: "GSL8 (SPL 150)", category: "top", type: "line_array_large", spl: 150, weight: 80, verticalDispersion: 7, impedance: 8 },
+    { name: "GSL8 (SPL 150)", category: "top", type: "line_array_large", spl: 150, weight: 80, verticalDispersion: 7, impedance: 8, elementHeight: 0.37 },
     { name: "KSL8 (SPL 145)", category: "top", type: "line_array_large", spl: 145, weight: 58, verticalDispersion: 7, impedance: 8 },
     { name: "J8 (SPL 145)", category: "top", type: "line_array_large", spl: 145, weight: 60, verticalDispersion: 7, impedance: 8 },
     { name: "V8 (SPL 142)", category: "top", type: "line_array_medium", spl: 142, weight: 34, verticalDispersion: 10, impedance: 8 },

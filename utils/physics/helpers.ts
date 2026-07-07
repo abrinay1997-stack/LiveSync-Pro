@@ -82,6 +82,20 @@ export const calculateDiffractionLoss = (
     return Math.max(0, loss);
 };
 
+// --- Helper: Altura de elemento (caja) por modelo (F3.4) ---
+// Antes todo usaba 0.3 m fijo (y 0.35 hardcodeado en un sitio), errando hasta
+// 2× las frecuencias de grating lobe (c/d) y el límite de acople WST (c/2d).
+// Prefiere el valor explícito del modelo; si falta, estima por tipo de caja.
+export const getElementHeight = (model?: { type?: string; elementHeight?: number }): number => {
+  if (model?.elementHeight && model.elementHeight > 0) return model.elementHeight;
+  switch (model?.type) {
+    case 'line_array_large': return 0.38;
+    case 'line_array_medium': return 0.25;
+    case 'line_array_compact': return 0.17;
+    default: return 0.3;
+  }
+};
+
 // --- Helper: Layout Multiplier ---
 export const getLayoutMultiplier = (layout: string): number => {
   switch (layout) {

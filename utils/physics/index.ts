@@ -6,7 +6,7 @@ import { calculateRoomModes, calculateImageSourceReflections, analyzeWSTCriteria
 import { calculateComplexAlignment } from './alignment';
 import { calculateElectricalDynamics, generateElectricalDistribution, inrushMultiplierForTopology } from './electrical';
 import { calculateRiggingVectors } from './rigging';
-import { calculateLineSourceDirectivity, getLayoutMultiplier, getZoneLabel } from './helpers';
+import { calculateLineSourceDirectivity, getLayoutMultiplier, getZoneLabel, getElementHeight } from './helpers';
 import { attenuationCoefficient, calculateAtmosphericLoss } from './atmospheric';
 import { generateRoomEQCorrection } from './roomEQ';
 import { getFilterTotalRotationDeg } from './crossoverFilters';
@@ -231,7 +231,7 @@ const buildArrayElements = (
     let currentY = state.paHeight; // Altura inicial
     let cumulativeAngle = 0; // Ángulo acumulado
 
-    const elementHeight = paModelData.elementHeight || 0.3;
+    const elementHeight = getElementHeight(paModelData);
     const verticalDispersion = paModelData.verticalDispersion || 10;
     const horizontalDispersion = 80; // Asumimos 80° horizontal típico
 
@@ -288,7 +288,7 @@ const buildArrayElements = (
                 return; // Skip this tower
             }
 
-            const towerElementHeight = towerModelData.elementHeight || 0.3;
+            const towerElementHeight = getElementHeight(towerModelData);
             const towerVerticalDispersion = towerModelData.verticalDispersion || 10;
             const towerHorizontalDispersion = 80;
 
@@ -466,7 +466,7 @@ export const calculateAcousticAnalysis = (
         ? calculateFrequencyDependentCoupling(
             totalPABoxes,
             state.splayAngles,
-            paModelData.elementHeight || 0.3,
+            getElementHeight(paModelData),
             offAxisAngleDeg,
             1000, // 1kHz para LF
             speedOfSound
@@ -478,7 +478,7 @@ export const calculateAcousticAnalysis = (
         ? calculateFrequencyDependentCoupling(
             totalPABoxes,
             state.splayAngles,
-            paModelData.elementHeight || 0.3,
+            getElementHeight(paModelData),
             offAxisAngleDeg,
             8000, // 8kHz para HF
             speedOfSound
@@ -495,7 +495,7 @@ export const calculateAcousticAnalysis = (
     // === GRATING LOBE ANALYSIS (NEW - Fase 3) ===
     const gratingLobeAnalysis = analyzeGratingLobes(
         totalPABoxes,
-        paModelData.elementHeight || 0.3,
+        getElementHeight(paModelData),
         state.splayAngles,
         speedOfSound
     );
@@ -504,7 +504,7 @@ export const calculateAcousticAnalysis = (
     const lfCouplingEfficiency = calculateCouplingEfficiency(
         totalPABoxes,
         state.splayAngles,
-        paModelData.elementHeight || 0.3,
+        getElementHeight(paModelData),
         offAxisAngleDeg,
         1000,
         speedOfSound
@@ -513,7 +513,7 @@ export const calculateAcousticAnalysis = (
     const hfCouplingEfficiency = calculateCouplingEfficiency(
         totalPABoxes,
         state.splayAngles,
-        paModelData.elementHeight || 0.3,
+        getElementHeight(paModelData),
         offAxisAngleDeg,
         8000,
         speedOfSound
@@ -560,7 +560,7 @@ export const calculateAcousticAnalysis = (
     // LEQ realmente entregado en el punto objetivo (pico − cresta).
     const deliveredLeqAtTarget = systemProgramAtTarget - crestFactor;
 
-    const arrayHeight = state.paBoxCount * 0.35;
+    const arrayHeight = state.paBoxCount * getElementHeight(paModelData);
     const freqRef = 1000;
     const lineArrayTransitionDist = (Math.pow(arrayHeight, 2) * freqRef) / (2 * speedOfSound);
 
@@ -831,7 +831,7 @@ export const calculateAcousticAnalysis = (
 
     const phaseAlignment = calculateComplexAlignment(state.subDistance, state.crossoverFreq, speedOfSound, state.crossoverFilterType);
 
-    const wstAnalysis = analyzeWSTCriteria(state.paBoxCount, state.splayAngles);
+    const wstAnalysis = analyzeWSTCriteria(state.paBoxCount, state.splayAngles, getElementHeight(paModelData), paModelData.driverSizeInches || 8);
     if (!wstAnalysis.isWSTCompliant) {
         structuralWarnings.push("FALLO WST: Splay angles excesivos rompen el acoplamiento de línea en HF.");
     }
@@ -840,7 +840,7 @@ export const calculateAcousticAnalysis = (
 
     // --- Harry Olson Line Directivity Penalty ---
     // (offAxisAngleDeg ya calculado al inicio de la función)
-    const length = state.paBoxCount * (paModelData.elementHeight || 0.3);
+    const length = state.paBoxCount * (getElementHeight(paModelData));
     const verticalCoveragePenalty = calculateLineSourceDirectivity(length, 8000, offAxisAngleDeg, speedOfSound);
     const offAxisColoration = verticalCoveragePenalty > 6;
 
