@@ -8,61 +8,29 @@ export const sinc = (x: number): number => {
     return Math.sin(x) / x;
 };
 
-// Bessel J1 Approximation (Polynomial)
-// Sufficient for audio polar pattern calculation without heavy libraries
-export const besselJ1 = (x: number): number => {
-    // Polynomial approximation for small x, could use standard expansion
-    if (Math.abs(x) < 0.01) return x / 2;
-    // Simple damped sine approximation for wave prop visualization
-    // J1(x) ~ sqrt(2/pi*x) * cos(x - 3pi/4)
-    return Math.sqrt(2 / (Math.PI * x)) * Math.cos(x - 2.35619);
-};
+// NOTA (F3.6): se eliminaron besselJ1 y calculatePistonDirectivity — código
+// muerto (nadie los llamaba) y con matemática rota (la asintótica de Bessel
+// usada desde x=0.01, y un sustituto 2·sin(x)/x² que diverge). Si se necesita
+// directividad de pistón, implementar una J1 real primero.
 
 // --- EXPERT RADIATORS: Harry Olson's Line Source ---
 // Calculates attenuation at a specific angle for a line source of length L
 export const calculateLineSourceDirectivity = (
-    length: number, 
-    freq: number, 
+    length: number,
+    freq: number,
     angleDeg: number,
     speedOfSound: number
 ): number => {
     const lambda = speedOfSound / freq;
     const angleRad = (angleDeg * Math.PI) / 180;
-    
+
     // R(alpha) = sin(x)/x, where x = (pi * L / lambda) * sin(alpha)
     const x = (Math.PI * length / lambda) * Math.sin(angleRad);
     const ratio = Math.abs(sinc(x));
-    
+
     // Convert to dB
     const attenuation = -20 * Math.log10(Math.max(ratio, 0.0001));
     return attenuation;
-};
-
-// --- EXPERT RADIATORS: Circular Piston (Bessel) ---
-export const calculatePistonDirectivity = (
-    diameter: number,
-    freq: number,
-    angleDeg: number,
-    speedOfSound: number
-): number => {
-    const k = (2 * Math.PI * freq) / speedOfSound;
-    const radius = diameter / 2;
-    const theta = (angleDeg * Math.PI) / 180;
-    
-    const x = k * radius * Math.sin(theta);
-    
-    // D(theta) = 2 * J1(x) / x
-    // Note: We need a real J1 function or a better approximation for low X
-    // For now, let's use a simpler heuristic for Subs since they are mostly omni
-    // unless x is large.
-    
-    // If ka < 1, omni.
-    if (Math.abs(x) < 0.1) return 0;
-    
-    // Simplified Bessel-like falloff
-    const val = (2 * Math.sin(x)) / (x * x); // Rough shape substitute if J1 missing
-    const db = -20 * Math.log10(Math.max(Math.abs(val), 0.001));
-    return Math.min(db, 30);
 };
 
 // --- EXPERT DIFFRACTION: Maekawa ---
