@@ -99,20 +99,21 @@ describe('Rigging Safety Calculations (calculateRiggingVectors)', () => {
   });
 
   it('5. Should detect Component Overload (WLL Exceeded)', () => {
-    // Configuración que genera tensión extrema
-    const heavyLoad = 3000;
+    // Con eslingas realistas (WLL = tonelaje nominal, máx 10T tras F3.5), la
+    // sobrecarga solo dispara con carga muy alta. Antes bastaban 3125kg porque
+    // la eslinga "10T" tenía un WLL erróneo de 1429kg.
+    const heavyLoad = 20000;
     const overloadedBridle: BridleConfig = {
       enabled: true,
       beamSpan: 8,
       legLength: 5, // Ángulo razonable pero carga alta
-      safetyFactor: 5, // WLL nominal = 2000kg (simulado en la función como 2000 para SF5)
+      safetyFactor: 5,
       dynamicFactor: 1.25
     };
 
     // Half span = 4. Height = 3. cos(theta) = 0.6
-    // Vertical per leg = (3000 * 1.25) / 2 = 1875
-    // Tension Geometric = 1875 / 0.6 = 3125 kg
-    // 3125 > 2000 (WLL)
+    // Vertical per leg = (20000 * 1.25) / 2 = 12500
+    // Tension Geometric = 12500 / 0.6 ≈ 20833 kg > 10000 (máx WLL)
 
     const result = calculateRiggingVectors(heavyLoad, overloadedBridle, 10, 8);
 
