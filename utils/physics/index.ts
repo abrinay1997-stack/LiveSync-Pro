@@ -235,36 +235,47 @@ const buildArrayElements = (
     const verticalDispersion = paModelData.verticalDispersion || 10;
     const horizontalDispersion = 80; // Asumimos 80° horizontal típico
 
-    for (let i = 0; i < state.paBoxCount; i++) {
-        const splayAngle = splayAngles[i] || 0;
-        cumulativeAngle += splayAngle;
+    // Posiciones horizontales de los hangs del PA (F2.3): en estéreo proscenio
+    // se modelan DOS hangs (L/R) en x = ±stageWidth/2 — antes todo iba a x=0
+    // ("stereo se manejará por separado", que nunca se hizo), así que el
+    // heatmap ignoraba el segundo hang y la suma en el eje central.
+    const hangXPositions: number[] =
+        state.stageLayout === 'proscenium' && state.mainPASetup === 'stereo'
+            ? [-state.stageWidth / 2, state.stageWidth / 2]
+            : [0];
 
-        // Posición del elemento (simplificada: array vertical)
-        // Convención: {x: ancho, y: profundidad, z: altura}
-        const position: BeamformingPoint = {
-            x: 0, // Centro (stereo se manejará por separado)
-            y: 0, // En la línea de escenario
-            z: currentY - (i * elementHeight * Math.cos(cumulativeAngle * Math.PI / 180))
-        };
+    for (const hangX of hangXPositions) {
+        cumulativeAngle = 0;
+        for (let i = 0; i < state.paBoxCount; i++) {
+            const splayAngle = splayAngles[i] || 0;
+            cumulativeAngle += splayAngle;
 
-        elements.push({
-            index: i,
-            position,
-            splayAngle: cumulativeAngle,
-            delay: 0, // Sin delay adicional (solo PA principal)
-            gain: 0,  // Sin ajuste de nivel
-            model: state.paModel,
-            verticalDispersion,
-            horizontalDispersion,
-            nominalSPL: paModelData.spl // SPL nominal del PA @ 1m
-        });
+            // Convención: {x: ancho, y: profundidad, z: altura}
+            const position: BeamformingPoint = {
+                x: hangX,
+                y: 0, // En la línea de escenario
+                z: currentY - (i * elementHeight * Math.cos(cumulativeAngle * Math.PI / 180))
+            };
+
+            elements.push({
+                index: elements.length,
+                position,
+                splayAngle: cumulativeAngle,
+                delay: 0, // Sin delay adicional (solo PA principal)
+                gain: 0,  // Sin ajuste de nivel
+                model: state.paModel,
+                verticalDispersion,
+                horizontalDispersion,
+                nominalSPL: paModelData.spl // SPL nominal del PA @ 1m
+            });
+        }
     }
 
     // ========================================================================
     // 2. DELAY TOWERS
     // ========================================================================
     if (state.towers && state.towers.length > 0) {
-        let elementIndex = state.paBoxCount; // Continuar índice después del PA
+        let elementIndex = elements.length; // Continuar índice después del PA (1 o 2 hangs)
 
         state.towers.forEach((tower, towerIndex) => {
             // Obtener datos del modelo del speaker de la torre
