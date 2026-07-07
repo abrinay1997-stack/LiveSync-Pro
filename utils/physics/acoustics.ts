@@ -445,18 +445,16 @@ export const calculateOccupancyCorrection = (
     const humidityRise = occupancyFraction * 100 * humFactor; // 15% max rise at 100% indoor
     const correctedHumidity = Math.min(100, baseHumidity + humidityRise);
 
-    // ABSORPTION COEFFICIENT CORRECTION
-    // ISO 9613-1: Human bodies act as absorbers
-    // Sabine absorption: α ≈ 0.50-0.60 m² per person @ HF (2-8kHz)
-    // This increases atmospheric attenuation
-
-    // Additional attenuation in dB/100m for different frequencies
-    // Based on crowd density blocking direct sound paths
+    // ATENUACIÓN POR AUDIENCIA (F4.3) — en dB/m, con los MISMOS coeficientes
+    // que calculateCrowdAttenuation (coupling.ts), la fuente canónica. Antes
+    // este bloque usaba dB/100m (~200× menor), inconsistente con aquel modelo.
+    // Densidad efectiva ≈ 2 personas/m² al 100% de ocupación.
+    const effectiveDensity = occupancyFraction * 2;
     const crowdAbsorption = {
-        '1000Hz': occupancyFraction * 0.05,  // +0.05 dB/100m at 100% occupancy
-        '2000Hz': occupancyFraction * 0.08,
-        '4000Hz': occupancyFraction * 0.12,  // HF most affected
-        '8000Hz': occupancyFraction * 0.15
+        '1000Hz': 0.04 * effectiveDensity,  // dB/m (grazing sobre la audiencia)
+        '2000Hz': 0.06 * effectiveDensity,
+        '4000Hz': 0.10 * effectiveDensity,
+        '8000Hz': 0.15 * effectiveDensity
     };
 
     // SPATIAL COHERENCE REDUCTION
@@ -484,7 +482,9 @@ export const calculateOccupancyCorrection = (
         acousticImpact: {
             temperatureImpact: tempRise > 2 ? 'significant' : tempRise > 0.5 ? 'moderate' : 'minimal',
             humidityImpact: humidityRise > 5 ? 'significant' : humidityRise > 2 ? 'moderate' : 'minimal',
-            hfAbsorptionImpact: crowdAbsorption['4000Hz'] > 0.08 ? 'significant' : crowdAbsorption['4000Hz'] > 0.03 ? 'moderate' : 'minimal'
+            // Umbrales en dB/m (F4.3): >0.15 significativo (~0.75+ ocupación),
+            // >0.06 moderado. Antes en la escala dB/100m (0.08/0.03).
+            hfAbsorptionImpact: crowdAbsorption['4000Hz'] > 0.15 ? 'significant' : crowdAbsorption['4000Hz'] > 0.06 ? 'moderate' : 'minimal'
         }
     };
 };

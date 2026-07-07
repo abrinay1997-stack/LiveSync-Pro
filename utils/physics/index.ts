@@ -826,7 +826,7 @@ export const calculateAcousticAnalysis = (
         structuralWarnings.push(`CORRECCIÓN DE HUMEDAD: +${occupancyCorrection.humidityRise.toFixed(1)}% por ocupación. HF absorción aumentada.`);
     }
     if (occupancyCorrection.acousticImpact.hfAbsorptionImpact === 'significant') {
-        structuralWarnings.push(`ABSORCIÓN CRÍTICA: Multitud densa bloqueará ${(occupancyCorrection.crowdAbsorption['4000Hz'] * 100).toFixed(1)} dB/100m adicionales @ 4kHz.`);
+        structuralWarnings.push(`ABSORCIÓN CRÍTICA: Multitud densa añade ${occupancyCorrection.crowdAbsorption['4000Hz'].toFixed(2)} dB/m @ 4kHz (${(occupancyCorrection.crowdAbsorption['4000Hz'] * state.targetDistance).toFixed(1)} dB a ${state.targetDistance}m).`);
     }
 
     const phaseAlignment = calculateComplexAlignment(state.subDistance, state.crossoverFreq, speedOfSound, state.crossoverFilterType);
