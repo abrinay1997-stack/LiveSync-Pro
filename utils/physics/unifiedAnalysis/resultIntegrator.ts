@@ -11,6 +11,8 @@ import type { UnifiedAnalysisResult, UnifiedMetrics, UnifiedWarning, UnifiedReco
 import type { SubwooferAnalysisResult } from '../subwoofer/types';
 import { calculateSubwooferAnalysis } from '../subwoofer';
 import { SPEAKER_MODELS } from '../../../constants';
+import { buildSystemSources, systemStats, buildAudienceGrid } from '../splEngine';
+import { calculateOccupancyCorrection } from '../acoustics';
 
 /**
  * Ejecuta el motor REAL de subwoofers usando el AppState.
@@ -151,69 +153,39 @@ function enrichMetrics(
 ): UnifiedMetrics {
   const acoustic = calcResult.acousticAnalysis;
 
-  // Datos base del PA (de beamforming si existe)
-  let paAvgSPL = 0;
-  let paMinSPL = 0;
-  let paMaxSPL = 0;
-  let paCoverage6dB = 0;
-  let hasBeamformingData = false;
+  // --- NIVEL DEL SISTEMA (splEngine): suma REAL de TODAS las fuentes ---
+  // Reemplaza el proxy fabricado de subs (130 dB base × 0.3) y el nivel
+  // PA-solo del beamforming. avg/min/max se calculan sumando PA + subs +
+  // torres + fills en energía, con absorción ISO real y ocupación (C1).
+  const occ = calculateOccupancyCorrection(
+    state.temperature, state.humidity, state.venueOccupancy || 0, state.venueType, 0
+  );
+  const splEnv = {
+    temperature: occ.correctedTemperature,
+    humidity: occ.correctedHumidity,
+    altitude: state.altitude,
+    speedOfSound: calcResult.soundSpeed
+  };
+  const systemSources = buildSystemSources(state, calcResult.soundSpeed);
+  const audienceGrid = buildAudienceGrid(state, 3);
+  const sysStats = systemStats(systemSources, audienceGrid, splEnv, state.targetSPL, 'program');
 
-  // Verificar si hay datos válidos del beamforming
+  const avgSPL = sysStats.avg;
+  const minSPL = sysStats.min;
+  const maxSPL = sysStats.max;
+
+  // Cobertura: se prefiere el beamforming (tiene la directividad real del PA,
+  // que es lo que crea los huecos de cobertura); splEngine modela cada array
+  // como fuente puntual y sobreestimaría la cobertura.
   const hasValidBeamforming = beamforming &&
     beamforming.enabled &&
     beamforming.heatmaps &&
     beamforming.heatmaps.length > 0 &&
     beamforming.heatmaps[0].avgSPL > 0;
+  const hasBeamformingData = !!hasValidBeamforming;
+  const paCoverage6dB = hasValidBeamforming ? beamforming!.heatmaps[0].coverage6dB : 0;
 
-  if (hasValidBeamforming) {
-    // Usar el heatmap de 1kHz como referencia principal
-    const primaryHeatmap = beamforming.heatmaps[0];
-    paAvgSPL = primaryHeatmap.avgSPL;
-    paMinSPL = primaryHeatmap.minSPL;
-    paMaxSPL = primaryHeatmap.maxSPL;
-    paCoverage6dB = primaryHeatmap.coverage6dB;
-    hasBeamformingData = true;
-  } else {
-    // Estimar basándose en datos acústicos básicos
-    const theoreticalSPL = acoustic.maxTheoreticalSPL || state.targetSPL || 95;
-    paMaxSPL = theoreticalSPL;
-    paAvgSPL = theoreticalSPL - 6; // Típico -6dB promedio vs máximo
-    paMinSPL = theoreticalSPL - 12; // Variación típica
-
-    // Cobertura estimada basada en distancia
-    const coverageDepth = acoustic.coverageDepth || state.targetDistance;
-    const coverageRatio = Math.min(1, coverageDepth / state.targetDistance);
-    paCoverage6dB = coverageRatio * 85; // Máximo 85% sin beamforming
-  }
-
-  // Contribución de subwoofers (suma científica en banda LF)
-  let subContributionSPL = 0;
-  if (state.subBoxCount > 0) {
-    // Cada sub contribuye aproximadamente +3dB por duplicación
-    const subCoupling = Math.log2(state.subBoxCount) * 3;
-    // SPL base de subs (típico 130dB @ 1m, -6dB por distancia)
-    const subDistance = state.subDistance || 5;
-    const subAttenuation = 20 * Math.log10(subDistance / 1);
-    subContributionSPL = 130 + subCoupling - subAttenuation;
-  }
-
-  // Sistema completo: suma científica de PA + Subs (donde aplica)
-  // Para frecuencias cruzadas, la suma es: SPL_total = 10*log10(10^(SPL1/10) + 10^(SPL2/10))
-  let avgSPL = paAvgSPL;
-  let minSPL = paMinSPL;
-  let maxSPL = paMaxSPL;
-
-  // En la región de crossover, hay suma de energía
-  if (subContributionSPL > 0 && paAvgSPL > 0) {
-    // Suma aproximada solo para el promedio (crossover region)
-    const summedSPL = 10 * Math.log10(
-      Math.pow(10, paAvgSPL / 10) + Math.pow(10, subContributionSPL / 10) * 0.3
-    );
-    // Limitar el incremento a algo razonable (+2-4dB por subs)
-    avgSPL = Math.min(paAvgSPL + 4, summedSPL);
-  }
-
-  // Uniformidad SPL: basada en variación real
+  // Uniformidad SPL: basada en variación real del sistema completo
   const variation = maxSPL - minSPL;
   let splUniformity: number;
   if (variation <= 0) {
