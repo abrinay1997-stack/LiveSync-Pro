@@ -1,82 +1,95 @@
 import { describe, it, expect } from 'vitest';
-import { calculateAtmosphericLoss } from '../../../utils/physics';
+import { calculateAtmosphericLoss, attenuationCoefficient, calculateAtmosphericLossAtFrequency } from '../../../utils/physics';
 
-describe('Atmospheric Loss Calculations (ISO 9613)', () => {
-  
-  it('1. Should calculate atmospheric loss at standard conditions', () => {
-    // 20°C (293K), 50% Humedad, 100m, 1 atm
-    const loss = calculateAtmosphericLoss(100, 293.15, 50, 101.325);
-    
-    // Verificar que existen las frecuencias clave
-    expect(loss[125]).toBeDefined();
-    expect(loss[1000]).toBeDefined();
-    expect(loss[8000]).toBeDefined();
-    expect(loss[16000]).toBeDefined();
+describe('Atmospheric Loss Calculations (ISO 9613-1)', () => {
 
-    // HF debe perder más que LF
-    expect(loss[8000]).toBeGreaterThan(loss[125]);
-    
-    // Pérdida positiva
-    expect(loss[1000]).toBeGreaterThan(0);
+  // ==========================================================================
+  // GOLDEN: valores de la fórmula exacta del estándar
+  // Condiciones: 20 °C (293.15 K), 50 % HR, 101.325 kPa. α en dB/km.
+  // Estos valores fueron verificados contra ISO 9613-1 con T01 = 273.16 K
+  // y h (concentración molar de vapor) en porcentaje.
+  // ==========================================================================
+  it('1. Golden ISO 9613-1 @ 20°C / 50% HR (tolerancia ±2%)', () => {
+    const cases: Array<[number, number]> = [
+      // [frecuencia Hz, α esperado dB/km]
+      [125, 0.44],
+      [500, 2.73],
+      [1000, 4.66],
+      [2000, 9.89],
+      [4000, 29.7],
+      [8000, 105.3],
+      [12500, 237.6],
+    ];
 
-    // Valor realista para 100m @ 16kHz (usualmente entre 3dB y 10dB dependiendo de HR)
-    expect(loss[16000]).toBeLessThan(20);
+    for (const [freq, expected] of cases) {
+      const alphaDbPerKm = attenuationCoefficient(101.325, 293.15, 50, freq) * 1000;
+      expect(alphaDbPerKm, `α @ ${freq}Hz`).toBeGreaterThan(expected * 0.98);
+      expect(alphaDbPerKm, `α @ ${freq}Hz`).toBeLessThan(expected * 1.02);
+    }
   });
 
-  it('2. Should show higher loss at greater distances', () => {
-    const tempK = 293.15;
-    const hum = 50;
-    const press = 101.325;
-
-    const loss50 = calculateAtmosphericLoss(50, tempK, hum, press);
-    const loss100 = calculateAtmosphericLoss(100, tempK, hum, press);
-    const loss200 = calculateAtmosphericLoss(200, tempK, hum, press);
-
-    // Verificar en una frecuencia sensible (e.g. 8kHz)
-    const freq = 8000;
-    
-    expect(loss200[freq]).toBeGreaterThan(loss100[freq]);
-    expect(loss100[freq]).toBeGreaterThan(loss50[freq]);
-
-    // Proporcionalidad (Atenuación es lineal con la distancia en dB/m)
-    // loss(200) debe ser aprox 2 * loss(100)
-    expect(loss200[freq]).toBeCloseTo(loss100[freq] * 2, 1);
+  it('2. Presión de saturación implícita correcta (vía sensibilidad a humedad en LF)', () => {
+    // A 125 Hz y 20 °C, más humedad => MÁS absorción relajacional de N2/O2 cerca
+    // de su frecuencia de relajación => α crece con h en LF hasta cierto punto.
+    // Con el bug antiguo (p_sat de 0 °C, h en fracción) esta relación se rompía.
+    const dry = attenuationCoefficient(101.325, 293.15, 10, 125);
+    const humid = attenuationCoefficient(101.325, 293.15, 80, 125);
+    expect(dry).not.toBeCloseTo(humid, 6);
   });
 
-  it('3. Should show frequency-dependent loss (HF > LF)', () => {
-    const loss = calculateAtmosphericLoss(100, 293.15, 50, 101.325);
+  it('3. En HF (8 kHz, 20 °C) el aire seco absorbe más que el húmedo', () => {
+    const dry = attenuationCoefficient(101.325, 293.15, 20, 8000) * 1000;
+    const humid = attenuationCoefficient(101.325, 293.15, 80, 8000) * 1000;
+    expect(dry).toBeGreaterThan(humid);
+  });
 
-    // La absorción atmosférica aumenta drásticamente con la frecuencia
+  it('4. Pérdida acumulada realista a 100 m @ 16 kHz (~30-45 dB, 20°C/50%)', () => {
+    // El test antiguo exigía < 20 dB: ese valor consagraba el bug (daba ~2 dB).
+    const loss = calculateAtmosphericLoss(100, 293.15, 50, 101.325);
+    expect(loss[16000]).toBeGreaterThan(25);
+    expect(loss[16000]).toBeLessThan(50);
+  });
+
+  it('5. Linealidad con la distancia', () => {
+    const loss50 = calculateAtmosphericLoss(50, 293.15, 50, 101.325);
+    const loss100 = calculateAtmosphericLoss(100, 293.15, 50, 101.325);
+    const loss200 = calculateAtmosphericLoss(200, 293.15, 50, 101.325);
+
+    expect(loss200[8000]).toBeCloseTo(loss100[8000] * 2, 1);
+    expect(loss100[8000]).toBeCloseTo(loss50[8000] * 2, 1);
+  });
+
+  it('6. Monotonía con la frecuencia (HF > LF)', () => {
+    const loss = calculateAtmosphericLoss(100, 293.15, 50, 101.325);
     expect(loss[125]).toBeLessThan(loss[500]);
     expect(loss[500]).toBeLessThan(loss[2000]);
     expect(loss[2000]).toBeLessThan(loss[8000]);
     expect(loss[8000]).toBeLessThan(loss[16000]);
   });
 
-  it('4. Should handle extreme cold conditions', () => {
-    // -20°C (253K), aire seco
+  it('7. Condiciones extremas: sin NaN ni negativos a -20 °C', () => {
     const lossCold = calculateAtmosphericLoss(100, 253.15, 30, 101.325);
-    const lossNormal = calculateAtmosphericLoss(100, 293.15, 50, 101.325);
-
-    // Verificar sanidad de datos
     Object.values(lossCold).forEach(val => {
-        expect(val).not.toBeNaN();
-        expect(val).toBeGreaterThanOrEqual(0);
+      expect(val).not.toBeNaN();
+      expect(val).toBeGreaterThanOrEqual(0);
     });
-
-    // En general, el aire frío y seco absorbe más HF
-    // Nota: La relación exacta depende de la frecuencia de relajación molecular, 
-    // pero verificamos que calcule algo distinto y válido.
-    expect(lossCold[16000]).not.toEqual(lossNormal[16000]);
   });
 
-  it('5. Should return zero loss at zero distance', () => {
+  it('8. Distancia cero = pérdida cero', () => {
     const loss = calculateAtmosphericLoss(0, 293.15, 50, 101.325);
-
-    // Si la distancia es 0, no hay aire que atravesar
-    Object.values(loss).forEach(val => {
-        expect(val).toBe(0);
-    });
+    Object.values(loss).forEach(val => expect(val).toBe(0));
   });
 
+  it('9. Variante por altitud coherente con la base', () => {
+    // A nivel del mar ambas rutas deben coincidir
+    const direct = attenuationCoefficient(101.325, 293.15, 50, 4000) * 100;
+    const viaAltitude = calculateAtmosphericLossAtFrequency(100, 20, 50, 0, 4000);
+    expect(viaAltitude).toBeCloseTo(direct, 3);
+
+    // En altitud (2500 m) la presión baja y α cambia — debe ser distinto y válido
+    const highAlt = calculateAtmosphericLossAtFrequency(100, 20, 50, 2500, 4000);
+    expect(highAlt).not.toBeNaN();
+    expect(highAlt).toBeGreaterThan(0);
+    expect(highAlt).not.toBeCloseTo(viaAltitude, 2);
+  });
 });

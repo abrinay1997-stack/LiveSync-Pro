@@ -1,5 +1,6 @@
 import { AppState, DriftAnalysis, PhaseAlignmentResult } from '../../types';
 import { calculatePhysics, attenuationCoefficient } from '../physics';
+import { getFilterRelativePhaseDeg, getFilterGroupDelayMs, filterRequiresPolarityInversion } from './crossoverFilters';
 
 // --- Temporal Drift Calculation (Time Alignment Stability) ---
 export const calculateTemporalDrift = (
@@ -78,43 +79,25 @@ export const calculateComplexAlignment = (
   const timeFlight = (subDistance / speedOfSound) * 1000; // ms
   const physicalPhaseDeg = (subDistance / wavelength) * 360;
 
-  let filterPhaseDeg = 0;
-  let groupDelayMs = 0;
-
-  switch(filterType) {
-      case 'LR24':
-          filterPhaseDeg = 360;
-          groupDelayMs = (1000 / crossoverFreq) * 0.5; // Theoretical LR24 group delay
-          break;
-      case 'LR48':
-          filterPhaseDeg = 720;
-          groupDelayMs = (1000 / crossoverFreq) * 1.0; // Theoretical LR48 group delay
-          break;
-      case 'BW24':
-          filterPhaseDeg = 360;
-          groupDelayMs = (1000 / crossoverFreq) * 0.5; // Theoretical BW24 group delay
-          break;
-      case 'BW18':
-          filterPhaseDeg = 270;
-          groupDelayMs = (1000 / crossoverFreq) * 0.375; // Theoretical BW18 group delay
-          break;
-      case 'BW12':
-          filterPhaseDeg = 180;
-          groupDelayMs = (1000 / crossoverFreq) * 0.25; // Theoretical BW12 group delay
-          break;
-      default: filterPhaseDeg = 360;
-  }
+  // Fase relativa LP−HP en fc desde la fuente única de verdad (crossoverFilters.ts)
+  const filterPhaseDeg = getFilterRelativePhaseDeg(filterType);
+  // Group delay informativo (NO se suma a la alineación: LP y HP comparten
+  // group delay similar en fc, no hay nada que compensar entre ramas)
+  const groupDelayMs = getFilterGroupDelayMs(filterType, crossoverFreq);
 
   // Handle perfect alignment case (zero distance)
   if (subDistance === 0) {
+      const needsInversion = filterRequiresPolarityInversion(filterType);
       return {
         phaseDelta: filterPhaseDeg % 360,
         timeOffset: 0,
         summationDB: 6, // Perfect coherent summation (physical), filter phase may affect at crossover
-        polarityInvert: false,
-        filterGroupDelay: parseFloat(groupDelayMs.toFixed(2)), // Still calculate filter delay
-        recommendedSubDelay: parseFloat(groupDelayMs.toFixed(2)), // Only filter delay, no physical distance
-        recommendedPolarity: 'normal'
+        polarityInvert: needsInversion,
+        filterGroupDelay: parseFloat(groupDelayMs.toFixed(2)),
+        // Sin offset físico no hay delay que compensar. El group delay del LP
+        // NO se suma: la rama HP del main tiene un group delay similar en fc.
+        recommendedSubDelay: 0,
+        recommendedPolarity: needsInversion ? 'inverted' : 'normal'
       };
   }
 
@@ -146,9 +129,14 @@ export const calculateComplexAlignment = (
   // Override warning if final sum is critically bad
   if (finalSum < -3) warning = "Critical Cancellation - Check Distance";
 
-  // Calculate recommended sub delay (physical time + group delay compensation)
-  const recommendedSubDelay = timeFlight + groupDelayMs;
-  const recommendedPolarity = recommendInvert ? 'inverted' : 'normal';
+  // Delay recomendado = SOLO el tiempo de vuelo físico. La versión anterior
+  // sumaba también groupDelayMs (medio período en LR24): aplicada literal,
+  // dejaba al sub 180° respecto al main en fc → cancelación en el crossover.
+  // Ambas ramas del filtro comparten group delay en fc; no hay nada que
+  // compensar entre ellas. La polaridad recomendada acompaña a ESTE delay
+  // (offset físico compensado → queda solo la fase del filtro).
+  const recommendedSubDelay = timeFlight;
+  const recommendedPolarity = filterRequiresPolarityInversion(filterType) ? 'inverted' : 'normal';
 
   return {
       phaseDelta: parseFloat(totalRelativePhase.toFixed(1)),

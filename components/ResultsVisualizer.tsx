@@ -808,13 +808,13 @@ export const ResultsVisualizer: React.FC<Props> = ({ result, state, onOpenHelp }
                     <div className="grid grid-cols-3 gap-4">
                         {acousticAnalysis.groundEffect.notches.map((notch, i) => (
                             <div key={i} className="text-center">
-                                <div className="text-[10px] text-slate-500 uppercase font-bold mb-1">Corte #{i+1}</div>
+                                <div className="text-[10px] text-slate-500 uppercase font-bold mb-1">{notch.kind === 'null' ? 'Cancelación' : 'Refuerzo'}</div>
                                 <div className="text-lg font-mono font-bold text-white">{notch.freq.toFixed(0)} Hz</div>
-                                <div className="text-xs text-red-400">-{notch.depth.toFixed(1)} dB</div>
+                                <div className={`text-xs ${notch.kind === 'null' ? 'text-red-400' : 'text-orange-400'}`}>{notch.depthDb > 0 ? '+' : ''}{notch.depthDb.toFixed(1)} dB</div>
                             </div>
                         ))}
                     </div>
-                    <p className="text-[10px] text-slate-500 mt-3 text-center">Frecuencias de cancelación por interferencia con el suelo.</p>
+                    <p className="text-[10px] text-slate-500 mt-3 text-center">Peine de interferencia con el suelo: cancelaciones (impares) y refuerzos (pares).</p>
                  </div>
              )}
 

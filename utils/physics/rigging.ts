@@ -22,9 +22,9 @@ export const RIGGING_MATERIALS: RiggingComponent[] = [
     type: 'sling',
     material: 'Polyester',
     size: '25mm',
-    breakingStrength: 1000,
+    breakingStrength: 7000,
     safetyFactor: 7,
-    wll: 143,
+    wll: 1000,
     standard: 'EN 1492-2'
   },
   {
@@ -32,9 +32,9 @@ export const RIGGING_MATERIALS: RiggingComponent[] = [
     type: 'sling',
     material: 'Polyester',
     size: '50mm',
-    breakingStrength: 2000,
+    breakingStrength: 14000,
     safetyFactor: 7,
-    wll: 286,
+    wll: 2000,
     standard: 'EN 1492-2'
   },
   {
@@ -42,9 +42,9 @@ export const RIGGING_MATERIALS: RiggingComponent[] = [
     type: 'sling',
     material: 'Polyester',
     size: '75mm',
-    breakingStrength: 4000,
+    breakingStrength: 28000,
     safetyFactor: 7,
-    wll: 571,
+    wll: 4000,
     standard: 'EN 1492-2'
   },
   {
@@ -52,9 +52,9 @@ export const RIGGING_MATERIALS: RiggingComponent[] = [
     type: 'sling',
     material: 'Dyneema/HMPE',
     size: '50mm',
-    breakingStrength: 6000,
+    breakingStrength: 42000,
     safetyFactor: 7,
-    wll: 857,
+    wll: 6000,
     standard: 'EN 1492-2'
   },
   {
@@ -62,9 +62,9 @@ export const RIGGING_MATERIALS: RiggingComponent[] = [
     type: 'sling',
     material: 'Polyester',
     size: '100mm',
-    breakingStrength: 8000,
+    breakingStrength: 56000,
     safetyFactor: 7,
-    wll: 1143,
+    wll: 8000,
     standard: 'EN 1492-2'
   },
   {
@@ -72,9 +72,9 @@ export const RIGGING_MATERIALS: RiggingComponent[] = [
     type: 'sling',
     material: 'Dyneema/HMPE',
     size: '75mm',
-    breakingStrength: 10000,
+    breakingStrength: 70000,
     safetyFactor: 7,
-    wll: 1429,
+    wll: 10000,
     standard: 'EN 1492-2'
   },
 
@@ -106,9 +106,9 @@ export const RIGGING_MATERIALS: RiggingComponent[] = [
     type: 'shackle',
     material: 'Galvanized Steel',
     size: 'M10',
-    breakingStrength: 1000,
+    breakingStrength: 6000,
     safetyFactor: 6,
-    wll: 167,
+    wll: 1000,
     standard: 'EN 13889'
   },
   {
@@ -116,9 +116,9 @@ export const RIGGING_MATERIALS: RiggingComponent[] = [
     type: 'shackle',
     material: 'Galvanized Steel',
     size: 'M16',
-    breakingStrength: 3250,
+    breakingStrength: 19500,
     safetyFactor: 6,
-    wll: 542,
+    wll: 3250,
     standard: 'EN 13889'
   },
   {
@@ -126,9 +126,9 @@ export const RIGGING_MATERIALS: RiggingComponent[] = [
     type: 'shackle',
     material: 'Galvanized Steel',
     size: 'M20',
-    breakingStrength: 4750,
+    breakingStrength: 28500,
     safetyFactor: 6,
-    wll: 792,
+    wll: 4750,
     standard: 'EN 13889'
   },
 
@@ -273,23 +273,26 @@ export const calculateRiggingVectors = (
         alerts.push(`ÁNGULO ABIERTO: ${apexAngle.toFixed(1)}°.`);
     }
 
-    // Select appropriate rigging component from professional database
-    // Default to 'sling' as most common for audio rigging
-    const recommendedComponent = selectRiggingComponent(legTension, 'sling');
+    // Seleccionar componente con MARGEN de trabajo: un rigger no corre una
+    // eslinga por encima de ~80% de su WLL. Se pide WLL >= tensión/0.8 para que
+    // el componente recomendado quede a ≤80%. Antes se pedía la más pequeña que
+    // apenas superaba la tensión (podía quedar al 88-99% y aun así "safe").
+    const recommendedComponent = selectRiggingComponent(legTension / 0.8, 'sling');
 
     if (!recommendedComponent) {
         // Load exceeds maximum available component
         status = 'critical';
-        alerts.push(`SOBRECARGA COMPONENTE: ${Math.ceil(legTension)}kg excede capacidad de componentes disponibles (máx 1429kg WLL).`);
+        alerts.push(`SOBRECARGA COMPONENTE: ${Math.ceil(legTension)}kg excede el WLL de los componentes disponibles (máx 10000kg WLL).`);
         alerts.push(`RECOMENDACIÓN: Usar múltiples puntos de rigging o reducir peso del array.`);
     } else {
         // Check utilization percentage
         const utilization = (legTension / recommendedComponent.wll) * 100;
 
+        // No degradar un 'critical' ya establecido (p.ej. por ángulo de bridle)
         if (utilization > 100) {
             status = 'critical';
             alerts.push(`SOBRECARGA COMPONENTE: ${Math.ceil(legTension)}kg > ${recommendedComponent.wll}kg WLL (${recommendedComponent.name})`);
-        } else if (utilization > 80) {
+        } else if (utilization > 80 && status !== 'critical') {
             status = 'warning';
             alerts.push(`ALTA CARGA: ${utilization.toFixed(0)}% WLL en ${recommendedComponent.name} (${recommendedComponent.wll}kg rated)`);
         }

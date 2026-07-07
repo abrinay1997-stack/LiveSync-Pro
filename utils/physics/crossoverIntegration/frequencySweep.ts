@@ -52,8 +52,19 @@ export const analyzeFrequencySweep = (
 ): FrequencySweepAnalysis => {
   const byFrequency: FrequencySweepAnalysis['byFrequency'] = [];
 
+  // Idoneidad de la frecuencia como CROSSOVER sub/top (F4.2). La coherencia
+  // espacial crece monótonamente al bajar la frecuencia (la fase se encoge con
+  // λ), así que maximizar coherencia a secas recomendaba SIEMPRE la frecuencia
+  // más baja del barrido. Se pondera por una ventana física de crossover
+  // (óptimo 70-110 Hz, donde subs y tops se solapan bien).
+  const crossoverSuitability = (f: number): number => {
+    if (f >= 70 && f <= 110) return 1.0;
+    if (f < 70) return Math.max(0.3, f / 70);
+    return Math.max(0.3, 110 / f);
+  };
+
   let bestFrequency = frequencies[0];
-  let bestCoherence = -2;
+  let bestWeighted = -2;
 
   for (const frequency of frequencies) {
     // Calcular coherencia promedio para esta frecuencia
@@ -100,9 +111,10 @@ export const analyzeFrequencySweep = (
       problemPercent
     });
 
-    // Actualizar mejor frecuencia
-    if (avgCoherence > bestCoherence) {
-      bestCoherence = avgCoherence;
+    // Mejor frecuencia = coherencia ponderada por idoneidad de crossover
+    const weighted = avgCoherence * crossoverSuitability(frequency);
+    if (weighted > bestWeighted) {
+      bestWeighted = weighted;
       bestFrequency = frequency;
     }
   }
@@ -248,14 +260,14 @@ export const findOptimalCrossoverFrequency = (
     4 // Resolución gruesa para velocidad
   );
 
-  const best = sweep.byFrequency.reduce(
-    (best, current) => current.avgCoherence > best.avgCoherence ? current : best,
-    sweep.byFrequency[0]
-  );
+  // Usar el crossover sugerido por el barrido (ya ponderado por idoneidad de
+  // banda, F4.2), no un re-max de coherencia cruda (que sesgaba hacia la baja).
+  const suggested = sweep.byFrequency.find(f => f.frequency === sweep.suggestedCrossover)
+    || sweep.byFrequency[0];
 
   return {
-    optimalFrequency: best.frequency,
-    coherenceAtOptimal: best.avgCoherence,
+    optimalFrequency: suggested.frequency,
+    coherenceAtOptimal: suggested.avgCoherence,
     analysisResults: sweep.byFrequency.map(f => ({
       frequency: f.frequency,
       avgCoherence: f.avgCoherence

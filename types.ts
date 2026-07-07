@@ -7,8 +7,9 @@ export interface AcousticAnalysis {
   lineArrayTransitionDist: number;
   
   // Updated Ground Effect Structure
+  // depthDb con signo: negativo = cancelación (null), positivo = refuerzo (peak)
   groundEffect: {
-    notches: { freq: number; depth: number }[];
+    notches: { freq: number; depthDb: number; kind: 'null' | 'peak' }[];
     reflectionCoeff: number;
   } | null;
 
@@ -361,7 +362,11 @@ export interface AppState {
   cableLengthMeters: number; 
   subModel: string;
   subBoxCount: number;
-  subArrayMode: 'omni' | 'cardioid' | 'end-fire'; 
+  subArrayMode: 'omni' | 'cardioid' | 'end-fire';
+  // Profundidad de los subs por DELANTE de la línea del PA, en metros hacia el
+  // público (convención única F2.6: positivo = más cerca de la audiencia).
+  // Un punto de audiencia a targetDistance queda a (targetDistance − subDistance)
+  // de los subs. appStateAdapter, heatmapEngine y splEngine ya lo usan así.
   subDistance: number;
   crossoverFreq: number;
   crossoverFilterType: 'LR24' | 'BW24' | 'LR48' | 'BW18' | 'BW12'; 
@@ -527,12 +532,14 @@ export interface ElectricalDynamics {
 // ========================================================================
 
 /**
- * Punto 3D en el espacio para cálculos de beamforming
+ * Punto 3D en el espacio para cálculos de beamforming.
+ * CONVENCIÓN ÚNICA DE EJES (F1.7a): la misma que timeAlignment/subwoofer/
+ * unifiedAnalysis — {x: ancho, y: profundidad, z: altura}.
  */
 export interface BeamformingPoint {
-  x: number;  // Distancia horizontal desde el centro del escenario (m)
-  y: number;  // Altura desde el suelo (m)
-  z: number;  // Profundidad (distancia desde el escenario) (m)
+  x: number;  // Ancho: distancia horizontal desde el centro del escenario (m)
+  y: number;  // Profundidad: distancia desde la línea de escenario, + hacia el público (m)
+  z: number;  // Altura desde el suelo (m)
 }
 
 /**

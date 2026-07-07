@@ -170,30 +170,31 @@ export const calculateFrequencyDependentDirectivity = (
     const effectiveVertical = Math.max(5, Math.min(verticalDispersion, 180));
     const effectiveHorizontal = Math.max(10, Math.min(horizontalDispersion, 180));
 
-    // Directividad vertical (modelo sinc para line array) - CONSERVADOR
+    // Directividad vertical: taper cuadrático dentro del lóbulo (0 → −3 dB en el
+    // borde) y roll-off logarítmico continuo fuera (−3 dB − pendiente·log10(norm)).
+    // El roll-off se endurece ligeramente con la frecuencia (beaming).
     const verticalAngleNorm = Math.abs(elevation) / (effectiveVertical / 2);
     let verticalLoss = 0;
     if (verticalAngleNorm > 1) {
-        // Fuera del lóbulo principal: roll-off más suave para no penalizar excesivamente
-        const rolloffFactor = 1 + (freqRatio - 1) * 0.15; // Reducido de 0.3 a 0.15
-        verticalLoss = -12 * rolloffFactor * Math.log10(Math.max(0.1, 1 / verticalAngleNorm)); // -12 en vez de -20
+        const rolloffFactor = 1 + (freqRatio - 1) * 0.15;
+        verticalLoss = -3 - 12 * rolloffFactor * Math.log10(verticalAngleNorm);
     } else {
-        // Dentro del lóbulo: gaussian taper suave
-        verticalLoss = -2 * Math.pow(verticalAngleNorm, 2); // -2 en vez de -3
+        verticalLoss = -3 * Math.pow(verticalAngleNorm, 2);
     }
 
-    // Directividad horizontal (modelo cosine^n para waveguides) - CONSERVADOR
+    // Directividad horizontal: mismo modelo con borde de lóbulo en −6 dB
     const horizontalAngleNorm = Math.abs(azimuth) / (effectiveHorizontal / 2);
     let horizontalLoss = 0;
     if (horizontalAngleNorm > 1) {
-        const rolloffFactor = 1 + (freqRatio - 1) * 0.1; // Reducido de 0.2 a 0.1
-        horizontalLoss = -12 * rolloffFactor * Math.log10(Math.max(0.1, 1 / horizontalAngleNorm)); // -12 en vez de -20
+        const rolloffFactor = 1 + (freqRatio - 1) * 0.1;
+        horizontalLoss = -6 - 12 * rolloffFactor * Math.log10(horizontalAngleNorm);
     } else {
-        horizontalLoss = -4 * Math.pow(horizontalAngleNorm, 2); // -4 en vez de -6
+        horizontalLoss = -6 * Math.pow(horizontalAngleNorm, 2);
     }
 
-    // Límite de atenuación máxima más conservador
-    return Math.max(-25, verticalLoss + horizontalLoss); // -25dB max en vez de -40dB
+    // Piso de atenuación: fuera del patrón nunca hay ganancia, y el rechazo
+    // real de una caja se agota en torno a −30 dB (difracción/leakage).
+    return Math.max(-30, Math.min(0, verticalLoss + horizontalLoss));
 };
 
 /**
@@ -228,32 +229,46 @@ export const calculateFrequencyDependentCoupling = (
         return 20 * Math.log10(boxCount);
     }
 
-    // 3. Si λ ≈ espaciado: usar directividad de line source (suma vectorial)
-    const arrayLength = boxCount * elementHeight;
-    const angleRad = (observerAngleDeg * Math.PI) / 180;
+    // 3. Factor de array de una línea CURVADA por el splay real (F4.4).
+    // Antes se usaba el sinc de una línea RECTA (ignorando splayAngles, que se
+    // aceptaba y nunca se usaba) con nulos profundos que hacían el "SPL máximo"
+    // inestable (±decenas de dB con 0.5° de cambio). Ahora:
+    //  - se colocan las N cajas con su ángulo de splay acumulado (J-shape),
+    //  - se suma la contribución compleja de cada caja en el ángulo del oyente,
+    //  - se promedia en 1/3 de octava para eliminar los nulos numéricos.
+    const angles = splayAngles
+        ? splayAngles.split(',').map(s => parseFloat(s.trim())).filter(n => !isNaN(n))
+        : [];
 
-    // Modelo de Line Source de Olson (función sinc)
-    // R(θ) = |sin(x)/x| donde x = (π × L / λ) × sin(θ)
-    const x = (Math.PI * arrayLength / wavelength) * Math.sin(angleRad);
-
-    // Función sinc (cardinal sine)
-    let sinc: number;
-    if (Math.abs(x) < 0.01) {
-        // Límite cuando x → 0: sinc(0) = 1
-        sinc = 1;
-    } else {
-        sinc = Math.sin(x) / x;
+    // Posiciones de las cajas a lo largo del array curvado
+    const positions: { z: number; y: number }[] = [];
+    let z = 0, y = 0, cumAngle = 0;
+    for (let i = 0; i < boxCount; i++) {
+        positions.push({ z, y });
+        cumAngle += angles[i] || 0;
+        const a = (cumAngle * Math.PI) / 180;
+        z -= elementHeight * Math.cos(a); // apilado hacia abajo
+        y += elementHeight * Math.sin(a); // curvatura hacia adelante
     }
 
-    // 4. Coupling gain corregido
-    // Ganancia teórica (suma energética)
-    const energySum = 20 * Math.log10(boxCount);
+    const observerRad = (observerAngleDeg * Math.PI) / 180;
+    // Promediado en 1/3 de octava (±1/6 de octava) para suavizar nulos
+    const subFreqs = [frequency / Math.pow(2, 1 / 6), frequency, frequency * Math.pow(2, 1 / 6)];
+    let afSum = 0;
+    for (const f of subFreqs) {
+        const k = (2 * Math.PI * f) / speedOfSound;
+        let re = 0, im = 0;
+        for (const p of positions) {
+            const phase = k * (p.z * Math.sin(observerRad) + p.y * Math.cos(observerRad));
+            re += Math.cos(phase);
+            im += Math.sin(phase);
+        }
+        afSum += Math.sqrt(re * re + im * im); // |factor de array|, on-axis recto = N
+    }
+    const arrayFactor = afSum / subFreqs.length;
 
-    // Pérdida por directividad (interferencia)
-    const directivityLoss = -20 * Math.log10(Math.max(Math.abs(sinc), 0.001));
-
-    // Coupling real = Suma energética - Pérdida directiva
-    return energySum - directivityLoss;
+    // Coupling = ganancia del factor de array (on-axis coherente = 20·log10(N))
+    return 20 * Math.log10(Math.max(arrayFactor, 0.001));
 };
 
 /**
@@ -428,16 +443,17 @@ const calculateAngles = (
     observerPos: BeamformingPoint,
     elementSplayAngle: number
 ): { azimuth: number; elevation: number } => {
+    // Convención de ejes: x = ancho, y = profundidad, z = altura
     const dx = observerPos.x - elementPos.x;
     const dy = observerPos.y - elementPos.y;
     const dz = observerPos.z - elementPos.z;
 
-    // Ángulo horizontal (azimuth)
-    const azimuth = Math.atan2(dx, dz) * (180 / Math.PI);
+    // Ángulo horizontal (azimuth) en el plano ancho-profundidad
+    const azimuth = Math.atan2(dx, dy) * (180 / Math.PI);
 
     // Ángulo vertical (elevation) considerando el splay del elemento
-    const horizontalDist = Math.sqrt(dx * dx + dz * dz);
-    const elevationRaw = Math.atan2(dy, horizontalDist) * (180 / Math.PI);
+    const horizontalDist = Math.sqrt(dx * dx + dy * dy);
+    const elevationRaw = Math.atan2(dz, horizontalDist) * (180 / Math.PI);
     const elevation = elevationRaw - elementSplayAngle; // Corregir por splay
 
     return { azimuth, elevation };
@@ -458,30 +474,27 @@ const calculateElementDirectivity = (
     verticalDispersion: number,
     horizontalDispersion: number
 ): number => {
-    // Directividad vertical (modelo sinc simplificado)
+    // Directividad vertical: taper cuadrático (0 → −3 dB en el borde del lóbulo)
+    // y roll-off logarítmico continuo fuera del lóbulo.
     const verticalAngleNorm = Math.abs(elevation) / (verticalDispersion / 2);
     let verticalLoss = 0;
     if (verticalAngleNorm > 1) {
-        // Fuera del lóbulo principal: roll-off rápido
-        verticalLoss = -20 * Math.log10(Math.max(0.1, 1 / verticalAngleNorm));
+        verticalLoss = -3 - 20 * Math.log10(verticalAngleNorm);
     } else {
-        // Dentro del lóbulo: cosine taper
-        verticalLoss = -3 * (verticalAngleNorm * verticalAngleNorm); // -3dB en el borde
+        verticalLoss = -3 * (verticalAngleNorm * verticalAngleNorm);
     }
 
-    // Directividad horizontal (modelo cosine^n para waveguides)
+    // Directividad horizontal: borde de lóbulo en −6 dB, mismo roll-off
     const horizontalAngleNorm = Math.abs(azimuth) / (horizontalDispersion / 2);
     let horizontalLoss = 0;
     if (horizontalAngleNorm > 1) {
-        // Fuera del lóbulo principal
-        horizontalLoss = -20 * Math.log10(Math.max(0.1, 1 / horizontalAngleNorm));
+        horizontalLoss = -6 - 20 * Math.log10(horizontalAngleNorm);
     } else {
-        // Dentro del lóbulo: cosine taper
-        horizontalLoss = -6 * (horizontalAngleNorm * horizontalAngleNorm); // -6dB en el borde
+        horizontalLoss = -6 * (horizontalAngleNorm * horizontalAngleNorm);
     }
 
-    // Combinar pérdidas
-    return verticalLoss + horizontalLoss;
+    // Nunca ganancia fuera de eje; rechazo máximo realista ~−30 dB
+    return Math.max(-30, Math.min(0, verticalLoss + horizontalLoss));
 };
 
 /**
@@ -552,17 +565,17 @@ export const calculateElementContribution = (
     let crowdAttenuation = 1.0;
 
     // Solo aplicar si:
-    // - El observador está a nivel de audiencia (y < 2m)
+    // - El observador está a nivel de audiencia (altura z < 2m)
     // - La fuente está relativamente baja (torres de delay) O muy lejos
     // - Hay suficiente distancia horizontal
     const horizontalDist = Math.sqrt(
         Math.pow(observerPoint.x - element.position.x, 2) +
-        Math.pow(observerPoint.z - element.position.z, 2)
+        Math.pow(observerPoint.y - element.position.y, 2)
     );
 
     // Solo aplicar para torres de delay (element.delay > 0) que están a nivel del público
     // El PA principal está elevado y su sonido pasa por encima de la audiencia
-    if (observerPoint.y < 2.0 && element.delay > 0 && element.position.y < 5 && horizontalDist > 10 && crowdDensity > 0) {
+    if (observerPoint.z < 2.0 && element.delay > 0 && element.position.z < 5 && horizontalDist > 10 && crowdDensity > 0) {
         // Atenuación muy conservadora (50% de lo calculado)
         const crowdDistance = Math.max(0, horizontalDist - 10);
         const crowdLoss = calculateCrowdAttenuation(crowdDistance, frequency, crowdDensity) * 0.5;
@@ -750,12 +763,12 @@ export const calculateHeatmap = (
     const splMatrix: number[][] = [];
 
     // Generar puntos del grid (HORIZONTAL PLANE - vista de arriba)
-    // Eje X del canvas = Z (distancia desde escenario)
-    // Eje Y del canvas = X (ancho del escenario)
-    // Y fijo = 1.7m (ear level de audiencia)
+    // grid.zMin/zMax almacenan el rango de PROFUNDIDAD del plano analizado;
+    // grid.xMin/xMax el ancho. La altura del plano es fija (oído: 1.7 m).
+    // Convención de posiciones: {x: ancho, y: profundidad, z: altura}.
     const zStep = (grid.zMax - grid.zMin) / (grid.xResolution - 1);
     const xStep = (grid.xMax - grid.xMin) / (grid.yResolution - 1);
-    const yValue = 1.7; // Altura fija a nivel de oído
+    const earHeight = 1.7; // Altura fija a nivel de oído
 
     let minSPL = Infinity;
     let maxSPL = -Infinity;
@@ -767,10 +780,10 @@ export const calculateHeatmap = (
         const xRow: number[] = [];
 
         for (let ix = 0; ix < grid.yResolution; ix++) {
-            const z = grid.zMin + iz * zStep;  // Distancia
-            const x = grid.xMin + ix * xStep;  // Ancho
+            const depth = grid.zMin + iz * zStep;  // Distancia desde el escenario
+            const x = grid.xMin + ix * xStep;      // Ancho
 
-            const observerPoint: BeamformingPoint = { x, y: yValue, z };
+            const observerPoint: BeamformingPoint = { x, y: depth, z: earHeight };
 
             // Calcular presión compleja en este punto (con absorción atmosférica)
             // El SPL resultante es absoluto (ya incluye nominalSPL de cada elemento)
@@ -791,7 +804,8 @@ export const calculateHeatmap = (
             // Estadísticas
             minSPL = Math.min(minSPL, spl);
             maxSPL = Math.max(maxSPL, spl);
-            sumSPL += spl;
+            // Acumular POTENCIA para el promedio energético (C4), no dB aritmético
+            sumSPL += Math.pow(10, spl / 10);
 
             if (spl >= targetSPL - 6) {
                 pointsAboveTarget++;
@@ -802,12 +816,12 @@ export const calculateHeatmap = (
     }
 
     const totalPoints = grid.xResolution * grid.yResolution;
-    const avgSPL = sumSPL / totalPoints;
+    // Promedio ENERGÉTICO: 10·log10(mean(10^(spl/10))). La media aritmética de
+    // dB sesgaba −3.8 a −12 dB (auditoría C4).
+    const avgSPL = 10 * Math.log10(sumSPL / totalPoints);
     const coverage6dB = (pointsAboveTarget / totalPoints) * 100;
 
     const computeTime = performance.now() - startTime;
-
-    console.log(`[Beamforming] Computed ${totalPoints} points @ ${frequency}Hz in ${computeTime.toFixed(1)}ms`);
 
     return {
         frequency,

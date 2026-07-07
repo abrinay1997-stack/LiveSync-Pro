@@ -345,9 +345,14 @@ const buildSubwooferElements = (
       ));
     }
   } else if (isEndfire) {
-    // End-fire: línea perpendicular a la audiencia
+    // End-fire: línea perpendicular a la audiencia (audiencia en +y).
+    // calculateEndFireDelays asigna delay = índice·(spacing/c), es decir el
+    // ÍNDICE 0 dispara primero. Para radiar HACIA ADELANTE (+y), el índice 0
+    // debe ser el sub MÁS TRASERO: su frente de onda viaja hacia +y y llega al
+    // siguiente sub justo cuando este dispara. (Antes se colocaba el índice 0
+    // al frente → el array disparaba hacia el escenario: rechazo invertido.)
     for (let i = 0; i < count; i++) {
-      const y = baseY - i * spacing; // Cada sub más atrás
+      const y = baseY - (count - 1 - i) * spacing; // i=0 → más atrás; i=count-1 → frente (y=0)
       elements.push(createSubElement(
         `SUB-EF${i + 1}`,
         { x: 0, y, z: 0 },

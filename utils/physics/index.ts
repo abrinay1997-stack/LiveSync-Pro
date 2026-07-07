@@ -1,14 +1,17 @@
-import { FREQUENCIES, GROUND_ABSORPTION, SAFETY_CONSTANTS, CABLE_RESISTANCE_OHMS_PER_M, AMP_DAMPING_FACTOR, MATERIAL_ABSORPTION, DIGITAL_AUDIO, DRIVE_PROCESSOR_CAPS, SNAKE_LIMITS, SPEAKER_MODELS, MONITOR_MODELS, AMPLIFIER_MODELS } from '../../constants';
+import { FREQUENCIES, SAFETY_CONSTANTS, CABLE_RESISTANCE_OHMS_PER_M, AMP_DAMPING_FACTOR, MATERIAL_ABSORPTION, DIGITAL_AUDIO, DRIVE_PROCESSOR_CAPS, SNAKE_LIMITS, SPEAKER_MODELS, MONITOR_MODELS, AMPLIFIER_MODELS } from '../../constants';
 import { LogisticsReport, AppState, AcousticAnalysis, SpeakerModel, DriftAnalysis, ArrayCouplingResult, PatchLine, FrequencyPoint, ImpulsePoint, FohValidation, PhaseAlignmentResult, RiggingVectorResult, RoomMode, ImageSourceReflection, WSTAnalysis, RefractionAnalysis, ElectricalDynamics, DelayTower, BillOfMaterials, EquipmentItem } from '../../types';
 
 // --- SUB-MODULE IMPORTS ---
-import { calculateRoomModes, calculateImageSourceReflections, analyzeWSTCriteria, calculateRefraction, calculateSTI, calculateRoomAcoustics, calculateOccupancyCorrection } from './acoustics';
+import { calculateRoomModes, calculateImageSourceReflections, analyzeWSTCriteria, calculateRefraction, calculateSTI, calculateRoomAcoustics, calculateOccupancyCorrection, calculateGroundEffect, analyzeArrayCoupling } from './acoustics';
 import { calculateComplexAlignment } from './alignment';
-import { calculateElectricalDynamics, generateElectricalDistribution } from './electrical';
+import { calculateElectricalDynamics, generateElectricalDistribution, inrushMultiplierForTopology } from './electrical';
 import { calculateRiggingVectors } from './rigging';
-import { calculateLineSourceDirectivity, getLayoutMultiplier, getZoneLabel } from './helpers';
+import { calculateLineSourceDirectivity, getLayoutMultiplier, getZoneLabel, getElementHeight } from './helpers';
 import { attenuationCoefficient, calculateAtmosphericLoss } from './atmospheric';
 import { generateRoomEQCorrection } from './roomEQ';
+import { getFilterTotalRotationDeg } from './crossoverFilters';
+import { calculateTowerDelayMs } from './delays';
+import { buildSystemSources, systemLevelAtPoint, systemHeadroomLeq, DEFAULT_CREST_FACTOR_DB } from './splEngine';
 import { calculateFrequencyDependentCoupling, analyzeGratingLobes, calculateCouplingEfficiency, generateBeamformingGrid, calculateHeatmap } from './coupling';
 import type { ArrayElement, BeamformingAnalysis, BeamformingConfig, BeamformingPoint } from '../../types';
 
@@ -21,108 +24,17 @@ export * from './rigging';
 export * from './helpers';
 export * from './roomEQ';
 export * from './coupling';
+export * from './crossoverFilters';
+export * from './delays';
+export * from './splEngine';
 
 // --- ORCHESTRATOR & ANALYTICS LOGIC ---
 
 const KELVIN_C = 273.15;
 
-// --- Improved Ground Effect (Comb Filtering) ---
-export const calculateGroundEffect = (
-    hs: number, // Source Height
-    hr: number, // Receiver Height (typ 1.7m)
-    d: number,  // Distance
-    groundType: string,
-    speedOfSound: number
-) => {
-    const r1 = Math.sqrt(d * d + Math.pow(hs - hr, 2)); // Direct Path
-    const r2 = Math.sqrt(d * d + Math.pow(hs + hr, 2)); // Reflected Path
-    const pathDiff = r2 - r1;
-
-    if (pathDiff <= 0.01) return null; // Too far or same height
-
-    const firstNotchFreq = speedOfSound / (2 * pathDiff);
-    const R = 1 - (GROUND_ABSORPTION[groundType] || 0.5); // Reflection Coefficient
-
-    const notches = [];
-    // Calculate first 3 odd harmonics (1st, 3rd, 5th)
-    for (let n = 1; n <= 5; n += 2) {
-        const freq = firstNotchFreq * n;
-        if (freq > 20000) break;
-
-        const k = (2 * Math.PI * freq) / speedOfSound;
-        const phaseDiff = k * pathDiff;
-        // Interference Magnitude: sqrt(1 + R^2 + 2R*cos(delta))
-        // Since we want the NOTCH (destructive), cos(delta) is -1.
-        // Simplified depth calculation based on ideal cancellation offset by R
-        const magnitude = Math.sqrt(1 + R * R + 2 * R * Math.cos(Math.PI)); // Max cancellation
-        const depth = -20 * Math.log10(magnitude); // dB drop
-
-        notches.push({ freq, depth: Math.min(depth, 30) }); // Cap at 30dB for realism
-    }
-
-    return { notches, reflectionCoeff: R };
-};
-
-// --- Array Fingerprint Analysis ---
-export const analyzeArrayCoupling = (
-    splayAnglesStr: string,
-    boxCount: number,
-    modelDispersion: number
-): ArrayCouplingResult | null => {
-    if (!splayAnglesStr || boxCount <= 0) return null;
-
-    const angles = splayAnglesStr.split(',').map(s => parseFloat(s.trim())).filter(n => !isNaN(n));
-
-    if (angles.length === 0) return null;
-
-    const segments = [];
-    let score = 100;
-    const issues: string[] = [];
-
-    for (let i = 0; i < Math.min(angles.length, boxCount - 1); i++) {
-        const angle = angles[i];
-        let status: 'optimal' | 'gap' | 'overlap' = 'optimal';
-
-        // Check for Broken Line Source (Gap > Dispersion)
-        // Most line arrays allow splays up to their dispersion, but best coupling is < dispersion/2
-        if (angle > modelDispersion) {
-            status = 'gap';
-            score -= 15;
-            if (!issues.includes("Broken Line Source (Gap > Nominal Dispersion)")) {
-                issues.push("Broken Line Source (Gap > Nominal Dispersion)");
-            }
-        }
-
-        // Check for abrupt progression change (> 5 deg)
-        if (i > 0) {
-            const prev = angles[i - 1];
-            if (Math.abs(angle - prev) > 5) {
-                score -= 10;
-                if (!issues.includes("Progresión de splay inconsistente (Cambio > 5°)")) {
-                    issues.push("Progresión de splay inconsistente (Cambio > 5°)");
-                }
-            }
-        }
-
-        segments.push({ index: i, angle, status });
-    }
-
-    if (angles.length < boxCount - 1) {
-        issues.push(`Faltan ángulos: ${boxCount - 1} requeridos, ${angles.length} definidos.`);
-        score -= 20;
-    }
-
-    let recommendation = "Acoplamiento geométrico óptimo.";
-    if (score < 60) recommendation = "CRÍTICO: El arreglo tiene 'roturas' (Broken Line). Revise los ángulos mayores a la dispersión nominal.";
-    else if (score < 90) recommendation = "Aceptable, pero verifique la progresión suave de ángulos (J-Shape).";
-
-    return {
-        score: Math.max(0, score),
-        issues,
-        segmentMap: segments,
-        recommendation
-    };
-};
+// NOTA: calculateGroundEffect y analyzeArrayCoupling viven en ./acoustics
+// (antes estaban duplicados textualmente aqui). Se importan arriba y se
+// re-exportan via `export * from './acoustics'`.
 
 // --- Automated Patch Generator ---
 export const generatePatchList = (state: AppState, towers: AppState['towers']): PatchLine[] => {
@@ -262,16 +174,16 @@ const calculateFrequencyResponse = (
 const calculateImpulseResponse = (
     mainDist: number,
     subDist: number,
-    delayTowerDist: number,
+    delayArrivalsMs: number[], // F3.8: llegada de CADA torre (antes solo towers[0])
     speedOfSound: number
 ): ImpulsePoint[] => {
     const mainTimeMs = (mainDist / speedOfSound) * 1000;
     const subTimeMs = (subDist / speedOfSound) * 1000;
-    const delayTimeMs = (delayTowerDist / speedOfSound) * 1000;
 
     const points: ImpulsePoint[] = [];
     const windowStart = Math.min(mainTimeMs, subTimeMs) - 10;
-    const windowEnd = Math.max(mainTimeMs, subTimeMs, delayTimeMs) + 20;
+    const latestDelay = delayArrivalsMs.length > 0 ? Math.max(...delayArrivalsMs) : 0;
+    const windowEnd = Math.max(mainTimeMs, subTimeMs, latestDelay) + 20;
 
     const gaussian = (t: number, peakTime: number, width: number) => {
         return Math.exp(-Math.pow(t - peakTime, 2) / (2 * Math.pow(width, 2)));
@@ -280,7 +192,10 @@ const calculateImpulseResponse = (
     for (let t = windowStart; t <= windowEnd; t += 0.5) {
         const mainE = gaussian(t, mainTimeMs, 0.5);
         const subE = gaussian(t, subTimeMs, 1.5);
-        const delayE = delayTowerDist > 0 ? gaussian(t, delayTimeMs, 0.5) : 0;
+        // Suma de TODAS las torres (cada una con su llegada)
+        let delayE = 0;
+        for (const arr of delayArrivalsMs) delayE += gaussian(t, arr, 0.5);
+        delayE = Math.min(1, delayE);
 
         points.push({
             timeMs: parseFloat(t.toFixed(1)),
@@ -304,7 +219,8 @@ const calculateImpulseResponse = (
  */
 const buildArrayElements = (
     state: AppState,
-    paModelData: SpeakerModel
+    paModelData: SpeakerModel,
+    speedOfSound: number = 343
 ): ArrayElement[] => {
     const elements: ArrayElement[] = [];
     const splayAngles = state.splayAngles
@@ -318,41 +234,51 @@ const buildArrayElements = (
     let currentY = state.paHeight; // Altura inicial
     let cumulativeAngle = 0; // Ángulo acumulado
 
-    const elementHeight = paModelData.elementHeight || 0.3;
+    const elementHeight = getElementHeight(paModelData);
     const verticalDispersion = paModelData.verticalDispersion || 10;
     const horizontalDispersion = 80; // Asumimos 80° horizontal típico
 
-    for (let i = 0; i < state.paBoxCount; i++) {
-        const splayAngle = splayAngles[i] || 0;
-        cumulativeAngle += splayAngle;
+    // Posiciones horizontales de los hangs del PA (F2.3): en estéreo proscenio
+    // se modelan DOS hangs (L/R) en x = ±stageWidth/2 — antes todo iba a x=0
+    // ("stereo se manejará por separado", que nunca se hizo), así que el
+    // heatmap ignoraba el segundo hang y la suma en el eje central.
+    const hangXPositions: number[] =
+        state.stageLayout === 'proscenium' && state.mainPASetup === 'stereo'
+            ? [-state.stageWidth / 2, state.stageWidth / 2]
+            : [0];
 
-        // Posición del elemento (simplificada: array vertical)
-        // En una implementación completa, esto consideraría la geometría real del rigging
-        const position: BeamformingPoint = {
-            x: 0, // Centro (stereo se manejará por separado)
-            y: currentY - (i * elementHeight * Math.cos(cumulativeAngle * Math.PI / 180)),
-            z: 0  // Posición del escenario
-        };
+    for (const hangX of hangXPositions) {
+        cumulativeAngle = 0;
+        for (let i = 0; i < state.paBoxCount; i++) {
+            const splayAngle = splayAngles[i] || 0;
+            cumulativeAngle += splayAngle;
 
-        elements.push({
-            index: i,
-            position,
-            splayAngle: cumulativeAngle,
-            delay: 0, // Sin delay adicional (solo PA principal)
-            gain: 0,  // Sin ajuste de nivel
-            model: state.paModel,
-            verticalDispersion,
-            horizontalDispersion,
-            nominalSPL: paModelData.spl // SPL nominal del PA @ 1m
-        });
+            // Convención: {x: ancho, y: profundidad, z: altura}
+            const position: BeamformingPoint = {
+                x: hangX,
+                y: 0, // En la línea de escenario
+                z: currentY - (i * elementHeight * Math.cos(cumulativeAngle * Math.PI / 180))
+            };
+
+            elements.push({
+                index: elements.length,
+                position,
+                splayAngle: cumulativeAngle,
+                delay: 0, // Sin delay adicional (solo PA principal)
+                gain: 0,  // Sin ajuste de nivel
+                model: state.paModel,
+                verticalDispersion,
+                horizontalDispersion,
+                nominalSPL: paModelData.spl // SPL nominal del PA @ 1m
+            });
+        }
     }
 
     // ========================================================================
     // 2. DELAY TOWERS
     // ========================================================================
     if (state.towers && state.towers.length > 0) {
-        console.log(`[Beamforming] Processing ${state.towers.length} delay tower(s)`);
-        let elementIndex = state.paBoxCount; // Continuar índice después del PA
+        let elementIndex = elements.length; // Continuar índice después del PA (1 o 2 hangs)
 
         state.towers.forEach((tower, towerIndex) => {
             // Obtener datos del modelo del speaker de la torre
@@ -365,48 +291,23 @@ const buildArrayElements = (
                 return; // Skip this tower
             }
 
-            const towerElementHeight = towerModelData.elementHeight || 0.3;
+            const towerElementHeight = getElementHeight(towerModelData);
             const towerVerticalDispersion = towerModelData.verticalDispersion || 10;
             const towerHorizontalDispersion = 80;
 
-            // ========================================================================
-            // CÁLCULO DE DELAY ÓPTIMO (FOCUS POINT ALGORITHM - EASE Focus 5 Style)
-            // ========================================================================
-            // En vez de simplemente delay = distancia/velocidad (que causa desfase),
-            // calculamos el delay para que torre y PA lleguen en fase al "focus point"
-
-            const speedOfSound = 343; // m/s
             const towerDistance = tower.distance;
 
-            // Focus Point: 2/3 de la distancia entre PA y torre (estándar de la industria)
-            // Este es el punto donde queremos suma constructiva máxima
-            const focusPointDistance = towerDistance * 0.67;
-
-            // Distancia del PA al focus point
-            const paToFocusDistance = Math.sqrt(
-                Math.pow(focusPointDistance, 2) +
-                Math.pow(state.paHeight - 1.7, 2) // Considerar altura del PA
-            );
-
-            // Distancia de la torre al focus point
-            const towerToFocusDistance = Math.sqrt(
-                Math.pow(towerDistance - focusPointDistance, 2) +
-                Math.pow((tower.height || 0) - 1.7, 2) // Considerar altura de la torre
-            );
-
-            // Delay óptimo para sincronización en fase
-            // Si la torre está más cerca del focus point, necesita delay
-            const timeDelay = ((paToFocusDistance - towerToFocusDistance) / speedOfSound) * 1000;
-
-            console.log(`[Beamforming] Tower ${towerIndex + 1}:`, {
-                model: tower.model,
-                distance: `${towerDistance}m`,
-                height: `${tower.height}m`,
-                boxCount: tower.boxCount,
-                positions: tower.count,
-                focusPoint: `${focusPointDistance.toFixed(1)}m`,
-                delayMs: `${timeDelay.toFixed(1)}ms (optimized for coherent sum)`,
-                spl: `${towerModelData.spl}dB`
+            // Delay unificado (delays.ts): la torre se alinea en su zona de
+            // cobertura real (torre + 30% hacia el fondo) y llega 'precedenceMs'
+            // después del PA. El "focus point 2/3" anterior alineaba en un punto
+            // DELANTE de la torre y la dejaba ~2/3·d/c adelantada (eco).
+            const { delayMs: timeDelay } = calculateTowerDelayMs({
+                paHeight: state.paHeight,
+                towerDistance,
+                towerHeight: tower.height || 0,
+                venueDepth: Math.max(state.targetDistance, towerDistance + 20),
+                precedenceMs: state.precedenceMs || 0,
+                speedOfSound
             });
 
             // Crear elementos para cada caja en la torre
@@ -423,8 +324,8 @@ const buildArrayElements = (
                 for (let boxIdx = 0; boxIdx < tower.boxCount; boxIdx++) {
                     const position: BeamformingPoint = {
                         x: xOffset,
-                        y: tower.height - (boxIdx * towerElementHeight), // Stack vertical
-                        z: towerDistance // Posición en profundidad
+                        y: towerDistance, // Profundidad de la torre
+                        z: tower.height - (boxIdx * towerElementHeight) // Stack vertical
                     };
 
                     elements.push({
@@ -443,7 +344,6 @@ const buildArrayElements = (
         });
     }
 
-    console.log(`[Beamforming] Built ${elements.length} total elements (${state.paBoxCount} PA + ${elements.length - state.paBoxCount} delays)`);
     return elements;
 };
 
@@ -478,7 +378,7 @@ export const calculateBeamformingAnalysis = (
     const warnings: string[] = [];
 
     // 1. Construir elementos del array
-    const elements = buildArrayElements(state, paModelData);
+    const elements = buildArrayElements(state, paModelData, speedOfSound);
 
     // 2. Definir grid de análisis
     const maxDistance = Math.max(state.targetDistance, state.fohDistance) * 1.5;
@@ -569,7 +469,7 @@ export const calculateAcousticAnalysis = (
         ? calculateFrequencyDependentCoupling(
             totalPABoxes,
             state.splayAngles,
-            paModelData.elementHeight || 0.3,
+            getElementHeight(paModelData),
             offAxisAngleDeg,
             1000, // 1kHz para LF
             speedOfSound
@@ -581,7 +481,7 @@ export const calculateAcousticAnalysis = (
         ? calculateFrequencyDependentCoupling(
             totalPABoxes,
             state.splayAngles,
-            paModelData.elementHeight || 0.3,
+            getElementHeight(paModelData),
             offAxisAngleDeg,
             8000, // 8kHz para HF
             speedOfSound
@@ -598,7 +498,7 @@ export const calculateAcousticAnalysis = (
     // === GRATING LOBE ANALYSIS (NEW - Fase 3) ===
     const gratingLobeAnalysis = analyzeGratingLobes(
         totalPABoxes,
-        paModelData.elementHeight || 0.3,
+        getElementHeight(paModelData),
         state.splayAngles,
         speedOfSound
     );
@@ -607,7 +507,7 @@ export const calculateAcousticAnalysis = (
     const lfCouplingEfficiency = calculateCouplingEfficiency(
         totalPABoxes,
         state.splayAngles,
-        paModelData.elementHeight || 0.3,
+        getElementHeight(paModelData),
         offAxisAngleDeg,
         1000,
         speedOfSound
@@ -616,7 +516,7 @@ export const calculateAcousticAnalysis = (
     const hfCouplingEfficiency = calculateCouplingEfficiency(
         totalPABoxes,
         state.splayAngles,
-        paModelData.elementHeight || 0.3,
+        getElementHeight(paModelData),
         offAxisAngleDeg,
         8000,
         speedOfSound
@@ -633,11 +533,37 @@ export const calculateAcousticAnalysis = (
     const distLoss = 20 * Math.log10(state.targetDistance);
     const paRequiredSPLAt1m = state.targetSPL + distLoss;
 
-    // HEADROOM CALCULATION
-    const systemHeadroom = maxTheoreticalSPL - paRequiredSPLAt1m;
-    const crestFactor = 18;
+    // --- OCCUPANCY-CORRECTED ENVIRONMENT (C1) ---
+    // La corrección por ocupación se calcula ANTES de la física para que la
+    // temperatura/humedad efectivas alimenten la absorción y la suma del
+    // sistema. Antes se computaba al final y solo se usaba en advertencias.
+    const occupancyCorrection = calculateOccupancyCorrection(
+        state.temperature, state.humidity, state.venueOccupancy || 0, state.venueType, 0
+    );
+    const splEnv = {
+        temperature: occupancyCorrection.correctedTemperature,
+        humidity: occupancyCorrection.correctedHumidity,
+        altitude: state.altitude,
+        speedOfSound
+    };
 
-    const arrayHeight = state.paBoxCount * 0.35;
+    // --- SUMA DEL SISTEMA (splEngine): PA + subs + torres + fills juntos ---
+    const systemSources = buildSystemSources(state, speedOfSound);
+    const targetPoint = { x: 0, y: state.targetDistance, z: 1.7 };
+    // 'program' = suma de energía con ganancia realista (+3 dB/dup): es el
+    // PICO que el sistema entrega en el punto (usa el SPL pico de datasheet).
+    const systemProgramAtTarget = systemLevelAtPoint(systemSources, targetPoint, splEnv, 'program');
+
+    // HEADROOM (LEQ, D1): el LEQ sostenible = pico entregado − factor de cresta.
+    // Headroom = LEQ sostenible − objetivo LEQ. Conservador (usa 'program', no
+    // el techo coherente). Antes se comparaba el pico de UN array contra LEQ
+    // sin restar cresta (mezcla optimista de dominios).
+    const crestFactor = DEFAULT_CREST_FACTOR_DB;
+    const systemHeadroom = systemHeadroomLeq(systemProgramAtTarget, state.targetSPL, crestFactor);
+    // LEQ realmente entregado en el punto objetivo (pico − cresta).
+    const deliveredLeqAtTarget = systemProgramAtTarget - crestFactor;
+
+    const arrayHeight = state.paBoxCount * getElementHeight(paModelData);
     const freqRef = 1000;
     const lineArrayTransitionDist = (Math.pow(arrayHeight, 2) * freqRef) / (2 * speedOfSound);
 
@@ -749,7 +675,7 @@ export const calculateAcousticAnalysis = (
     }
 
     if (state.paBoxCount > 16) structuralWarnings.push(`Warning: Longitud de arreglo (${state.paBoxCount} cajas) extrema. Verifique rigging.`);
-    if (maxTheoreticalSPL < paRequiredSPLAt1m) structuralWarnings.push(`ALERTA HEADROOM: El PA Principal no alcanza el objetivo de ${state.targetSPL}dB.`);
+    if (systemHeadroom < 0) structuralWarnings.push(`ALERTA HEADROOM: El sistema no alcanza ${state.targetSPL}dB LEQ (headroom ${systemHeadroom.toFixed(1)}dB con cresta ${crestFactor}dB).`);
 
     if (state.stageLayout === 'arena_360' || state.stageLayout === 'circular') {
         structuralWarnings.push("ALERTA ACÚSTICA: 'Power Flower' central. Exceso masivo de graves (+12dB) en el centro.");
@@ -788,11 +714,9 @@ export const calculateAcousticAnalysis = (
 
     sti = calculateSTI(rt60, 105 - 85);
 
-    let phaseShiftAtXover = 0;
-    if (state.crossoverFilterType.includes('LR24')) phaseShiftAtXover = 360;
-    else if (state.crossoverFilterType.includes('BW24')) phaseShiftAtXover = 180;
-    else if (state.crossoverFilterType.includes('BW12')) phaseShiftAtXover = 90;
-    else if (state.crossoverFilterType.includes('LR48')) phaseShiftAtXover = 720;
+    // Rotación total del filtro (display "DSP Phase Shift"). La tabla inline
+    // anterior mezclaba convenciones (BW24: 180 era la fase de una rama, no la rotación).
+    const phaseShiftAtXover = getFilterTotalRotationDeg(state.crossoverFilterType);
 
     const arrayCoupling = analyzeArrayCoupling(state.splayAngles, state.paBoxCount, paModelData.verticalDispersion);
 
@@ -801,22 +725,29 @@ export const calculateAcousticAnalysis = (
     const frequencyResponse = calculateFrequencyResponse(state.targetDistance, tempK, state.humidity, pressureKPa);
 
     const mainSlant = Math.sqrt(Math.pow(state.targetDistance, 2) + Math.pow(hs - hr, 2));
-    const subSlant = Math.sqrt(Math.pow(state.targetDistance + state.subDistance, 2) + Math.pow(0.5 - hr, 2));
+    // subDistance = subs por DELANTE de la línea de PA (hacia el público, F2.6):
+    // el sub está MÁS CERCA del punto de audiencia, no más lejos. La versión
+    // anterior sumaba (targetDistance + subDistance), desplazando la llegada del
+    // sub en el sentido opuesto al resto de módulos.
+    const subHorizontal = Math.max(0, state.targetDistance - state.subDistance);
+    const subSlant = Math.sqrt(Math.pow(subHorizontal, 2) + Math.pow(0.5 - hr, 2));
 
-    let delaySlant = 0;
-    if (state.towers.length > 0) {
-        const t = state.towers[0];
-        const hM = t.distanceUnit === 'ft' ? t.distance * 0.3048 : t.distance;
-        delaySlant = Math.sqrt(Math.pow(hM, 2) + Math.pow(t.height || 0, 2));
-    }
+    // Llegada de TODAS las torres (F3.8, antes solo towers[0]). Cada torre se
+    // alinea para llegar ~precedenceMs después del PA en su zona; se separan 2ms
+    // en el impulso para distinguirlas visualmente cuando hay varias.
+    const mainArrivalMs = (mainSlant / speedOfSound) * 1000;
+    const delayArrivalsMs = state.towers.map((_, i) =>
+        mainArrivalMs + (state.precedenceMs || 0) + i * 2
+    );
 
-    const impulseResponse = calculateImpulseResponse(mainSlant, subSlant, delaySlant, speedOfSound);
+    const impulseResponse = calculateImpulseResponse(mainSlant, subSlant, delayArrivalsMs, speedOfSound);
 
     // --- REALISTIC CAPACITY CALCULATION ---
-    // Factor 1: SPL Coverage Real (hasta donde realmente llega el audio con calidad)
-    // Estimar pérdida atmosférica aproximada (ISO 9613: ~0.5dB/100m @ 2kHz en condiciones típicas)
-    const estimatedAtmosphericLoss = (state.targetDistance / 100) * 0.5;
-    const splAtTarget = maxTheoreticalSPL - (20 * Math.log10(state.targetDistance)) - estimatedAtmosphericLoss - 6; // -6dB safety margin
+    // Factor 1: SPL entregado real = suma energética del SISTEMA en el punto
+    // objetivo, con absorción ISO 9613-1 real (C2/C3). Antes usaba el pico
+    // coherente de UN array y una absorción fija de 0.5 dB/100m (½ de la real
+    // tras el fix F1.1), restando además un −6 dB heurístico redundante.
+    const splAtTarget = deliveredLeqAtTarget;
     const effectiveCoverageDistance = splAtTarget >= state.targetSPL ? state.targetDistance : state.targetDistance * 0.75;
 
     // Factor 2: Geometric Area (base calculation)
@@ -889,17 +820,9 @@ export const calculateAcousticAnalysis = (
 
     const coverageDepth = effectiveCoverageDistance;
 
-    // --- OCCUPANCY ACOUSTIC CORRECTION ---
-    // Apply corrections based on venue occupancy percentage
-    const occupancyCorrection = calculateOccupancyCorrection(
-        state.temperature,
-        state.humidity,
-        state.venueOccupancy || 0,
-        state.venueType,
-        estimatedCapacity
-    );
-
-    // Apply occupancy correction warnings if significant
+    // --- OCCUPANCY ACOUSTIC CORRECTION (calculada arriba, C1) ---
+    // La corrección ya alimenta splEnv (absorción/suma del sistema). Aquí solo
+    // se emiten las advertencias asociadas.
     if (occupancyCorrection.tempRise > 2) {
         structuralWarnings.push(`CORRECCIÓN DE OCUPACIÓN: +${occupancyCorrection.tempRise.toFixed(1)}°C por ${state.venueOccupancy}% de ocupación. Temperatura efectiva: ${occupancyCorrection.correctedTemperature.toFixed(1)}°C`);
     }
@@ -907,12 +830,12 @@ export const calculateAcousticAnalysis = (
         structuralWarnings.push(`CORRECCIÓN DE HUMEDAD: +${occupancyCorrection.humidityRise.toFixed(1)}% por ocupación. HF absorción aumentada.`);
     }
     if (occupancyCorrection.acousticImpact.hfAbsorptionImpact === 'significant') {
-        structuralWarnings.push(`ABSORCIÓN CRÍTICA: Multitud densa bloqueará ${(occupancyCorrection.crowdAbsorption['4000Hz'] * 100).toFixed(1)} dB/100m adicionales @ 4kHz.`);
+        structuralWarnings.push(`ABSORCIÓN CRÍTICA: Multitud densa añade ${occupancyCorrection.crowdAbsorption['4000Hz'].toFixed(2)} dB/m @ 4kHz (${(occupancyCorrection.crowdAbsorption['4000Hz'] * state.targetDistance).toFixed(1)} dB a ${state.targetDistance}m).`);
     }
 
     const phaseAlignment = calculateComplexAlignment(state.subDistance, state.crossoverFreq, speedOfSound, state.crossoverFilterType);
 
-    const wstAnalysis = analyzeWSTCriteria(state.paBoxCount, state.splayAngles);
+    const wstAnalysis = analyzeWSTCriteria(state.paBoxCount, state.splayAngles, getElementHeight(paModelData), paModelData.driverSizeInches || 8);
     if (!wstAnalysis.isWSTCompliant) {
         structuralWarnings.push("FALLO WST: Splay angles excesivos rompen el acoplamiento de línea en HF.");
     }
@@ -921,7 +844,7 @@ export const calculateAcousticAnalysis = (
 
     // --- Harry Olson Line Directivity Penalty ---
     // (offAxisAngleDeg ya calculado al inicio de la función)
-    const length = state.paBoxCount * (paModelData.elementHeight || 0.3);
+    const length = state.paBoxCount * (getElementHeight(paModelData));
     const verticalCoveragePenalty = calculateLineSourceDirectivity(length, 8000, offAxisAngleDeg, speedOfSound);
     const offAxisColoration = verticalCoveragePenalty > 6;
 
@@ -1127,13 +1050,9 @@ export const generateLogisticsReport = (
                 avgWattsPerAmp = selectedAmp.maxPower * 1.15;
                 pf = selectedAmp.powerFactor;
 
-                // Inrush multipliers based on topology
-                switch (selectedAmp.ampTopology) {
-                    case 'modern_pfc': inrushMultiplier = 1.2; break;
-                    case 'modern_d': inrushMultiplier = 4; break;
-                    case 'legacy_ab': inrushMultiplier = 10; break;
-                    default: inrushMultiplier = 4;
-                }
+                // Inrush por topología (fuente única: electrical.ts). Antes había
+                // un switch aquí con valores distintos a los de constants.ts.
+                inrushMultiplier = inrushMultiplierForTopology(selectedAmp.ampTopology);
                 usingGenericAmp = false;
             }
         }
@@ -1192,7 +1111,7 @@ export const generateLogisticsReport = (
     }
 
     // New Dynamics using Exponential Model
-    const electricalDynamics = calculateElectricalDynamics(requiredAmps, 2); // Assume 2h show
+    const electricalDynamics = calculateElectricalDynamics(requiredAmps, 2, inrushMultiplier); // 2h show
 
     // --- ELECTRICAL CABLE ---
     const speakerImpedance = 4;
@@ -1428,14 +1347,15 @@ export const generateBillOfMaterials = (
         });
     }
 
-    // Delay Towers
+    // Delay Towers — modelo REAL de la torre (antes listaba state.paModel) y
+    // multiplicador de layout coherente con el patch (antes usaba 2 si estéreo).
+    const towerMultiplier = getLayoutMultiplier(state.stageLayout);
     towers.forEach((tower, idx) => {
         if (tower.boxCount > 0) {
-            const multiplier = state.mainPASetup === 'stereo' ? 2 : 1;
             audio.push({
                 category: 'Delay Towers',
-                item: `${state.paModel} (${tower.id})`,
-                quantity: tower.boxCount * tower.count * multiplier,
+                item: `${tower.model} (${tower.id})`,
+                quantity: tower.boxCount * tower.count * towerMultiplier,
                 unit: 'pcs',
                 notes: `${tower.count} torre(s) a ${tower.distance}m`
             });

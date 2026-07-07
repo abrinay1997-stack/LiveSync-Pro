@@ -106,11 +106,15 @@ export const generateAutoLFGrid = (
   frequency: number,
   speedOfSound: number = SPEED_OF_SOUND
 ): LFGrid => {
-  // El área de análisis típicamente va desde el escenario hasta el fondo
   const xMin = -venueWidth / 2;
   const xMax = venueWidth / 2;
-  const yMin = stageDepth;  // Desde el borde del escenario
-  const yMax = venueDepth;  // Hasta el fondo
+  // El grid DEBE extenderse detrás del escenario (y < 0) para poder medir
+  // el rechazo trasero de arrays direccionales. Antes arrancaba en el borde
+  // del escenario y la "zona trasera" quedaba fuera del grid: la métrica
+  // de rejection comparaba contra la primera fila del público.
+  const rearExtent = Math.max(8, venueDepth * 0.25, stageDepth);
+  const yMin = -rearExtent;   // Detrás del escenario (los subs están en y≈0)
+  const yMax = venueDepth;    // Hasta el fondo
 
   return generateLFGrid(xMin, xMax, yMin, yMax, frequency, 1.2, speedOfSound);
 };
@@ -140,15 +144,19 @@ export const calculateLFHeatmap = (
   // Tracking para estadísticas
   let minSPL = Infinity;
   let maxSPL = -Infinity;
-  let totalSPL = 0;
+  let totalSPL = 0;       // suma de dB (para la media aritmética usada en stdDev)
+  let powerSum = 0;       // suma de potencia (para el promedio ENERGÉTICO, C4)
   let splSquaredSum = 0;
   let pointCount = 0;
 
-  // Zonas para análisis front/rear
-  const frontZoneYMin = grid.yMin;
-  const frontZoneYMax = grid.yMin + (grid.yMax - grid.yMin) * 0.3; // 30% frontal
-  const rearZoneYMin = grid.yMin - (grid.yMax - grid.yMin) * 0.2; // 20% "detrás"
-  const rearZoneYMax = grid.yMin;
+  // Zonas para análisis front/rear (los subs están en y ≈ 0):
+  // - Trasera: detrás del escenario (y ≤ −2 m), donde importa el rechazo
+  // - Frontal: zona de audiencia cercana (2 m hasta el 35% del fondo)
+  // Requiere que el grid se extienda a y < 0 (generateAutoLFGrid lo hace).
+  const rearZoneYMin = grid.yMin;
+  const rearZoneYMax = -2;
+  const frontZoneYMin = 2;
+  const frontZoneYMax = Math.max(5, grid.yMax * 0.35);
 
   let frontSPLSum = 0;
   let frontCount = 0;
@@ -193,6 +201,7 @@ export const calculateLFHeatmap = (
         minSPL = Math.min(minSPL, result.spl);
         maxSPL = Math.max(maxSPL, result.spl);
         totalSPL += result.spl;
+        powerSum += Math.pow(10, result.spl / 10);
         splSquaredSum += result.spl * result.spl;
         pointCount++;
 
@@ -221,9 +230,12 @@ export const calculateLFHeatmap = (
   }
 
   // Calcular estadísticas finales
-  const avgSPL = pointCount > 0 ? totalSPL / pointCount : 0;
+  // avgSPL: promedio ENERGÉTICO (C4). stdDev: dispersión de los dB alrededor
+  // de su media aritmética (métrica de uniformidad, dominio dB).
+  const avgSPL = pointCount > 0 ? 10 * Math.log10(powerSum / pointCount) : 0;
+  const dbMean = pointCount > 0 ? totalSPL / pointCount : 0;
   const variance = pointCount > 0
-    ? (splSquaredSum / pointCount) - (avgSPL * avgSPL)
+    ? (splSquaredSum / pointCount) - (dbMean * dbMean)
     : 0;
   const stdDev = Math.sqrt(Math.max(0, variance));
 

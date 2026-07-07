@@ -8,23 +8,16 @@
 
 import { ArrayElement, BeamformingPoint, BeamformingGrid, HeatmapData } from '../../types';
 import { calculateComplexPressureAtPoint } from './coupling';
+import { calculateTowerDelayMs } from './delays';
+import { calculateSTI } from './acoustics';
 
 // ============================================================================
 // D1: STI (SPEECH TRANSMISSION INDEX) MAP
 // ============================================================================
 
-/**
- * Octave band center frequencies for STI calculation (IEC 60268-16)
- */
-const STI_FREQUENCIES = [125, 250, 500, 1000, 2000, 4000, 8000];
-
-/**
- * MTF (Modulation Transfer Function) octave band weightings
- */
-const MTF_WEIGHTS = {
-  male: [0.085, 0.127, 0.230, 0.233, 0.309, 0.224, 0.173],
-  female: [0.000, 0.117, 0.223, 0.216, 0.328, 0.250, 0.194]
-};
+// Las bandas de octava y los pesos MTF ahora viven en acoustics.ts (calculateSTI),
+// que implementa el método IEC 60268-16 completo. Antes se declaraban aquí y
+// nunca se usaban.
 
 /**
  * STI quality categories
@@ -55,29 +48,12 @@ export const calculateEstimatedSTI = (
   noiseSPL: number = 40,
   rt60: number = 1.0
 ): number => {
-  // SNR en dB
+  // Delega en el STI real (IEC 60268-16, método MTF completo de acoustics.ts).
+  // La versión anterior usaba una MTF de una sola frecuencia de modulación y
+  // una conversión log10 ad-hoc que no correspondía al estándar, y además
+  // declaraba pesos de banda (MTF_WEIGHTS) que nunca usaba.
   const snr = signalSPL - noiseSPL;
-
-  // Efecto de la reverberación en MTF
-  // MTF_rev ≈ 1 / (1 + 2πfm × RT60)
-  // donde fm ≈ 2Hz (frecuencia de modulación típica)
-  const mtfRev = 1 / (1 + 2 * Math.PI * 2 * rt60);
-
-  // MTF total considerando SNR
-  // MTF_total = MTF_rev × (1 - 10^(-SNR/10))
-  const snrFactor = 1 - Math.pow(10, -snr / 10);
-  const mtfTotal = mtfRev * Math.max(0, snrFactor);
-
-  // Convertir MTF a STI usando aproximación
-  // STI ≈ 0.5 × (1 + log10(MTF))  para MTF > 0.01
-  let sti: number;
-  if (mtfTotal < 0.01) {
-    sti = 0;
-  } else {
-    sti = 0.5 * (1 + Math.log10(mtfTotal) / 2);
-  }
-
-  return Math.max(0, Math.min(1, sti));
+  return calculateSTI(rt60, snr);
 };
 
 /**
@@ -261,7 +237,8 @@ export const autoOptimize = (
   elements: ArrayElement[],
   heatmapData: HeatmapData,
   targetSPL: number,
-  speedOfSound: number = 343
+  speedOfSound: number = 343,
+  precedenceMs: number = 10
 ): OptimizationResult => {
   const { splMatrix, grid, coverage6dB, minSPL, maxSPL } = heatmapData;
 
@@ -290,12 +267,13 @@ export const autoOptimize = (
       // Este es una torre de delay
 
       // Calcular distancia promedio a zonas de baja cobertura
+      // (element.position: {x: ancho, y: profundidad, z: altura})
       const avgDistanceToLowZones = lowCoverageZones.reduce((sum, zone) => {
-        const zPos = grid.zMin + (zone.iz / (grid.xResolution - 1)) * (grid.zMax - grid.zMin);
+        const depthPos = grid.zMin + (zone.iz / (grid.xResolution - 1)) * (grid.zMax - grid.zMin);
         const xPos = grid.xMin + (zone.ix / (grid.yResolution - 1)) * (grid.xMax - grid.xMin);
         const dist = Math.sqrt(
           Math.pow(element.position.x - xPos, 2) +
-          Math.pow(element.position.z - zPos, 2)
+          Math.pow(element.position.y - depthPos, 2)
         );
         return sum + dist;
       }, 0) / Math.max(1, lowCoverageZones.length);
@@ -313,32 +291,26 @@ export const autoOptimize = (
         });
       }
 
-      // Optimizar delay basado en distancia a PA principal
+      // Optimizar delay con la fuente única de verdad (delays.ts): alineación
+      // en la zona de cobertura real de la torre, no en un "focus point"
+      // delante de ella (el método anterior dejaba la torre ~2/3·d/c adelantada).
       const paElements = optimizedElements.filter(e => e.delay === 0);
       if (paElements.length > 0) {
+        // Convención: y = profundidad, z = altura
         const paCenter = {
-          x: paElements.reduce((s, e) => s + e.position.x, 0) / paElements.length,
-          y: paElements.reduce((s, e) => s + e.position.y, 0) / paElements.length,
           z: paElements.reduce((s, e) => s + e.position.z, 0) / paElements.length
         };
 
-        // Focus point: a 2/3 de la distancia de la torre
-        const towerDist = element.position.z;
-        const focusPointZ = towerDist * 0.66;
+        const towerDist = element.position.y;
+        const { delayMs: optimalDelay, referenceDepth } = calculateTowerDelayMs({
+          paHeight: paCenter.z,
+          towerDistance: towerDist,
+          towerHeight: element.position.z,
+          venueDepth: grid.zMax,
+          precedenceMs: precedenceMs,
+          speedOfSound
+        });
 
-        // Calcular delay óptimo
-        const paToFocus = Math.sqrt(
-          Math.pow(paCenter.x, 2) +
-          Math.pow(paCenter.y - 1.7, 2) +
-          Math.pow(focusPointZ, 2)
-        );
-        const towerToFocus = Math.sqrt(
-          Math.pow(element.position.x, 2) +
-          Math.pow(element.position.y - 1.7, 2) +
-          Math.pow(towerDist - focusPointZ, 2)
-        );
-
-        const optimalDelay = ((paToFocus - towerToFocus) / speedOfSound) * 1000;
         const delayDifference = optimalDelay - element.delay;
 
         if (Math.abs(delayDifference) > 0.5) {
@@ -347,7 +319,7 @@ export const autoOptimize = (
             elementIndex: idx,
             delayChange: delayDifference,
             gainChange: 0,
-            reason: `Delay optimizado para focus point @ ${focusPointZ.toFixed(1)}m`
+            reason: `Delay alineado en zona de cobertura @ ${referenceDepth.toFixed(1)}m (+${precedenceMs}ms precedencia)`
           });
         }
       }

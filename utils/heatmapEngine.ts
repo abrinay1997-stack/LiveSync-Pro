@@ -100,80 +100,69 @@ export const generateHeatmapTexture = (state: AppState): Promise<string> => {
         });
 
         // 4. Calculate Grid
+        // F3.7 (D4): los niveles de las fuentes son "calibrados" (no absolutos),
+        // así que el mapa se colorea en escala RELATIVA al máximo del recinto
+        // (dB por debajo del pico), no con umbrales de dB absolutos falsos.
+        // Se hace en dos pasadas: 1) calcular el SPL de cada celda y el máximo,
+        // 2) colorear cada celda por su diferencia respecto al máximo.
         const imgData = ctx.createImageData(RES, RES);
         const data = imgData.data;
+        const splGrid = new Float32Array(RES * RES);
+        let maxSPL = -Infinity;
 
         for (let py = 0; py < RES; py++) {
             for (let px = 0; px < RES; px++) {
-                
                 const worldX = (px * SCALE) - (WORLD_SIZE / 2);
                 const worldZ = (py * SCALE) - (WORLD_SIZE / 2);
 
                 let totalEnergy = 0;
-
                 for (const src of sources) {
                     const dx = worldX - src.x;
                     const dz = worldZ - src.z;
                     const dist = Math.sqrt(dx*dx + dz*dz);
-                    const effDist = Math.max(1, dist); 
-                    
+                    const effDist = Math.max(1, dist);
+
                     let attenuation = 0;
-
-                    // --- IMPROVED DIRECTIVITY LOGIC ---
-                    
-                    // 1. Proscenium Main PA
                     if (state.stageLayout === 'proscenium' && src.type === 'pa') {
-                        // Rear Rejection (Behind PA)
-                        if (worldZ < -1) attenuation += 20; 
-                        
-                        // Horizontal Coverage Simulation (Approx 90-100 degrees)
-                        // If lateral offset (dx) is larger than forward throw (dz), we are off-axis
-                        if (Math.abs(dx) > Math.abs(dz) * 0.9 && worldZ > 0) {
-                            attenuation += 12; // Side attenuation
-                        }
+                        if (worldZ < -1) attenuation += 20;
+                        if (Math.abs(dx) > Math.abs(dz) * 0.9 && worldZ > 0) attenuation += 12;
                     }
-
-                    // 2. Sub Rejection (Cardioid)
                     if (src.type === 'sub' && state.subArrayMode === 'cardioid') {
                         if (worldZ < src.z) attenuation += 15;
                     }
-
-                    // 3. Delay Towers (Simple forward throw)
                     if (src.type === 'delay') {
-                         // Simple rear rejection for towers
-                         // Assuming towers fire "forward" relative to origin in proscenium
-                         if (state.stageLayout === 'proscenium' && worldZ < src.z) {
-                             attenuation += 10;
-                         }
+                        if (state.stageLayout === 'proscenium' && worldZ < src.z) attenuation += 10;
                     }
-                    
+
                     const splAtPoint = src.power - (20 * Math.log10(effDist)) - attenuation;
-                    
-                    if (splAtPoint > 0) {
-                        totalEnergy += Math.pow(10, splAtPoint / 10);
-                    }
+                    if (splAtPoint > 0) totalEnergy += Math.pow(10, splAtPoint / 10);
                 }
 
-                const totalSPL = totalEnergy > 0 ? 10 * Math.log10(totalEnergy) : 0;
-
-                // Adjusted Color Mapping for new Lower Levels
-                let r=0, g=0, b=0, a=0;
-
-                if (totalSPL > 112) { r=228; g=0; b=0; a=100; } // Purple (Danger > 112dB)
-                else if (totalSPL > 106) { r=239; g=68; b=68; a=180; } // Red (Loud 106-112dB)
-                else if (totalSPL > 100) { r=249; g=115; b=22; a=160; } // Orange (Target 100-106dB)
-                else if (totalSPL > 94) { r=234; g=179; b=8; a=140; } // Yellow (Good 94-100dB)
-                else if (totalSPL > 88) { r=34; g=197; b=94; a=120; } // Green (Fair 88-94dB)
-                else if (totalSPL > 82) { r=6; g=182; b=212; a=80; } // Cyan (Low 82-88dB)
-                else if (totalSPL > 75) { r=59; g=130; b=246; a=40; } // Blue (Quiet)
-                else { r=30; g=41; b=59; a=0; } // Transparent
-
-                const index = (py * RES + px) * 4;
-                data[index] = r;
-                data[index + 1] = g;
-                data[index + 2] = b;
-                data[index + 3] = a;
+                const totalSPL = totalEnergy > 0 ? 10 * Math.log10(totalEnergy) : -Infinity;
+                splGrid[py * RES + px] = totalSPL;
+                if (totalSPL > maxSPL) maxSPL = totalSPL;
             }
+        }
+
+        // Segunda pasada: color por dB RELATIVO al máximo del recinto.
+        for (let i = 0; i < RES * RES; i++) {
+            const spl = splGrid[i];
+            const rel = isFinite(spl) ? spl - maxSPL : -Infinity; // 0 = pico, negativo = por debajo
+
+            let r=0, g=0, b=0, a=0;
+            if (rel >= -3)       { r=239; g=68;  b=68;  a=180; } // dentro de 3 dB del pico
+            else if (rel >= -6)  { r=249; g=115; b=22;  a=160; } // −3..−6 dB
+            else if (rel >= -9)  { r=234; g=179; b=8;   a=140; } // −6..−9 dB
+            else if (rel >= -12) { r=34;  g=197; b=94;  a=120; } // −9..−12 dB
+            else if (rel >= -18) { r=6;   g=182; b=212; a=80;  } // −12..−18 dB
+            else if (rel >= -24) { r=59;  g=130; b=246; a=40;  } // −18..−24 dB
+            else                 { r=30;  g=41;  b=59;  a=0;   } // más de 24 dB por debajo / sin señal
+
+            const index = i * 4;
+            data[index] = r;
+            data[index + 1] = g;
+            data[index + 2] = b;
+            data[index + 3] = a;
         }
 
         ctx.putImageData(imgData, 0, 0);

@@ -28,21 +28,10 @@ import {
 
 const SPEED_OF_SOUND_DEFAULT = 343; // m/s @ 20°C
 
-/**
- * Fase inherente de diferentes tipos de filtro en crossover
- * Importante para suma correcta subs+tops
- */
-const FILTER_PHASE_AT_CROSSOVER: Record<CrossoverFilterType, number> = {
-  'LR12': 180,  // Linkwitz-Riley 12dB/oct - 180° (requiere inversión)
-  'LR24': 360,  // Linkwitz-Riley 24dB/oct - 360° (en fase)
-  'LR48': 720,  // Linkwitz-Riley 48dB/oct - 720° (en fase)
-  'BW12': 90,   // Butterworth 12dB/oct - 90°
-  'BW18': 135,  // Butterworth 18dB/oct - 135°
-  'BW24': 180,  // Butterworth 24dB/oct - 180°
-  'BW48': 360,  // Butterworth 48dB/oct - 360°
-  'BESSEL': 90, // Bessel - aprox 90°
-  'FIR': 0      // FIR linear phase - 0°
-};
+// La fase relativa LP−HP por tipo de filtro vive en crossoverFilters.ts
+// (fuente única). La tabla local anterior usaba la fase de UN solo filtro
+// (n·45°) en vez de la relativa entre ramas (n·90°) para los Butterworth.
+import { getFilterRelativePhaseDeg } from '../crossoverFilters';
 
 // ============================================================================
 // DISTANCE AND TIME CALCULATIONS
@@ -193,8 +182,8 @@ export const calculateTotalPhase = (
   // Fase por tiempo
   const timePhase = calculatePhaseFromTimeDelta(timeDeltaMs, frequency);
 
-  // Fase del filtro (normalizada a rango útil)
-  const filterPhase = (FILTER_PHASE_AT_CROSSOVER[filterType] || 0) % 360;
+  // Fase relativa LP−HP del filtro (fuente única: crossoverFilters.ts)
+  const filterPhase = getFilterRelativePhaseDeg(filterType);
 
   // Fase por polaridad
   const polarityPhase = subPolarity === 'inverted' ? 180 : 0;

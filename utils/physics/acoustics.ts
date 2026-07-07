@@ -1,4 +1,4 @@
-import { MATERIAL_ABSORPTION, GROUND_ABSORPTION } from '../../constants';
+import { MATERIAL_ABSORPTION, GROUND_REFLECTIVITY } from '../../constants';
 import { AppState, RoomMode, ImageSourceReflection, WSTAnalysis, RefractionAnalysis, ArrayCouplingResult } from '../../types';
 
 // --- EXPERT MODULE: Room Eigenmodes (Modes) ---
@@ -195,29 +195,50 @@ export const calculateRefraction = (
     };
 };
 
-// --- EXPERT MODULE: STI (Theoretical) ---
-export const calculateSTI = (rt60: number, snr: number = 15): number => {
-    // Simplified MTF method based on Houtgast & Steeneken
-    // m(f) = 1 / sqrt(1 + (2*pi*F*RT60/13.8)^2)
-    // We average modulation freqs. 
-    
-    // Very simplified correlation for coding efficiency:
-    // Perfect = 1.0 (RT60=0, SNR>15)
-    // Bad = 0.3 (RT60>2, SNR<0)
-    
-    // Factor 1: Reverb
-    const m_reverb = 1 / (1 + 0.5 * rt60); // Heuristic curve
-    
-    // Factor 2: Noise (Signal to Noise Ratio)
-    // SNR ranges 0 to 30 effectively for STI
-    const effSNR = Math.min(30, Math.max(-15, snr));
-    const m_noise = (effSNR + 15) / 30; // 0 to 1 scaling
-    
-    let sti = m_reverb * m_noise;
-    
-    // Corrections
-    if (rt60 > 1.5) sti *= 0.8;
-    
+// --- EXPERT MODULE: STI (IEC 60268-16, método MTF completo) ---
+// Bandas de octava y pesos de ponderación (voz masculina, IEC 60268-16).
+const STI_BANDS = [125, 250, 500, 1000, 2000, 4000, 8000];
+const STI_MALE_WEIGHTS = [0.085, 0.127, 0.230, 0.233, 0.309, 0.224, 0.173];
+// Frecuencias de modulación (1/3 de octava, 0.63–12.5 Hz).
+const STI_MOD_FREQS = [0.63, 0.8, 1, 1.25, 1.6, 2, 2.5, 3.15, 4, 5, 6.3, 8, 10, 12.5];
+
+/**
+ * STI real por el método de la Función de Transferencia de Modulación (MTF).
+ * Antes era una heurística `1/(1+0.5·RT60)·(SNR+15)/30` que subestimaba
+ * fuertemente (RT60=1s daba ~0.22 donde el método real da ~0.55).
+ *
+ * @param rt60 - RT60 de referencia (s)
+ * @param snr  - Relación señal/ruido aparente (dB)
+ * @param rt60ByBand - RT60 por banda opcional (usa rt60 si falta)
+ */
+export const calculateSTI = (
+    rt60: number,
+    snr: number = 15,
+    rt60ByBand?: Record<number, number>
+): number => {
+    const snrLinearFactor = 1 / (1 + Math.pow(10, -snr / 10)); // reducción de m por ruido
+    let stiSum = 0;
+    let weightSum = 0;
+
+    STI_BANDS.forEach((band, k) => {
+        const rt = rt60ByBand?.[band] ?? rt60;
+        let tiSum = 0;
+
+        for (const F of STI_MOD_FREQS) {
+            // MTF: reducción por reverberación × reducción por ruido
+            const mRev = 1 / Math.sqrt(1 + Math.pow((2 * Math.PI * F * rt) / 13.8, 2));
+            const m = Math.min(0.9999, mRev * snrLinearFactor);
+            // SNR aparente y su recorte a ±15 dB (IEC)
+            const snrApp = Math.max(-15, Math.min(15, 10 * Math.log10(m / (1 - m))));
+            tiSum += (snrApp + 15) / 30; // índice de transmisión de la banda
+        }
+
+        const bandTI = tiSum / STI_MOD_FREQS.length;
+        stiSum += bandTI * STI_MALE_WEIGHTS[k];
+        weightSum += STI_MALE_WEIGHTS[k];
+    });
+
+    const sti = weightSum > 0 ? stiSum / weightSum : 0;
     return parseFloat(Math.min(1, Math.max(0, sti)).toFixed(2));
 };
 
@@ -282,6 +303,11 @@ export const calculateRoomAcoustics = (state: AppState, boxCount: number = 8, sp
 };
 
 // --- Improved Ground Effect (Comb Filtering) ---
+// Modelo de fuente imagen: el suelo refleja con coeficiente R (reflectividad,
+// sin inversión de fase para suelo duro). El peine resultante tiene:
+// - Cancelaciones (nulls) en múltiplos IMPARES de f1 = c/(2·Δr): |1 − R|
+// - Refuerzos (peaks) en múltiplos PARES: (1 + R)
+// depthDb va con signo: negativo = null, positivo = peak.
 export const calculateGroundEffect = (
     hs: number, // Source Height
     hr: number, // Receiver Height (typ 1.7m)
@@ -296,23 +322,21 @@ export const calculateGroundEffect = (
     if (pathDiff <= 0.01) return null; // Too far or same height
 
     const firstNotchFreq = speedOfSound / (2 * pathDiff);
-    const R = 1 - (GROUND_ABSORPTION[groundType] || 0.5); // Reflection Coefficient
+    const R = GROUND_REFLECTIVITY[groundType] ?? 0.5;
 
-    const notches = [];
-    // Calculate first 3 odd harmonics (1st, 3rd, 5th)
-    for (let n = 1; n <= 5; n += 2) {
+    const notches: { freq: number; depthDb: number; kind: 'null' | 'peak' }[] = [];
+    const nullDepthDb = Math.max(-30, 20 * Math.log10(Math.max(1 - R, 0.0316))); // cap −30 dB
+    const peakGainDb = 20 * Math.log10(1 + R);
+
+    // Primeros nulls (n impar) y peaks (n par) intercalados
+    for (let n = 1; n <= 6; n++) {
         const freq = firstNotchFreq * n;
         if (freq > 20000) break;
-
-        const k = (2 * Math.PI * freq) / speedOfSound;
-        const phaseDiff = k * pathDiff;
-        // Interference Magnitude: sqrt(1 + R^2 + 2R*cos(delta))
-        // Since we want the NOTCH (destructive), cos(delta) is -1.
-        // Simplified depth calculation based on ideal cancellation offset by R
-        const magnitude = Math.sqrt(1 + R*R + 2*R*Math.cos(Math.PI)); // Max cancellation
-        const depth = -20 * Math.log10(magnitude); // dB drop
-
-        notches.push({ freq, depth: Math.min(depth, 30) }); // Cap at 30dB for realism
+        if (n % 2 === 1) {
+            notches.push({ freq, depthDb: nullDepthDb, kind: 'null' });
+        } else {
+            notches.push({ freq, depthDb: peakGainDb, kind: 'peak' });
+        }
     }
 
     return { notches, reflectionCoeff: R };
@@ -421,18 +445,16 @@ export const calculateOccupancyCorrection = (
     const humidityRise = occupancyFraction * 100 * humFactor; // 15% max rise at 100% indoor
     const correctedHumidity = Math.min(100, baseHumidity + humidityRise);
 
-    // ABSORPTION COEFFICIENT CORRECTION
-    // ISO 9613-1: Human bodies act as absorbers
-    // Sabine absorption: α ≈ 0.50-0.60 m² per person @ HF (2-8kHz)
-    // This increases atmospheric attenuation
-
-    // Additional attenuation in dB/100m for different frequencies
-    // Based on crowd density blocking direct sound paths
+    // ATENUACIÓN POR AUDIENCIA (F4.3) — en dB/m, con los MISMOS coeficientes
+    // que calculateCrowdAttenuation (coupling.ts), la fuente canónica. Antes
+    // este bloque usaba dB/100m (~200× menor), inconsistente con aquel modelo.
+    // Densidad efectiva ≈ 2 personas/m² al 100% de ocupación.
+    const effectiveDensity = occupancyFraction * 2;
     const crowdAbsorption = {
-        '1000Hz': occupancyFraction * 0.05,  // +0.05 dB/100m at 100% occupancy
-        '2000Hz': occupancyFraction * 0.08,
-        '4000Hz': occupancyFraction * 0.12,  // HF most affected
-        '8000Hz': occupancyFraction * 0.15
+        '1000Hz': 0.04 * effectiveDensity,  // dB/m (grazing sobre la audiencia)
+        '2000Hz': 0.06 * effectiveDensity,
+        '4000Hz': 0.10 * effectiveDensity,
+        '8000Hz': 0.15 * effectiveDensity
     };
 
     // SPATIAL COHERENCE REDUCTION
@@ -460,7 +482,9 @@ export const calculateOccupancyCorrection = (
         acousticImpact: {
             temperatureImpact: tempRise > 2 ? 'significant' : tempRise > 0.5 ? 'moderate' : 'minimal',
             humidityImpact: humidityRise > 5 ? 'significant' : humidityRise > 2 ? 'moderate' : 'minimal',
-            hfAbsorptionImpact: crowdAbsorption['4000Hz'] > 0.08 ? 'significant' : crowdAbsorption['4000Hz'] > 0.03 ? 'moderate' : 'minimal'
+            // Umbrales en dB/m (F4.3): >0.15 significativo (~0.75+ ocupación),
+            // >0.06 moderado. Antes en la escala dB/100m (0.08/0.03).
+            hfAbsorptionImpact: crowdAbsorption['4000Hz'] > 0.15 ? 'significant' : crowdAbsorption['4000Hz'] > 0.06 ? 'moderate' : 'minimal'
         }
     };
 };

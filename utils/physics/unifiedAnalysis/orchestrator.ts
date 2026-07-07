@@ -195,81 +195,23 @@ const mapSourceTypeToZoneType = (type: UnifiedSource['type']): ZoneAnalysisSourc
 // ============================================================================
 
 /**
- * Ejecuta análisis de subwoofers
+ * Ejecuta análisis de subwoofers.
  *
- * NOTA: La función calculateSubwooferAnalysis está ligada al estado de la app.
- * Esta implementación crea un resultado básico basado en los datos disponibles.
- * Para análisis completo, usar la integración directa con el estado de la app.
+ * El motor real de subs (calculateSubwooferAnalysis) requiere el AppState
+ * completo (modo de array, spacing, crossover, modelo de sub), que este
+ * orquestador genérico —basado en UnifiedSource[]— no posee. Por eso aquí
+ * devolvemos SIEMPRE null: el análisis real de subs lo inyecta el puente
+ * con AppState (enrichAnalysisWithExistingData → runRealSubwooferAnalysis).
+ *
+ * NUNCA se fabrican métricas: la versión anterior devolvía valores fijos
+ * (110/98/12 dB, cobertura 85%, score 70) que no salían de ningún cálculo.
  */
 export const runSubwooferAnalysis = async (
   sources: UnifiedSource[],
   venue: VenueDefinition,
   options: Required<UnifiedAnalysisOptions>
 ): Promise<{ result: SubwooferAnalysisResult | null; timeMs: number }> => {
-  const startTime = performance.now();
-
-  if (!options.includeSubwooferAnalysis) {
-    return { result: null, timeMs: 0 };
-  }
-
-  const subSources = sources.filter(s => s.type === 'subwoofer' && s.enabled);
-
-  if (subSources.length === 0) {
-    return { result: null, timeMs: performance.now() - startTime };
-  }
-
-  // Crear resultado básico basado en la cantidad de subs
-  // El análisis completo requiere integración con el estado de la app
-  const result: SubwooferAnalysisResult = {
-    enabled: true,
-    configuration: {
-      mode: subSources.length > 2 ? 'endfire' : 'omnidirectional',
-      elements: subSources.map(toSubwooferElement),
-      targetFrequency: 80,
-      frontElements: subSources.map(toSubwooferElement),
-      rearElements: [],
-      delayMatrix: {
-        elementIds: subSources.map(s => s.id),
-        delays: subSources.map(s => s.delay),
-        polarities: subSources.map(s => s.polarity),
-        gains: subSources.map(s => s.gain)
-      },
-      theoreticalRearRejection: subSources.length > 2 ? 12 : 0,
-      effectivePattern: subSources.length > 2 ? 'cardioid' : 'omni',
-      beamwidth6dB: 120,
-      patternMinFrequency: 40,
-      patternMaxFrequency: 120,
-      optimizationScore: 0.7,
-      configurationNotes: ['Análisis básico - usar integración completa para resultados detallados']
-    },
-    lfHeatmaps: [],
-    frequencies: options.subFrequencies,
-    metrics: options.subFrequencies.map(freq => ({
-      frequency: freq,
-      frontSPL: 110,
-      rearSPL: subSources.length > 2 ? 98 : 110,
-      rejection: subSources.length > 2 ? 12 : 0,
-      coverage6dB: 85,
-      powerAlleySPL: 115,
-      uniformity: 4,
-      wavelength: 343 / freq
-    })),
-    crossoverAnalysis: null,
-    warnings: [],
-    computeTimeMs: performance.now() - startTime,
-    summary: {
-      arrayType: subSources.length > 2 ? 'Endfire Array' : 'Stack',
-      elementCount: subSources.length,
-      avgRejection: subSources.length > 2 ? 12 : 0,
-      avgCoverage: 85,
-      overallScore: 70,
-      primaryRecommendation: subSources.length < 3
-        ? 'Considerar configuración endfire para mejor rechazo trasero'
-        : 'Configuración óptima para el número de elementos'
-    }
-  };
-
-  return { result, timeMs: performance.now() - startTime };
+  return { result: null, timeMs: 0 };
 };
 
 /**
