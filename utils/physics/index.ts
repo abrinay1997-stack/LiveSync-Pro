@@ -11,6 +11,7 @@ import { attenuationCoefficient, calculateAtmosphericLoss } from './atmospheric'
 import { generateRoomEQCorrection } from './roomEQ';
 import { getFilterTotalRotationDeg } from './crossoverFilters';
 import { calculateTowerDelayMs } from './delays';
+import { buildSystemSources, systemLevelAtPoint, systemHeadroomLeq, DEFAULT_CREST_FACTOR_DB } from './splEngine';
 import { calculateFrequencyDependentCoupling, analyzeGratingLobes, calculateCouplingEfficiency, generateBeamformingGrid, calculateHeatmap } from './coupling';
 import type { ArrayElement, BeamformingAnalysis, BeamformingConfig, BeamformingPoint } from '../../types';
 
@@ -518,9 +519,35 @@ export const calculateAcousticAnalysis = (
     const distLoss = 20 * Math.log10(state.targetDistance);
     const paRequiredSPLAt1m = state.targetSPL + distLoss;
 
-    // HEADROOM CALCULATION
-    const systemHeadroom = maxTheoreticalSPL - paRequiredSPLAt1m;
-    const crestFactor = 18;
+    // --- OCCUPANCY-CORRECTED ENVIRONMENT (C1) ---
+    // La corrección por ocupación se calcula ANTES de la física para que la
+    // temperatura/humedad efectivas alimenten la absorción y la suma del
+    // sistema. Antes se computaba al final y solo se usaba en advertencias.
+    const occupancyCorrection = calculateOccupancyCorrection(
+        state.temperature, state.humidity, state.venueOccupancy || 0, state.venueType, 0
+    );
+    const splEnv = {
+        temperature: occupancyCorrection.correctedTemperature,
+        humidity: occupancyCorrection.correctedHumidity,
+        altitude: state.altitude,
+        speedOfSound
+    };
+
+    // --- SUMA DEL SISTEMA (splEngine): PA + subs + torres + fills juntos ---
+    const systemSources = buildSystemSources(state, speedOfSound);
+    const targetPoint = { x: 0, y: state.targetDistance, z: 1.7 };
+    // 'program' = suma de energía con ganancia realista (+3 dB/dup): es el
+    // PICO que el sistema entrega en el punto (usa el SPL pico de datasheet).
+    const systemProgramAtTarget = systemLevelAtPoint(systemSources, targetPoint, splEnv, 'program');
+
+    // HEADROOM (LEQ, D1): el LEQ sostenible = pico entregado − factor de cresta.
+    // Headroom = LEQ sostenible − objetivo LEQ. Conservador (usa 'program', no
+    // el techo coherente). Antes se comparaba el pico de UN array contra LEQ
+    // sin restar cresta (mezcla optimista de dominios).
+    const crestFactor = DEFAULT_CREST_FACTOR_DB;
+    const systemHeadroom = systemHeadroomLeq(systemProgramAtTarget, state.targetSPL, crestFactor);
+    // LEQ realmente entregado en el punto objetivo (pico − cresta).
+    const deliveredLeqAtTarget = systemProgramAtTarget - crestFactor;
 
     const arrayHeight = state.paBoxCount * 0.35;
     const freqRef = 1000;
@@ -634,7 +661,7 @@ export const calculateAcousticAnalysis = (
     }
 
     if (state.paBoxCount > 16) structuralWarnings.push(`Warning: Longitud de arreglo (${state.paBoxCount} cajas) extrema. Verifique rigging.`);
-    if (maxTheoreticalSPL < paRequiredSPLAt1m) structuralWarnings.push(`ALERTA HEADROOM: El PA Principal no alcanza el objetivo de ${state.targetSPL}dB.`);
+    if (systemHeadroom < 0) structuralWarnings.push(`ALERTA HEADROOM: El sistema no alcanza ${state.targetSPL}dB LEQ (headroom ${systemHeadroom.toFixed(1)}dB con cresta ${crestFactor}dB).`);
 
     if (state.stageLayout === 'arena_360' || state.stageLayout === 'circular') {
         structuralWarnings.push("ALERTA ACÚSTICA: 'Power Flower' central. Exceso masivo de graves (+12dB) en el centro.");
@@ -696,10 +723,11 @@ export const calculateAcousticAnalysis = (
     const impulseResponse = calculateImpulseResponse(mainSlant, subSlant, delaySlant, speedOfSound);
 
     // --- REALISTIC CAPACITY CALCULATION ---
-    // Factor 1: SPL Coverage Real (hasta donde realmente llega el audio con calidad)
-    // Estimar pérdida atmosférica aproximada (ISO 9613: ~0.5dB/100m @ 2kHz en condiciones típicas)
-    const estimatedAtmosphericLoss = (state.targetDistance / 100) * 0.5;
-    const splAtTarget = maxTheoreticalSPL - (20 * Math.log10(state.targetDistance)) - estimatedAtmosphericLoss - 6; // -6dB safety margin
+    // Factor 1: SPL entregado real = suma energética del SISTEMA en el punto
+    // objetivo, con absorción ISO 9613-1 real (C2/C3). Antes usaba el pico
+    // coherente de UN array y una absorción fija de 0.5 dB/100m (½ de la real
+    // tras el fix F1.1), restando además un −6 dB heurístico redundante.
+    const splAtTarget = deliveredLeqAtTarget;
     const effectiveCoverageDistance = splAtTarget >= state.targetSPL ? state.targetDistance : state.targetDistance * 0.75;
 
     // Factor 2: Geometric Area (base calculation)
@@ -772,17 +800,9 @@ export const calculateAcousticAnalysis = (
 
     const coverageDepth = effectiveCoverageDistance;
 
-    // --- OCCUPANCY ACOUSTIC CORRECTION ---
-    // Apply corrections based on venue occupancy percentage
-    const occupancyCorrection = calculateOccupancyCorrection(
-        state.temperature,
-        state.humidity,
-        state.venueOccupancy || 0,
-        state.venueType,
-        estimatedCapacity
-    );
-
-    // Apply occupancy correction warnings if significant
+    // --- OCCUPANCY ACOUSTIC CORRECTION (calculada arriba, C1) ---
+    // La corrección ya alimenta splEnv (absorción/suma del sistema). Aquí solo
+    // se emiten las advertencias asociadas.
     if (occupancyCorrection.tempRise > 2) {
         structuralWarnings.push(`CORRECCIÓN DE OCUPACIÓN: +${occupancyCorrection.tempRise.toFixed(1)}°C por ${state.venueOccupancy}% de ocupación. Temperatura efectiva: ${occupancyCorrection.correctedTemperature.toFixed(1)}°C`);
     }
