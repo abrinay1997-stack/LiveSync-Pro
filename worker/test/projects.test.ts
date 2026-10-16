@@ -16,6 +16,7 @@ describe('computeAccess (lógica de licencias portada de Supabase)', () => {
   it('miembro hereda acceso del dueño vigente', () => {
     const a = computeAccess({ ...base, subscription_status: 'expired', team_id: 'T', role: 'member' } as UserRow, {
       subscription_status: 'active',
+      subscription_tier: 'corporate',
       subscription_end_date: isoDaysFromNow(5),
     });
     expect(a.hasAccess).toBe(true);
@@ -24,7 +25,16 @@ describe('computeAccess (lógica de licencias portada de Supabase)', () => {
   it('no hereda si el dueño venció', () => {
     const a = computeAccess({ ...base, subscription_status: 'trial', team_id: 'T' } as UserRow, {
       subscription_status: 'active',
+      subscription_tier: 'corporate',
       subscription_end_date: isoDaysFromNow(-1),
+    });
+    expect(a.hasAccess).toBe(false);
+  });
+  it('no hereda si el dueño solo tiene plan estándar (no respalda asientos)', () => {
+    const a = computeAccess({ ...base, subscription_status: 'trial', team_id: 'T' } as UserRow, {
+      subscription_status: 'active',
+      subscription_tier: 'standard',
+      subscription_end_date: isoDaysFromNow(30),
     });
     expect(a.hasAccess).toBe(false);
   });

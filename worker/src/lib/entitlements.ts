@@ -29,23 +29,25 @@ export function statusGrantsAccess(status: EffectiveStatus): boolean {
   return status === 'active' || status === 'partner';
 }
 
+export type TeamOwnerInfo = Pick<UserRow, 'subscription_status' | 'subscription_end_date' | 'subscription_tier'>;
+
+/** ¿La licencia del dueño respalda asientos de equipo? Solo un plan CORPORATIVO vigente. */
+export function ownerBacksSeats(owner: TeamOwnerInfo | null, now = Date.now()): boolean {
+  return !!owner && owner.subscription_tier === 'corporate' && statusGrantsAccess(ownStatus(owner, now));
+}
+
 /**
  * Calcula el acceso efectivo (portado de `checkSubscription` + `get_team_owner_status`):
  *  1. Estado propio, degradado a 'expired' si venció (excepto partner).
- *  2. Un miembro de equipo hereda 'active' si la licencia del dueño está vigente.
+ *  2. Un miembro de equipo hereda 'active' solo si el dueño tiene un plan corporativo vigente
+ *     (un plan estándar no sostiene asientos: auditoría de seguridad 2026-10-16, hallazgo ALTO 2).
  */
-export function computeAccess(
-  user: UserRow,
-  teamOwner: Pick<UserRow, 'subscription_status' | 'subscription_end_date'> | null,
-  now = Date.now(),
-): Access {
+export function computeAccess(user: UserRow, teamOwner: TeamOwnerInfo | null, now = Date.now()): Access {
   let status = ownStatus(user, now);
   let inherited = false;
-  if (user.team_id && user.role === 'member' && teamOwner) {
-    if (statusGrantsAccess(ownStatus(teamOwner, now)) && !statusGrantsAccess(status)) {
-      status = 'active';
-      inherited = true;
-    }
+  if (user.team_id && user.role === 'member' && ownerBacksSeats(teamOwner, now) && !statusGrantsAccess(status)) {
+    status = 'active';
+    inherited = true;
   }
   return {
     status,
@@ -57,16 +59,17 @@ export function computeAccess(
   };
 }
 
-export async function loadTeamOwner(db: D1Database, teamId: string | null) {
+export async function loadTeamOwner(db: D1Database, teamId: string | null): Promise<TeamOwnerInfo | null> {
   if (!teamId) return null;
+  // El dueño debe seguir perteneciendo a ese equipo (u.team_id = t.id): un equipo "huérfano" no hereda.
   return db
     .prepare(
-      `SELECT u.subscription_status, u.subscription_end_date
-         FROM teams t JOIN users u ON u.id = t.owner_id
+      `SELECT u.subscription_status, u.subscription_end_date, u.subscription_tier
+         FROM teams t JOIN users u ON u.id = t.owner_id AND u.team_id = t.id
         WHERE t.id = ?`,
     )
     .bind(teamId)
-    .first<Pick<UserRow, 'subscription_status' | 'subscription_end_date'>>();
+    .first<TeamOwnerInfo>();
 }
 
 export async function accessFor(db: D1Database, user: UserRow): Promise<Access> {

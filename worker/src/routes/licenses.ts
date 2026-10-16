@@ -5,7 +5,7 @@ import { badRequest, conflict, forbidden, isRecord, notFound, readJson } from '.
 import { randomCode } from '../lib/crypto';
 import { enforceRateLimit, clientIp } from '../lib/rateLimit';
 import { audit } from '../lib/audit';
-import { isPastEndDate } from '../lib/entitlements';
+import { isPastEndDate, ownStatus, statusGrantsAccess } from '../lib/entitlements';
 
 interface LicenseRow {
   code: string;
@@ -47,6 +47,10 @@ export const licenseRoutes = new Hono<AppEnv>()
       throw conflict('ALREADY_IN_TEAM', 'Sal de tu equipo actual antes de activar una licencia corporativa');
     }
 
+    if (lic.tier === 'standard' && user.subscription_tier === 'corporate' && statusGrantsAccess(ownStatus(user))) {
+      throw conflict('CORPORATE_ACTIVE', 'Ya tienes un plan Corporativo vigente; este código es de plan Estándar');
+    }
+
     // Reserva atómica de un cupo (evita doble canje concurrente).
     const reserve = await c.env.DB.prepare(
       'UPDATE license_keys SET redemptions = redemptions + 1 WHERE code = ? AND redemptions < max_redemptions',
@@ -56,7 +60,8 @@ export const licenseRoutes = new Hono<AppEnv>()
     if (!reserve.meta.changes) throw conflict('LICENSE_USED', 'Este código ya fue utilizado');
 
     const status = lic.status_granted;
-    const endDate = status === 'partner' || lic.duration_days == null ? null : extendEndDate(user.subscription_end_date, lic.duration_days);
+    const baseEnd = lic.tier === user.subscription_tier ? user.subscription_end_date : null;
+    const endDate = status === 'partner' || lic.duration_days == null ? null : extendEndDate(baseEnd, lic.duration_days);
     const stmts = [
       c.env.DB.prepare('INSERT INTO license_redemptions (code, user_id) VALUES (?, ?)').bind(code, user.id),
     ];
@@ -85,15 +90,15 @@ export const licenseRoutes = new Hono<AppEnv>()
         );
       }
     } else {
-      // Una licencia estándar nunca degrada a alguien que ya es corporativo/owner.
-      const keepCorporate = user.subscription_tier === 'corporate';
+      // Un código estándar activa el plan estándar; nunca extiende ni sostiene un plan corporativo
+      // (auditoría de seguridad 2026-10-16, ALTO 2). El caso corporativo vigente se rechaza antes.
       stmts.push(
         c.env.DB.prepare(
-          `UPDATE users SET subscription_status = ?, subscription_tier = ?, subscription_end_date = ?,
+          `UPDATE users SET subscription_status = ?, subscription_tier = 'standard', subscription_end_date = ?,
                   payment_method = CASE WHEN payment_method = 'stripe' THEN payment_method ELSE 'license' END,
                   updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
             WHERE id = ?`,
-        ).bind(status, keepCorporate ? 'corporate' : 'standard', endDate, user.id),
+        ).bind(status, endDate, user.id),
       );
     }
 

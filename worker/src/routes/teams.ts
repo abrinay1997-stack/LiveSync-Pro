@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import type { AppEnv, UserRow } from '../env';
 import { requireUser } from '../lib/session';
-import { accessFor, ownStatus, statusGrantsAccess } from '../lib/entitlements';
+import { accessFor, ownerBacksSeats } from '../lib/entitlements';
 import { badRequest, conflict, forbidden, isRecord, notFound, readJson } from '../lib/http';
 import { randomCode } from '../lib/crypto';
 import { enforceRateLimit } from '../lib/rateLimit';
@@ -74,15 +74,22 @@ export const teamRoutes = new Hono<AppEnv>()
     const id = crypto.randomUUID();
     const joinCode = randomCode(2, 4, 'TEAM');
     const name = `Equipo de ${user.name || user.email}`.slice(0, 120);
-    await c.env.DB.batch([
-      c.env.DB.prepare('INSERT INTO teams (id, join_code, owner_id, name) VALUES (?, ?, ?, ?)').bind(
-        id,
-        joinCode,
-        user.id,
-        name,
-      ),
-      c.env.DB.prepare(`UPDATE users SET team_id = ?, role = 'owner', updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?`).bind(id, user.id),
-    ]);
+    try {
+      // UNIQUE(teams.owner_id) garantiza un solo equipo por dueño aunque lleguen peticiones en paralelo.
+      await c.env.DB.batch([
+        c.env.DB.prepare('INSERT INTO teams (id, join_code, owner_id, name) VALUES (?, ?, ?, ?)').bind(id, joinCode, user.id, name),
+        c.env.DB.prepare(
+          `UPDATE users SET team_id = ?, role = 'owner', updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ? AND team_id IS NULL`,
+        ).bind(id, user.id),
+      ]);
+    } catch (e) {
+      const owned = await c.env.DB.prepare('SELECT * FROM teams WHERE owner_id = ?').bind(user.id).first<TeamRow>();
+      if (!owned) throw e;
+      await c.env.DB.prepare(`UPDATE users SET team_id = ?, role = 'owner' WHERE id = ? AND (team_id IS NULL OR team_id = ?)`)
+        .bind(owned.id, user.id, owned.id)
+        .run();
+      return c.json({ team: { id: owned.id, join_code: owned.join_code, name: owned.name }, created: false });
+    }
     await audit(c.env.DB, user.id, 'team.create', id);
     return c.json({ team: { id, join_code: joinCode, name }, created: true });
   })
@@ -101,20 +108,23 @@ export const teamRoutes = new Hono<AppEnv>()
       await audit(c.env.DB, user.id, 'team.join_failed', null, { reason: 'not_found' });
       throw notFound('El código de equipo no existe');
     }
-    const owner = await c.env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(team.owner_id).first<UserRow>();
-    if (!owner || !statusGrantsAccess(ownStatus(owner))) {
-      throw forbidden('OWNER_LICENSE_EXPIRED', 'La licencia del dueño del equipo no está vigente');
+    const owner = await c.env.DB.prepare('SELECT * FROM users WHERE id = ? AND team_id = ?')
+      .bind(team.owner_id, team.id)
+      .first<UserRow>();
+    if (!ownerBacksSeats(owner)) {
+      throw forbidden('OWNER_LICENSE_EXPIRED', 'El dueño del equipo no tiene un plan Corporativo vigente');
     }
-    const count = await c.env.DB.prepare('SELECT COUNT(*) AS n FROM users WHERE team_id = ?')
-      .bind(team.id)
-      .first<{ n: number }>();
-    if ((count?.n ?? 0) >= team.max_members) throw conflict('TEAM_FULL', `El equipo está lleno (máx. ${team.max_members})`);
-
-    await c.env.DB.prepare(
-      `UPDATE users SET team_id = ?, role = 'member', updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?`,
+    // Una sola sentencia: el cupo se comprueba y se ocupa de forma atómica (D1 serializa escrituras).
+    const joined = await c.env.DB.prepare(
+      `UPDATE users SET team_id = ?, role = 'member', updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
+        WHERE id = ? AND team_id IS NULL
+          AND (SELECT COUNT(*) FROM users WHERE team_id = ?) < ?`,
     )
-      .bind(team.id, user.id)
+      .bind(team.id, user.id, team.id, team.max_members)
       .run();
+    if (!joined.meta.changes) {
+      throw conflict('TEAM_FULL', `El equipo está lleno (máx. ${team.max_members})`);
+    }
     await audit(c.env.DB, user.id, 'team.join', team.id);
     return c.json({ ok: true, team: { id: team.id, name: team.name } });
   })
