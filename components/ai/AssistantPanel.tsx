@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Sparkles, X, Send, Square, RotateCcw, AlertTriangle, Loader2 } from 'lucide-react';
 import type { AppState, CalculationResult } from '../../types';
-import { api, ApiError, streamAiChat, type AiStatus, type ChatTurn } from '../../lib/api';
+import { api, ApiError, streamAiChat, type AiStatus, type ChatSource, type ChatTurn } from '../../lib/api';
 import { buildProjectContext } from './projectContext';
 
 interface AssistantPanelProps {
@@ -26,6 +26,7 @@ const SUGGESTIONS = [
 interface UiMessage extends ChatTurn {
   costUsd?: number;
   error?: boolean;
+  sources?: ChatSource[];
 }
 
 /** Renderiza **negritas** y `código` sin HTML crudo. */
@@ -92,6 +93,12 @@ export const AssistantPanel: React.FC<AssistantPanelProps> = ({ projectName, sta
       await streamAiChat(
         { messages: history, provider, context: ctx.context },
         {
+          onSources: (items) =>
+            setMessages((prev) => {
+              const next = [...prev];
+              next[next.length - 1] = { ...next[next.length - 1], sources: items };
+              return next;
+            }),
           onDelta: (t) =>
             setMessages((prev) => {
               const next = [...prev];
@@ -222,6 +229,26 @@ export const AssistantPanel: React.FC<AssistantPanelProps> = ({ projectName, sta
                   }
                 >
                   {m.content ? <RichText text={m.content} /> : <Loader2 size={16} className="animate-spin text-cyan-400" />}
+                  {m.sources && m.sources.length > 0 && m.content && (
+                    <details className="mt-2 text-[10px] text-slate-500">
+                      <summary className="cursor-pointer select-none">Fuentes consultadas ({m.sources.length})</summary>
+                      <ol className="mt-1 space-y-0.5 list-none">
+                        {m.sources.map((src) => (
+                          <li key={src.n}>
+                            [{src.n}]{' '}
+                            {src.url ? (
+                              <a href={src.url} target="_blank" rel="noopener noreferrer" className="text-cyan-400 hover:underline">
+                                {src.title}
+                              </a>
+                            ) : (
+                              <span className="text-slate-400">{src.title}</span>
+                            )}
+                            {src.citation ? ` — ${src.citation}` : ''}
+                          </li>
+                        ))}
+                      </ol>
+                    </details>
+                  )}
                   {m.costUsd !== undefined && (
                     <div className="mt-2 text-[9px] text-slate-600 text-right">costo ≈ US$ {m.costUsd.toFixed(4)}</div>
                   )}

@@ -7,6 +7,7 @@ import { enforceRateLimit } from '../lib/rateLimit';
 import { availableProviders, MODELS, streamChat, type ChatMessage, type ProviderId } from '../ai/providers';
 import { costMicroUsd } from '../ai/pricing';
 import { projectContextBlock } from '../ai/systemPrompt';
+import { knowledgeBlock, searchKnowledge } from '../ai/knowledge';
 
 const MAX_MESSAGES = 40;
 const MAX_TOTAL_CHARS = 120_000;
@@ -73,6 +74,7 @@ export const aiRoutes = new Hono<AppEnv>()
 
   /**
    * Chat en streaming (SSE). Eventos:
+   *   data: {"type":"sources","items":[{n,title,source,url,citation}]}   (si hubo recuperación)
    *   data: {"type":"delta","text":"..."}
    *   data: {"type":"done","provider":"anthropic","model":"...","cost_usd":0.0123}
    *   data: {"type":"error","code":"...","message":"..."}
@@ -97,10 +99,17 @@ export const aiRoutes = new Hono<AppEnv>()
       throw new ApiError(429, 'AI_BUDGET_EXCEEDED', 'Alcanzaste el límite diario del asistente. Se renueva a las 00:00 UTC.');
     }
 
-    // El contexto del proyecto se antepone al último mensaje del usuario (no al system prompt → cache estable).
-    if (ctxBlock) {
+    // Recuperación de conocimiento con la pregunta actual (y la anterior, para seguimientos cortos).
+    const userTurns = messages.filter((m) => m.role === 'user');
+    const query = userTurns.slice(-2).map((m) => m.content).join('\n');
+    const hits = searchKnowledge(query, 5);
+    const kBlock = knowledgeBlock(hits);
+
+    // Contexto y conocimiento se anteponen al último mensaje del usuario (no al system prompt → cache estable).
+    const prefix = [ctxBlock, kBlock].filter(Boolean).join('\n\n');
+    if (prefix) {
       const last = messages[messages.length - 1];
-      messages[messages.length - 1] = { role: 'user', content: `${ctxBlock}\n\n${last.content}` };
+      messages[messages.length - 1] = { role: 'user', content: `${prefix}\n\n${last.content}` };
     }
 
     const encoder = new TextEncoder();
@@ -110,6 +119,12 @@ export const aiRoutes = new Hono<AppEnv>()
 
     const run = (async () => {
       try {
+        if (hits.length) {
+          await send({
+            type: 'sources',
+            items: hits.map((h, n) => ({ n: n + 1, title: h.title, source: h.source, url: h.url, citation: h.citation })),
+          });
+        }
         const result = await streamChat(c.env, provider, messages, (t) => void send({ type: 'delta', text: t }));
         const cost = costMicroUsd(result.model, result.usage);
         await c.env.DB.prepare(

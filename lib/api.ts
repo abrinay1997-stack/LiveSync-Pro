@@ -128,6 +128,14 @@ export interface ChatTurn {
   content: string;
 }
 
+export interface ChatSource {
+  n: number;
+  title: string;
+  source: 'manual' | 'ciencia';
+  url: string | null;
+  citation: string | null;
+}
+
 export interface ChatDone {
   provider: string;
   model: string;
@@ -137,7 +145,7 @@ export interface ChatDone {
 
 export async function streamAiChat(
   params: { messages: ChatTurn[]; provider?: string; context?: unknown },
-  handlers: { onDelta: (text: string) => void; onDone?: (info: ChatDone) => void },
+  handlers: { onDelta: (text: string) => void; onDone?: (info: ChatDone) => void; onSources?: (items: ChatSource[]) => void },
   signal?: AbortSignal,
 ): Promise<void> {
   let res: Response;
@@ -176,6 +184,7 @@ export async function streamAiChat(
         continue;
       }
       if (evt.type === 'delta') handlers.onDelta(evt.text);
+      else if (evt.type === 'sources') handlers.onSources?.(evt.items ?? []);
       else if (evt.type === 'done') handlers.onDone?.(evt);
       else if (evt.type === 'error') throw new ApiError(502, evt.code, evt.message);
     }

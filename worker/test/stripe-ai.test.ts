@@ -186,3 +186,28 @@ describe('IA', () => {
     expect(usage.cost_micro_usd).toBeGreaterThan(0);
   });
 });
+
+describe('base de conocimiento (BM25)', async () => {
+  const { buildIndex, searchKnowledge, tokenize, knowledgeBlock } = await import('../src/ai/knowledge');
+  const idx = buildIndex([
+    { id: 'a', source: 'ciencia', title: 'Absorción atmosférica ISO 9613-1', text: 'La absorción del aire depende de la humedad relativa y la temperatura; crece con la frecuencia.', url: null, citation: 'ISO 9613-1:1993' },
+    { id: 'b', source: 'manual', title: 'Delay towers', text: 'Las torres de delay se alinean con el sistema principal sumando la precedencia.', url: 'https://manual.livesyncpro.com/#towers', citation: 'Manual' },
+    { id: 'c', source: 'ciencia', title: 'Subwoofers cardioides', text: 'Un arreglo cardioide cancela la energía trasera mediante delay y polaridad.', url: null, citation: null },
+  ]);
+  it('normaliza acentos y plurales', () => {
+    expect(tokenize('Absorción ATMOSFÉRICA de las Torres')).toEqual(['absorcion', 'atmosferica', 'torr']);
+  });
+  it('recupera el documento pertinente primero', () => {
+    expect(searchKnowledge('¿cuánta absorción del aire con humedad alta?', 3, 0, idx)[0].id).toBe('a');
+    expect(searchKnowledge('alinear torres de delay', 3, 0, idx)[0].id).toBe('b');
+    expect(searchKnowledge('xyz qwerty', 3, 0, idx)).toHaveLength(0);
+  });
+  it('el bloque cita la fuente', () => {
+    const block = knowledgeBlock(searchKnowledge('cardioide trasera', 1, 0, idx))!;
+    expect(block).toContain('<knowledge>');
+    expect(block).toContain('Subwoofers cardioides');
+  });
+  it('el corpus empaquetado responde preguntas del manual', () => {
+    expect(searchKnowledge('cómo crear un equipo corporativo', 3).length).toBeGreaterThan(0);
+  });
+});
