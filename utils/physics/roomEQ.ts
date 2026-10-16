@@ -41,6 +41,27 @@ const calculateRT60ByFrequency = (
 };
 
 /**
+ * Frecuencia de Schroeder f_S = 2000·√(T/V) (Hz; T en s, V en m³).
+ * M. R. Schroeder & K. H. Kuttruff, "On frequency response curves in rooms",
+ * JASA 34 (1962); Kuttruff, Room Acoustics, 5ª ed., ec. (3.43). Por encima de f_S
+ * los modos se solapan (régimen estadístico) y no tiene sentido ecualizarlos
+ * individualmente.
+ */
+export const schroederFrequency = (rt60: number, volume: number): number =>
+    volume > 0 && rt60 > 0 ? 2000 * Math.sqrt(rt60 / volume) : 0;
+
+/**
+ * Límite inferior (Hz) de la banda de paso del sistema para decidir qué modos
+ * se ecualizan. Sin datos de respuesta por modelo en constants.ts, se toma la
+ * banda de octava más baja que reproduce el sistema — 31.5 Hz con subgraves,
+ * 63 Hz sin ellos — y su borde inferior f_c/√2 (IEC 61260-1:2014, bandas de
+ * octava de base 2): 22.3 Hz y 44.5 Hz. Un notch por debajo de ese borde actúa
+ * sobre energía que el PA no radia.
+ */
+export const paPassbandLowHz = (state: Pick<AppState, 'subBoxCount'>): number =>
+    ((state.subBoxCount ?? 0) > 0 ? 31.5 : 63) / Math.SQRT2;
+
+/**
  * Main function: Generate Room EQ Correction
  */
 export const generateRoomEQCorrection = (
@@ -142,7 +163,9 @@ export const generateRoomEQCorrection = (
     // 1.2: High RT60 in low frequencies
     const rt60_125 = rt60ByFreq[125] || rt60;
     if (rt60_125 > 1.0) {
-        const cutAmount = Math.min(-6, -(rt60_125 - 0.8) * 2); // Max -6dB
+        // Tope de −6 dB: Math.max (antes Math.min forzaba ≥ 6 dB de corte y sin
+        // límite inferior → −67 dB en la sala de referencia; auditoría 2026-10).
+        const cutAmount = Math.max(-6, -(rt60_125 - 0.8) * 2);
         points.push({
             frequency: 100,
             gain: cutAmount,
@@ -160,11 +183,21 @@ export const generateRoomEQCorrection = (
     // Para sistemas de PA con audiencia distribuida, aplicamos corrección conservadora
     // basada en los modos más problemáticos, asumiendo posición promedio.
     // En instalaciones fijas con posición de escucha conocida, se recomienda medir in-situ.
-    const axialModes = modes.filter(m => m.type === 'Axial' && m.freq < 200);
+    // Solo modos DENTRO de la banda de paso del PA y POR DEBAJO de Schroeder
+    // (auditoría 2026-10: antes se ponían notches a 6/9/11 Hz en la sala de
+    // referencia). f_S con el RT de la banda de 125 Hz, donde viven los modos.
+    const fLow = paPassbandLowHz(state);
+    const fSchroeder = schroederFrequency(rt60_125, volume);
+    const axialModes = modes.filter(m =>
+        m.type === 'Axial' && m.freq < 200 && m.freq >= fLow && m.freq <= fSchroeder
+    );
+    const skippedModes = modes.filter(m => m.type === 'Axial' && m.freq < fLow).length;
+    if (skippedModes > 0) {
+        recommendations.push(`(i) ${skippedModes} modo(s) axial(es) por debajo de la banda de paso del PA (< ${fLow.toFixed(0)}Hz): no se ecualizan.`);
+    }
     axialModes.slice(0, 3).forEach(mode => {
-        // Aplicar corrección conservadora (50% del nivel teórico máximo)
-        // para no sobre-corregir en posiciones donde el modo es menos fuerte
-        const cutDepth = Math.min(-6, -mode.dangerLevel * 1.0); // Max -6dB, conservador por variación posicional
+        // Tope de −6 dB por variación posicional del modo: Math.max (antes Math.min).
+        const cutDepth = Math.max(-6, -mode.dangerLevel * 1.0);
         points.push({
             frequency: mode.freq,
             gain: cutDepth,
@@ -181,7 +214,7 @@ export const generateRoomEQCorrection = (
     const rt60_1k = rt60ByFreq[1000] || rt60;
     if (rt60_1k > 0.8) {
         // Cut midrange to improve intelligibility
-        const cutAmount = Math.min(-4, -(rt60_1k - 0.6) * 3); // Max -4dB
+        const cutAmount = Math.max(-4, -(rt60_1k - 0.6) * 3); // Tope −4 dB (antes Math.min: sin tope)
         points.push({
             frequency: 800,
             gain: cutAmount,
@@ -198,7 +231,7 @@ export const generateRoomEQCorrection = (
     // 3.1: Reflective ceiling/walls
     const rt60_4k = rt60ByFreq[4000] || rt60;
     if (rt60_4k > 0.6 && (ceilingMaterial === 'concrete' || ceilingMaterial === 'metal' || wallMaterial === 'concrete')) {
-        const cutAmount = Math.min(-3, -(rt60_4k - 0.4) * 4); // Max -3dB
+        const cutAmount = Math.max(-3, -(rt60_4k - 0.4) * 4); // Tope −3 dB (antes Math.min: sin tope)
         points.push({
             frequency: 8000,
             gain: cutAmount,
