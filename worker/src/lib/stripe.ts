@@ -16,6 +16,8 @@ export interface TierInfo {
   tier: 'standard' | 'corporate';
   role: 'member' | 'owner';
   name: string;
+  /** false si el precio no es uno de los planes de LiveSync Pro: nunca otorga acceso. */
+  known: boolean;
 }
 
 export function priceForPlan(env: Env, plan: PlanKey): string | undefined {
@@ -29,10 +31,10 @@ export function priceForPlan(env: Env, plan: PlanKey): string | undefined {
 
 /** Mapeo precio → nivel. Un precio desconocido NO otorga nivel corporativo. */
 export function tierForPrice(env: Env, priceId: string | undefined): TierInfo {
-  if (priceId && priceId === env.STRIPE_PRICE_CORPORATE) return { tier: 'corporate', role: 'owner', name: 'Corporativo PRO' };
-  if (priceId && priceId === env.STRIPE_PRICE_PARTNER) return { tier: 'standard', role: 'member', name: 'Partner Estándar' };
-  if (priceId && priceId === env.STRIPE_PRICE_CORE) return { tier: 'standard', role: 'member', name: 'Core Anual' };
-  return { tier: 'standard', role: 'member', name: 'Plan desconocido' };
+  if (priceId && priceId === env.STRIPE_PRICE_CORPORATE) return { tier: 'corporate', role: 'owner', name: 'Corporativo PRO', known: true };
+  if (priceId && priceId === env.STRIPE_PRICE_PARTNER) return { tier: 'standard', role: 'member', name: 'Partner Estándar', known: true };
+  if (priceId && priceId === env.STRIPE_PRICE_CORE) return { tier: 'standard', role: 'member', name: 'Core Anual', known: true };
+  return { tier: 'standard', role: 'member', name: 'Plan desconocido', known: false };
 }
 
 /** Fin de periodo compatible con API Stripe ≤2024 (raíz) y ≥2025 (por ítem). */

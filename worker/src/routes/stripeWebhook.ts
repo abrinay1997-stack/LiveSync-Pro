@@ -79,6 +79,17 @@ export async function handleStripeEvent(env: Env, stripe: Stripe, event: Stripe.
       }
       const priceId = sub.items.data[0]?.price.id;
       const t = tierForPrice(env, priceId);
+      // Solo los precios de LiveSync Pro otorgan acceso (auditoría 2026-10-16, MEDIO 6), y solo
+      // con el pago confirmado (los métodos asíncronos se activan después vía invoice.paid).
+      if (!t.known || session.payment_status === 'unpaid' || (sub.status !== 'active' && sub.status !== 'trialing')) {
+        await logEvent(db, {
+          userId: user.id,
+          type: t.known ? 'checkout_pending' : 'unknown_price',
+          stripeEventId: event.id,
+          metadata: { price_id: priceId, payment_status: session.payment_status, sub_status: sub.status },
+        });
+        return;
+      }
       // Un owner con equipo conserva su rol aunque compre un plan estándar.
       const role = t.role === 'owner' || user.role === 'owner' ? 'owner' : 'member';
       await db
@@ -120,6 +131,7 @@ export async function handleStripeEvent(env: Env, stripe: Stripe, event: Stripe.
       const user = await findUser(db, { customerId: customerIdOf(inv.customer as string | { id: string } | null) });
       if (!user || !subId) return;
       const sub = await stripe.subscriptions.retrieve(subId);
+      if (!tierForPrice(env, sub.items.data[0]?.price.id).known) return;
       const end = new Date(periodEnd(sub) * 1000);
       await db
         .prepare(
@@ -169,6 +181,10 @@ export async function handleStripeEvent(env: Env, stripe: Stripe, event: Stripe.
       if (!user) return;
       const priceId = sub.items.data[0]?.price.id;
       const t = tierForPrice(env, priceId);
+      if (!t.known) {
+        await logEvent(db, { userId: user.id, type: 'unknown_price', stripeEventId: event.id, metadata: { price_id: priceId } });
+        return;
+      }
       const role = t.role === 'owner' || (user.role === 'owner' && user.team_id) ? 'owner' : 'member';
       const status =
         sub.status === 'past_due' || sub.status === 'unpaid'
@@ -222,6 +238,8 @@ export async function handleStripeEvent(env: Env, stripe: Stripe, event: Stripe.
       if (!user) return;
       // Si el usuario tiene una licencia partner (canje), no se degrada por la baja de Stripe.
       if (user.subscription_status === 'partner') return;
+      // La baja de una suscripción antigua no afecta a la vigente.
+      if (user.stripe_subscription_id && user.stripe_subscription_id !== sub.id) return;
       await db
         .prepare(
           `UPDATE users SET subscription_status = 'expired', cancel_at_period_end = 0,

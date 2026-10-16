@@ -10,7 +10,10 @@ import { audit } from '../lib/audit';
 import { ApiError } from '../lib/http';
 import { tierForPrice } from '../lib/stripe';
 
-const OAUTH_COOKIE = 'lsp_oauth';
+/** `__Host-` impide que un subdominio hermano fije esta cookie (login-CSRF). */
+const OAUTH_COOKIE = '__Host-lsp_oauth';
+const OAUTH_COOKIE_DEV = 'lsp_oauth_dev';
+const oauthCookieName = (reqUrl: string) => (new URL(reqUrl).protocol === 'https:' ? OAUTH_COOKIE : OAUTH_COOKIE_DEV);
 const OAUTH_TTL_SEC = 600;
 
 interface OAuthState {
@@ -21,12 +24,24 @@ interface OAuthState {
   exp: number;
 }
 
-/** Solo rutas relativas del propio sitio (evita open redirect). */
+/**
+ * Solo rutas del propio sitio (evita open redirect). Se rechazan caracteres de control y `\`
+ * (el navegador elimina TAB/LF de las URLs: "/\t/evil.com" se convierte en "//evil.com") y se
+ * verifica el origen resolviendo contra una base fija.
+ */
 export function safeNext(next: string | undefined | null): string {
-  if (!next || typeof next !== 'string') return '/';
-  if (!next.startsWith('/') || next.startsWith('//') || next.startsWith('/\\')) return '/';
-  if (next.startsWith('/api/')) return '/';
-  return next.slice(0, 500);
+  if (!next || typeof next !== 'string' || next.length > 500) return '/';
+  if (/[\u0000-\u001f\u007f\\]/.test(next)) return '/';
+  if (!next.startsWith('/') || next.startsWith('//')) return '/';
+  const base = 'https://livesync.invalid';
+  let u: URL;
+  try {
+    u = new URL(next, base);
+  } catch {
+    return '/';
+  }
+  if (u.origin !== base || u.pathname.startsWith('/api/')) return '/';
+  return u.pathname + u.search + u.hash;
 }
 
 function callbackUrl(reqUrl: string): string {
@@ -81,11 +96,11 @@ export const authRoutes = new Hono<AppEnv>()
       exp: Math.floor(Date.now() / 1000) + OAUTH_TTL_SEC,
     };
     const secure = new URL(c.req.url).protocol === 'https:';
-    setCookie(c, OAUTH_COOKIE, await signPayload(st, c.env.SESSION_SECRET), {
+    setCookie(c, oauthCookieName(c.req.url), await signPayload(st, c.env.SESSION_SECRET), {
       httpOnly: true,
       secure,
       sameSite: 'Lax',
-      path: '/api/auth/',
+      path: '/',
       maxAge: OAUTH_TTL_SEC,
     });
     return c.redirect(
@@ -102,8 +117,9 @@ export const authRoutes = new Hono<AppEnv>()
 
   .get('/google/callback', async (c) => {
     const fail = (reason: string) => c.redirect(`/?auth_error=${encodeURIComponent(reason)}`, 302);
-    const raw = getCookie(c, OAUTH_COOKIE);
-    deleteCookie(c, OAUTH_COOKIE, { path: '/api/auth/' });
+    const cookieName = oauthCookieName(c.req.url);
+    const raw = getCookie(c, cookieName);
+    deleteCookie(c, cookieName, { path: '/', secure: new URL(c.req.url).protocol === 'https:' });
     if (c.req.query('error')) return fail('cancelled');
     const code = c.req.query('code');
     const state = c.req.query('state');

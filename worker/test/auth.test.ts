@@ -119,7 +119,7 @@ describe('OAuth Google', () => {
     expect(location.origin + location.pathname).toBe('https://accounts.google.com/o/oauth2/v2/auth');
     expect(location.searchParams.get('code_challenge_method')).toBe('S256');
     expect(location.searchParams.get('redirect_uri')).toBe(`${ORIGIN}/api/auth/google/callback`);
-    expect(cookie.startsWith('lsp_oauth=')).toBe(true);
+    expect(cookie.startsWith('__Host-lsp_oauth=')).toBe(true);
   });
 
   it('callback con state alterado → error, sin sesión', async () => {

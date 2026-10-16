@@ -33,6 +33,8 @@ export interface ConversionSummary {
   users: number;
   users_without_profile: number;
   members_reset_to_inherit: number;
+  /** Usuarios con licencia activa sin respaldo verificable: REVISAR A MANO antes del corte. */
+  unverified_licenses: number;
   teams: number;
   teams_skipped: number;
   projects: number;
@@ -87,6 +89,7 @@ export function convertExport(
     users: 0,
     users_without_profile: 0,
     members_reset_to_inherit: 0,
+    unverified_licenses: 0,
     teams: 0,
     teams_skipped: 0,
     projects: 0,
@@ -96,6 +99,13 @@ export function convertExport(
     events: 0,
     warnings: [],
   };
+
+  // Evidencia de pago/canje para detectar licencias autoasignadas mediante la falla S1
+  // (RLS que permitía al usuario editar su propio subscription_status/tier/fecha).
+  const redeemedBy = new Set(
+    data.license_keys.filter((l) => String(l.status ?? '').toLowerCase() === 'used' && l.redeemed_by).map((l) => String(l.redeemed_by)),
+  );
+  const threeYears = Date.now() + 3 * 365 * 86400_000;
 
   // --- Usuarios (sin team_id; se asigna tras crear equipos por la FK) ---
   const userIds = new Set<string>();
@@ -131,6 +141,18 @@ export function convertExport(
     }
     if (u.team_id) teamOf.set(String(u.id), String(u.team_id));
 
+    if (u.has_profile && (status === 'active' || status === 'partner')) {
+      const backed = !!u.stripe_subscription_id || redeemedBy.has(String(u.id));
+      const end = Date.parse(String(u.subscription_end_date ?? ''));
+      const reasons: string[] = [];
+      if (!backed) reasons.push(u.payment_method === 'paypal_legacy' ? 'pago PayPal legado no verificable' : 'sin suscripción Stripe ni canje de licencia');
+      if (Number.isFinite(end) && end > threeYears) reasons.push(`vence ${new Date(end).toISOString().slice(0, 10)} (>3 años)`);
+      if (reasons.length) {
+        summary.unverified_licenses++;
+        summary.warnings.push(`REVISAR usuario ${u.id}: licencia ${status}/${tier} — ${reasons.join('; ')}`);
+      }
+    }
+
     out.push(
       insert('users', {
         id: u.id,
@@ -157,14 +179,25 @@ export function convertExport(
 
   // --- Equipos ---
   const teamIds = new Set<string>();
-  for (const t of data.teams) {
+  const ownersWithTeam = new Set<string>();
+  // Un dueño = un equipo (UNIQUE en D1): se conserva el equipo al que el dueño pertenece.
+  const sortedTeams = [...data.teams].sort(
+    (a, b) => Number(teamOf.get(String(b.owner_id)) === String(b.team_code)) - Number(teamOf.get(String(a.owner_id)) === String(a.team_code)),
+  );
+  for (const t of sortedTeams) {
     const id = String(t.team_code ?? '').trim();
+    if (ownersWithTeam.has(String(t.owner_id))) {
+      summary.teams_skipped++;
+      summary.warnings.push(`equipo '${id}' omitido: el dueño ${t.owner_id} ya tiene otro equipo`);
+      continue;
+    }
     if (!id || !userIds.has(String(t.owner_id))) {
       summary.teams_skipped++;
       summary.warnings.push(`equipo '${id}' sin dueño válido: omitido`);
       continue;
     }
     teamIds.add(id);
+    ownersWithTeam.add(String(t.owner_id));
     out.push(
       insert('teams', {
         id,
