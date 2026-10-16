@@ -283,7 +283,7 @@ const Comparison = () => {
                         </div>
                         <div className="relative h-32 w-12 flex justify-center cursor-pointer group" onClick={togglePower}>
                             <div className="w-2 h-full bg-black rounded-full shadow-[inset_0_0_4px_rgba(0,0,0,1)] mx-auto relative"><div className="absolute top-0 left-1/2 -translate-x-1/2 w-[1px] h-full bg-slate-800"></div></div>
-                            <div className={`absolute left-1/2 -translate-x-1/2 w-8 h-12 bg-gradient-to-b from-slate-600 to-slate-800 rounded border border-slate-500 shadow-2xl flex items-center justify-center transition-all duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] ${isPowered ? 'top-[10%]' : 'top-[70%]'}`}><div className={`w-6 h-[2px] shadow-[0_0_5px_white] ${isPowered ? 'bg-cyan-400' : 'bg-slate-400'}`}></div></div>
+                            <div className={`absolute left-1/2 -translate-x-1/2 w-8 h-12 bg-gradient-to-b from-slate-600 to-slate-800 rounded border border-slate-500 shadow-2xl flex items-center justify-center transition-all duration-500 [transition-timing-function:cubic-bezier(0.34,1.56,0.64,1)] ${isPowered ? 'top-[10%]' : 'top-[70%]'}`}><div className={`w-6 h-[2px] shadow-[0_0_5px_white] ${isPowered ? 'bg-cyan-400' : 'bg-slate-400'}`}></div></div>
                         </div>
                         <div className="flex flex-col items-center gap-1 mt-2"><Cloud size={16} className={`transition-colors ${isPowered ? 'text-cyan-400' : 'text-slate-800'}`} /><span className={`text-[9px] font-mono uppercase tracking-widest transition-colors ${isPowered ? 'text-cyan-400' : 'text-slate-700'}`}>CONNECTED</span></div>
                     </div>
@@ -686,7 +686,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLoginClick, onOpenDi
                                 const translateX = offset * 140; const translateZ = -absOffset * 100; const rotateY = -offset * 25; const scale = 1 - (absOffset * 0.1); const opacity = isVisible ? 1 - (absOffset * 0.15) : 0; const zIndex = 50 - absOffset;
                                 const styles: React.CSSProperties = offset !== 0 ? { filter: 'brightness(0.3) blur(2px) grayscale(0.5)', pointerEvents: 'none' } : { filter: 'brightness(1) blur(0px) grayscale(0)', cursor: 'pointer' };
                                 return (
-                                    <div key={feature.id} onClick={() => setCurrentFeatureIndex(index)} className="absolute w-[300px] sm:w-[400px] h-[450px] transition-all duration-700 ease-[cubic-bezier(0.19,1,0.22,1)]" style={{ transform: `translateX(${translateX}px) translateZ(${translateZ}px) rotateY(${rotateY}deg) scale(${scale})`, opacity: opacity, zIndex: zIndex, ...styles }}>
+                                    <div key={feature.id} onClick={() => setCurrentFeatureIndex(index)} className="absolute w-[300px] sm:w-[400px] h-[450px] transition-all duration-700 [transition-timing-function:cubic-bezier(0.19,1,0.22,1)]" style={{ transform: `translateX(${translateX}px) translateZ(${translateZ}px) rotateY(${rotateY}deg) scale(${scale})`, opacity: opacity, zIndex: zIndex, ...styles }}>
                                         <FeatureCard feature={feature} minimal={false} active={offset === 0} />
                                     </div>
                                 );
@@ -800,7 +800,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLoginClick, onOpenDi
 
                                     {/* Fader Knob */}
                                     <div
-                                        className={`relative z-10 w-6 h-10 rounded bg-gradient-to-b from-slate-700 to-black border border-slate-600 shadow-xl transition-all duration-700 ease-[cubic-bezier(0.25, 1, 0.5, 1)] flex items-center justify-center ${faqOpen === idx ? 'translate-y-[-140%]' : 'translate-y-[140%]'}`}
+                                        className={`relative z-10 w-6 h-10 rounded bg-gradient-to-b from-slate-700 to-black border border-slate-600 shadow-xl transition-all duration-700 [transition-timing-function:cubic-bezier(0.25,1,0.5,1)] flex items-center justify-center ${faqOpen === idx ? 'translate-y-[-140%]' : 'translate-y-[140%]'}`}
                                         style={{ top: '50%' }}
                                     >
                                         <div className="w-full h-[2px] bg-white/80 shadow-[0_0_5px_white]"></div>
@@ -820,7 +820,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLoginClick, onOpenDi
                                         {faq.question}
                                     </h4>
 
-                                    <div className={`grid transition-all duration-500 ease-[cubic-bezier(0.19,1,0.22,1)] ${faqOpen === idx ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'}`}>
+                                    <div className={`grid transition-all duration-500 [transition-timing-function:cubic-bezier(0.19,1,0.22,1)] ${faqOpen === idx ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'}`}>
                                         <div className="overflow-hidden">
                                             <p className="text-slate-300 text-sm leading-relaxed font-light border-l-2 border-cyan-400/50 pl-4">
                                                 {faq.answer}

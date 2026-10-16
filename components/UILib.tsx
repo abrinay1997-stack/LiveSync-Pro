@@ -56,7 +56,7 @@ export const AccordionSection: React.FC<{
       </div>
     </div>
     
-    <div className={`grid transition-[grid-template-rows] duration-500 ease-[cubic-bezier(0.4,0,0.2,1)] ${isOpen ? 'grid-rows-[1fr] mt-4' : 'grid-rows-[0fr]'}`}>
+    <div className={`grid transition-[grid-template-rows] duration-500 [transition-timing-function:cubic-bezier(0.4,0,0.2,1)] ${isOpen ? 'grid-rows-[1fr] mt-4' : 'grid-rows-[0fr]'}`}>
       <div className="overflow-hidden">
         <div className="p-5 md:p-8 bg-slate-950/40 border border-white/10 rounded-3xl backdrop-blur-xl shadow-2xl">
           {children}
