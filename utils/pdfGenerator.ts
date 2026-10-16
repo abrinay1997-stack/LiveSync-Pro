@@ -28,6 +28,7 @@ export const generateSystemReportPDF = async (state: AppState, activeProject: Pr
             ...(logistics.electricalAnalysis.status === 'critical' ? [`ELÉCTRICO CRÍTICO: ${logistics.electricalAnalysis.advice}`] : []),
             ...(!logistics.powerAnalysis.phaseBalanced ? [`DESBALANCE DE FASE: Neutro con ${logistics.powerAnalysis.phaseLoad.neutral}A.`] : []),
             ...(logistics.powerAnalysis.groundWarning ? [`PELIGRO: Sistema sin tierra física verificada.`] : []),
+            ...((logistics.electricalDistribution?.errors ?? []) as string[]).map(e => `ELÉCTRICO: ${e}`),
             ...(logistics.networkAnalysis.linkStatus === 'Critical' ? [`RED SATURADA: Ancho de banda > 900Mbps.`] : []),
             ...(logistics.fohValidation.status === 'critical' || logistics.fohValidation.status === 'warning' ? logistics.fohValidation.messages : [])
     ];
@@ -400,7 +401,7 @@ export const generateSystemReportPDF = async (state: AppState, activeProject: Pr
             startY: elecY,
             head: [['PARÁMETRO', 'VALOR', 'DETALLES']],
             body: [
-                ['Breaker Principal', `${elec.mainBreaker.rating}A ${elec.mainBreaker.type}`, `Busbar: ${elec.mainBreaker.busbarRating}A`],
+                ['Breaker Principal', elec.mainBreaker.rating === null ? `N/D ${elec.mainBreaker.type} (ver errores)` : `${elec.mainBreaker.rating}A ${elec.mainBreaker.type}`, elec.mainBreaker.busbarRating === null ? 'Busbar: N/D' : `Busbar: ${elec.mainBreaker.busbarRating}A`],
                 ['Voltaje Sistema', `${state.powerVoltage}V ${state.powerPhase === 'three' ? 'Trifásico' : 'Monofásico'}`, `PF: ${logistics.powerAnalysis.powerFactorUsed.toFixed(2)} (${state.ampTopology === 'modern_d' ? 'Class-D PFC' : 'Legacy AB'})`],
                 ['Corriente Total', `${logistics.powerAnalysis.totalAmps.toFixed(1)} A`, `Potencia: ${(logistics.powerAnalysis.totalWatts / 1000).toFixed(1)} kW`],
                 ['Inrush Current', `${elec.inrushCurrent.peak.toFixed(0)} A pico`, `Duración: ${elec.inrushCurrent.duration}ms ${elec.inrushCurrent.generatorCanHandle ? '(✓ OK Generador)' : '(⚠ CRÍTICO)'}`],
@@ -430,8 +431,8 @@ export const generateSystemReportPDF = async (state: AppState, activeProject: Pr
             body: elec.breakers.map((b: any) => [
                 b.zone,
                 b.phase,
-                `${b.estimatedCurrent.toFixed(1)}A\n(${b.utilization.toFixed(0)}% uso)`,
-                `${b.rating}A\n${b.type} ${b.curve}`,
+                b.rating === null ? `${b.estimatedCurrent.toFixed(1)}A` : `${b.estimatedCurrent.toFixed(1)}A\n(${b.utilization.toFixed(0)}% uso)`,
+                b.rating === null ? `N/D\n${b.type} ${b.curve}` : `${b.rating}A\n${b.type} ${b.curve}`,
                 b.cableSize,
                 b.protectionType
             ]),
@@ -451,6 +452,12 @@ export const generateSystemReportPDF = async (state: AppState, activeProject: Pr
 
         // === ELECTRICAL WARNINGS ===
         const electricalWarnings: string[] = [];
+
+        // Errores de dimensionamiento (IEC 60364-5-52/-5-54): sin breaker o
+        // conductor normalizado que cumpla. Nunca se ocultan.
+        (elec.errors ?? []).forEach((e: string) => {
+            electricalWarnings.push(`🔴 DIMENSIONAMIENTO: ${e}`);
+        });
 
         if (!logistics.powerAnalysis.phaseBalanced) {
             electricalWarnings.push(`⚠ DESBALANCE DE FASE: Neutro con ${logistics.powerAnalysis.phaseLoad.neutral.toFixed(1)}A. Redistribuir cargas.`);

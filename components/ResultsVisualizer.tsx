@@ -898,7 +898,7 @@ export const ResultsVisualizer: React.FC<Props> = ({ result, state, onOpenHelp }
             <div className="space-y-6 flex-1">
 
                 {/* MOVED ALERTS SECTION */}
-                {(acousticAnalysis.structuralWarnings.length > 0 || logistics.riggingAnalysis.safetyStatus === 'critical' || logistics.powerAnalysis.groundWarning || logistics.electricalAnalysis.status === 'critical' || !logistics.powerAnalysis.phaseBalanced || logistics.networkAnalysis.linkStatus === 'Critical') && (
+                {(acousticAnalysis.structuralWarnings.length > 0 || logistics.riggingAnalysis.safetyStatus === 'critical' || logistics.powerAnalysis.groundWarning || logistics.electricalAnalysis.status === 'critical' || !logistics.powerAnalysis.phaseBalanced || logistics.networkAnalysis.linkStatus === 'Critical' || (logistics.electricalDistribution?.errors?.length ?? 0) > 0) && (
                   <div className="bg-red-500/10 backdrop-blur-md border-l-4 border-red-500 rounded-r-xl p-4 shadow-[0_0_30px_rgba(239,68,68,0.1)]">
                       <div className="flex items-center gap-3 text-red-400 font-bold text-xs mb-2 uppercase tracking-widest">
                           <ShieldAlert size={16} /> Alertas Críticas
@@ -919,6 +919,9 @@ export const ResultsVisualizer: React.FC<Props> = ({ result, state, onOpenHelp }
                           {logistics.electricalAnalysis.status === 'critical' && (
                               <li>• CABLEADO: Damping Factor bajo ({logistics.electricalAnalysis.effectiveDampingFactor}).</li>
                           )}
+                          {(logistics.electricalDistribution?.errors ?? []).map((e: string, i: number) => (
+                              <li key={`elec-${i}`}>• DIMENSIONAMIENTO ELÉCTRICO: {e}</li>
+                          ))}
                           {acousticAnalysis.structuralWarnings.map((w, i) => <li key={i}>• {w}</li>)}
                       </ul>
                   </div>
