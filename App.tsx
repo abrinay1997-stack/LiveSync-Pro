@@ -17,6 +17,7 @@ import { MobileMenu } from './components/app/MobileMenu';
 import { CloudSyncIndicator } from './components/app/CloudSyncIndicator';
 import { ConfigurationView } from './components/app/ConfigurationView';
 import { ResultsView } from './components/app/ResultsView';
+import { AssistantPanel } from './components/ai/AssistantPanel';
 
 // --- Main Application ---
 
@@ -551,7 +552,11 @@ ${JSON.stringify(result, null, 2)}
         )}
       </main>
 
-      {/* DEBUG FOOTER - Shows User Connection Status */}
+      {activeProjectId && currentUser?.has_access && (
+        <AssistantPanel projectName={activeProject?.name} state={state} result={result} />
+      )}
+
+      {/* Barra de estado de la cuenta */}
       {currentUser && (
         <footer className="fixed bottom-0 left-0 w-full bg-black/80 backdrop-blur-md border-t border-white/10 px-4 py-2 text-[9px] text-slate-500 flex justify-between items-center z-[100] font-mono">
           <div className="flex items-center gap-2">
@@ -559,7 +564,7 @@ ${JSON.stringify(result, null, 2)}
             <span>CONNECTED AS: <span className="text-white font-bold">{currentUser.email}</span></span>
           </div>
           <div className="flex items-center gap-4">
-            <span title="Supabase User UUID">UID: {currentUser.id.substring(0, 8)}...</span>
+            <span title="ID de usuario">UID: {currentUser.id.substring(0, 8)}...</span>
             <span className="text-cyan-500 font-bold border-l border-white/10 pl-4 flex items-center gap-1">
               <Database size={10} /> CLOUD SYNC ACTIVE
             </span>
