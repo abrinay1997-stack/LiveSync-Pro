@@ -4,14 +4,41 @@ import { requireUser } from '../lib/session';
 import { accessFor } from '../lib/entitlements';
 import { badRequest, forbidden, isRecord, readJson, ApiError } from '../lib/http';
 import { enforceRateLimit } from '../lib/rateLimit';
-import { availableProviders, MODELS, streamChat, type ChatMessage, type ProviderId } from '../ai/providers';
+import { availableProviders, MAX_OUTPUT_TOKENS, MODELS, streamChat, type ChatMessage, type ProviderId } from '../ai/providers';
 import { costMicroUsd } from '../ai/pricing';
-import { projectContextBlock } from '../ai/systemPrompt';
+import { projectContextBlock, SYSTEM_PROMPT } from '../ai/systemPrompt';
 import { knowledgeBlock, searchKnowledge } from '../ai/knowledge';
 
 const MAX_MESSAGES = 40;
 const MAX_TOTAL_CHARS = 120_000;
 const MAX_CONTEXT_CHARS = 40_000;
+/** Peticiones de IA simultáneas por usuario (las reservas pendientes de más de 5 min se ignoran). */
+const MAX_CONCURRENT = 2;
+const PENDING_TTL_MS = 5 * 60_000;
+/** Estimación conservadora de tokens a partir de caracteres (~3 caracteres/token en español). */
+const tokensFromChars = (chars: number) => Math.ceil(chars / 3);
+
+/**
+ * Reserva atómica: inserta una fila pendiente con el costo máximo SOLO si cabe en el presupuesto
+ * del día y hay menos de MAX_CONCURRENT peticiones en curso. Devuelve el id o null.
+ */
+async function reserveBudget(db: D1Database, userId: string, provider: ProviderId, model: string, reserveMicro: number, budget: number) {
+  const row = await db
+    .prepare(
+      `INSERT INTO ai_usage (user_id, provider, model, cost_micro_usd, pending)
+       SELECT ?, ?, ?, ?, 1
+        WHERE (SELECT COALESCE(SUM(cost_micro_usd), 0) FROM ai_usage WHERE user_id = ? AND created_at >= ?) + ? <= ?
+          AND (SELECT COUNT(*) FROM ai_usage WHERE user_id = ? AND pending = 1 AND created_at >= ?) < ?
+       RETURNING id`,
+    )
+    .bind(
+      userId, provider, model, reserveMicro,
+      userId, todayStartIso(), reserveMicro, budget,
+      userId, new Date(Date.now() - PENDING_TTL_MS).toISOString(), MAX_CONCURRENT,
+    )
+    .first<{ id: number }>();
+  return row?.id ?? null;
+}
 
 function todayStartIso(): string {
   const d = new Date();
@@ -94,10 +121,6 @@ export const aiRoutes = new Hono<AppEnv>()
     const provider = requested ?? ((c.env.AI_DEFAULT_PROVIDER as ProviderId) || 'anthropic');
     if (!providers.includes(provider)) throw new ApiError(503, 'AI_NOT_CONFIGURED', 'Ese proveedor de IA no está disponible');
 
-    const budget = budgetMicro(c.env.AI_DAILY_BUDGET_USD);
-    if ((await spentTodayMicro(c.env.DB, user.id)) >= budget) {
-      throw new ApiError(429, 'AI_BUDGET_EXCEEDED', 'Alcanzaste el límite diario del asistente. Se renueva a las 00:00 UTC.');
-    }
 
     // Recuperación de conocimiento con la pregunta actual (y la anterior, para seguimientos cortos).
     const userTurns = messages.filter((m) => m.role === 'user');
@@ -112,12 +135,36 @@ export const aiRoutes = new Hono<AppEnv>()
       messages[messages.length - 1] = { role: 'user', content: `${prefix}\n\n${last.content}` };
     }
 
+    // Reserva del costo máximo posible antes de llamar al proveedor (sin carreras entre peticiones).
+    const model = MODELS[provider];
+    const inputChars = SYSTEM_PROMPT.length + messages.reduce((n, m) => n + m.content.length, 0);
+    const estInputTokens = tokensFromChars(inputChars);
+    const reserveMicro = costMicroUsd(model, { inputTokens: estInputTokens, outputTokens: MAX_OUTPUT_TOKENS[provider] });
+    const budget = budgetMicro(c.env.AI_DAILY_BUDGET_USD);
+    const reservationId = await reserveBudget(c.env.DB, user.id, provider, model, reserveMicro, budget);
+    if (reservationId === null) {
+      const spent = await spentTodayMicro(c.env.DB, user.id);
+      if (spent + reserveMicro > budget) {
+        throw new ApiError(429, 'AI_BUDGET_EXCEEDED', 'Alcanzaste el límite diario del asistente. Se renueva a las 00:00 UTC.');
+      }
+      throw new ApiError(429, 'AI_BUSY', 'Ya tienes respuestas en curso; espera a que terminen.');
+    }
+    const finalize = (u: { provider: string; model: string; inputTokens: number; outputTokens: number; cacheRead: number; cacheWrite: number; cost: number }) =>
+      c.env.DB.prepare(
+        `UPDATE ai_usage SET provider = ?, model = ?, input_tokens = ?, output_tokens = ?, cache_read_tokens = ?,
+                cache_write_tokens = ?, cost_micro_usd = ?, pending = 0 WHERE id = ?`,
+      )
+        .bind(u.provider, u.model, u.inputTokens, u.outputTokens, u.cacheRead, u.cacheWrite, u.cost, reservationId)
+        .run();
+
     const encoder = new TextEncoder();
     const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>();
     const writer = writable.getWriter();
     const send = (obj: unknown) => writer.write(encoder.encode(`data: ${JSON.stringify(obj)}\n\n`));
 
     const run = (async () => {
+      let outChars = 0;
+      let finalized = false;
       try {
         if (hits.length) {
           await send({
@@ -125,23 +172,21 @@ export const aiRoutes = new Hono<AppEnv>()
             items: hits.map((h, n) => ({ n: n + 1, title: h.title, source: h.source, url: h.url, citation: h.citation })),
           });
         }
-        const result = await streamChat(c.env, provider, messages, (t) => void send({ type: 'delta', text: t }));
+        const result = await streamChat(c.env, provider, messages, (t) => {
+          outChars += t.length;
+          void send({ type: 'delta', text: t });
+        });
         const cost = costMicroUsd(result.model, result.usage);
-        await c.env.DB.prepare(
-          `INSERT INTO ai_usage (user_id, provider, model, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, cost_micro_usd)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-        )
-          .bind(
-            user.id,
-            result.provider,
-            result.model,
-            result.usage.inputTokens,
-            result.usage.outputTokens,
-            result.usage.cacheReadTokens ?? 0,
-            result.usage.cacheWriteTokens ?? 0,
-            cost,
-          )
-          .run();
+        await finalize({
+          provider: result.provider,
+          model: result.model,
+          inputTokens: result.usage.inputTokens,
+          outputTokens: result.usage.outputTokens,
+          cacheRead: result.usage.cacheReadTokens ?? 0,
+          cacheWrite: result.usage.cacheWriteTokens ?? 0,
+          cost,
+        });
+        finalized = true;
         await send({ type: 'done', provider: result.provider, model: result.model, stop_reason: result.stopReason, cost_usd: cost / 1_000_000 });
       } catch (e) {
         console.error('[ai] stream failed', e);
@@ -149,6 +194,20 @@ export const aiRoutes = new Hono<AppEnv>()
         const message = e instanceof ApiError ? e.message : 'El asistente no está disponible en este momento';
         await send({ type: 'error', code, message });
       } finally {
+        if (!finalized) {
+          // Corte a mitad o error: se cobra lo consumido (entrada estimada + salida ya entregada).
+          const outputTokens = tokensFromChars(outChars);
+          const consumed = outChars > 0 ? { inputTokens: estInputTokens, outputTokens } : { inputTokens: 0, outputTokens: 0 };
+          await finalize({
+            provider,
+            model,
+            inputTokens: consumed.inputTokens,
+            outputTokens: consumed.outputTokens,
+            cacheRead: 0,
+            cacheWrite: 0,
+            cost: costMicroUsd(model, consumed),
+          }).catch((err) => console.error('[ai] finalize failed', err));
+        }
         await writer.close().catch(() => {});
       }
     })();

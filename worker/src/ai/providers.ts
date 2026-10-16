@@ -24,6 +24,9 @@ export const MODELS: Record<ProviderId, string> = {
   meta: '@cf/meta/llama-4-scout-17b-16e-instruct',
 };
 
+/** Tope de tokens de salida por proveedor (coincide con max_tokens de cada llamada). */
+export const MAX_OUTPUT_TOKENS: Record<ProviderId, number> = { anthropic: 16000, openai: 16000, meta: 4096 };
+
 export function availableProviders(env: Env): ProviderId[] {
   const out: ProviderId[] = [];
   if (env.ANTHROPIC_API_KEY) out.push('anthropic');
@@ -41,7 +44,7 @@ async function streamAnthropic(env: Env, messages: ChatMessage[], onText: (t: st
   const model = MODELS.anthropic;
   const stream = client.beta.messages.stream({
     model,
-    max_tokens: 16000,
+    max_tokens: MAX_OUTPUT_TOKENS.anthropic,
     betas: ['server-side-fallback-2026-07-01'],
     fallbacks: 'default',
     output_config: { effort: 'medium' },
@@ -112,7 +115,7 @@ async function streamOpenAI(env: Env, messages: ChatMessage[], onText: (t: strin
       model,
       stream: true,
       stream_options: { include_usage: true },
-      max_completion_tokens: 16000,
+      max_completion_tokens: MAX_OUTPUT_TOKENS.openai,
       messages: [{ role: 'system', content: SYSTEM_PROMPT }, ...messages],
     }),
   });
@@ -151,7 +154,7 @@ async function streamMeta(env: Env, messages: ChatMessage[], onText: (t: string)
   if (!env.AI) throw new ApiError(503, 'AI_NOT_CONFIGURED', 'Workers AI no está configurado');
   const model = MODELS.meta;
   const all = [{ role: 'system', content: SYSTEM_PROMPT }, ...messages];
-  const stream = (await env.AI.run(model as any, { messages: all, stream: true, max_tokens: 4096 } as any)) as ReadableStream<Uint8Array>;
+  const stream = (await env.AI.run(model as any, { messages: all, stream: true, max_tokens: MAX_OUTPUT_TOKENS.meta } as any)) as ReadableStream<Uint8Array>;
   let out = '';
   let usage: Usage | null = null;
   for await (const data of sseData(stream)) {

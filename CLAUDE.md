@@ -31,8 +31,10 @@ Visión: unificar todo en **una sola plataforma en Cloudflare** (app + manual + 
 
 ## 3. Stack y comandos (este repo)
 
-- Frontend: React 18 + TypeScript + Vite 5, Tailwind por CDN (`index.html`), Three.js, Recharts, jsPDF.
-- Tests: Vitest 1.6 + jsdom. La suite de física (`tests/`) debe pasar siempre (152+ tests).
+- Frontend: React 18 + TypeScript + Vite 5, Tailwind 3 compilado en el build (`tailwind.config.js`,
+  `index.css`, + `tailwindcss-animate`), Three.js, Recharts, jsPDF. Cabeceras de seguridad de la SPA en
+  `public/_headers`.
+- Tests: Vitest 1.6 + jsdom. La suite de física (`tests/`) debe pasar siempre (192+ tests).
 - Node 22.
 
 ```bash
@@ -46,8 +48,9 @@ Backend Cloudflare (carpeta `worker/`, paquete npm independiente):
 
 ```bash
 cd worker && npm ci
-npx tsc --noEmit       # typecheck del Worker
-npx vitest run         # tests de API contra D1 local (Miniflare/workerd)
+npm run typecheck      # typecheck del Worker (src con tipos Workers + tests/scripts con tipos Node)
+npx vitest run         # tests de API contra D1 local (Miniflare/workerd), 77+ incluidos los de seguridad
+node scripts/sync-knowledge.mjs   # regenera knowledge/corpus.json desde los repos Manual y Dataset
 # Local completo (API + SPA + D1 local, sin Workers AI): requiere `npm run build` en la raíz
 npx wrangler d1 migrations apply livesync-pro --local --env dev
 npx wrangler dev --env dev   # crear worker/.dev.vars con SESSION_SECRET, GOOGLE_CLIENT_ID/SECRET
@@ -73,14 +76,16 @@ end-fire, gradiente), `crossoverIntegration/`, `roomEQ.ts`, `electrical.ts`, `ri
 `unifiedAnalysis/` (agregador de diagnósticos y recomendaciones).
 
 **Estado científico:** ver `docs/auditorias/2026-10-fisica/INFORME.md` (auditoría 16-oct-2026,
-verificada numéricamente; scripts en la misma carpeta). Hay **2 CRÍTICOS y ~10 HIGH abiertos**
-(signo del splay en `coupling.ts:457`, dimensionamiento eléctrico sin ampacidad, consumo eléctrico
-8× sobreestimado, delay sub↔main sin geometría, trim de torres, directividad, heatmap ~20 dB
-optimista, `roomEQ` con `Math.min` invertido, RT60 sin absorción de público, ganancia de suma
-`20log(1+cosφ)` incorrecta, área de viento). Auditorías previas: `INFORME_AUDITORIA_CALCULOS.md`,
-`CORRECCIONES_APLICADAS.md`, `AUDITORIA_RECTIFICACION.md`.
-Algunos tests **fijan comportamiento erróneo** (p. ej. `gainShading.test.ts`): al corregir la física,
-actualiza el test con el valor físicamente correcto y cita la referencia en el test.
+verificada numéricamente; scripts en la misma carpeta; sección "Correcciones aplicadas").
+Corregidos el 16-oct: signo del splay (CRÍTICO), dimensionamiento eléctrico por ampacidad
+IEC 60364-5-52 + PE (CRÍTICO), consumo real de amplificadores (1/8 de potencia), topes del Room EQ,
+ganancia de suma coherente `10·log(2+2cosφ)`, RT60 con público/aire/Eyring continuo.
+**Abiertos (HIGH/MEDIUM):** delay sub↔main con geometría real, trim de torres (`gainShading.test.ts`
+aún fija el error), directividad por elemento, heatmap por bandas con factor de cresta, área de
+viento por modelo, coincidencia de nombres de modelos (IDs estables), armónicos en el neutro.
+Auditorías previas: `INFORME_AUDITORIA_CALCULOS.md`, `CORRECCIONES_APLICADAS.md`, `AUDITORIA_RECTIFICACION.md`.
+Algunos tests **fijan comportamiento erróneo**: al corregir la física, actualiza el test con el valor
+físicamente correcto y cita la referencia en el test.
 
 ### 4.2 Cuentas, proyectos y pagos — EN MIGRACIÓN Supabase → Cloudflare
 - **Legado (aún en producción):** Supabase proyecto `LivesSyncPro` (ref `ggxghpvfdbvhikvszuuk`,
@@ -108,10 +113,13 @@ actualiza el test con el valor físicamente correcto y cita la referencia en el 
 Claude Opus 5.5 por defecto (`claude-opus-5-5`, SDK oficial, streaming, prompt caching del system
 prompt, `fallbacks: "default"` ante rechazos), OpenAI (`gpt-5`, configurable) y Meta Llama 4
 vía Workers AI. Presupuesto diario por usuario (`AI_DAILY_BUDGET_USD`, por defecto 0.50) y costo
-registrado en `ai_usage`. El contexto del proyecto viaja en `<project_context>` dentro del mensaje
-del usuario (nunca en el system prompt, para no romper la caché). Precios en `ai/pricing.ts`
-(verificar OpenAI/Workers AI antes de producción). Pendiente: UI del chat y RAG con la base de
-conocimiento (`knowledge/*.jsonl` de los repos Manual y Dataset Explorer).
+registrado en `ai_usage` con **reserva atómica** del costo máximo (máx. 2 peticiones en curso por
+usuario). El contexto del proyecto viaja en `<project_context>` (con `<` escapado) dentro del mensaje
+del usuario (nunca en el system prompt, para no romper la caché). **Base de conocimiento:**
+`worker/knowledge/corpus.json` (44 secciones del manual + 136 conceptos científicos) con recuperación
+BM25 en memoria (`ai/knowledge.ts`); el modelo cita `[n]` y la UI muestra las fuentes. UI:
+`components/ai/AssistantPanel.tsx` ("Ingeniero IA"). Precios en `ai/pricing.ts` (verificar
+OpenAI/Workers AI antes de producción).
 
 ## 5. Seguridad — reglas no negociables
 
@@ -146,31 +154,31 @@ conocimiento (`knowledge/*.jsonl` de los repos Manual y Dataset Explorer).
 
 Hecho:
 - [x] Diagnóstico: Supabase estaba pausado (causa de la caída); restaurado. 3 repos leídos.
-- [x] Auditoría física verificada numéricamente (`docs/auditorias/2026-10-fisica/`).
+- [x] Auditoría física verificada numéricamente + 6 correcciones CRÍTICAS/HIGH (ver §4.1).
 - [x] Auditoría de seguridad del sistema legado (`docs/SEGURIDAD.md`): 2 críticos, 4 altos.
-- [x] Backend Cloudflare completo (`worker/`): auth Google PKCE, sesiones, proyectos, equipos,
-      licencias, Stripe, webhook, gateway IA. 58 tests contra D1 local.
-- [x] Frontend migrado a `lib/api.ts`; supabase-js y @google/genai eliminados. E2E verificado
-      en workerd + Chromium.
-- [x] Herramienta de migración de datos Supabase → D1 (validada contra la BD real sin extraer PII).
-- [x] CI + despliegue automatizado a Cloudflare (`.github/workflows/`).
+- [x] Backend Cloudflare completo (`worker/`) + auditoría independiente del backend nuevo:
+      2 ALTOS y 7 MEDIOS corregidos con tests de explotación (77 tests contra D1 local).
+- [x] Frontend migrado a `lib/api.ts`; supabase-js y @google/genai eliminados; Tailwind compilado.
+- [x] Asistente "Ingeniero IA" con streaming, contexto del proyecto y base de conocimiento citada.
+- [x] Herramienta de migración Supabase → D1 (validada contra la BD real sin extraer PII).
+- [x] CI + despliegue automatizado y endurecido (`.github/workflows/`).
 - [x] Equipo de agentes (`.claude/agents/`) y hook de inicio de sesión (`.claude/hooks/`).
-- [x] Física: corregido el signo del splay (CRÍTICO, `coupling.ts`).
+- [x] Manual y Dataset Explorer: CLAUDE.md propio, contenido corregido, procedencia real restaurada,
+      exportación JSONL para la IA, configuración de Cloudflare.
 
 En curso / siguiente:
-- [ ] Física: dimensionamiento eléctrico (ampacidad IEC 60364-5-52), consumo eléctrico real,
-      `roomEQ` (`Math.max`), ganancia de suma `10·log(2+2cosφ)`, RT60 con público y aire; luego los
-      demás HIGH/MEDIUM del informe (delay sub↔main con geometría, trim de torres, directividad,
-      heatmap por bandas, área de viento, modelos de altavoz con IDs estables).
+- [ ] Física: resto de HIGH/MEDIUM (§4.1 "Abiertos").
 - [ ] 👤 Dueño: crear API token de Cloudflare y guardarlo en GitHub (`CLOUDFLARE_API_TOKEN`,
       `CLOUDFLARE_ACCOUNT_ID`), o reconectar el conector Cloudflare en claude.ai.
 - [ ] 👤 Dueño: Google OAuth redirect URI `https://livesyncpro.com/api/auth/google/callback`
       (+ la de staging) y cargar `GOOGLE_CLIENT_ID/SECRET`; claves Stripe, Resend, Anthropic, OpenAI.
+- [ ] 👤 Dueño: decidir asientos del plan Corporativo — la landing dice "5 licencias incluidas" y el
+      servidor (como el legado) permite 10 (`teams.max_members`).
+- [ ] Revisar a mano las licencias marcadas `REVISAR` por `supabase-to-d1.ts` antes del corte.
 - [ ] Staging → importar datos → probar → DNS de livesyncpro.com a Cloudflare → webhook de Stripe
-      → mergear a `main` → apagar Supabase/Netlify tras 30 días.
-- [ ] UI del asistente de IA en la app + RAG (Vectorize) con Manual + Dataset Explorer.
+      → apagar Edge Functions de Supabase → mergear a `main` → apagar Supabase/Netlify tras 30 días.
 - [ ] Unificar manual y base de conocimiento dentro de livesyncpro.com (rutas `/manual`, `/ciencia`).
-- [ ] Compilar Tailwind (hoy por CDN) y dividir el bundle (>500 kB).
+- [ ] Alojar el logo localmente (hoy en un CDN de aweber); dividir el bundle (>500 kB); jsPDF 3.
 
 Limitaciones del entorno de agentes (cloud): la red bloquea `api.cloudflare.com` y los dominios
 `*.livesyncpro.com`; el despliegue a Cloudflare se hace por GitHub Actions o por el conector.

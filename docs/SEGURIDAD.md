@@ -57,3 +57,28 @@ recursión en el entorno real antes de aplicarla. La solución definitiva es la 
 - Frontend (producción): solo queda `dompurify` (moderada) dentro de `jspdf@2`. Únicamente es
   alcanzable vía `jsPDF.html()`, que la app no usa (los PDF se generan con texto/autotable).
   Pendiente: migrar a `jspdf@3` + `jspdf-autotable@5` verificando `utils/pdfGenerator.ts`.
+
+## Auditoría independiente del backend nuevo (2026-10-16)
+
+Realizada por el agente `auditor-seguridad` sobre `worker/`, `lib/api.ts`, scripts y CI. Cada
+hallazgo quedó demostrado con un test de explotación (`worker/test/security-*.test.ts`) que hoy
+pasa con el comportamiento seguro.
+
+| # | Sev | Hallazgo | Corrección |
+|---|---|---|---|
+| A1 | ALTO | Carrera en `POST /api/teams`: N equipos por licencia corporativa (N×10 asientos), equipos huérfanos que sobrevivían a "disolver" | `UNIQUE(teams.owner_id)` (migración 0002), creación idempotente, herencia solo si el dueño sigue en su equipo |
+| A2 | ALTO | Un plan estándar (Core) o un código estándar sostenían los asientos de un equipo corporativo | Herencia y unión exigen plan **corporativo** vigente del dueño; código estándar no extiende corporativo |
+| M3 | MEDIO | Carrera en `teams/join` superaba `max_members` | Cupo comprobado y ocupado en una sola sentencia `UPDATE` |
+| M4 | MEDIO | Presupuesto de IA saltable con peticiones concurrentes; cortes de stream sin registrar | Reserva atómica del costo máximo (migración 0003), máx. 2 en curso por usuario, conciliación del uso parcial |
+| M5 | MEDIO | Open redirect tras login (`next=/\t/evil.example`) | `safeNext` rechaza controles y `\`, valida origen con `URL` |
+| M6 | MEDIO | Precio de Stripe desconocido otorgaba estado `active` | Solo precios de LiveSync Pro con pago confirmado activan; `invoice.paid` valida precio |
+| M7 | MEDIO | La migración importaba licencias autoasignadas (falla S1) | Advertencia `REVISAR` por usuario sin Stripe ni canje o con vencimiento >3 años |
+| M8 | MEDIO | Agotamiento de D1 vía `PUT /api/projects` | Máx. 256 KB por proyecto, 500 proyectos por usuario, 300 escrituras/10 min |
+| M9 | MEDIO | Token de Cloudflare visible en todo el job de CI; producción desplegable desde cualquier rama | Token solo en pasos de despliegue, `permissions: contents: read`, producción solo desde `main` |
+| B1 | BAJO | Inyección de prompt cerrando `</project_context>` | `<` escapado como `\u003c` |
+| B2 | BAJO | Cookie OAuth sin `__Host-` | `__Host-lsp_oauth` (Path=/) |
+| B3 | BAJO | Sin HSTS ni `frame-ancestors` en la SPA | `public/_headers` (HSTS, CSP `frame-ancestors 'none'`, `object-src`, `base-uri`, `form-action`) + HSTS en la API |
+
+Pendiente (fuera del código): en GitHub → Settings → Environments → `production`, exigir
+revisores y limitar a `main`; usar claves de Stripe **de prueba** en staging. CSP completa de
+`script-src` tras verificar compatibilidad de jsPDF/Three.js.

@@ -47,5 +47,7 @@ export function projectContextBlock(context: unknown): string | null {
     return null;
   }
   if (!json || json === '{}' || json === 'null') return null;
-  return `<project_context>\n${json}\n</project_context>`;
+  // `<` se escapa como \u003c (JSON válido): los datos del proyecto no pueden cerrar la etiqueta
+  // e inyectar instrucciones (auditoría de seguridad 2026-10-16).
+  return `<project_context>\n${json.replace(/</g, '\\u003c')}\n</project_context>`;
 }

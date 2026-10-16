@@ -125,3 +125,22 @@ describe('proyectos', () => {
     expect((await call(t, 'PUT', `/api/projects/${crypto.randomUUID()}`, { cookie, body: '{malformado' })).status).toBe(400);
   });
 });
+
+describe('cuotas de proyectos (auditoría 2026-10-16, MEDIO 8)', () => {
+  it('rechaza proyectos de más de 256 KB', async () => {
+    const u = await createUser(t, active);
+    const big = { blob: 'x'.repeat(300_000) };
+    const res = await call(t, 'PUT', `/api/projects/${crypto.randomUUID()}`, { cookie: await sessionCookie(t, u), body: { name: 'grande', data: big } });
+    expect([400, 413]).toContain(res.status);
+  });
+  it('limita la cantidad de proyectos propios', async () => {
+    const u = await createUser(t, active);
+    const stmts = Array.from({ length: 500 }, () =>
+      t.env.DB.prepare('INSERT INTO projects (id, user_id, name, data) VALUES (?, ?, ?, ?)').bind(crypto.randomUUID(), u.id, 'p', '{}'),
+    );
+    await t.env.DB.batch(stmts);
+    const res = await call(t, 'PUT', `/api/projects/${crypto.randomUUID()}`, { cookie: await sessionCookie(t, u), body: { name: 'uno más', data: {} } });
+    expect(res.status).toBe(403);
+    expect((await res.json<any>()).error.code).toBe('PROJECT_QUOTA');
+  });
+});

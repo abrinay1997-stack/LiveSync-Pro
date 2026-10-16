@@ -3,8 +3,12 @@ import type { AppEnv, UserRow } from '../env';
 import { requireUser } from '../lib/session';
 import { accessFor } from '../lib/entitlements';
 import { badRequest, forbidden, isRecord, isUuid, notFound, readJson } from '../lib/http';
+import { enforceRateLimit } from '../lib/rateLimit';
 
-const MAX_PROJECT_BYTES = 1_000_000;
+/** Un proyecto real ocupa ~2 KB; 256 KB deja margen amplio sin permitir abuso de almacenamiento. */
+const MAX_PROJECT_BYTES = 256_000;
+/** Cuota de proyectos propios por usuario (auditoría 2026-10-16, MEDIO 8: agotamiento de D1). */
+const MAX_PROJECTS_PER_USER = 500;
 const MAX_NAME = 200;
 
 interface ProjectRow {
@@ -77,6 +81,8 @@ export const projectRoutes = new Hono<AppEnv>()
   // Upsert idempotente (crear o guardar). Body: { name, data, team_id?: string|null, base_version?: number }
   .put('/:id', async (c) => {
     const user = await requireAccess(c);
+    // El autoguardado envía como máximo ~1 petición cada 2 s mientras se edita.
+    await enforceRateLimit(c.env.DB, `project-write:${user.id}`, 300, 600);
     const id = c.req.param('id');
     if (!isUuid(id)) throw badRequest('VALIDATION', 'ID de proyecto inválido');
     const body = await readJson(c, MAX_PROJECT_BYTES + 10_000);
@@ -99,6 +105,10 @@ export const projectRoutes = new Hono<AppEnv>()
 
     const existing = await c.env.DB.prepare('SELECT * FROM projects WHERE id = ?').bind(id).first<ProjectRow>();
     if (!existing) {
+      const owned = await c.env.DB.prepare('SELECT COUNT(*) AS n FROM projects WHERE user_id = ?').bind(user.id).first<{ n: number }>();
+      if ((owned?.n ?? 0) >= MAX_PROJECTS_PER_USER) {
+        throw forbidden('PROJECT_QUOTA', `Alcanzaste el máximo de ${MAX_PROJECTS_PER_USER} proyectos. Elimina alguno para crear otro.`);
+      }
       await c.env.DB.prepare(
         `INSERT INTO projects (id, user_id, team_id, name, data) VALUES (?, ?, ?, ?, ?)`,
       )
