@@ -50,3 +50,10 @@ recursión en el entorno real antes de aplicarla. La solución definitiva es la 
 - Errores al cliente con código estable y mensaje genérico; detalle solo en logs del Worker.
 - Cabeceras de seguridad en todas las respuestas de la API (`X-Content-Type-Options`,
   `Referrer-Policy`, `X-Frame-Options`, `Cache-Control: no-store`).
+
+## Dependencias (2026-10-16)
+
+- `worker/`: `npm audit` → 0 vulnerabilidades (vitest actualizado a 4.x).
+- Frontend (producción): solo queda `dompurify` (moderada) dentro de `jspdf@2`. Únicamente es
+  alcanzable vía `jsPDF.html()`, que la app no usa (los PDF se generan con texto/autotable).
+  Pendiente: migrar a `jspdf@3` + `jspdf-autotable@5` verificando `utils/pdfGenerator.ts`.

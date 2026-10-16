@@ -46,7 +46,7 @@ jobs:
       - name: Tests del Worker
         if: env.SKIP != '1'
         working-directory: worker
-        run: npm ci && npx tsc --noEmit && npx vitest run
+        run: npm ci && npm run typecheck && npx vitest run
       - name: Preparar D1 y secretos
         if: env.SKIP != '1'
         working-directory: worker
