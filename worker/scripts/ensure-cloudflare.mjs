@@ -1,0 +1,82 @@
+#!/usr/bin/env node
+/**
+ * Prepara Cloudflare para desplegar (idempotente). Lo usa el workflow de GitHub Actions.
+ *   node scripts/ensure-cloudflare.mjs <staging|production>
+ *
+ * 1. Busca la base D1 del entorno; si no existe la crea.
+ * 2. Escribe su database_id en wrangler.jsonc (solo en el checkout de CI, no se commitea).
+ * 3. Si el Worker no tiene SESSION_SECRET, genera uno aleatorio (256 bits).
+ * 4. Sube como secretos del Worker las claves presentes en el entorno del job
+ *    (GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, STRIPE_*, RESEND_API_KEY, ANTHROPIC_API_KEY, OPENAI_API_KEY).
+ *    Las ausentes se dejan como estén en Cloudflare (pueden cargarse desde el dashboard).
+ * Requiere CLOUDFLARE_API_TOKEN y CLOUDFLARE_ACCOUNT_ID en el entorno.
+ */
+import { execFileSync } from 'node:child_process';
+import { readFileSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { randomBytes } from 'node:crypto';
+
+const target = process.argv[2];
+if (target !== 'staging' && target !== 'production') {
+  console.error('Uso: node scripts/ensure-cloudflare.mjs <staging|production>');
+  process.exit(1);
+}
+const dbName = target === 'staging' ? 'livesync-pro-staging' : 'livesync-pro';
+const envArgs = target === 'staging' ? ['--env', 'staging'] : [];
+
+const wrangler = (args, opts = {}) =>
+  execFileSync('npx', ['wrangler', ...args], { encoding: 'utf8', stdio: ['pipe', 'pipe', 'inherit'], ...opts });
+
+// 1) D1
+let dbs = JSON.parse(wrangler(['d1', 'list', '--json']));
+let db = dbs.find((d) => d.name === dbName);
+if (!db) {
+  console.log(`Creando D1 ${dbName}…`);
+  wrangler(['d1', 'create', dbName]);
+  dbs = JSON.parse(wrangler(['d1', 'list', '--json']));
+  db = dbs.find((d) => d.name === dbName);
+}
+const uuid = db?.uuid ?? db?.id;
+if (!uuid) throw new Error(`No se pudo obtener el id de D1 ${dbName}`);
+console.log(`D1 ${dbName}: ${uuid}`);
+
+// 2) Parchear wrangler.jsonc
+const cfgPath = 'wrangler.jsonc';
+const cfg = readFileSync(cfgPath, 'utf8');
+const re = new RegExp(`("database_name":\\s*"${dbName}",\\s*"database_id":\\s*")[^"]*(")`, 'g');
+const patched = cfg.replace(re, `$1${uuid}$2`);
+if (patched === cfg && !cfg.includes(uuid)) throw new Error('No se encontró el bloque D1 en wrangler.jsonc');
+writeFileSync(cfgPath, patched);
+
+// 3 y 4) Secretos
+let existing = [];
+try {
+  existing = JSON.parse(wrangler(['secret', 'list', '--format', 'json', ...envArgs])).map((s) => s.name);
+} catch {
+  existing = []; // el Worker aún no existe: se crearán con el primer deploy
+}
+const secrets = {};
+if (!existing.includes('SESSION_SECRET')) secrets.SESSION_SECRET = randomBytes(32).toString('base64url');
+for (const key of [
+  'GOOGLE_CLIENT_ID',
+  'GOOGLE_CLIENT_SECRET',
+  'STRIPE_SECRET_KEY',
+  'STRIPE_WEBHOOK_SECRET',
+  'RESEND_API_KEY',
+  'ANTHROPIC_API_KEY',
+  'OPENAI_API_KEY',
+]) {
+  if (process.env[key]) secrets[key] = process.env[key];
+}
+if (Object.keys(secrets).length) {
+  const dir = mkdtempSync(join(tmpdir(), 'lsp-secrets-'));
+  const file = join(dir, 'secrets.json');
+  try {
+    writeFileSync(file, JSON.stringify(secrets), { mode: 0o600 });
+    wrangler(['secret', 'bulk', file, ...envArgs]);
+    console.log(`Secretos actualizados: ${Object.keys(secrets).join(', ')}`);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}

@@ -1,0 +1,84 @@
+name: Deploy Cloudflare
+
+# Staging: automático al hacer push a main.
+# Producción: SOLO manual (Actions → Deploy Cloudflare → Run workflow → production),
+# para no reemplazar la app actual hasta el corte planificado (docs/MIGRACION_CLOUDFLARE.md).
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Entorno
+        type: choice
+        options: [staging, production]
+        default: staging
+
+concurrency:
+  group: deploy-${{ github.event.inputs.target || 'staging' }}
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: ${{ github.event.inputs.target || 'staging' }}
+    env:
+      TARGET: ${{ github.event.inputs.target || 'staging' }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - name: Verificar credenciales de Cloudflare
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::warning::Faltan los secretos CLOUDFLARE_API_TOKEN / CLOUDFLARE_ACCOUNT_ID en GitHub. Despliegue omitido."
+            echo "SKIP=1" >> "$GITHUB_ENV"
+          fi
+      - uses: actions/checkout@v4
+        if: env.SKIP != '1'
+      - uses: actions/setup-node@v4
+        if: env.SKIP != '1'
+        with:
+          node-version: 22
+          cache: npm
+      - name: Tests y build del frontend
+        if: env.SKIP != '1'
+        run: npm ci && npx tsc --noEmit && npx vitest run && npm run build
+      - name: Tests del Worker
+        if: env.SKIP != '1'
+        working-directory: worker
+        run: npm ci && npx tsc --noEmit && npx vitest run
+      - name: Preparar D1 y secretos
+        if: env.SKIP != '1'
+        working-directory: worker
+        env:
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+          STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SECRET_KEY }}
+          STRIPE_WEBHOOK_SECRET: ${{ secrets.STRIPE_WEBHOOK_SECRET }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        run: node scripts/ensure-cloudflare.mjs "$TARGET"
+      - name: Migraciones D1
+        if: env.SKIP != '1'
+        working-directory: worker
+        run: |
+          if [ "$TARGET" = "production" ]; then
+            npx wrangler d1 migrations apply livesync-pro --remote
+          else
+            npx wrangler d1 migrations apply livesync-pro-staging --remote --env staging
+          fi
+      - name: Desplegar Worker
+        if: env.SKIP != '1'
+        working-directory: worker
+        run: |
+          if [ "$TARGET" = "production" ]; then
+            npx wrangler deploy
+          else
+            npx wrangler deploy --env staging
+          fi
+      - name: Resumen
+        if: env.SKIP != '1'
+        run: |
+          echo "### Despliegue $TARGET completado" >> "$GITHUB_STEP_SUMMARY"
+          echo "Verifica \`/api/health\` en la URL del Worker (staging: *.workers.dev de livesync-pro-staging)." >> "$GITHUB_STEP_SUMMARY"

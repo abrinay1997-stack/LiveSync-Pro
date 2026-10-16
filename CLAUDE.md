@@ -32,7 +32,7 @@ Visión: unificar todo en **una sola plataforma en Cloudflare** (app + manual + 
 ## 3. Stack y comandos (este repo)
 
 - Frontend: React 18 + TypeScript + Vite 5, Tailwind por CDN (`index.html`), Three.js, Recharts, jsPDF.
-- Tests: Vitest 1.6 + jsdom. **145 tests** (física) deben pasar siempre.
+- Tests: Vitest 1.6 + jsdom. La suite de física (`tests/`) debe pasar siempre (152+ tests).
 - Node 22.
 
 ```bash
@@ -47,9 +47,20 @@ Backend Cloudflare (carpeta `worker/`, paquete npm independiente):
 ```bash
 cd worker && npm ci
 npx tsc --noEmit       # typecheck del Worker
-npx vitest run         # tests de API contra D1 local (Miniflare)
-npx wrangler dev       # API + SPA local (requiere `npm run build` en la raíz antes)
+npx vitest run         # tests de API contra D1 local (Miniflare/workerd)
+# Local completo (API + SPA + D1 local, sin Workers AI): requiere `npm run build` en la raíz
+npx wrangler d1 migrations apply livesync-pro --local --env dev
+npx wrangler dev --env dev   # crear worker/.dev.vars con SESSION_SECRET, GOOGLE_CLIENT_ID/SECRET
 ```
+
+En desarrollo del frontend, `npm run dev` (Vite :3000) redirige `/api` a `wrangler dev` (:8787).
+
+CI/CD (`.github/workflows/`): `ci.yml` corre ambas suites en cada push/PR. `deploy-cloudflare.yml`
+despliega **staging** automáticamente en push a `main` y **producción solo manualmente**
+(workflow_dispatch). Necesita los secretos de GitHub `CLOUDFLARE_API_TOKEN` y
+`CLOUDFLARE_ACCOUNT_ID`; `worker/scripts/ensure-cloudflare.mjs` crea la D1 si falta, inyecta su id
+y sube los secretos del Worker presentes en GitHub (GOOGLE_*, STRIPE_*, RESEND_API_KEY,
+ANTHROPIC_API_KEY, OPENAI_API_KEY; SESSION_SECRET se genera solo).
 
 ## 4. Arquitectura
 
@@ -76,8 +87,8 @@ actualiza el test con el valor físicamente correcto y cita la referencia en el 
   us-east-2). Auth Google OAuth, tablas `profiles`, `projects`, `teams`, `license_keys`,
   `subscription_events`; RPCs `join_team_secure`, `redeem_license_key`, `create_corporate_team_action`,
   `remove_team_member`, `dissolve_team`, `get_team_owner_status`; Edge Functions Stripe en
-  `supabase/functions/`. Frontend usa `lib/supabaseClient.ts`, `hooks/useProjectManager.ts`,
-  `hooks/useStripe.ts`, `components/AccessGate.tsx`.
+  `supabase/functions/` (se conservan hasta el corte). En `main` el frontend aún usa supabase-js;
+  en la rama de migración ya habla solo con el Worker (`lib/api.ts`).
   - El plan gratuito **pausa el proyecto tras 7 días sin uso** → la app queda "caída" (login y
     proyectos fallan). Fue restaurado el 16-oct-2026 para la migración.
   - Datos (16-oct-2026): 16 usuarios auth (11 con perfil), 17 proyectos, 6 equipos, 15 licencias.
@@ -85,6 +96,22 @@ actualiza el test con el valor físicamente correcto y cita la referencia en el 
   `/api/*`, con **D1** (`worker/migrations/`), sesiones propias (cookie HttpOnly), Google OAuth
   propio (PKCE), Stripe (checkout/portal/webhook) y **gateway de IA** (Anthropic, OpenAI, Meta Llama
   vía Workers AI) con secretos en Cloudflare. Plan detallado: `docs/MIGRACION_CLOUDFLARE.md`.
+- **Migración de datos:** `worker/scripts/export-supabase.sql` (un JSON con todo) →
+  `node worker/scripts/supabase-to-d1.ts export.json > import.sql` →
+  `wrangler d1 execute livesync-pro --remote --file import.sql`. Los archivos con datos van en
+  `worker/scripts/out/` (ignorada por git). Probado con fixture en `worker/test/migration.test.ts`.
+- **⚠️ No mergear la rama de migración a `main` antes del corte:** Netlify publicaría un frontend
+  que espera `/api/*` y la app quedaría sin login. El corte es: desplegar el Worker en
+  producción + importar datos + mover DNS, y recién entonces mergear.
+
+### 4.3 Asistente de IA (`worker/src/ai/`, `/api/ai/*`)
+Claude Opus 5.5 por defecto (`claude-opus-5-5`, SDK oficial, streaming, prompt caching del system
+prompt, `fallbacks: "default"` ante rechazos), OpenAI (`gpt-5`, configurable) y Meta Llama 4
+vía Workers AI. Presupuesto diario por usuario (`AI_DAILY_BUDGET_USD`, por defecto 0.50) y costo
+registrado en `ai_usage`. El contexto del proyecto viaja en `<project_context>` dentro del mensaje
+del usuario (nunca en el system prompt, para no romper la caché). Precios en `ai/pricing.ts`
+(verificar OpenAI/Workers AI antes de producción). Pendiente: UI del chat y RAG con la base de
+conocimiento (`knowledge/*.jsonl` de los repos Manual y Dataset Explorer).
 
 ## 5. Seguridad — reglas no negociables
 
@@ -117,16 +144,34 @@ actualiza el test con el valor físicamente correcto y cita la referencia en el 
 
 Última actualización: **2026-10-16**.
 
-- [x] Diagnóstico: Supabase pausado (causa de la caída); 3 repos leídos; auditoría física completa.
-- [ ] Backend Cloudflare (`worker/`): esquema D1 listo; rutas en construcción.
-- [ ] Frontend: reemplazar supabase-js por `lib/api.ts` (cliente del Worker).
-- [ ] Exportar Supabase → D1 (`worker/scripts/`), validar en staging, cortar DNS.
-- [ ] Conectar Cloudflare (conector "Cloudflare Developer Platform" requiere reconexión en
-      claude.ai; o secretos `CLOUDFLARE_API_TOKEN` + `CLOUDFLARE_ACCOUNT_ID` en GitHub Actions).
-- [ ] Corregir hallazgos CRÍTICOS/HIGH de física con tests de referencia.
-- [ ] IA: asistente de ingeniería de sistemas con contexto del proyecto y base de conocimiento
-      (Dataset Explorer + Manual) — RAG con Vectorize.
-- [ ] Unificar manual y base de conocimiento dentro de livesyncpro.com.
+Hecho:
+- [x] Diagnóstico: Supabase estaba pausado (causa de la caída); restaurado. 3 repos leídos.
+- [x] Auditoría física verificada numéricamente (`docs/auditorias/2026-10-fisica/`).
+- [x] Auditoría de seguridad del sistema legado (`docs/SEGURIDAD.md`): 2 críticos, 4 altos.
+- [x] Backend Cloudflare completo (`worker/`): auth Google PKCE, sesiones, proyectos, equipos,
+      licencias, Stripe, webhook, gateway IA. 58 tests contra D1 local.
+- [x] Frontend migrado a `lib/api.ts`; supabase-js y @google/genai eliminados. E2E verificado
+      en workerd + Chromium.
+- [x] Herramienta de migración de datos Supabase → D1 (validada contra la BD real sin extraer PII).
+- [x] CI + despliegue automatizado a Cloudflare (`.github/workflows/`).
+- [x] Equipo de agentes (`.claude/agents/`) y hook de inicio de sesión (`.claude/hooks/`).
+- [x] Física: corregido el signo del splay (CRÍTICO, `coupling.ts`).
+
+En curso / siguiente:
+- [ ] Física: dimensionamiento eléctrico (ampacidad IEC 60364-5-52), consumo eléctrico real,
+      `roomEQ` (`Math.max`), ganancia de suma `10·log(2+2cosφ)`, RT60 con público y aire; luego los
+      demás HIGH/MEDIUM del informe (delay sub↔main con geometría, trim de torres, directividad,
+      heatmap por bandas, área de viento, modelos de altavoz con IDs estables).
+- [ ] 👤 Dueño: crear API token de Cloudflare y guardarlo en GitHub (`CLOUDFLARE_API_TOKEN`,
+      `CLOUDFLARE_ACCOUNT_ID`), o reconectar el conector Cloudflare en claude.ai.
+- [ ] 👤 Dueño: Google OAuth redirect URI `https://livesyncpro.com/api/auth/google/callback`
+      (+ la de staging) y cargar `GOOGLE_CLIENT_ID/SECRET`; claves Stripe, Resend, Anthropic, OpenAI.
+- [ ] Staging → importar datos → probar → DNS de livesyncpro.com a Cloudflare → webhook de Stripe
+      → mergear a `main` → apagar Supabase/Netlify tras 30 días.
+- [ ] UI del asistente de IA en la app + RAG (Vectorize) con Manual + Dataset Explorer.
+- [ ] Unificar manual y base de conocimiento dentro de livesyncpro.com (rutas `/manual`, `/ciencia`).
+- [ ] Compilar Tailwind (hoy por CDN) y dividir el bundle (>500 kB).
 
 Limitaciones del entorno de agentes (cloud): la red bloquea `api.cloudflare.com` y los dominios
 `*.livesyncpro.com`; el despliegue a Cloudflare se hace por GitHub Actions o por el conector.
+El contenedor se reinicia sin aviso: **commit + push después de cada paso**.
