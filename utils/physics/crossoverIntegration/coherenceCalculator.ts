@@ -32,6 +32,7 @@ const SPEED_OF_SOUND_DEFAULT = 343; // m/s @ 20°C
 // (fuente única). La tabla local anterior usaba la fase de UN solo filtro
 // (n·45°) en vez de la relativa entre ramas (n·90°) para los Butterworth.
 import { getFilterRelativePhaseDeg } from '../crossoverFilters';
+import { coherentSummationGainDb } from '../helpers';
 
 // ============================================================================
 // DISTANCE AND TIME CALCULATIONS
@@ -208,19 +209,13 @@ export const calculateCoherenceIndex = (phaseDegreees: number): number => {
 };
 
 /**
- * Calcula la ganancia de suma basada en coherencia
- * En fase: +6dB, 90°: +3dB, Contrafase: -∞ (limitado a -20dB)
+ * Calcula la ganancia de suma de dos fuentes iguales a partir de cos φ.
+ * G = 10·log10(2 + 2·cos φ): en fase +6.02 dB, 90° +3.01 dB, 120° 0 dB,
+ * 150° −5.72 dB, contrafase → suelo SUMMATION_FLOOR_DB (−40 dB).
+ * Antes: 20·log10(1 + cos φ) — incorrecto (auditoría física 2026-10, HIGH).
  */
-export const calculateSummationGain = (coherenceIndex: number): number => {
-  // Suma vectorial: 2 fuentes iguales
-  // Resultado = 20 * log10(1 + cos(fase))
-  // En fase (cos=1): 20*log10(2) = +6.02dB
-  // 90° (cos=0): 20*log10(1) = 0dB
-  // Contrafase (cos=-1): 20*log10(0) = -∞
-
-  const linearSum = Math.max(0.01, 1 + coherenceIndex); // Limitar a -40dB mínimo
-  return 20 * Math.log10(linearSum);
-};
+export const calculateSummationGain = (coherenceIndex: number): number =>
+  coherentSummationGainDb(coherenceIndex);
 
 /**
  * Determina el estado de coherencia basado en la fase
