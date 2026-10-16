@@ -1,6 +1,6 @@
 import { AppState, RoomEQCorrection, EQPoint, RoomMode, ImageSourceReflection } from '../../types';
-import { MATERIAL_ABSORPTION_BY_FREQ, EQ_BANDS } from '../../constants';
-import { calculateSTI } from './acoustics';
+import { EQ_BANDS } from '../../constants';
+import { calculateSTI, calculateRT60ByBand, calculateOccupancyCorrection } from './acoustics';
 
 /**
  * ROOM EQ CORRECTION MODULE
@@ -15,30 +15,6 @@ import { calculateSTI } from './acoustics';
  * 4. Integrate ground effect comb filtering
  * 5. Consider distance critical (Dc) for field type
  */
-
-/**
- * Calculate RT60 per frequency band using Sabine/Eyring
- */
-const calculateRT60ByFrequency = (
-    volume: number,
-    totalSurfaceArea: number,
-    avgAlphaByFreq: Record<number, number>
-): Record<number, number> => {
-    const rt60ByFreq: Record<number, number> = {};
-
-    for (const freq of EQ_BANDS) {
-        const alpha = avgAlphaByFreq[freq] || 0.1;
-
-        // Use Eyring for high absorption (>0.3), Sabine for live rooms
-        if (alpha > 0.3) {
-            rt60ByFreq[freq] = (0.161 * volume) / (-totalSurfaceArea * Math.log(1 - alpha));
-        } else {
-            rt60ByFreq[freq] = (0.161 * volume) / (totalSurfaceArea * alpha);
-        }
-    }
-
-    return rt60ByFreq;
-};
 
 /**
  * Frecuencia de Schroeder f_S = 2000·√(T/V) (Hz; T en s, V en m³).
@@ -80,26 +56,6 @@ export const generateRoomEQCorrection = (
     const { length, width, height, wallMaterial, ceilingMaterial, floorMaterial } = state.roomDimensions;
     const volume = length * width * height;
 
-    // Calculate surface areas
-    const wallArea = (length * height * 2) + (width * height * 2);
-    const ceilingArea = length * width;
-    const floorArea = length * width;
-    const totalSurfaceArea = wallArea + ceilingArea + floorArea;
-
-    // Calculate average absorption per frequency band
-    const avgAlphaByFreq: Record<number, number> = {};
-    for (const freq of EQ_BANDS) {
-        const wallAlpha = MATERIAL_ABSORPTION_BY_FREQ[wallMaterial]?.[freq] || 0.05;
-        const ceilingAlpha = MATERIAL_ABSORPTION_BY_FREQ[ceilingMaterial]?.[freq] || 0.05;
-        const floorAlpha = MATERIAL_ABSORPTION_BY_FREQ[floorMaterial]?.[freq] || 0.05;
-
-        avgAlphaByFreq[freq] = (
-            (wallArea * wallAlpha) +
-            (ceilingArea * ceilingAlpha) +
-            (floorArea * floorAlpha)
-        ) / totalSurfaceArea;
-    }
-
     // Get RT60 per frequency band
     let rt60ByFreq: Record<number, number>;
 
@@ -136,8 +92,21 @@ export const generateRoomEQCorrection = (
             rt60ByFreq[16000] = baseRT60 * 0.6; // -40% for extreme high frequencies
         }
     } else {
-        // CALCULATE RT60 USING MATERIAL PROPERTIES (original behavior)
-        rt60ByFreq = calculateRT60ByFrequency(volume, totalSurfaceArea, avgAlphaByFreq);
+        // RT60 por banda: fuente única con acoustics.ts — Eyring siempre, público
+        // de pie según ocupación y absorción del aire 4mV (ISO 9613-1).
+        // Antes: Sabine/Eyring conmutando en ᾱ = 0.3, sin público ni aire
+        // (auditoría física 2026-10, HIGH).
+        const occ = calculateOccupancyCorrection(
+            state.temperature ?? 20, state.humidity ?? 50, state.venueOccupancy || 0, state.venueType, 0
+        );
+        const altitudeM = state.altitudeUnit === 'ft' ? (state.altitude || 0) * 0.3048 : (state.altitude || 0);
+        rt60ByFreq = calculateRT60ByBand({
+            length, width, height, wallMaterial, ceilingMaterial, floorMaterial,
+            occupancyPercent: state.venueOccupancy || 0,
+            temperatureC: occ.correctedTemperature,
+            humidity: occ.correctedHumidity,
+            pressureKPa: 101.325 * Math.pow(1 - (0.0065 * altitudeM) / 288.15, 5.255)
+        });
     }
 
     // Initialize EQ points array

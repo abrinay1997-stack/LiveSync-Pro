@@ -102,20 +102,31 @@ describe('GOLDEN: ley del inverso del cuadrado', () => {
     });
 });
 
-describe('GOLDEN: Sabine (sala de referencia 30×20×10, α=0.03 uniforme)', () => {
+describe('GOLDEN: Eyring + aire, T_mid (sala de referencia 30×20×10 de hormigón, vacía)', () => {
 
-    it('RT60 = 0.161·V/(S·α) con materiales de concreto', () => {
+    it('RT60 = T_mid de 0.161·V/(−S·ln(1−α) + 4mV) con α por banda del hormigón', () => {
+        // Auditoría física 2026-10: antes se fijaba Sabine sin aire con α único
+        // 0.03 → 0.161·6000/(2200·0.03) = 14.64 s. Ahora (Kuttruff, Room
+        // Acoustics, Eyring con absorción del aire; T_mid según ISO 3382-1):
+        //   α_hormigón(500 Hz) = 0.02, α_hormigón(1 kHz) = 0.03 (constants.ts)
+        //   aire 20 °C / 50 % HR (ISO 9613-1 exacta): 2.728 dB/km @500, 4.665 dB/km @1k
+        //   m = (dB/m)/(10·log10 e)
         const state = {
             ...REFERENCE_STATE,
             venueType: 'indoor' as const,
+            venueOccupancy: 0,
             roomDimensions: {
                 length: 30, width: 20, height: 10,
                 wallMaterial: 'concrete', ceilingMaterial: 'concrete', floorMaterial: 'concrete'
             }
         };
         const { rt60 } = calculateRoomAcoustics(state as any, 12, '');
-        // V=6000 m³, S=2200 m², α(concrete)=0.03 → RT60 = 0.161·6000/(2200·0.03) = 14.64 s
-        expect(rt60).toBeCloseTo((0.161 * 6000) / (2200 * 0.03), 1);
+        const V = 6000, S = 2200;
+        const T = (alpha: number, dBkm: number) =>
+            (0.161 * V) / (-S * Math.log(1 - alpha) + 4 * (dBkm / 1000 / (10 * Math.LOG10E)) * V);
+        const expected = (T(0.02, 2.728) + T(0.03, 4.665)) / 2; // = 13.32 s
+        expect(expected).toBeCloseTo(13.32, 2);
+        expect(rt60).toBeCloseTo(expected, 2);
     });
 });
 
