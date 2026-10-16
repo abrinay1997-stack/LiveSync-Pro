@@ -417,18 +417,29 @@ export interface Project {
 export interface UserProfile {
   id: string;
   email: string;
-  subscription_status: 'active' | 'expired' | 'partner' | 'trial';
+  name?: string | null;
+  avatar_url?: string | null;
+  /** Estado efectivo calculado por el servidor (incluye vencimiento y herencia de equipo). */
+  subscription_status: 'active' | 'expired' | 'partner' | 'trial' | 'past_due' | 'cancelled';
   subscription_tier?: 'standard' | 'corporate';
-  subscription_end_date?: string;
-  // Stripe fields
-  stripe_customer_id?: string;
-  stripe_subscription_id?: string;
-  stripe_price_id?: string;
-  payment_method?: 'stripe' | 'paypal_legacy' | 'manual' | 'none';
+  subscription_end_date?: string | null;
+  payment_method?: 'stripe' | 'paypal_legacy' | 'manual' | 'license' | 'none' | string;
   cancel_at_period_end?: boolean;
-  // Team fields
+  /** Nombre comercial del plan de Stripe (lo resuelve el servidor a partir del precio). */
+  plan_name?: string | null;
+  /** true si existe un cliente de Stripe (habilita el portal de facturación). */
+  has_stripe_customer?: boolean;
+  /** Acceso a la app decidido por el servidor. */
+  has_access?: boolean;
+  inherited_from_team?: boolean;
+  is_admin?: boolean;
+  // Equipo
   team_id?: string | null;
-  role?: 'owner' | 'member' | 'admin';
+  role?: 'owner' | 'member';
+  /** Nombre del equipo y código de invitación (este último solo para el dueño). */
+  team_name?: string | null;
+  team_join_code?: string | null;
+  team_max_members?: number;
 }
 
 export interface ArrayCouplingResult {

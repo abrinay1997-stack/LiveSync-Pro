@@ -28,10 +28,10 @@ interface SubscriptionManagerProps {
 /**
  * Get human-readable plan name
  */
-const getPlanName = (tier?: string, priceId?: string): string => {
+const getPlanName = (tier?: string, planName?: string | null): string => {
+  if (planName && planName !== 'Plan desconocido') return planName;
   if (tier === 'corporate') return 'Corporativo PRO';
-  if (priceId?.includes('partner')) return 'Partner Estándar';
-  return 'Core Annual';
+  return 'Core Anual';
 };
 
 /**
@@ -224,9 +224,9 @@ export const SubscriptionManager: React.FC<SubscriptionManagerProps> = ({
   }
 
   // Stripe users - full management UI
-  // A user has Stripe access if they have a stripe_customer_id,
+  // A user has Stripe access if they have a Stripe customer,
   // regardless of payment_method field (defensive: webhook may have failed to set it)
-  const hasStripe = !!user.stripe_customer_id;
+  const hasStripe = !!user.has_stripe_customer;
 
   return (
     <div className={`bg-slate-900/50 border border-white/10 rounded-xl ${compact ? 'p-4' : 'p-6'} space-y-4`}>
@@ -245,7 +245,7 @@ export const SubscriptionManager: React.FC<SubscriptionManagerProps> = ({
           <div>
             <h3 className="text-sm font-bold text-white">Tu Suscripción</h3>
             <p className="text-[10px] text-slate-500">
-              {getPlanName(user.subscription_tier, user.stripe_price_id)}
+              {getPlanName(user.subscription_tier, user.plan_name)}
             </p>
           </div>
         </div>
@@ -327,7 +327,7 @@ export const SubscriptionManager: React.FC<SubscriptionManagerProps> = ({
       {/* Action Buttons */}
       {hasStripe ? (
         <button
-          onClick={() => openCustomerPortal(user.id)}
+          onClick={() => openCustomerPortal()}
           disabled={loading}
           className="w-full flex items-center justify-center gap-2 py-3
                      bg-white/5 hover:bg-white/10 border border-white/10

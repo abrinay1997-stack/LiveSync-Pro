@@ -7,6 +7,6 @@ export default defineConfig({
     setupFiles: './tests/setup.ts',
     css: false,
     // El backend (worker/) tiene su propia suite con D1 local.
-    exclude: ['**/node_modules/**', '**/dist/**', 'worker/**', 'docs/**'],
+    exclude: ['**/node_modules/**', '**/dist/**', 'worker/**', 'docs/**', '.claude/**'],
   },
 });

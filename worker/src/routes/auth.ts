@@ -8,6 +8,7 @@ import { accessFor, publicProfile } from '../lib/entitlements';
 import { enforceRateLimit, clientIp } from '../lib/rateLimit';
 import { audit } from '../lib/audit';
 import { ApiError } from '../lib/http';
+import { tierForPrice } from '../lib/stripe';
 
 const OAUTH_COOKIE = 'lsp_oauth';
 const OAUTH_TTL_SEC = 600;
@@ -145,5 +146,6 @@ export const authRoutes = new Hono<AppEnv>()
   .get('/me', async (c) => {
     const user = requireUser(c);
     const access = await accessFor(c.env.DB, user);
-    return c.json({ user: publicProfile(user, access) });
+    const planName = user.stripe_price_id ? tierForPrice(c.env, user.stripe_price_id).name : null;
+    return c.json({ user: { ...publicProfile(user, access), plan_name: planName } });
   });

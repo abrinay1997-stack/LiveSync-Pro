@@ -27,3 +27,13 @@ dist-ssr
 .env
 .env.local
 .env.*.local
+
+# Copias de trabajo temporales de agentes
+.claude/worktrees/
+
+# Wrangler / Miniflare local
+.wrangler/
+.dev.vars
+
+# Exportes de base de datos (contienen datos personales)
+worker/scripts/out/

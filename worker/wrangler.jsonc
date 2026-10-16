@@ -54,6 +54,29 @@
   ],
 
   "env": {
+    // Desarrollo local sin conexión a Cloudflare (sin Workers AI, que siempre es remoto):
+    //   npx wrangler d1 migrations apply livesync-pro --local --env dev && npx wrangler dev --env dev
+    "dev": {
+      "name": "livesync-pro-dev",
+      "routes": [],
+      "workers_dev": false,
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "livesync-pro",
+          "database_id": "00000000-0000-0000-0000-000000000000",
+          "migrations_dir": "migrations"
+        }
+      ],
+      "vars": {
+        "APP_ORIGIN": "http://localhost:8787",
+        "STRIPE_PRICE_CORE": "price_1SwwXORZDFOe5umEGH70HM6C",
+        "STRIPE_PRICE_PARTNER": "price_1SwwYRRZDFOe5umEeBJmAoBQ",
+        "STRIPE_PRICE_CORPORATE": "price_1SwwZkRZDFOe5umEc0eM3ln6",
+        "AI_DAILY_BUDGET_USD": "0.50",
+        "AI_DEFAULT_PROVIDER": "anthropic"
+      }
+    },
     // Staging: mismo código, BD separada, en *.workers.dev. Úsalo para validar antes de cortar DNS.
     "staging": {
       "name": "livesync-pro-staging",

@@ -71,10 +71,10 @@ const App: React.FC = () => {
 
   // Handle Stripe checkout
   const handleStripeCheckout = async (plan: 'core' | 'partner' | 'corporate') => {
-    if (!currentUser?.id || !currentUser?.email) return;
+    if (!currentUser) return;
     clearStripeError();
-    // createCheckout handles the redirect internally
-    await createCheckout(plan, currentUser.id, currentUser.email);
+    // createCheckout redirige a Stripe; el servidor identifica al usuario por su sesión.
+    await createCheckout(plan);
   };
 
   // --- UI Helpers ---
@@ -430,9 +430,9 @@ ${JSON.stringify(result, null, 2)}
               <LogOut size={12} /> Cerrar Sesión
             </button>
 
-            {/* DEBUG FOOTER */}
+            {/* ESTADO DE CUENTA */}
             <div className="mt-8 pt-4 border-t border-white/5 w-full text-[9px] text-slate-600 font-mono text-center">
-              DEBUG: Status: {currentUser?.subscription_status} | Role: {currentUser?.role} | Team: {currentUser?.team_id || 'null'}
+              Estado: {currentUser?.subscription_status} | Rol: {currentUser?.role}{currentUser?.team_name ? ` | Equipo: ${currentUser.team_name}` : ''}
               {hasError && (
                 <div className="text-red-900 mt-1 font-bold">
                   Err: {hasError}

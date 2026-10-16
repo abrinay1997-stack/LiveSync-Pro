@@ -1,7 +1,7 @@
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Activity, Home, AlertCircle } from 'lucide-react';
-import { supabase } from '../lib/supabaseClient';
+import { api } from '../lib/api';
 
 interface AccessGateProps {
   onBack: () => void;
@@ -12,20 +12,29 @@ export const AccessGate: React.FC<AccessGateProps> = ({ onBack, onPurchase }) =>
   const [loadingGoogle, setLoadingGoogle] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
 
-  const handleGoogleLogin = async () => {
+  const AUTH_ERRORS: Record<string, string> = {
+    cancelled: 'Cancelaste el inicio de sesión con Google.',
+    oauth_email_unverified: 'Tu email de Google no está verificado.',
+    account_conflict: 'Este email ya está vinculado a otra cuenta de Google.',
+  };
+
+  useEffect(() => {
+    try {
+      const code = sessionStorage.getItem('livesync_auth_error');
+      if (code) {
+        sessionStorage.removeItem('livesync_auth_error');
+        setErrorMessage(AUTH_ERRORS[code] ?? 'No se pudo completar el inicio de sesión. Intenta de nuevo.');
+      }
+    } catch {
+      /* sessionStorage no disponible */
+    }
+  }, []);
+
+  const handleGoogleLogin = () => {
     setLoadingGoogle(true);
     setErrorMessage('');
-    try {
-      const { error } = await supabase.auth.signInWithOAuth({
-        provider: 'google',
-        options: { redirectTo: window.location.origin }
-      });
-      if (error) throw error;
-    } catch (error: any) {
-      console.error('Error logging in:', error);
-      setErrorMessage('Error al conectar con Google. Por favor intenta de nuevo.');
-      setLoadingGoogle(false);
-    }
+    // Redirige al Worker (/api/auth/google/start), que gestiona OAuth con PKCE.
+    api.loginWithGoogle('/');
   };
 
   return (

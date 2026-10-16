@@ -57,25 +57,19 @@ export const ProjectHub: React.FC<ProjectHubProps> = ({
   const [showLeaveWarning, setShowLeaveWarning] = useState(false);
   const [showDissolveWarning, setShowDissolveWarning] = useState(false);
 
-  // DEBUG: Monitor teamMembers changes
-  useEffect(() => {
-    console.log('[EFFECT] teamMembers cambió:', teamMembers);
-    console.log('[EFFECT] teamMembers.length:', teamMembers.length);
-  }, [teamMembers]);
-
   // Stripe hook for upgrades
   const { createCheckout, openCustomerPortal, loading: stripeLoading, error: stripeError } = useStripe();
 
   // Handle corporate upgrade via Stripe
   const handleCorporateUpgrade = async () => {
-    if (!currentUser?.id || !currentUser?.email) return;
-    await createCheckout('corporate', currentUser.id, currentUser.email);
+    if (!currentUser) return;
+    await createCheckout('corporate');
   };
 
   // Handle opening Stripe portal for subscription management
   const handleManageSubscription = async () => {
-    if (!currentUser?.id) return;
-    await openCustomerPortal(currentUser.id);
+    if (!currentUser) return;
+    await openCustomerPortal();
   };
 
   // Filter projects
@@ -166,7 +160,7 @@ export const ProjectHub: React.FC<ProjectHubProps> = ({
                               <div className="flex items-center gap-2">
                                   {currentUser.role === 'owner' ? <Crown size={16} className="text-yellow-400"/> : <Users size={16} className="text-purple-400"/>}
                                   <span className="text-xs font-bold text-purple-300 uppercase tracking-wider">
-                                      Equipo: <span className="text-white font-mono">{currentUser.team_id}</span>
+                                      Equipo: <span className="text-white">{currentUser.team_name || 'Mi equipo'}</span>
                                   </span>
                               </div>
                               <div className="h-4 w-px bg-white/10"></div>
@@ -175,31 +169,17 @@ export const ProjectHub: React.FC<ProjectHubProps> = ({
                               {currentUser.role === 'owner' ? (
                                   <button
                                     onClick={() => {
-                                        console.log('[CLICK] Botón Gestionar clickeado');
-                                        console.log('[CLICK] teamMembers actual:', teamMembers);
-                                        console.log('[CLICK] teamMembers.length:', teamMembers.length);
-                                        console.log('[CLICK] onRefreshTeamMembers existe?:', !!onRefreshTeamMembers);
-
-                                        if (onRefreshTeamMembers) {
-                                            console.log('[CLICK] Llamando a onRefreshTeamMembers...');
-                                            onRefreshTeamMembers();
-                                        } else {
-                                            console.error('[ERROR] onRefreshTeamMembers NO existe!');
-                                        }
-
+                                        onRefreshTeamMembers?.();
                                         setShowTeamManagement(true);
                                     }}
                                     className="text-[10px] font-bold uppercase text-purple-400 hover:text-white transition-colors flex items-center gap-2"
                                   >
-                                      <Users size={14}/> Gestionar ({teamMembers.length}/5)
+                                      <Users size={14}/> Gestionar ({teamMembers.length}/{currentUser.team_max_members ?? 10})
                                   </button>
                               ) : (
-                                  <button 
-                                      onClick={() => navigator.clipboard.writeText(currentUser.team_id || '')}
-                                      className="text-[10px] text-purple-300 hover:text-white font-bold uppercase transition-colors"
-                                  >
-                                      Copiar ID
-                                  </button>
+                                  <span className="text-[10px] text-purple-300 font-bold uppercase">
+                                      Miembro
+                                  </span>
                               )}
                               
                               {onLeaveTeam && currentUser.role !== 'owner' && (
@@ -233,7 +213,7 @@ export const ProjectHub: React.FC<ProjectHubProps> = ({
                       )}
 
                       {/* Subscription Management for Stripe Users */}
-                      {!!currentUser.stripe_customer_id && (
+                      {!!currentUser.has_stripe_customer && (
                           <button
                             onClick={handleManageSubscription}
                             disabled={stripeLoading}
@@ -291,7 +271,11 @@ export const ProjectHub: React.FC<ProjectHubProps> = ({
                <div className="bg-slate-900 border border-white/10 rounded-2xl p-8 w-full max-w-lg shadow-2xl relative animate-in zoom-in-95 duration-200">
                    <button onClick={() => setShowTeamManagement(false)} className="absolute top-4 right-4 text-slate-500 hover:text-white"><Plus size={24} className="rotate-45" /></button>
                    <h2 className="text-xl font-bold text-white mb-1">Gestión de Equipo</h2>
-                   <p className="text-slate-400 text-xs mb-6">Código: <span className="text-purple-400 font-mono font-bold select-all">{currentUser.team_id}</span></p>
+                   <p className="text-slate-400 text-xs mb-6">Código de invitación: <span className="text-purple-400 font-mono font-bold select-all">{currentUser.team_join_code || '—'}</span>
+                     {currentUser.team_join_code && (
+                       <button onClick={() => navigator.clipboard.writeText(currentUser.team_join_code || '')} className="ml-2 text-[10px] uppercase font-bold text-purple-300 hover:text-white">Copiar</button>
+                     )}
+                   </p>
                    
                    <div className="space-y-3 mb-6 max-h-60 overflow-y-auto pr-2 custom-scrollbar">
                        {teamMembers.map(member => (
@@ -322,7 +306,7 @@ export const ProjectHub: React.FC<ProjectHubProps> = ({
                    
                    <div className="bg-purple-500/10 border border-purple-500/20 p-4 rounded-xl text-[10px] text-purple-200 flex gap-3 mb-4">
                        <Users size={16} className="shrink-0 text-purple-400"/>
-                       <p>Comparte el código de equipo con tus técnicos. Tienes {5 - teamMembers.length} licencias disponibles.</p>
+                       <p>Comparte el código de invitación con tus técnicos. Tienes {Math.max(0, (currentUser.team_max_members ?? 10) - teamMembers.length)} licencias disponibles.</p>
                    </div>
 
                    {/* DISSOLVE TEAM BUTTON - Only for owners */}
@@ -380,7 +364,7 @@ export const ProjectHub: React.FC<ProjectHubProps> = ({
                             </div>
                             <div>
                                 <span className="text-sm font-bold text-purple-200 block">Compartir con el Equipo</span>
-                                <span className="text-[10px] text-purple-300/60 block">Visible para todos los miembros de {currentUser.team_id}</span>
+                                <span className="text-[10px] text-purple-300/60 block">Visible para todos los miembros de {currentUser.team_name || 'tu equipo'}</span>
                             </div>
                         </div>
                     )}
