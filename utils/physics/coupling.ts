@@ -451,10 +451,28 @@ const calculateAngles = (
     // Ángulo horizontal (azimuth) en el plano ancho-profundidad
     const azimuth = Math.atan2(dx, dy) * (180 / Math.PI);
 
-    // Ángulo vertical (elevation) considerando el splay del elemento
+    // Ángulo vertical (elevation) relativo al EJE del elemento.
+    //
+    // Convención del motor (index.ts buildArrayElements, coupling.ts
+    // calculateFrequencyDependentCoupling y Visualizer3D): splay POSITIVO =
+    // caja inclinada HACIA ABAJO (la J del array se curva hacia el público).
+    // elevationRaw es positiva cuando el oyente está POR ENCIMA de la caja, así
+    // que el eje de una caja con splay s (grados hacia abajo) está en
+    // elevationRaw = −s. El ángulo fuera de eje es, por tanto:
+    //     θ_off = elevationRaw − (−s) = elevationRaw + s
+    // (geometría de rotación de eje; ver p. ej. Ureda, "Analysis of Loudspeaker
+    // Line Arrays", JAES 52(5), 2004, §2 — el eje de cada elemento está girado
+    // por su ángulo acumulado). Antes se restaba el splay (auditoría 2026-10,
+    // CRÍTICO coupling.ts:457): una caja apuntada 10° abajo daba −13.4 dB a un
+    // oyente sobre su propio eje y 0 dB a uno 10° por encima.
+    //
+    // Ángulo de sitio: el modelo de datos (AppState.splayAngles) guarda N
+    // ángulos para N cajas; splays[0] es el ángulo bumper→caja 1 (ver
+    // SplayEditor/App.tsx, que exigen N valores), es decir, actúa como ángulo
+    // de sitio del array. No existe un campo de sitio separado.
     const horizontalDist = Math.sqrt(dx * dx + dy * dy);
     const elevationRaw = Math.atan2(dz, horizontalDist) * (180 / Math.PI);
-    const elevation = elevationRaw - elementSplayAngle; // Corregir por splay
+    const elevation = elevationRaw + elementSplayAngle;
 
     return { azimuth, elevation };
 };
