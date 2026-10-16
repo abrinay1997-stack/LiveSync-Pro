@@ -1,0 +1,197 @@
+import Anthropic from '@anthropic-ai/sdk';
+import type { Env } from '../env';
+import { ApiError } from '../lib/http';
+import type { Usage } from './pricing';
+import { SYSTEM_PROMPT } from './systemPrompt';
+
+export type ProviderId = 'anthropic' | 'openai' | 'meta';
+
+export interface ChatMessage {
+  role: 'user' | 'assistant';
+  content: string;
+}
+
+export interface ProviderResult {
+  provider: ProviderId;
+  model: string;
+  usage: Usage;
+  stopReason: string;
+}
+
+export const MODELS: Record<ProviderId, string> = {
+  anthropic: 'claude-opus-5-5',
+  openai: 'gpt-5',
+  meta: '@cf/meta/llama-4-scout-17b-16e-instruct',
+};
+
+export function availableProviders(env: Env): ProviderId[] {
+  const out: ProviderId[] = [];
+  if (env.ANTHROPIC_API_KEY) out.push('anthropic');
+  if (env.OPENAI_API_KEY) out.push('openai');
+  if (env.AI) out.push('meta');
+  return out;
+}
+
+// ---------------------------------------------------------------------------
+// Anthropic (Claude) — SDK oficial, streaming, prompt caching del system prompt y
+// fallback server-side ante rechazos de política (beta server-side-fallback).
+// ---------------------------------------------------------------------------
+async function streamAnthropic(env: Env, messages: ChatMessage[], onText: (t: string) => void): Promise<ProviderResult> {
+  const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY });
+  const model = MODELS.anthropic;
+  const stream = client.beta.messages.stream({
+    model,
+    max_tokens: 16000,
+    betas: ['server-side-fallback-2026-07-01'],
+    fallbacks: 'default',
+    output_config: { effort: 'medium' },
+    system: [{ type: 'text', text: SYSTEM_PROMPT, cache_control: { type: 'ephemeral' } }],
+    messages,
+  });
+  for await (const event of stream) {
+    if (event.type === 'content_block_delta' && event.delta.type === 'text_delta') onText(event.delta.text);
+  }
+  const final = await stream.finalMessage();
+  if (final.stop_reason === 'refusal') {
+    onText('\n\n[El modelo declinó responder esta consulta. Reformúlala con más contexto técnico.]');
+  } else if (final.stop_reason === 'max_tokens') {
+    onText('\n\n[Respuesta truncada por longitud. Pide que continúe.]');
+  }
+  return {
+    provider: 'anthropic',
+    model: final.model ?? model,
+    stopReason: final.stop_reason ?? 'unknown',
+    usage: {
+      inputTokens: final.usage.input_tokens,
+      outputTokens: final.usage.output_tokens,
+      cacheReadTokens: final.usage.cache_read_input_tokens ?? 0,
+      cacheWriteTokens: final.usage.cache_creation_input_tokens ?? 0,
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------
+// SSE genérico (OpenAI y Workers AI devuelven "data: {...}\n\n").
+// ---------------------------------------------------------------------------
+async function* sseData(body: ReadableStream<Uint8Array>): AsyncGenerator<string> {
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  let buf = '';
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buf += decoder.decode(value, { stream: true });
+    let idx: number;
+    while ((idx = buf.indexOf('\n')) >= 0) {
+      const line = buf.slice(0, idx).trim();
+      buf = buf.slice(idx + 1);
+      if (line.startsWith('data:')) {
+        const data = line.slice(5).trim();
+        if (data && data !== '[DONE]') yield data;
+      }
+    }
+  }
+  const rest = buf.trim();
+  if (rest.startsWith('data:')) {
+    const data = rest.slice(5).trim();
+    if (data && data !== '[DONE]') yield data;
+  }
+}
+
+const approxTokens = (s: string) => Math.ceil(s.length / 4);
+
+// ---------------------------------------------------------------------------
+// OpenAI — Chat Completions con streaming (fetch directo; la API key nunca sale del Worker).
+// ---------------------------------------------------------------------------
+async function streamOpenAI(env: Env, messages: ChatMessage[], onText: (t: string) => void): Promise<ProviderResult> {
+  const model = MODELS.openai;
+  const res = await fetch('https://api.openai.com/v1/chat/completions', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${env.OPENAI_API_KEY}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      model,
+      stream: true,
+      stream_options: { include_usage: true },
+      max_completion_tokens: 16000,
+      messages: [{ role: 'system', content: SYSTEM_PROMPT }, ...messages],
+    }),
+  });
+  if (!res.ok || !res.body) {
+    console.error('[ai/openai] error', res.status, await res.text().catch(() => ''));
+    throw new ApiError(502, 'AI_PROVIDER_ERROR', 'El proveedor de IA no respondió correctamente');
+  }
+  let usage: Usage = { inputTokens: 0, outputTokens: 0 };
+  let stopReason = 'unknown';
+  for await (const data of sseData(res.body)) {
+    let chunk: any;
+    try {
+      chunk = JSON.parse(data);
+    } catch {
+      continue;
+    }
+    const delta = chunk.choices?.[0]?.delta?.content;
+    if (typeof delta === 'string' && delta) onText(delta);
+    if (chunk.choices?.[0]?.finish_reason) stopReason = chunk.choices[0].finish_reason;
+    if (chunk.usage) {
+      const cached = chunk.usage.prompt_tokens_details?.cached_tokens ?? 0;
+      usage = {
+        inputTokens: (chunk.usage.prompt_tokens ?? 0) - cached,
+        outputTokens: chunk.usage.completion_tokens ?? 0,
+        cacheReadTokens: cached,
+      };
+    }
+  }
+  return { provider: 'openai', model, usage, stopReason };
+}
+
+// ---------------------------------------------------------------------------
+// Meta Llama vía Workers AI (corre dentro de Cloudflare, sin API key externa).
+// ---------------------------------------------------------------------------
+async function streamMeta(env: Env, messages: ChatMessage[], onText: (t: string) => void): Promise<ProviderResult> {
+  if (!env.AI) throw new ApiError(503, 'AI_NOT_CONFIGURED', 'Workers AI no está configurado');
+  const model = MODELS.meta;
+  const all = [{ role: 'system', content: SYSTEM_PROMPT }, ...messages];
+  const stream = (await env.AI.run(model as any, { messages: all, stream: true, max_tokens: 4096 } as any)) as ReadableStream<Uint8Array>;
+  let out = '';
+  let usage: Usage | null = null;
+  for await (const data of sseData(stream)) {
+    let chunk: any;
+    try {
+      chunk = JSON.parse(data);
+    } catch {
+      continue;
+    }
+    if (typeof chunk.response === 'string' && chunk.response) {
+      out += chunk.response;
+      onText(chunk.response);
+    }
+    if (chunk.usage) usage = { inputTokens: chunk.usage.prompt_tokens ?? 0, outputTokens: chunk.usage.completion_tokens ?? 0 };
+  }
+  return {
+    provider: 'meta',
+    model,
+    stopReason: 'end_turn',
+    usage: usage ?? {
+      inputTokens: approxTokens(all.map((m) => m.content).join('\n')),
+      outputTokens: approxTokens(out),
+    },
+  };
+}
+
+export async function streamChat(
+  env: Env,
+  provider: ProviderId,
+  messages: ChatMessage[],
+  onText: (t: string) => void,
+): Promise<ProviderResult> {
+  switch (provider) {
+    case 'anthropic':
+      if (!env.ANTHROPIC_API_KEY) throw new ApiError(503, 'AI_NOT_CONFIGURED', 'Claude no está configurado');
+      return streamAnthropic(env, messages, onText);
+    case 'openai':
+      if (!env.OPENAI_API_KEY) throw new ApiError(503, 'AI_NOT_CONFIGURED', 'OpenAI no está configurado');
+      return streamOpenAI(env, messages, onText);
+    case 'meta':
+      return streamMeta(env, messages, onText);
+  }
+}

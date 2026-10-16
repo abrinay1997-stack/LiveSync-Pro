@@ -18,6 +18,9 @@
 
   "observability": { "enabled": true },
 
+  // Mantenimiento diario: limpia sesiones expiradas y ventanas de rate limit.
+  "triggers": { "crons": ["17 4 * * *"] },
+
   // Base de datos principal (reemplaza Postgres de Supabase).
   // database_id se rellena tras `wrangler d1 create livesync-pro`.
   "d1_databases": [

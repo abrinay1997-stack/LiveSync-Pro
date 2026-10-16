@@ -1,0 +1,188 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import Stripe from 'stripe';
+import { call, createUser, isoDaysFromNow, sessionCookie, setup, teardown, type TestCtx } from './helpers';
+import { handleStripeEvent } from '../src/routes/stripeWebhook';
+import { parseConversation } from '../src/routes/ai';
+import { costMicroUsd } from '../src/ai/pricing';
+import type { UserRow } from '../src/env';
+
+const WEBHOOK_SECRET = 'whsec_test_secret';
+let t: TestCtx;
+beforeAll(async () => {
+  t = await setup({ STRIPE_SECRET_KEY: 'sk_test_dummy', STRIPE_WEBHOOK_SECRET: WEBHOOK_SECRET });
+});
+afterAll(async () => teardown(t));
+
+const reload = (id: string) => t.env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(id).first<UserRow>();
+const periodEnd = Math.floor(Date.now() / 1000) + 365 * 86400;
+
+function fakeStripe(sub: Partial<Stripe.Subscription>): Stripe {
+  return { subscriptions: { retrieve: async () => sub } } as unknown as Stripe;
+}
+function subscription(userId: string, price: string, extra: Partial<Stripe.Subscription> = {}): Stripe.Subscription {
+  return {
+    id: 'sub_123',
+    customer: 'cus_123',
+    status: 'active',
+    cancel_at_period_end: false,
+    metadata: { supabase_user_id: userId },
+    items: { data: [{ price: { id: price }, current_period_end: periodEnd }] },
+    ...extra,
+  } as unknown as Stripe.Subscription;
+}
+
+describe('webhook Stripe', () => {
+  it('rechaza firma inválida o ausente', async () => {
+    expect((await call(t, 'POST', '/api/stripe/webhook', { body: '{}', origin: null })).status).toBe(400);
+    const bad = await call(t, 'POST', '/api/stripe/webhook', { body: '{}', origin: null, headers: { 'stripe-signature': 't=1,v1=abc' } });
+    expect(bad.status).toBe(400);
+  });
+
+  it('firma válida se procesa una sola vez (idempotencia)', async () => {
+    const payload = JSON.stringify({ id: 'evt_dup_1', object: 'event', type: 'customer.created', data: { object: {} } });
+    const header = Stripe.webhooks.generateTestHeaderString({ payload, secret: WEBHOOK_SECRET });
+    const r1 = await call(t, 'POST', '/api/stripe/webhook', { body: payload, origin: null, headers: { 'stripe-signature': header } });
+    expect(await r1.json()).toEqual({ received: true });
+    const r2 = await call(t, 'POST', '/api/stripe/webhook', { body: payload, origin: null, headers: { 'stripe-signature': header } });
+    expect(await r2.json()).toEqual({ received: true, duplicate: true });
+  });
+
+  it('checkout completado activa el plan corporativo con rol owner', async () => {
+    const u = await createUser(t);
+    const sub = subscription(u.id, 'price_corp');
+    await handleStripeEvent(t.env, fakeStripe(sub), {
+      id: 'evt_c1',
+      type: 'checkout.session.completed',
+      data: { object: { id: 'cs_1', subscription: 'sub_123', customer: 'cus_123', amount_total: 49900, metadata: {} } },
+    } as unknown as Stripe.Event);
+    const f = (await reload(u.id))!;
+    expect(f.subscription_status).toBe('active');
+    expect(f.subscription_tier).toBe('corporate');
+    expect(f.role).toBe('owner');
+    expect(f.stripe_customer_id).toBe('cus_123');
+    expect(Math.abs(Date.parse(f.subscription_end_date!) / 1000 - periodEnd)).toBeLessThan(2);
+    const ev = await t.env.DB.prepare('SELECT * FROM subscription_events WHERE user_id = ?').bind(u.id).first<any>();
+    expect(ev.event_type).toBe('created');
+  });
+
+  it('precio desconocido nunca otorga nivel corporativo', async () => {
+    const u = await createUser(t);
+    await handleStripeEvent(t.env, fakeStripe(subscription(u.id, 'price_malicioso')), {
+      id: 'evt_c2',
+      type: 'checkout.session.completed',
+      data: { object: { id: 'cs_2', subscription: 'sub_123', customer: 'cus_999', metadata: {} } },
+    } as unknown as Stripe.Event);
+    expect((await reload(u.id))!.subscription_tier).toBe('standard');
+  });
+
+  it('baja de suscripción expira al usuario, salvo partner', async () => {
+    const u = await createUser(t, { subscription_status: 'active', stripe_customer_id: 'cus_del', subscription_end_date: isoDaysFromNow(10) });
+    await handleStripeEvent(t.env, fakeStripe({}), {
+      id: 'evt_d1',
+      type: 'customer.subscription.deleted',
+      data: { object: subscription(u.id, 'price_core', { customer: 'cus_del' }) },
+    } as unknown as Stripe.Event);
+    expect((await reload(u.id))!.subscription_status).toBe('expired');
+
+    const p = await createUser(t, { subscription_status: 'partner', stripe_customer_id: 'cus_partner' });
+    await handleStripeEvent(t.env, fakeStripe({}), {
+      id: 'evt_d2',
+      type: 'customer.subscription.deleted',
+      data: { object: subscription(p.id, 'price_core', { customer: 'cus_partner' }) },
+    } as unknown as Stripe.Event);
+    expect((await reload(p.id))!.subscription_status).toBe('partner');
+  });
+
+  it('pago atrasado marca past_due (sin acceso)', async () => {
+    const u = await createUser(t, { subscription_status: 'active', stripe_customer_id: 'cus_pd', subscription_end_date: isoDaysFromNow(10) });
+    await handleStripeEvent(t.env, fakeStripe({}), {
+      id: 'evt_u1',
+      type: 'customer.subscription.updated',
+      data: { object: subscription(u.id, 'price_core', { customer: 'cus_pd', status: 'past_due' }) },
+    } as unknown as Stripe.Event);
+    const me = await (await call(t, 'GET', '/api/auth/me', { cookie: await sessionCookie(t, (await reload(u.id))!) })).json<any>();
+    expect(me.user.subscription_status).toBe('past_due');
+    expect(me.user.has_access).toBe(false);
+  });
+});
+
+describe('billing', () => {
+  it('portal sin cliente Stripe → 400 (y nunca acepta userId del cliente)', async () => {
+    const u = await createUser(t, { subscription_status: 'active' });
+    const res = await call(t, 'POST', '/api/billing/portal', { cookie: await sessionCookie(t, u), body: { userId: 'otro' } });
+    expect(res.status).toBe(400);
+    expect((await res.json<any>()).error.code).toBe('NO_STRIPE_CUSTOMER');
+  });
+  it('checkout con plan inválido → 400', async () => {
+    const u = await createUser(t);
+    expect((await call(t, 'POST', '/api/billing/checkout', { cookie: await sessionCookie(t, u), body: { plan: 'gratis' } })).status).toBe(400);
+  });
+});
+
+describe('IA', () => {
+  it('valida la conversación', () => {
+    expect(() => parseConversation({ messages: [] })).toThrow();
+    expect(() => parseConversation({ messages: [{ role: 'system', content: 'x' }] })).toThrow();
+    expect(() => parseConversation({ messages: [{ role: 'assistant', content: 'hola' }] })).toThrow();
+    expect(() => parseConversation({ messages: [{ role: 'user', content: 'x'.repeat(130_000) }] })).toThrow();
+    expect(parseConversation({ messages: [{ role: 'user', content: 'hola' }] }).messages).toHaveLength(1);
+  });
+
+  it('costo: Opus 5.5 a $4/$20 por millón', () => {
+    expect(costMicroUsd('claude-opus-5-5', { inputTokens: 1_000_000, outputTokens: 0 })).toBe(4_000_000);
+    expect(costMicroUsd('claude-opus-5-5', { inputTokens: 0, outputTokens: 1000 })).toBe(20_000);
+  });
+
+  it('sin licencia → 403; sin proveedor configurado → 503', async () => {
+    const trial = await createUser(t);
+    const r1 = await call(t, 'POST', '/api/ai/chat', { cookie: await sessionCookie(t, trial), body: { messages: [{ role: 'user', content: 'hola' }] } });
+    expect(r1.status).toBe(403);
+    const u = await createUser(t, { subscription_status: 'active', subscription_end_date: isoDaysFromNow(5) });
+    const r2 = await call(t, 'POST', '/api/ai/chat', { cookie: await sessionCookie(t, u), body: { messages: [{ role: 'user', content: 'hola' }] } });
+    expect(r2.status).toBe(503);
+  });
+
+  it('presupuesto diario agotado → 429', async () => {
+    const ai = { run: async () => new ReadableStream() } as unknown as Ai;
+    const t2 = { ...t, env: { ...t.env, AI: ai, AI_DEFAULT_PROVIDER: 'meta' } };
+    const u = await createUser(t, { subscription_status: 'active', subscription_end_date: isoDaysFromNow(5) });
+    await t.env.DB.prepare('INSERT INTO ai_usage (user_id, provider, model, cost_micro_usd) VALUES (?, ?, ?, ?)').bind(u.id, 'meta', 'm', 600_000).run();
+    const r = await call(t2, 'POST', '/api/ai/chat', { cookie: await sessionCookie(t, u), body: { messages: [{ role: 'user', content: 'hola' }] } });
+    expect(r.status).toBe(429);
+    expect((await r.json<any>()).error.code).toBe('AI_BUDGET_EXCEEDED');
+  });
+
+  it('streaming SSE con Meta (Workers AI) registra uso y costo', async () => {
+    const enc = new TextEncoder();
+    let receivedMessages: any[] = [];
+    const ai = {
+      run: async (_model: string, input: any) => {
+        receivedMessages = input.messages;
+        return new ReadableStream({
+          start(c) {
+            c.enqueue(enc.encode('data: {"response":"El delay "}\n\n'));
+            c.enqueue(enc.encode('data: {"response":"es 58 ms."}\n\n'));
+            c.enqueue(enc.encode('data: {"usage":{"prompt_tokens":1000,"completion_tokens":20}}\n\ndata: [DONE]\n\n'));
+            c.close();
+          },
+        });
+      },
+    } as unknown as Ai;
+    const t2 = { ...t, env: { ...t.env, AI: ai } };
+    const u = await createUser(t, { subscription_status: 'active', subscription_end_date: isoDaysFromNow(5) });
+    const res = await call(t2, 'POST', '/api/ai/chat', {
+      cookie: await sessionCookie(t, u),
+      body: { provider: 'meta', messages: [{ role: 'user', content: '¿Qué delay pongo a la torre a 20 m?' }], context: { towers: [{ distance: 20 }] } },
+    });
+    expect(res.headers.get('content-type')).toContain('text/event-stream');
+    const text = await res.text();
+    await Promise.all(t.waits);
+    expect(text).toContain('"type":"delta","text":"El delay "');
+    expect(text).toContain('"type":"done"');
+    expect(receivedMessages[0].role).toBe('system');
+    expect(receivedMessages.at(-1).content).toContain('<project_context>');
+    const usage = await t.env.DB.prepare('SELECT * FROM ai_usage WHERE user_id = ?').bind(u.id).first<any>();
+    expect(usage.input_tokens).toBe(1000);
+    expect(usage.cost_micro_usd).toBeGreaterThan(0);
+  });
+});

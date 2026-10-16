@@ -1,0 +1,137 @@
+import { Hono } from 'hono';
+import type { AppEnv, UserRow } from '../env';
+import { requireUser } from '../lib/session';
+import { accessFor } from '../lib/entitlements';
+import { badRequest, forbidden, isRecord, isUuid, notFound, readJson } from '../lib/http';
+
+const MAX_PROJECT_BYTES = 1_000_000;
+const MAX_NAME = 200;
+
+interface ProjectRow {
+  id: string;
+  user_id: string;
+  team_id: string | null;
+  name: string;
+  data: string;
+  version: number;
+  created_at: string;
+  updated_at: string;
+}
+
+function toApi(p: ProjectRow) {
+  let data: unknown = {};
+  try {
+    data = JSON.parse(p.data);
+  } catch {
+    data = {};
+  }
+  return {
+    id: p.id,
+    user_id: p.user_id,
+    team_id: p.team_id,
+    name: p.name,
+    data,
+    version: p.version,
+    created_at: p.created_at,
+    updated_at: p.updated_at,
+  };
+}
+
+/** ¿Puede el usuario leer/editar este proyecto? (dueño, o miembro del equipo del proyecto). */
+function canEdit(user: UserRow, p: Pick<ProjectRow, 'user_id' | 'team_id'>): boolean {
+  return p.user_id === user.id || (!!p.team_id && p.team_id === user.team_id);
+}
+
+async function requireAccess(c: Parameters<typeof requireUser>[0]) {
+  const user = requireUser(c);
+  const access = await accessFor(c.env.DB, user);
+  if (!access.hasAccess) throw forbidden('LICENSE_REQUIRED', 'Necesitas una licencia activa para editar proyectos');
+  return user;
+}
+
+export const projectRoutes = new Hono<AppEnv>()
+  // Lista: propios + del equipo. La lectura no exige licencia activa (el usuario es dueño de sus datos).
+  .get('/', async (c) => {
+    const user = requireUser(c);
+    const rows = user.team_id
+      ? await c.env.DB.prepare(
+          `SELECT * FROM projects WHERE user_id = ? OR team_id = ? ORDER BY updated_at DESC LIMIT 500`,
+        )
+          .bind(user.id, user.team_id)
+          .all<ProjectRow>()
+      : await c.env.DB.prepare(`SELECT * FROM projects WHERE user_id = ? ORDER BY updated_at DESC LIMIT 500`)
+          .bind(user.id)
+          .all<ProjectRow>();
+    return c.json({ projects: rows.results.map(toApi) });
+  })
+
+  .get('/:id', async (c) => {
+    const user = requireUser(c);
+    const id = c.req.param('id');
+    if (!isUuid(id)) throw notFound();
+    const p = await c.env.DB.prepare('SELECT * FROM projects WHERE id = ?').bind(id).first<ProjectRow>();
+    if (!p || !canEdit(user, p)) throw notFound();
+    return c.json({ project: toApi(p) });
+  })
+
+  // Upsert idempotente (crear o guardar). Body: { name, data, team_id?: string|null, base_version?: number }
+  .put('/:id', async (c) => {
+    const user = await requireAccess(c);
+    const id = c.req.param('id');
+    if (!isUuid(id)) throw badRequest('VALIDATION', 'ID de proyecto inválido');
+    const body = await readJson(c, MAX_PROJECT_BYTES + 10_000);
+    if (!isRecord(body)) throw badRequest('VALIDATION', 'Cuerpo inválido');
+
+    const name = typeof body.name === 'string' ? body.name.trim().slice(0, MAX_NAME) : '';
+    if (!name) throw badRequest('VALIDATION', 'El proyecto necesita un nombre');
+    if (!isRecord(body.data)) throw badRequest('VALIDATION', 'Datos del proyecto inválidos');
+    const data = JSON.stringify(body.data);
+    if (data.length > MAX_PROJECT_BYTES) throw badRequest('PAYLOAD_TOO_LARGE', 'Proyecto demasiado grande');
+
+    let teamId: string | null = null;
+    if (body.team_id !== undefined && body.team_id !== null) {
+      if (typeof body.team_id !== 'string' || body.team_id !== user.team_id) {
+        throw forbidden('NOT_TEAM_MEMBER', 'No perteneces a ese equipo');
+      }
+      teamId = body.team_id;
+    }
+    const baseVersion = typeof body.base_version === 'number' ? body.base_version : null;
+
+    const existing = await c.env.DB.prepare('SELECT * FROM projects WHERE id = ?').bind(id).first<ProjectRow>();
+    if (!existing) {
+      await c.env.DB.prepare(
+        `INSERT INTO projects (id, user_id, team_id, name, data) VALUES (?, ?, ?, ?, ?)`,
+      )
+        .bind(id, user.id, teamId, name, data)
+        .run();
+    } else {
+      if (!canEdit(user, existing)) throw notFound();
+      // Solo el dueño puede cambiar la visibilidad (compartir/descompartir con el equipo).
+      const nextTeam = existing.user_id === user.id ? teamId : existing.team_id;
+      if (baseVersion !== null && baseVersion !== existing.version) {
+        return c.json(
+          { error: { code: 'VERSION_CONFLICT', message: 'El proyecto fue modificado por otra persona' }, project: toApi(existing) },
+          409,
+        );
+      }
+      await c.env.DB.prepare(
+        `UPDATE projects SET name = ?, data = ?, team_id = ?, version = version + 1,
+                updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
+          WHERE id = ?`,
+      )
+        .bind(name, data, nextTeam, id)
+        .run();
+    }
+    const saved = (await c.env.DB.prepare('SELECT * FROM projects WHERE id = ?').bind(id).first<ProjectRow>())!;
+    return c.json({ project: toApi(saved) });
+  })
+
+  // Borrar: solo el dueño (igual que la política RLS legada).
+  .delete('/:id', async (c) => {
+    const user = requireUser(c);
+    const id = c.req.param('id');
+    if (!isUuid(id)) throw notFound();
+    const res = await c.env.DB.prepare('DELETE FROM projects WHERE id = ? AND user_id = ?').bind(id, user.id).run();
+    if (!res.meta.changes) throw notFound();
+    return c.json({ ok: true });
+  });
