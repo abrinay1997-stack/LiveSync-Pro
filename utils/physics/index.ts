@@ -1462,7 +1462,7 @@ export const generateBillOfMaterials = (
         const breakerGroups = new Map<string, number>();
 
         electricalDist.breakers.forEach((b: any) => {
-            const key = `${b.type} ${b.rating}A ${b.curve}`;
+            const key = `${b.type} ${b.rating === null ? 'N/D' : `${b.rating}A`} ${b.curve}`;
             breakerGroups.set(key, (breakerGroups.get(key) || 0) + 1);
         });
 
@@ -1529,13 +1529,15 @@ export const generateBillOfMaterials = (
 
     // Generator (if outdoor or large system)
     if (state.venueType === 'outdoor' || totalAmplifiers > 6) {
+        // Sin breaker normalizado (rating null) no se inventa un tamaño: antes
+        // caía en silencio a 250 kVA.
         const generatorSize = electricalDist?.mainBreaker?.rating
             ? Math.ceil(electricalDist.mainBreaker.rating * 1.5 / 100) * 100
-            : 250;
+            : null;
 
         electrical.push({
             category: 'Generación',
-            item: `Generador ${generatorSize}kVA`,
+            item: generatorSize === null ? 'Generador N/D (ver errores de dimensionamiento)' : `Generador ${generatorSize}kVA`,
             quantity: 1,
             unit: 'pcs',
             notes: `${state.powerPhase === 'three' ? 'Trifásico' : 'Monofásico'} ${state.powerVoltage}V`

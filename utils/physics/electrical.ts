@@ -3,7 +3,7 @@ import { ElectricalDynamics, AppState, PatchLine } from '../../types';
 export interface BreakerSpec {
   id: string;
   zone: string;
-  rating: number; // Amperes
+  rating: number | null; // Amperes (null = no existe calibre normalizado → ver errors)
   type: '1P' | '2P' | '3P' | '4P'; // Poles
   curve: 'B' | 'C' | 'D'; // MCB curve
   devices: string[];
@@ -15,10 +15,12 @@ export interface BreakerSpec {
 }
 
 export interface ElectricalDistribution {
+  /** Incumplimientos de dimensionamiento (sin breaker/conductor normalizado). Vacío = OK. */
+  errors: string[];
   mainBreaker: {
-    rating: number;
+    rating: number | null; // null = supera el mayor calibre normalizado (ver errors)
     type: '3P' | '4P';
-    busbarRating: number;
+    busbarRating: number | null;
   };
   breakers: BreakerSpec[];
   inrushCurrent: {
@@ -32,13 +34,21 @@ export interface ElectricalDistribution {
     hasIsolation: boolean;
   };
   cableSpecs: {
-    mainFeeder: { size: string; length: number; type: string };
+    mainFeeder: {
+      size: string;
+      sizeMm2: number | null;   // null = ningún conductor único ≤ 240 mm² cumple
+      ampacityA: number;        // I_z corregida (A)
+      voltageDropPct: number;   // ΔU (%) Anexo G
+      length: number;
+      type: string;
+    };
     subFeeders: { zone: string; size: string; length: number }[];
   };
   earthing: {
     system: 'TN-S' | 'TN-C-S' | 'TT' | 'IT';
     earthStakeRequired: boolean;
     earthCableSize: string;
+    earthCableSizeMm2: number | null; // IEC 60364-5-54 Tabla 54.2
   };
 }
 
@@ -91,57 +101,208 @@ export const calculateElectricalDynamics = (
     };
 };
 
+// ============================================================================
+// PROTECCIONES Y CONDUCTORES (auditoría física 2026-10, hallazgo CRÍTICO)
+// ============================================================================
+//
+// Antes: el cable se elegía SOLO por caída de tensión (125 A sobre 5 m → 6 mm²,
+// cuya ampacidad es ~41 A), el PE se calculaba también por caída de tensión y el
+// breaker se recortaba en silencio a 250 A (una carga de 641 A/fase recibía un
+// breaker de 250 A). Ahora:
+//   1. Breaker: I_n = siguiente valor normalizado ≥ 1.25·I_B (regla de carga
+//      continua); si no existe valor normalizado se devuelve null + error.
+//   2. Conductor: el menor tamaño que cumple A LA VEZ
+//        - ampacidad (IEC 60364-5-52 Tabla B.52.4/B.52.5, método C) con
+//          corrección por temperatura ambiente (Tabla B.52.14), y la
+//          coordinación I_B ≤ I_n ≤ I_z (IEC 60364-4-43 §433.1), y
+//        - caída de tensión (IEC 60364-5-52 Anexo G, ec. G.1).
+//      Si ningún tamaño ≤ 240 mm² cumple → error explícito (conductores en
+//      paralelo / Powerlock), nunca un valor por defecto.
+//   3. PE: IEC 60364-5-54 Tabla 54.2 a partir de la sección de fase.
+
 /**
- * Calculate breaker size based on load and cable protection
- * NEC/IEC rule: Breaker should be 125% of continuous load
+ * Valores normalizados de corriente asignada de interruptores (A).
+ * ≤ 125 A: IEC 60898-1 (MCB). > 125 A: calibres habituales de MCCB/ACB
+ * (IEC 60947-2), serie R10 de IEC 60059.
  */
-export const calculateBreakerSize = (loadCurrent: number): number => {
-  const requiredRating = loadCurrent * 1.25; // 125% rule
+export const STANDARD_BREAKER_RATINGS_A = [
+  6, 10, 16, 20, 25, 32, 40, 50, 63, 80, 100, 125,
+  160, 200, 250, 315, 400, 500, 630, 800, 1000, 1250, 1600
+] as const;
 
-  // Standard breaker sizes (Amperes)
-  const standardSizes = [6, 10, 16, 20, 25, 32, 40, 50, 63, 80, 100, 125, 160, 200, 250];
+/**
+ * Calcula el breaker para una corriente de diseño I_B.
+ * NEC 210.20(A)/215.3 e IEC 60364-4-43 §433.1: I_n ≥ 1.25·I_B para cargas continuas.
+ * @returns el calibre normalizado, o null si 1.25·I_B supera el mayor calibre
+ *          normalizado (NUNCA se recorta en silencio).
+ */
+export const calculateBreakerSize = (loadCurrent: number): number | null => {
+  const requiredRating = loadCurrent * 1.25; // 125 % rule
+  const rating = STANDARD_BREAKER_RATINGS_A.find(size => size >= requiredRating);
+  return rating ?? null;
+};
 
-  return standardSizes.find(size => size >= requiredRating) || 250;
+export type CableInsulation = 'PVC' | 'XLPE';
+
+interface ConductorSpec {
+  mm2: number;
+  awg: string;      // equivalente comercial aproximado (solo informativo)
+  izPVC: number;    // A — IEC 60364-5-52 Tabla B.52.4, método C, 3 conductores cargados, Cu, 70 °C
+  izXLPE: number;   // A — IEC 60364-5-52 Tabla B.52.5, método C, 3 conductores cargados, Cu, 90 °C
+  r20: number;      // Ω/km — IEC 60228 Tabla 3, clase 5 (flexible), Cu desnudo, 20 °C
+}
+
+/**
+ * Tabla de conductores de cobre normalizados 1.5…240 mm².
+ *
+ * Ampacidad I_z (θ_amb = 30 °C):
+ *   IEC 60364-5-52:2009, Tabla B.52.4 (PVC, θ_max 70 °C) y Tabla B.52.5
+ *   (XLPE/EPR, θ_max 90 °C), columna "método de referencia C" (cable multipolar
+ *   sobre superficie — el caso de un cable de gira tendido en el suelo),
+ *   tres conductores cargados. Para circuitos monofásicos (2 cargados) la
+ *   norma (B.52.2/B.52.3) da ~10 % más: usar la columna de 3 es conservador.
+ * Resistencia:
+ *   IEC 60228:2004, Tabla 3 (conductores flexibles clase 5, Cu) a 20 °C.
+ */
+export const CONDUCTOR_TABLE: readonly ConductorSpec[] = [
+  { mm2: 1.5, awg: '16',       izPVC: 17.5, izXLPE: 22,  r20: 13.3 },
+  { mm2: 2.5, awg: '14',       izPVC: 24,   izXLPE: 30,  r20: 7.98 },
+  { mm2: 4,   awg: '12',       izPVC: 32,   izXLPE: 40,  r20: 4.95 },
+  { mm2: 6,   awg: '10',       izPVC: 41,   izXLPE: 52,  r20: 3.30 },
+  { mm2: 10,  awg: '8',        izPVC: 57,   izXLPE: 71,  r20: 1.91 },
+  { mm2: 16,  awg: '6',        izPVC: 76,   izXLPE: 96,  r20: 1.21 },
+  { mm2: 25,  awg: '4',        izPVC: 96,   izXLPE: 119, r20: 0.780 },
+  { mm2: 35,  awg: '2',        izPVC: 119,  izXLPE: 147, r20: 0.554 },
+  { mm2: 50,  awg: '1/0',      izPVC: 144,  izXLPE: 179, r20: 0.386 },
+  { mm2: 70,  awg: '2/0',      izPVC: 184,  izXLPE: 229, r20: 0.272 },
+  { mm2: 95,  awg: '3/0',      izPVC: 223,  izXLPE: 278, r20: 0.206 },
+  { mm2: 120, awg: '4/0',      izPVC: 259,  izXLPE: 322, r20: 0.161 },
+  { mm2: 150, awg: '300kcmil', izPVC: 299,  izXLPE: 371, r20: 0.129 },
+  { mm2: 185, awg: '350kcmil', izPVC: 341,  izXLPE: 424, r20: 0.106 },
+  { mm2: 240, awg: '500kcmil', izPVC: 403,  izXLPE: 500, r20: 0.0801 },
+];
+
+/**
+ * Factor de corrección por temperatura ambiente, IEC 60364-5-52 Tabla B.52.14:
+ *   k_θ = √((θ_max − θ_amb)/(θ_max − 30))  (reproduce la tabla: PVC 40 °C → 0.87,
+ *   XLPE 40 °C → 0.91). Se limita a ≤ 1: no se sobre-dimensiona por ambiente frío
+ *   (cables al sol / bajo rampas en eventos).
+ */
+export const ambientTemperatureFactor = (ambientC: number, insulation: CableInsulation = 'PVC'): number => {
+  const thetaMax = insulation === 'XLPE' ? 90 : 70;
+  if (ambientC >= thetaMax) return 0;
+  return Math.min(1, Math.sqrt((thetaMax - ambientC) / (thetaMax - 30)));
 };
 
 /**
- * Calculate cable size based on current and length
- * Returns AWG for US, mm² for EU
+ * Sección mínima del conductor de protección (PE), IEC 60364-5-54 Tabla 54.2
+ * (mismo material que el de fase): S ≤ 16 → S; 16 < S ≤ 35 → 16; S > 35 → S/2,
+ * redondeado al siguiente tamaño normalizado.
+ */
+export const protectiveConductorSize = (phaseMm2: number): number => {
+  if (phaseMm2 <= 16) return phaseMm2;
+  if (phaseMm2 <= 35) return 16;
+  const half = phaseMm2 / 2;
+  return CONDUCTOR_TABLE.find(c => c.mm2 >= half)?.mm2 ?? half;
+};
+
+export interface CableSizingOptions {
+  /** I_n del dispositivo de protección aguas arriba: I_z debe ser ≥ I_n (IEC 60364-4-43 §433.1). */
+  protectiveDeviceRating?: number | null;
+  insulation?: CableInsulation;   // por defecto PVC (conservador)
+  ambientTempC?: number;          // por defecto 30 °C (referencia de las tablas)
+  /** 1 = monofásico (b = 2), 3 = trifásico equilibrado (b = 1), IEC 60364-5-52 Anexo G. */
+  phases?: 1 | 3;
+  /** cos φ de la carga para el Anexo G; sin dato la norma indica 0.8. */
+  powerFactor?: number;
+}
+
+export interface CableSizeResult {
+  awg: string;
+  mm2: string;
+  /** Sección elegida en mm², o null si ningún conductor único ≤ 240 mm² cumple. */
+  sizeMm2: number | null;
+  /** I_z corregida por temperatura (A) del conductor elegido (0 si no hay). */
+  ampacityA: number;
+  /** Caída de tensión (%) del conductor elegido (Anexo G). */
+  voltageDropPct: number;
+  /** Criterio que fijó la sección. */
+  governedBy: 'ampacity' | 'voltageDrop' | 'none';
+  error?: string;
+}
+
+/**
+ * Caída de tensión relativa, IEC 60364-5-52 Anexo G, ec. G.1:
+ *   u = b·(ρ1·L/S·cos φ + λ·L·sin φ)·I_B ;  Δu % = 100·u / U0
+ * con b = 2 (monofásico) / 1 (trifásico), ρ1·L/S = 1.25·R20 (ρ en servicio
+ * normal = 1.25 × ρ a 20 °C), λ = 0.08 mΩ/m.
+ */
+const voltageDropPercent = (
+  conductor: ConductorSpec, current: number, lengthMeters: number,
+  voltage: number, phases: 1 | 3, powerFactor: number
+): number => {
+  const b = phases === 3 ? 1 : 2;
+  const rPerM = 1.25 * conductor.r20 / 1000;  // Ω/m en servicio
+  const lambda = 0.08e-3;                      // Ω/m
+  const cosPhi = Math.min(1, Math.max(0, powerFactor));
+  const sinPhi = Math.sqrt(1 - cosPhi * cosPhi);
+  const u = b * (rPerM * lengthMeters * cosPhi + lambda * lengthMeters * sinPhi) * current;
+  return (100 * u) / voltage;
+};
+
+/**
+ * Dimensiona un conductor de cobre por AMPACIDAD y por CAÍDA DE TENSIÓN.
+ *
+ * @param current        Corriente de diseño I_B (A)
+ * @param lengthMeters   Longitud del circuito (un sentido, m)
+ * @param maxVoltageDrop Caída máxima admisible (%)
+ * @param voltage        U0 (tensión fase-neutro, V)
  */
 export const calculateCableSize = (
   current: number,
   lengthMeters: number,
-  maxVoltageDrop: number = 3.0, // 3% max
-  voltage: number = 230
-): { awg: string; mm2: string } => {
-  // Simplified calculation for copper cable
-  // Resistance per meter varies by size
-  const cableSizes = [
-    { awg: '14', mm2: '2.5', resistance: 0.0072 }, // Ω/m @ 75°C
-    { awg: '12', mm2: '4', resistance: 0.0045 },
-    { awg: '10', mm2: '6', resistance: 0.0028 },
-    { awg: '8', mm2: '10', resistance: 0.0018 },
-    { awg: '6', mm2: '16', resistance: 0.0011 },
-    { awg: '4', mm2: '25', resistance: 0.00070 },
-    { awg: '2', mm2: '35', resistance: 0.00050 },
-    { awg: '1/0', mm2: '50', resistance: 0.00035 },
-    { awg: '2/0', mm2: '70', resistance: 0.00025 },
-    { awg: '3/0', mm2: '95', resistance: 0.00018 },
-  ];
+  maxVoltageDrop: number = 3.0,
+  voltage: number = 230,
+  options: CableSizingOptions = {}
+): CableSizeResult => {
+  const insulation = options.insulation ?? 'PVC';
+  const kTheta = ambientTemperatureFactor(options.ambientTempC ?? 30, insulation);
+  const phases = options.phases ?? 1;
+  const pf = options.powerFactor ?? 0.8;
+  // Corriente que debe soportar el conductor: max(I_B, I_n) (IEC 60364-4-43 §433.1)
+  const requiredIz = Math.max(current, options.protectiveDeviceRating ?? 0);
 
-  const maxVoltageDropVolts = (voltage * maxVoltageDrop) / 100;
-
-  for (const cable of cableSizes) {
-    // Round trip (2x length)
-    const totalResistance = cable.resistance * lengthMeters * 2;
-    const voltageDrop = current * totalResistance;
-
-    if (voltageDrop <= maxVoltageDropVolts) {
-      return { awg: cable.awg, mm2: cable.mm2 };
+  let ampacityOk: ConductorSpec | undefined;
+  for (const conductor of CONDUCTOR_TABLE) {
+    const iz = (insulation === 'XLPE' ? conductor.izXLPE : conductor.izPVC) * kTheta;
+    if (iz < requiredIz) continue;
+    if (!ampacityOk) ampacityOk = conductor;
+    const dU = voltageDropPercent(conductor, current, lengthMeters, voltage, phases, pf);
+    if (dU <= maxVoltageDrop) {
+      return {
+        awg: conductor.awg,
+        mm2: String(conductor.mm2),
+        sizeMm2: conductor.mm2,
+        ampacityA: parseFloat(iz.toFixed(1)),
+        voltageDropPct: parseFloat(dU.toFixed(2)),
+        governedBy: conductor === ampacityOk ? 'ampacity' : 'voltageDrop'
+      };
     }
   }
 
-  return { awg: '4/0', mm2: '120' }; // Largest size if nothing fits
+  const largest = CONDUCTOR_TABLE[CONDUCTOR_TABLE.length - 1];
+  const reason = ampacityOk
+    ? `la caída de tensión supera ${maxVoltageDrop}% incluso con ${largest.mm2} mm² en ${lengthMeters} m`
+    : `se requiere I_z ≥ ${requiredIz.toFixed(0)} A y el mayor conductor normalizado (${largest.mm2} mm², ${insulation}) admite ${((insulation === 'XLPE' ? largest.izXLPE : largest.izPVC) * kTheta).toFixed(0)} A`;
+  return {
+    awg: `>${largest.awg}`,
+    mm2: `>${largest.mm2}`,
+    sizeMm2: null,
+    ampacityA: 0,
+    voltageDropPct: NaN,
+    governedBy: 'none',
+    error: `Sin conductor único válido: ${reason}. Usar conductores en paralelo (IEC 60364-5-52 §523.7, con factor de agrupamiento Tabla B.52.17) o distribución con conectores de alta corriente.`
+  };
 };
 
 /**
@@ -171,9 +332,23 @@ export const generateElectricalDistribution = (
   // Inrush por fase (coherente con el dimensionamiento por fase)
   const inrushAmps = perPhaseCurrent * inrushMultiplier;
 
+  // Errores de dimensionamiento: se informan SIEMPRE, nunca se recortan valores.
+  const errors: string[] = [];
+
+  // Temperatura ambiente para la corrección de ampacidad (Tabla B.52.14):
+  // la peor entre la de montaje y la de show.
+  const ambientTempC = Math.max(state.temperature ?? 30, state.showtimeTemperature ?? 30);
+  const cableLabel = (c: CableSizeResult) =>
+    c.sizeMm2 === null ? 'N/D (>240mm², ver errores)' : `${c.awg}AWG (${c.mm2}mm²)`;
+
   // Main breaker sizing (por fase)
   const mainBreakerRating = calculateBreakerSize(perPhaseCurrent);
-  const busbarRating = Math.ceil(mainBreakerRating * 1.25); // 125% of breaker
+  if (mainBreakerRating === null) {
+    errors.push(
+      `Breaker principal: 1.25 × ${perPhaseCurrent.toFixed(0)} A = ${(perPhaseCurrent * 1.25).toFixed(0)} A supera el mayor calibre normalizado (${STANDARD_BREAKER_RATINGS_A[STANDARD_BREAKER_RATINGS_A.length - 1]} A). Dividir la carga en varias acometidas.`
+    );
+  }
+  const busbarRating = mainBreakerRating === null ? null : Math.ceil(mainBreakerRating * 1.25); // 125% of breaker
 
   // Group patchList by zone
   const zoneGroups = new Map<string, PatchLine[]>();
@@ -197,16 +372,23 @@ export const generateElectricalDistribution = (
     const zoneCurrent = zoneWatts / (voltage * pf);
 
     const breakerRating = calculateBreakerSize(zoneCurrent);
-    const utilization = (zoneCurrent / breakerRating) * 100;
+    const utilization = breakerRating === null ? NaN : (zoneCurrent / breakerRating) * 100;
+    if (breakerRating === null) {
+      errors.push(`Zona "${zoneName}": ${zoneCurrent.toFixed(0)} A no admite un breaker normalizado.`);
+    }
 
     // Determine phase assignment (rotate for balance)
     const phases: ('L1' | 'L2' | 'L3')[] = ['L1', 'L2', 'L3'];
     const assignedPhase = phases[phaseRotation % 3];
     phaseRotation++;
 
-    // Cable sizing (assume 30m average run)
+    // Cable sizing (assume 30m average run): circuito monofásico desde el distro,
+    // I_z ≥ I_n del breaker que lo protege y ΔU ≤ 3 %.
     const cableLength = 30;
-    const cableSize = calculateCableSize(zoneCurrent, cableLength, 3.0, voltage);
+    const cableSize = calculateCableSize(zoneCurrent, cableLength, 3.0, voltage, {
+      protectiveDeviceRating: breakerRating, ambientTempC, phases: 1, powerFactor: pf
+    });
+    if (cableSize.error) errors.push(`Zona "${zoneName}": ${cableSize.error}`);
 
     // Determine protection type
     let protectionType: 'MCB' | 'RCD+MCB' | 'RCBO' = 'MCB';
@@ -223,7 +405,7 @@ export const generateElectricalDistribution = (
       devices: patches.map(p => p.device),
       estimatedCurrent: parseFloat(zoneCurrent.toFixed(1)),
       utilization: parseFloat(utilization.toFixed(1)),
-      cableSize: `${cableSize.awg}AWG (${cableSize.mm2}mm²)`,
+      cableSize: cableLabel(cableSize),
       protectionType,
       phase: assignedPhase
     });
@@ -234,7 +416,10 @@ export const generateElectricalDistribution = (
   if (!hasFOHBreaker) {
     const fohCurrent = 10; // Conservative estimate for console + DSP + network
     const fohBreaker = calculateBreakerSize(fohCurrent);
-    const fohCable = calculateCableSize(fohCurrent, 50, 3.0, voltage);
+    const fohCable = calculateCableSize(fohCurrent, 50, 3.0, voltage, {
+      protectiveDeviceRating: fohBreaker, ambientTempC, phases: 1, powerFactor: 0.95
+    });
+    if (fohCable.error) errors.push(`FOH: ${fohCable.error}`);
 
     breakers.push({
       id: `BRK-FOH`,
@@ -244,16 +429,23 @@ export const generateElectricalDistribution = (
       curve: 'B', // Type B for electronic loads
       devices: [`${state.fohConfig.consoleModel}`, `${state.fohConfig.driveProcessor}`, 'Network Switch'],
       estimatedCurrent: fohCurrent,
-      utilization: (fohCurrent / fohBreaker) * 100,
-      cableSize: `${fohCable.awg}AWG (${fohCable.mm2}mm²)`,
+      utilization: fohBreaker === null ? NaN : (fohCurrent / fohBreaker) * 100,
+      cableSize: cableLabel(fohCable),
       protectionType: 'RCBO', // Combined RCD+MCB for personnel safety
       phase: 'L1'
     });
   }
 
-  // Main feeder cable (por conductor de fase)
+  // Main feeder cable (por conductor de fase): I_z ≥ I_n del breaker principal
+  // (IEC 60364-4-43 §433.1) y ΔU ≤ 2 % (Anexo G; b = 1 en trifásico equilibrado).
   const mainCableLength = 10; // Typically short from generator to distro
-  const mainCable = calculateCableSize(perPhaseCurrent, mainCableLength, 2.0, voltage);
+  const mainCable = calculateCableSize(perPhaseCurrent, mainCableLength, 2.0, voltage, {
+    protectiveDeviceRating: mainBreakerRating,
+    ambientTempC,
+    phases: state.powerPhase === 'three' ? 3 : 1,
+    powerFactor: pf
+  });
+  if (mainCable.error) errors.push(`Feeder principal: ${mainCable.error}`);
 
   // Sub-feeders per zone
   const subFeeders = breakers.map(b => ({
@@ -265,13 +457,16 @@ export const generateElectricalDistribution = (
   // Earthing system (depends on region)
   const earthingSystem = state.venueType === 'outdoor' ? 'TT' : 'TN-S';
   const earthStakeRequired = earthingSystem === 'TT';
-  const earthCableSize = calculateCableSize(perPhaseCurrent / 2, 5, 5.0, voltage).mm2; // Earth is half size of phase
+  // PE del feeder principal: IEC 60364-5-54 Tabla 54.2 a partir de la sección
+  // de fase (antes se dimensionaba por caída de tensión con I/2 — sin base normativa).
+  const earthCableSizeMm2 = mainCable.sizeMm2 === null ? null : protectiveConductorSize(mainCable.sizeMm2);
 
   // Generator can handle check (por fase, coherente con el inrush por fase)
   const generatorRatedAmps = perPhaseCurrent * 1.5; // 150% sizing
   const generatorCanHandle = inrushAmps <= generatorRatedAmps * 2;
 
   return {
+    errors,
     mainBreaker: {
       rating: mainBreakerRating,
       type: state.powerPhase === 'three' ? '4P' : '3P', // Changed from 2P to 3P for single phase distribution
@@ -290,7 +485,10 @@ export const generateElectricalDistribution = (
     },
     cableSpecs: {
       mainFeeder: {
-        size: `${mainCable.awg}AWG (${mainCable.mm2}mm²)`,
+        size: cableLabel(mainCable),
+        sizeMm2: mainCable.sizeMm2,
+        ampacityA: mainCable.ampacityA,
+        voltageDropPct: mainCable.voltageDropPct,
         length: mainCableLength,
         type: state.powerPhase === 'three' ? '4-Core (L1+L2+L3+N+PE)' : '3-Core (L+N+PE)'
       },
@@ -299,7 +497,8 @@ export const generateElectricalDistribution = (
     earthing: {
       system: earthingSystem,
       earthStakeRequired,
-      earthCableSize: `${earthCableSize}mm²`
+      earthCableSize: earthCableSizeMm2 === null ? 'N/D (ver errores)' : `${earthCableSizeMm2}mm²`,
+      earthCableSizeMm2
     }
   };
 };
