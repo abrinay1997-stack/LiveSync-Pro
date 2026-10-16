@@ -1,0 +1,14 @@
+import { runSystemSimulation } from '../../../../utils/systemEngine';
+import { REFERENCE_STATE } from '../../../../tests/fixtures/referenceProject';
+import { SPEAKER_MODELS } from '../../../../constants';
+const def = { ...REFERENCE_STATE, paModel: 'L-Acoustics K2', subModel: 'L-Acoustics KS28', towers: [{ ...REFERENCE_STATE.towers[0], model: 'L-Acoustics Kara II' }] } as any;
+const find = (n: string) => Object.values(SPEAKER_MODELS).flat().find(m => n.includes(m.name));
+console.log('lookup default names:', find('L-Acoustics K2')?.name, find('L-Acoustics KS28')?.name, find('L-Acoustics Kara II')?.name);
+const a = runSystemSimulation(REFERENCE_STATE), b = runSystemSimulation(def);
+console.log('maxTheoreticalSPL ref vs default-names:', a.acousticAnalysis.maxTheoreticalSPL.toFixed(1), b.acousticAnalysis.maxTheoreticalSPL.toFixed(1));
+console.log('beamforming elements ref vs default:', a.acousticAnalysis.beamformingAnalysis?.elements.length, b.acousticAnalysis.beamformingAnalysis?.elements.length);
+console.log('heatmap 1k coverage6dB / max ref:', a.acousticAnalysis.beamformingAnalysis?.heatmaps[0].coverage6dB.toFixed(0), a.acousticAnalysis.beamformingAnalysis?.heatmaps[0].maxSPL.toFixed(1), 'target', REFERENCE_STATE.targetSPL);
+console.log('systemHeadroom ref', a.acousticAnalysis.systemHeadroom.toFixed(1), 'sti', a.acousticAnalysis.sti, 'rt60', a.acousticAnalysis.rt60);
+const indoor = { ...REFERENCE_STATE, venueType: 'indoor' } as any;
+const c = runSystemSimulation(indoor);
+console.log('indoor ref: rt60', c.acousticAnalysis.rt60.toFixed(2), 'Dc', c.acousticAnalysis.criticalDistance.toFixed(1), 'sti', c.acousticAnalysis.sti, 'EQ points', c.acousticAnalysis.roomEQCorrection?.points.map(p => `${p.filterType}@${p.frequency.toFixed(0)}:${p.gain.toFixed(1)}`));

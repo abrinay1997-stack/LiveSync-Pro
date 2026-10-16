@@ -6,5 +6,7 @@ export default defineConfig({
     environment: 'jsdom',
     setupFiles: './tests/setup.ts',
     css: false,
+    // El backend (worker/) tiene su propia suite con D1 local.
+    exclude: ['**/node_modules/**', '**/dist/**', 'worker/**', 'docs/**'],
   },
 });

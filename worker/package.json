@@ -1,0 +1,26 @@
+{
+  "name": "livesync-pro-worker",
+  "private": true,
+  "version": "2.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "db:migrate:local": "wrangler d1 migrations apply livesync-pro --local",
+    "db:migrate:remote": "wrangler d1 migrations apply livesync-pro --remote",
+    "cf-typegen": "wrangler types"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^0.135.0",
+    "hono": "^4.13.13",
+    "stripe": "^18.5.0"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261016.1",
+    "typescript": "^5.9.3",
+    "vitest": "~3.2",
+    "wrangler": "^4.151.1"
+  }
+}

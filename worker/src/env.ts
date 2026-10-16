@@ -1,0 +1,57 @@
+/**
+ * Bindings y variables del Worker. Los secretos se configuran con
+ * `wrangler secret put <NOMBRE>` y NUNCA se versionan ni se exponen al cliente.
+ */
+export interface Env {
+  DB: D1Database;
+  ASSETS: Fetcher;
+  AI?: Ai;
+
+  // Variables públicas (wrangler.jsonc → vars)
+  APP_ORIGIN: string;
+  STRIPE_PRICE_CORE: string;
+  STRIPE_PRICE_PARTNER: string;
+  STRIPE_PRICE_CORPORATE: string;
+  AI_DAILY_BUDGET_USD?: string;
+  AI_DEFAULT_PROVIDER?: string;
+
+  // Secretos
+  SESSION_SECRET: string;
+  GOOGLE_CLIENT_ID: string;
+  GOOGLE_CLIENT_SECRET: string;
+  STRIPE_SECRET_KEY?: string;
+  STRIPE_WEBHOOK_SECRET?: string;
+  RESEND_API_KEY?: string;
+  ANTHROPIC_API_KEY?: string;
+  OPENAI_API_KEY?: string;
+}
+
+export interface UserRow {
+  id: string;
+  email: string;
+  google_sub: string | null;
+  name: string | null;
+  avatar_url: string | null;
+  role: 'member' | 'owner';
+  is_admin: number;
+  subscription_status: 'trial' | 'active' | 'partner' | 'expired' | 'past_due' | 'cancelled';
+  subscription_tier: 'standard' | 'corporate';
+  subscription_end_date: string | null;
+  payment_method: string;
+  stripe_customer_id: string | null;
+  stripe_subscription_id: string | null;
+  stripe_price_id: string | null;
+  cancel_at_period_end: number;
+  team_id: string | null;
+  created_at: string;
+  updated_at: string;
+  last_login_at: string | null;
+}
+
+/** Variables de contexto que los middlewares adjuntan a cada request (Hono `c.var`). */
+export interface AppVariables {
+  user: UserRow | null;
+  sessionId: string | null;
+}
+
+export type AppEnv = { Bindings: Env; Variables: AppVariables };
