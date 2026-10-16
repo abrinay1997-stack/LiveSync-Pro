@@ -3,6 +3,31 @@ const GAMMA = 1.4;
 const R_GAS = 287.05;
 
 // --- MATH HELPERS ---
+
+/**
+ * Suelo (dB) de la suma coherente de dos fuentes iguales en contrafase.
+ * La cancelación perfecta (−∞ dB) no existe en la práctica: −40 dB equivale a
+ * |1 − a| = 0.01, es decir, un desajuste de amplitud de solo ~0.09 dB entre
+ * las dos fuentes (a = 10^(−0.087/20)). Valores por debajo no son significativos.
+ */
+export const SUMMATION_FLOOR_DB = -40;
+
+/**
+ * Ganancia de la suma coherente de DOS fuentes de igual amplitud con diferencia
+ * de fase φ, relativa a una sola fuente:
+ *   |1 + e^{jφ}|² = 2 + 2·cos φ   →   G = 10·log10(2 + 2·cos φ)  [= 20·log10|2·cos(φ/2)|]
+ * 0° → +6.02 dB, 90° → +3.01 dB, 120° → 0 dB, 150° → −5.72 dB, 180° → suelo.
+ * (Auditoría física 2026-10: antes 20·log10(1 + cos φ), que da 0 dB a 90° y
+ * −6 dB a 120°, con errores de 3/6/11.7 dB a 90/120/150°.)
+ * Ref.: Kinsler et al., Fundamentals of Acoustics, 4ª ed., §1.10 (superposición
+ * de ondas armónicas de igual frecuencia).
+ * @param cosPhi cos φ (índice de coherencia)
+ */
+export const coherentSummationGainDb = (cosPhi: number): number => {
+    const c = Math.min(1, Math.max(-1, cosPhi));
+    return Math.max(SUMMATION_FLOOR_DB, 10 * Math.log10(2 + 2 * c));
+};
+
 export const sinc = (x: number): number => {
     if (Math.abs(x) < 0.0001) return 1.0;
     return Math.sin(x) / x;

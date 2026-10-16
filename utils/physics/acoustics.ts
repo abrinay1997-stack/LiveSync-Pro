@@ -1,4 +1,5 @@
-import { MATERIAL_ABSORPTION, GROUND_REFLECTIVITY } from '../../constants';
+import { MATERIAL_ABSORPTION, MATERIAL_ABSORPTION_BY_FREQ, EQ_BANDS, GROUND_REFLECTIVITY } from '../../constants';
+import { attenuationCoefficient } from './atmospheric';
 import { AppState, RoomMode, ImageSourceReflection, WSTAnalysis, RefractionAnalysis, ArrayCouplingResult } from '../../types';
 
 // --- EXPERT MODULE: Room Eigenmodes (Modes) ---
@@ -243,6 +244,111 @@ export const calculateSTI = (
 };
 
 // --- RT60 & Critical Distance ---
+//
+// Auditoría física 2026-10 (HIGH): antes el RT60 ignoraba la absorción del
+// público y la del aire, y saltaba de Sabine a Eyring en ᾱ = 0.3 (salto del
+// ~16–19 %). Sala de referencia indoor (30×20×10 m, hormigón/metal): 12.4 s
+// llena de público. Ahora, por banda de octava:
+//
+//   T = 0.161·V / (−S·ln(1 − ᾱ) + 4·m·V)        (Eyring con aire; Kuttruff,
+//        Room Acoustics, 5ª ed., ec. 5.27/5.29; 0.161 = 24·ln10/c, c = 343 m/s)
+//   ᾱ = [Σ S_i·α_i − S_aud·α_suelo + S_aud·α_aud] / S
+//   m = α_ISO9613 / (10·log10 e)  [1/m], con α_ISO9613 en dB/m (ISO 9613-1)
+//
+// Eyring siempre (sin conmutar): para ᾱ pequeño −ln(1−ᾱ) → ᾱ (límite de
+// Sabine), así que no hay discontinuidad. El RT60 de banda ancha es T_mid =
+// media de 500 Hz y 1 kHz (ISO 3382-1:2009, Anexo A).
+
+/**
+ * Área de absorción equivalente por ADULTO DE PIE (m² Sabine) por banda de
+ * octava. Valores típicos de la literatura de acústica de salas para público
+ * de pie, del orden de 0.15 m² a 125 Hz y ~0.5 m² en medios-agudos
+ * (cf. Kuttruff, Room Acoustics, cap. 5, absorción del público; Adelman-Larsen,
+ * Thompson & Gade, "Suitable reverberation times for halls for rock and pop
+ * music", JASA 127(1):247–255, 2010, con mediciones de público de pie).
+ * 63 Hz y 8 kHz no se tabulan habitualmente: se usan los valores de 125 Hz y
+ * 4 kHz. PENDIENTE: contrastar con la fuente primaria y añadir público sentado.
+ */
+export const STANDING_PERSON_ABSORPTION_M2: Record<number, number> = {
+    63: 0.15, 125: 0.15, 250: 0.30, 500: 0.45, 1000: 0.50, 2000: 0.55, 4000: 0.55, 8000: 0.55
+};
+
+/**
+ * Densidad de público de pie al 100 % de ocupación (personas/m²). Misma
+ * convención que calculateCrowdAttenuation (coupling.ts) y
+ * calculateOccupancyCorrection: 2 p/m² (0.5 m² por persona).
+ */
+export const STANDING_AUDIENCE_DENSITY = 2;
+
+/** Coeficiente de atenuación del aire en intensidad m (1/m) a partir de ISO 9613-1. */
+export const airIntensityAttenuation = (
+    freq: number, temperatureC: number = 20, humidity: number = 50, pressureKPa: number = 101.325
+): number => attenuationCoefficient(pressureKPa, temperatureC + 273.15, humidity, freq) / (10 * Math.LOG10E);
+
+/**
+ * Eyring con absorción del aire: T = 0.161·V / (−S·ln(1−ᾱ) + 4mV).
+ * ᾱ se limita a 0.99 solo como guarda numérica del logaritmo.
+ */
+export const eyringRT60 = (volume: number, surfaceArea: number, meanAlpha: number, airM: number = 0): number => {
+    if (volume <= 0 || surfaceArea <= 0) return 0;
+    const a = Math.min(0.99, Math.max(0, meanAlpha));
+    const absorption = -surfaceArea * Math.log(1 - a) + 4 * airM * volume;
+    return absorption > 0 ? (0.161 * volume) / absorption : Infinity;
+};
+
+export interface RoomRT60Input {
+    length: number;
+    width: number;
+    height: number;
+    wallMaterial: string;
+    ceilingMaterial: string;
+    floorMaterial: string;
+    /** Ocupación 0–100 % (público de pie sobre el suelo). */
+    occupancyPercent?: number;
+    temperatureC?: number;
+    humidity?: number;
+    pressureKPa?: number;
+}
+
+const materialAlpha = (material: string, freq: number): number =>
+    MATERIAL_ABSORPTION_BY_FREQ[material]?.[freq] ?? MATERIAL_ABSORPTION[material] ?? 0.05;
+
+/**
+ * RT60 por banda de octava (EQ_BANDS, 63 Hz–8 kHz) con superficies, público
+ * de pie (según ocupación) y aire. Fuente única para acoustics.ts y roomEQ.ts.
+ */
+export const calculateRT60ByBand = (input: RoomRT60Input): Record<number, number> => {
+    const { length, width, height } = input;
+    const volume = length * width * height;
+    const wallArea = (length * height * 2) + (width * height * 2);
+    const ceilingArea = length * width;
+    const floorArea = length * width;
+    const totalSurfaceArea = wallArea + ceilingArea + floorArea;
+
+    const occupancy = Math.max(0, Math.min(100, input.occupancyPercent ?? 0)) / 100;
+    // El público ocupa una fracción del suelo a densidad nominal y sustituye
+    // la absorción del suelo en esa área.
+    const audienceArea = floorArea * occupancy;
+
+    const rt60: Record<number, number> = {};
+    for (const freq of EQ_BANDS) {
+        const alphaAudience = Math.min(0.99, STANDING_AUDIENCE_DENSITY * (STANDING_PERSON_ABSORPTION_M2[freq] ?? 0.5));
+        const sumSa =
+            wallArea * materialAlpha(input.wallMaterial, freq) +
+            ceilingArea * materialAlpha(input.ceilingMaterial, freq) +
+            (floorArea - audienceArea) * materialAlpha(input.floorMaterial, freq) +
+            audienceArea * alphaAudience;
+        const meanAlpha = totalSurfaceArea > 0 ? sumSa / totalSurfaceArea : 0;
+        const m = airIntensityAttenuation(freq, input.temperatureC ?? 20, input.humidity ?? 50, input.pressureKPa ?? 101.325);
+        rt60[freq] = eyringRT60(volume, totalSurfaceArea, meanAlpha, m);
+    }
+    return rt60;
+};
+
+/** T_mid = (T500 + T1000)/2 (ISO 3382-1:2009, Anexo A). */
+export const midFrequencyRT60 = (rt60ByBand: Record<number, number>): number =>
+    (rt60ByBand[500] + rt60ByBand[1000]) / 2;
+
 export const calculateRoomAcoustics = (state: AppState, boxCount: number = 8, splayAngles: string = "") => {
     if (state.venueType !== 'indoor' || !state.roomDimensions) {
         return { rt60: 0, criticalDistance: 0 };
@@ -251,33 +357,28 @@ export const calculateRoomAcoustics = (state: AppState, boxCount: number = 8, sp
 
     const volume = length * width * height;
     let rt60 = 0;
+    let rt60ByBand: Record<number, number> | undefined;
 
     // CHECK IF USER PROVIDED FIELD-MEASURED RT60
     if (useFieldMeasuredRT60 && fieldRT60 && fieldRT60 > 0) {
         // USE MEASURED VALUE INSTEAD OF CALCULATION
         rt60 = fieldRT60;
     } else {
-        // CALCULATE RT60 USING SABINE/EYRING (original logic)
-        const wallArea = (length * height * 2) + (width * height * 2);
-        const ceilingArea = length * width;
-        const floorArea = length * width;
-
-        const avgAlpha = (
-            (wallArea * MATERIAL_ABSORPTION[wallMaterial]) +
-            (ceilingArea * MATERIAL_ABSORPTION[ceilingMaterial]) +
-            (floorArea * MATERIAL_ABSORPTION[floorMaterial])
-        ) / (wallArea + ceilingArea + floorArea);
-
-        const totalSurfaceArea = wallArea + ceilingArea + floorArea;
-
-        // Use Eyring for high absorption (>0.3), Sabine for live rooms
-        if (avgAlpha > 0.3) {
-            // Eyring Formula
-            rt60 = (0.161 * volume) / (-totalSurfaceArea * Math.log(1 - avgAlpha));
-        } else {
-            // Sabine Formula
-            rt60 = (0.161 * volume) / (totalSurfaceArea * avgAlpha);
-        }
+        // Eyring + público (ocupación) + aire (ISO 9613-1), T_mid (ISO 3382-1).
+        // Temperatura/humedad corregidas por ocupación (mismo modelo que C1).
+        const occ = calculateOccupancyCorrection(
+            state.temperature ?? 20, state.humidity ?? 50, state.venueOccupancy || 0, state.venueType, 0
+        );
+        const altitudeM = state.altitudeUnit === 'ft' ? (state.altitude || 0) * 0.3048 : (state.altitude || 0);
+        rt60ByBand = calculateRT60ByBand({
+            length, width, height, wallMaterial, ceilingMaterial, floorMaterial,
+            occupancyPercent: state.venueOccupancy || 0,
+            temperatureC: occ.correctedTemperature,
+            humidity: occ.correctedHumidity,
+            // Fórmula barométrica (misma que calculateAtmosphericLossAtFrequency)
+            pressureKPa: 101.325 * Math.pow(1 - (0.0065 * altitudeM) / 288.15, 5.255)
+        });
+        rt60 = midFrequencyRT60(rt60ByBand);
     }
     
     // Calculate Directivity Q Dynamically
@@ -299,7 +400,7 @@ export const calculateRoomAcoustics = (state: AppState, boxCount: number = 8, sp
     // Critical Distance (Dc)
     const criticalDistance = 0.057 * Math.sqrt(volume / rt60) * Math.sqrt(Q);
 
-    return { rt60, criticalDistance };
+    return { rt60, criticalDistance, rt60ByBand };
 };
 
 // --- Improved Ground Effect (Comb Filtering) ---

@@ -14,6 +14,7 @@
 import { CrossoverAnalysis, SubwooferElement, Position3D } from './types';
 import { ArrayElement } from '../../../types';
 import { getFilterRelativePhaseDeg } from '../crossoverFilters';
+import { coherentSummationGainDb } from '../helpers';
 
 // ============================================================================
 // CONSTANTS
@@ -110,9 +111,10 @@ export const analyzeCrossoverRegion = (
   // perfecta y castigaba los 90° — exactamente al revés.
   const coherenceIndex = Math.cos((phaseAtCrossover * Math.PI) / 180);
 
-  // Respuesta sumada en dB (relativa a un solo sistema)
-  // En fase: +6dB, 90°: +3dB, 180°: cancelación
-  const summedResponse = 20 * Math.log10(Math.max(0.01, 1 + coherenceIndex));
+  // Respuesta sumada en dB (relativa a un solo sistema), dos fuentes iguales:
+  // |1 + e^{jφ}|² = 2 + 2cos φ → 10·log10(2 + 2cos φ): 0° +6.02, 90° +3.01,
+  // 180° → suelo. Antes 20·log10(1 + cos φ) (auditoría física 2026-10, HIGH).
+  const summedResponse = coherentSummationGainDb(coherenceIndex);
 
   // ========================================================================
   // 4. CALCULAR ALINEACIÓN RECOMENDADA

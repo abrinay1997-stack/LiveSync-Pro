@@ -25,6 +25,8 @@ import {
   FlexibleZonesOptions
 } from './types';
 
+import { coherentSummationGainDb } from '../helpers';
+
 import {
   generateZoneSamplingPoints,
   calculateShapeArea,
@@ -447,8 +449,9 @@ export const calculateZoneCoherenceAnalysis = (
     if (coherence > 0.7) goodCount++;
     if (coherence < 0.3) cancellationCount++;
 
-    // Ganancia de suma
-    const summationGain = 20 * Math.log10(Math.max(0.01, 1 + coherence));
+    // Ganancia de suma de dos fuentes iguales: 10·log10(2 + 2cos φ)
+    // (antes 20·log10(1 + cos φ); auditoría física 2026-10, HIGH)
+    const summationGain = coherentSummationGainDb(coherence);
     totalSummationGain += summationGain;
   }
 

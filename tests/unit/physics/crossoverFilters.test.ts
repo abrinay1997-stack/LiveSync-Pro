@@ -119,6 +119,8 @@ describe('crossoverAnalysis: métrica de coherencia corregida', () => {
         // ANTES DEL FIX: min(90, 90) = 90 → cos = 0 → "critical" para +3 dB de suma
         const result = analyzeCrossoverRegion([makeSub(2.5)], [paElement], fc, 'FIR', listener);
         expect(result.coherenceIndex).toBeCloseTo(0, 1);
-        expect(result.summedResponseAtXover).toBeGreaterThan(-1); // ~0 dB, no cancelación
+        // Dos fuentes iguales a 90°: 10·log10(2 + 2cos 90°) = +3.01 dB
+        // (antes se aceptaba ~0 dB, valor de la fórmula errónea 20·log10(1 + cos φ))
+        expect(result.summedResponseAtXover).toBeCloseTo(3.01, 1);
     });
 });
