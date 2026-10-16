@@ -17,6 +17,8 @@ export interface BreakerSpec {
 export interface ElectricalDistribution {
   /** Incumplimientos de dimensionamiento (sin breaker/conductor normalizado). Vacío = OK. */
   errors: string[];
+  /** Potencia aparente total de la carga de amplificación, S = P/cos φ (kVA). */
+  loadKVA: number;
   mainBreaker: {
     rating: number | null; // null = supera el mayor calibre normalizado (ver errors)
     type: '3P' | '4P';
@@ -99,6 +101,86 @@ export const calculateElectricalDynamics = (
         inrushCurrentAmps: parseFloat(inrush.toFixed(1)),
         continuousCurrentAmps: parseFloat(totalAmps.toFixed(1))
     };
+};
+
+// ============================================================================
+// CONSUMO DE RED DE LOS AMPLIFICADORES (auditoría física 2026-10, hallazgo HIGH)
+// ============================================================================
+//
+// Antes: consumo = potencia nominal de SALIDA × 1.15, tratada como carga continua
+// (16 × PLM 20000Q → 368 kW, 641 A/fase, 460 kVA). Un amplificador nunca entrega
+// su potencia nominal de forma continua con programa musical: el factor de cresta
+// de la música limita la potencia media de salida.
+//
+// Ahora (potencia ACTIVA de entrada por amplificador):
+//   P_in = P_out,nom · d / η + P_idle          I = P_in / (U0 · cos φ)
+//   S (kVA) = P (kW) / cos φ
+// con:
+//   d = 1/8 → "condición normal de funcionamiento" de amplificadores de audio:
+//       1/8 de la potencia de salida no recortada con ruido rosa
+//       (IEC 60065:2014 §4.2.4; IEC 62368-1:2018 Anexo E.1). Es la condición
+//       a la que los fabricantes publican la "corriente a 1/8 de potencia".
+//   d = 1/3 → programa pesado / EDM con fuerte compresión (condición de
+//       "1/3 de potencia" que publican los fabricantes como peor caso térmico).
+//   η → Class-D: 0.8 (orden de magnitud publicado para etapas Class-D de gira
+//       a potencia media; el informe de auditoría usa η ≈ 0.8).
+//       Class-AB (legado): eficiencia teórica de una etapa Class-B con señal
+//       senoidal a una fracción x de la potencia máxima, η = (π/4)·√x
+//       (Sedra & Smith, Microelectronic Circuits, §12.3 "Class B output stage";
+//       D. Self, Audio Power Amplifier Design, cap. de eficiencia). A x = 1/8 da
+//       ≈ 0.28: conservador frente a etapas Class-H reales (consumen menos).
+//   P_idle → consumo en reposo. Valor genérico de 200 W por amplificador de gira
+//       de 4 canales (las hojas de datos de fabricantes publican del orden de
+//       100–300 W). PENDIENTE: dato por modelo en AMPLIFIER_MODELS.
+
+export type AmpDutyProfile = 'music' | 'heavy';
+
+/** Fracción de la potencia nominal de salida (IEC 60065 §4.2.4 / IEC 62368-1 Anexo E: 1/8). */
+export const AMP_DUTY_CYCLE: Record<AmpDutyProfile, number> = {
+  music: 1 / 8,
+  heavy: 1 / 3
+};
+
+/** η para Class-D (ver cabecera de la sección). */
+export const CLASS_D_EFFICIENCY = 0.8;
+
+/** Consumo en reposo genérico por amplificador (W). Ver cabecera: pendiente dato por modelo. */
+export const DEFAULT_AMP_IDLE_WATTS = 200;
+
+/**
+ * Eficiencia de la etapa de potencia a la fracción de potencia d.
+ * Class-D (modern_d / modern_pfc): 0.8. Class-AB (legacy_ab): η = (π/4)·√d (Class-B teórico).
+ */
+export const amplifierEfficiency = (topology: string | undefined, duty: number): number => {
+  if (topology === 'legacy_ab') return (Math.PI / 4) * Math.sqrt(Math.min(1, Math.max(duty, 1e-6)));
+  return CLASS_D_EFFICIENCY;
+};
+
+export interface AmplifierMainsDraw {
+  /** Potencia activa de entrada por amplificador (W). */
+  inputWatts: number;
+  /** Fracción de potencia usada (1/8 o 1/3). */
+  dutyCycle: number;
+  /** Eficiencia usada. */
+  efficiency: number;
+}
+
+/**
+ * Potencia activa de red de UN amplificador: P_in = P_out,nom·d/η + P_idle.
+ * @param ratedOutputW potencia nominal de salida total (todos los canales), W
+ */
+export const amplifierMainsPower = (
+  ratedOutputW: number,
+  options: { profile?: AmpDutyProfile; topology?: string; idleWatts?: number } = {}
+): AmplifierMainsDraw => {
+  const dutyCycle = AMP_DUTY_CYCLE[options.profile ?? 'music'];
+  const efficiency = amplifierEfficiency(options.topology, dutyCycle);
+  const idle = options.idleWatts ?? DEFAULT_AMP_IDLE_WATTS;
+  return {
+    inputWatts: (ratedOutputW * dutyCycle) / efficiency + idle,
+    dutyCycle,
+    efficiency
+  };
 };
 
 // ============================================================================
@@ -312,6 +394,7 @@ export const generateElectricalDistribution = (
   state: AppState,
   patchList: PatchLine[],
   totalAmplifiers: number,
+  /** Potencia ACTIVA de red por amplificador (W), p. ej. de amplifierMainsPower(). */
   avgWattsPerAmp: number,
   phaseLoads: { l1: number; l2: number; l3: number },
   powerFactor: number,
@@ -365,9 +448,11 @@ export const generateElectricalDistribution = (
 
   zoneGroups.forEach((patches, zoneName) => {
     // Estimate current per zone
-    // Each amplifier channel ≈ 3500W / 4 channels = 875W per channel
+    // Consumo de red por canal = consumo del amplificador / 4 canales (el patch
+    // asigna 4 canales A–D por amplificador). Antes era un 875 W fijo
+    // (3500 W / 4), independiente del modelo y del perfil de carga.
     const channelsInZone = patches.length;
-    const wattsPerChannel = 875;
+    const wattsPerChannel = avgWattsPerAmp / 4;
     const zoneWatts = channelsInZone * wattsPerChannel;
     const zoneCurrent = zoneWatts / (voltage * pf);
 
@@ -467,6 +552,7 @@ export const generateElectricalDistribution = (
 
   return {
     errors,
+    loadKVA: parseFloat(((totalAmplifiers * avgWattsPerAmp) / pf / 1000).toFixed(2)),
     mainBreaker: {
       rating: mainBreakerRating,
       type: state.powerPhase === 'three' ? '4P' : '3P', // Changed from 2P to 3P for single phase distribution

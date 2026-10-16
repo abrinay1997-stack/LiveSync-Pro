@@ -4,7 +4,7 @@ import { LogisticsReport, AppState, AcousticAnalysis, SpeakerModel, DriftAnalysi
 // --- SUB-MODULE IMPORTS ---
 import { calculateRoomModes, calculateImageSourceReflections, analyzeWSTCriteria, calculateRefraction, calculateSTI, calculateRoomAcoustics, calculateOccupancyCorrection, calculateGroundEffect, analyzeArrayCoupling } from './acoustics';
 import { calculateComplexAlignment } from './alignment';
-import { calculateElectricalDynamics, generateElectricalDistribution, inrushMultiplierForTopology } from './electrical';
+import { calculateElectricalDynamics, generateElectricalDistribution, inrushMultiplierForTopology, amplifierMainsPower } from './electrical';
 import { calculateRiggingVectors } from './rigging';
 import { calculateLineSourceDirectivity, getLayoutMultiplier, getZoneLabel, getElementHeight } from './helpers';
 import { attenuationCoefficient, calculateAtmosphericLoss } from './atmospheric';
@@ -1034,10 +1034,16 @@ export const generateLogisticsReport = (
     // SAFETY-FIRST APPROACH: Use real amplifier data when available, conservative estimates otherwise
 
     const volts = state.powerVoltage || 230;
-    let avgWattsPerAmp = 3500; // Fallback generic value
+    // avgWattsPerAmp = potencia ACTIVA DE RED por amplificador (W), no potencia de salida.
+    // Sin modelo: 3500 W de consumo de red por amplificador — estimación genérica
+    // conservadora heredada (sin fuente de fabricante); con un modelo seleccionado
+    // se calcula desde sus datos (abajo).
+    let avgWattsPerAmp = 3500;
     let pf = state.ampTopology === 'legacy_ab' ? 0.7 : 0.95; // Fallback PF
     let inrushMultiplier = 4; // Conservative default
     let usingGenericAmp = true;
+    const dutyProfile = state.ampDutyProfile ?? 'music';
+    let dutyCycleUsed: number | null = null;
 
     // Try to load specific amplifier model data from constants
     if (state.amplifierBrand && state.amplifierModel && AMPLIFIER_MODELS) {
@@ -1045,9 +1051,16 @@ export const generateLogisticsReport = (
         if (brandModels) {
             const selectedAmp = brandModels.find((amp: any) => amp.name === state.amplifierModel);
             if (selectedAmp) {
-                // CONSERVATIVE SAFETY FACTOR: Assume continuous operation at MAX power (not average)
-                // Add 15% safety margin for voltage fluctuations and THD
-                avgWattsPerAmp = selectedAmp.maxPower * 1.15;
+                // Auditoría física 2026-10 (HIGH): antes maxPower × 1.15 como carga
+                // continua (16 × PLM 20000Q → 368 kW). Ahora P_in = P_out·d/η + P_idle,
+                // d = 1/8 (IEC 60065 §4.2.4 / IEC 62368-1 Anexo E) o 1/3 (programa
+                // pesado). Ver amplifierMainsPower() en electrical.ts.
+                const draw = amplifierMainsPower(selectedAmp.maxPower, {
+                    profile: dutyProfile,
+                    topology: selectedAmp.ampTopology
+                });
+                avgWattsPerAmp = draw.inputWatts;
+                dutyCycleUsed = draw.dutyCycle;
                 pf = selectedAmp.powerFactor;
 
                 // Inrush por topología (fuente única: electrical.ts). Antes había
@@ -1101,12 +1114,17 @@ export const generateLogisticsReport = (
     const deviationPercent = avgCurrent > 0 ? (maxDeviation / avgCurrent) * 100 : 0;
     const isPhaseBalanced = deviationPercent < 10; // IEC limit: <10% deviation
 
+    // Potencia aparente S = P / cos φ (kVA). Antes se usaba kW como si fueran kVA.
+    // Generador: S × 1.25 → carga ≤ 80 % de la potencia asignada (práctica habitual
+    // para grupos electrógenos de potencia "prime", ISO 8528-1).
+    const apparentPowerKVA = totalWatts / pf / 1000;
+    const generatorKVA = Math.ceil(apparentPowerKVA * 1.25);
     if (state.powerPhase === 'three') {
         requiredAmps = Math.max(currentL1, currentL2, currentL3);
-        generatorRecommend = `${Math.ceil(totalWatts / 1000 * 1.25)} kVA Generator (3-Phase)`;
+        generatorRecommend = `${generatorKVA} kVA Generator (3-Phase)`;
     } else {
         requiredAmps = totalWatts / (volts * pf);
-        generatorRecommend = `${Math.ceil(totalWatts / 1000 * 1.25)} kVA Generator (Single Phase)`;
+        generatorRecommend = `${generatorKVA} kVA Generator (Single Phase)`;
         l1 = requiredAmps; l2 = 0; l3 = 0;
     }
 
@@ -1230,7 +1248,10 @@ export const generateLogisticsReport = (
             groundWarning: !state.powerGroundCheck,
             phaseLoad: { l1: Math.ceil(currentL1), l2: Math.ceil(currentL2), l3: Math.ceil(currentL3), neutral: Math.ceil(neutralCurrent) },
             phaseBalanced: isPhaseBalanced,
-            powerFactorUsed: pf
+            powerFactorUsed: pf,
+            apparentPowerKVA: parseFloat(apparentPowerKVA.toFixed(2)),
+            dutyCycle: dutyCycleUsed,
+            usingGenericAmp
         },
         riggingAnalysis: {
             weightPerMainArray: Math.ceil(singleArrayTotalWeight),
@@ -1529,10 +1550,13 @@ export const generateBillOfMaterials = (
 
     // Generator (if outdoor or large system)
     if (state.venueType === 'outdoor' || totalAmplifiers > 6) {
-        // Sin breaker normalizado (rating null) no se inventa un tamaño: antes
-        // caía en silencio a 250 kVA.
-        const generatorSize = electricalDist?.mainBreaker?.rating
-            ? Math.ceil(electricalDist.mainBreaker.rating * 1.5 / 100) * 100
+        // Generador desde la potencia APARENTE de la carga (S = P/cos φ) con carga
+        // ≤ 80 % (×1.25, ISO 8528-1 potencia prime). Antes: rating del breaker (A)
+        // × 1.5 interpretado como kVA — dimensionalmente incorrecto — y, sin breaker
+        // normalizado, un 250 kVA silencioso.
+        const loadKVA = electricalDist?.loadKVA;
+        const generatorSize = typeof loadKVA === 'number' && isFinite(loadKVA) && loadKVA > 0
+            ? Math.ceil(loadKVA * 1.25 / 5) * 5
             : null;
 
         electrical.push({

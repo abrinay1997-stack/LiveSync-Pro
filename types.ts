@@ -133,6 +133,11 @@ export interface LogisticsReport {
     phaseLoad: { l1: number; l2: number; l3: number; neutral: number }; // New Phase Balance
     phaseBalanced: boolean;
     powerFactorUsed: number; // New
+    /** Potencia aparente S = P/cos φ (kVA) */
+    apparentPowerKVA?: number;
+    /** Fracción de potencia de salida usada para el consumo (1/8 música, 1/3 pesado); null = genérico */
+    dutyCycle?: number | null;
+    usingGenericAmp?: boolean;
   };
   riggingAnalysis: {
     weightPerMainArray: number;
@@ -397,6 +402,8 @@ export interface AppState {
   amplifierBrand: string | null;
   amplifierModel: string | null;
   amplifierMode: 'legacy_pfc' | 'modern_pfc' | 'modern_d';
+  /** Perfil de carga para el consumo de red: 'music' = 1/8 potencia (IEC 60065 §4.2.4), 'heavy' = 1/3. Por defecto 'music'. */
+  ampDutyProfile?: 'music' | 'heavy';
   networkConfig: NetworkConfig; 
   fohConfig: FohConfig;
   towers: DelayTower[];
