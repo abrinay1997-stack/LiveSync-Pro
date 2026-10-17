@@ -56,7 +56,7 @@ pausen solas, con secretos centralizados, IA integrada y costo predecible.
    ni emails duplicados). **El archivo resultante contiene PII: no se versiona** (`scripts/out/`).
 10. Desplegar a **staging**, importar datos, probar: login Google con usuario existente → ve sus
     proyectos; equipo; canje de licencia; checkout Stripe en modo test; webhook.
-11. 👤 **DNS**: mover `livesyncpro.com` a Cloudflare (cambiar nameservers en el registrador) o,
+11. 👤 **DNS** (guía detallada en `docs/DNS_CLOUDFLARE.md`): mover `livesyncpro.com` a Cloudflare (cambiar nameservers en el registrador) o,
     si ya está, apuntar el dominio al Worker (`routes` con `custom_domain`). El manual y la base
     científica ya viajan dentro del Worker (`/manual/`, `/ciencia/`, CLAUDE.md §4.4): tras
     verificarlos en producción, crear en Cloudflare → Rules → Redirect Rules (o Bulk Redirects)

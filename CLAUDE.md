@@ -216,6 +216,8 @@ En curso / siguiente:
 - [ ] 👤 Dueño: decidir asientos del plan Corporativo — la landing dice "5 licencias incluidas" y el
       servidor (como el legado) permite 10 (`teams.max_members`).
 - [ ] Revisar a mano las licencias marcadas `REVISAR` por `supabase-to-d1.ts` antes del corte.
+- [ ] 👤 Dueño: trasladar el DNS de livesyncpro.com a Cloudflare sin cambiar destinos (guía paso a paso
+      y registros a conservar en `docs/DNS_CLOUDFLARE.md`; ojo con MX/TXT del correo y con DNSSEC).
 - [ ] Staging → importar datos → probar → DNS de livesyncpro.com a Cloudflare → webhook de Stripe
       → apagar Edge Functions de Supabase → mergear a `main` → apagar Supabase/Netlify tras 30 días.
 - [x] Manual y base científica dentro de livesyncpro.com (`/manual/`, `/ciencia/`, §4.4), probado
