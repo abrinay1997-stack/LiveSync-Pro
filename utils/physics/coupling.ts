@@ -724,11 +724,13 @@ export const generateBeamformingGrid = (
 };
 
 /**
- * Calcula el heatmap completo para una frecuencia
+ * Heatmap a UNA sola frecuencia: suma coherente del SPL de PICO de catálogo.
  *
- * Esta es la función principal del motor de beamforming.
- * Cada elemento ya tiene su nominalSPL incluido, por lo que el SPL
- * resultante es absoluto y refleja la suma coherente de todos los elementos.
+ * Ya NO es el mapa del análisis (auditoría 2026-10, HIGH): calculateBeamformingAnalysis
+ * usa bandHeatmap.calculateBandHeatmaps (1/3 de octava, promedio en potencia de 5
+ * subfrecuencias, LEQ por banda con factor de cresta). Se conserva para diagnóstico
+ * de interferencias a frecuencia pura y para comparar con el modelo anterior; sus
+ * niveles son de pico y NO deben compararse con un objetivo LEQ.
  *
  * @returns HeatmapData con matriz SPL completa
  */

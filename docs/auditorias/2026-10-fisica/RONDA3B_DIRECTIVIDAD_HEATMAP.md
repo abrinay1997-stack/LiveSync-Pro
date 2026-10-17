@@ -144,3 +144,95 @@ del lóbulo horizontal y el techo de −30 dB. Faltan datos verificados para el 
 (Meyer LEO-M y LYON-M, d&b sin V/Y-SUB, Adamson E12, JBL SRX/VRX, puntos fuente). Las torres siguen
 sin inclinación (no hay campo de sitio): si en la práctica se inclinan hacia su zona, el trim
 recomendado es menor. El trim sigue siendo de banda ancha evaluado a 2 kHz.
+
+## 3. Mapa de cobertura por bandas de 1/3 de octava (HIGH, `coupling.ts:547, 810`; `index.ts:423`)
+
+**Antes.** `calculateHeatmap` sumaba de forma coherente, a UNA frecuencia pura, el SPL de PICO de
+banda ancha de cada caja y `calculateBeamformingAnalysis` comparaba ese mapa con el objetivo LEQ.
+Dos errores: de dominio (pico de banda ancha contra LEQ, sin factor de cresta, y todo el nivel de
+banda ancha asignado a una sola banda) y de método (una frecuencia pura crea nulos y picos que
+oscilan hasta 30 dB entre celdas vecinas y que no existen en una banda de programa).
+
+**Después.** Nuevo módulo `utils/physics/bandHeatmap.ts` (`calculateBandHeatmaps`), que ahora
+usa el análisis:
+
+1. Para cada banda de 1/3 de octava centrada en f_c (IEC 61260-1), suma compleja de todos los
+   elementos (PA y torres, con directividad, delay, ganancia, 1/r, aire ISO 9613-1 y el término de
+   público existente) en 5 subfrecuencias f_j = f_c·2^((j + ½)/15 − 1/6), los puntos medios de 5
+   tramos logarítmicos iguales de la banda (la central es f_c).
+2. Promedio en potencia: |p|²_banda = (1/5)·Σ_j |p(f_j)|² (espaciado logarítmico = ruido rosa).
+3. L_banda = 10·log10(|p|²_banda) − C − 10·log10(N_b), con C = 12 dB y N_b = 25.
+   - C es el factor de cresta 4 (12 dB) del ruido rosa con que L-Acoustics da su SPL máximo de pico,
+     y es también `DEFAULT_CREST_FACTOR_DB` del motor (D1). AES2 usa ruido rosa de 6 dB de cresta
+     para potencia y AES75 (M-Noise) una cresta que crece con la frecuencia. Con esos datos, C
+     cambia y debería ajustarse por modelo.
+   - N_b son las 25 bandas de 63 Hz a 16 kHz entre las que el ruido rosa reparte su energía a partes
+     iguales.
+4. Objetivo por banda = objetivo LEQ − 10·log10(N_b) (105 dB → 91.0 dB). La cobertura −6 dB se
+   cuenta contra ese objetivo. `HeatmapData` gana `levelType: 'band_leq'`, `bandTargetSPL`,
+   `crestFactorDb`, `spectrumBands` y `subFrequencies`.
+
+`calculateHeatmap` queda como diagnóstico a frecuencia pura (documentado como pico, no comparable
+con LEQ).
+
+Interfaz: el mapa, el corte vertical, la leyenda y la exportación usan el objetivo por banda, y
+bajo el título se indica "Estimación · LEQ por banda de 1/3 oct · objetivo por banda …", con un
+tooltip que explica el método. En el PDF, la tabla de cobertura compara con el objetivo por banda
+y añade una fila con la estimación. `resultIntegrator` usa la cobertura del mapa también cuando
+vale 0 % o 100 %; antes, en esos casos caía a una estimación geométrica acotada entre 50 % y 95 %.
+
+**Proyecto de referencia (rejilla 50 × 50, 40 elementos).**
+
+| Banda | Antes: pico a una frecuencia (máx / media / mín / cobertura) | Después: LEQ por banda (máx / media / mín / cobertura vs 91.0 dB) |
+|---|---|---|
+| 1 kHz | 141.1 / 131.4 / 96.3 dB / 99.9 % | **114.9 / 105.5 / 92.1 dB / 100 %** |
+| 2 kHz | 139.9 / 128.7 / 85.8 / 99.9 % | 112.8 / 102.7 / 84.1 / 99.6 % |
+| 4 kHz | 138.4 / 125.1 / 87.6 / 99.2 % | 110.6 / 99.1 / 85.2 / 100 % |
+| 8 kHz | 134.1 / 120.4 / 80.0 / 98.4 % | 108.6 / 94.7 / 79.7 / 92.9 % |
+| 16 kHz | 132.7 / 116.6 / 69.3 / 85.6 % | 106.8 / 90.7 / 67.5 / **31.4 %** |
+
+- El máximo ya no es de 130–141 dB "contra 105 dB". El margen del punto medio sobre el objetivo
+  pasa de 26.4 dB a 14.5 dB a 1 kHz: 12 dB de factor de cresta y el resto por el promedio en banda.
+- Saltos entre celdas vecinas a 1 kHz: percentil 95, de 13.5 a 3.8 dB; máximo, de 31.5 a 9.7 dB.
+  Desaparecen los nulos de frecuencia pura.
+- **Por qué la cobertura a 1 kHz sigue en ~100 %.** No es un error: el sistema de referencia
+  (24 K2 y 16 Kara II para 30 m) tiene unos 15 dB de margen LEQ. El `systemHeadroom` del motor,
+  calculado de forma independiente con splEngine en el punto objetivo, vale 15.6 dB, coherente con
+  los 14.5 dB del mapa. Comparar el nivel de banda con el objetivo de banda ancha sin restarle
+  10·log10 N_b daría ~50 %, pero mezclaría dominios (14 dB de error en sentido contrario). La
+  cobertura sí responde al objetivo: con 120 dB LEQ baja al 91.0 % a 1 kHz. A 16 kHz cae al 31 %
+  por la absorción del aire.
+
+**Rendimiento.** La geometría (distancia, ángulos, puerta de público) se calcula una vez por punto y
+elemento para todas las bandas; la directividad, una vez por banda (el lóbulo P(x) ya es la
+envolvente de banda); el aire α(f_j), una vez por subfrecuencia para toda la rejilla. Antes,
+`calculateAtmosphericLossAtFrequency` se evaluaba por elemento, punto y frecuencia. Medido con
+`scripts/ronda3b_bench.ts` en el mismo proceso, tras calentar el JIT (mediana de 9):
+
+- Mapa antiguo, 5 frecuencias puras: **340 ms**.
+- Mapa por bandas, 5 bandas × 5 subfrecuencias: **250 ms**. Es **0.73 veces** el coste anterior
+  con 5 veces más frecuencias evaluadas.
+- `calculateBeamformingAnalysis` completo: unos 265–290 ms.
+
+**Tests.** `bandHeatmap.test.ts` (10, nuevo):
+
+- Subfrecuencias de la banda de 1 kHz dentro de los bordes de IEC 61260-1; objetivo por banda 91.02 dB.
+- Una fuente en eje frente a la fórmula analítica (aire promediado por subfrecuencia).
+- Dos fuentes con nulo en f_c: −13.8 dB en banda frente a < −40 dB a frecuencia pura.
+- Dos fuentes con Δ ≫ λ: tienden a la suma de potencias.
+- Con 1 subfrecuencia, C = 0 y N_b = 1 coincide con `calculateComplexPressureAtPoint`.
+- Proyecto de referencia: 1 kHz máx. 114.9 y media 105.5 dB (antes 141.1 dB); cobertura 100 / 93.0 /
+  31.4 % a 1 / 8 / 16 kHz, con la justificación en el test; 91.0 % con objetivo de 120 dB; saltos
+  p95 de 3.8 dB frente a 13.5 dB.
+
+Snapshot de regresión (heatmaps) actualizado.
+
+**Límites y pendientes.**
+
+- Espectro rosa ideal, y C y N_b iguales para todos los modelos. Habría que tomar el ancho de banda
+  y la cresta de medida de cada hoja de datos.
+- No se modela la respuesta en frecuencia propia de cada caja ni los filtros de DSP.
+- Sin reflexión de suelo, igual que antes.
+- `PhaseCoherenceMap` sigue usando las fases de los contribuyentes en f_c, una métrica heurística.
+- Falta un mapa de banda ancha ponderado A/C, la suma de las bandas, que es el que se compara
+  directamente con un LEQ medido.

@@ -68,6 +68,11 @@ export const BeamformingVisualizer: React.FC<BeamformingVisualizerProps> = ({
     );
   }
 
+  // Mapas por banda de 1/3 de octava (bandHeatmap.ts): el nivel es LEQ POR BANDA,
+  // así que se compara con el objetivo por banda = objetivo LEQ − 10·log10(N_b).
+  const mapTargetOf = (h: typeof currentHeatmap) => h.bandTargetSPL ?? targetSPL;
+  const mapTarget = mapTargetOf(currentHeatmap);
+
   return (
     <div className="space-y-6">
       {/* Frequency Selector */}
@@ -113,6 +118,14 @@ export const BeamformingVisualizer: React.FC<BeamformingVisualizerProps> = ({
                 {viewMode === 'spl' && `Mapa de Cobertura SPL @ ${selectedFrequency >= 1000 ? `${selectedFrequency/1000}kHz` : `${selectedFrequency}Hz`}`}
                 {viewMode === 'phase' && `Coherencia de Fase @ ${selectedFrequency >= 1000 ? `${selectedFrequency/1000}kHz` : `${selectedFrequency}Hz`}`}
                 {viewMode === 'slice' && `Corte Vertical @ ${selectedFrequency >= 1000 ? `${selectedFrequency/1000}kHz` : `${selectedFrequency}Hz`}`}
+                {currentHeatmap.levelType === 'band_leq' && (
+                  <span
+                    className="block text-[10px] font-normal normal-case tracking-normal text-slate-400 mt-1"
+                    title={`Suma compleja en ${currentHeatmap.subFrequencies?.length ?? 5} subfrecuencias de la banda de 1/3 de octava, promediada en potencia. Nivel = SPL de pico de catálogo − factor de cresta ${currentHeatmap.crestFactorDb ?? 12} dB − 10·log10(${currentHeatmap.spectrumBands ?? 25} bandas) (ruido rosa). Estimación: sin respuesta en frecuencia propia de cada caja ni reflexión de suelo.`}
+                  >
+                    Estimación · LEQ por banda de 1/3 oct · objetivo por banda {mapTarget.toFixed(1)} dB ({targetSPL} dB LEQ − 10·log10 {currentHeatmap.spectrumBands ?? 25})
+                  </span>
+                )}
               </h4>
               <div className="flex items-center gap-2">
                 {/* View Mode Toggles (B1, B2) */}
@@ -168,7 +181,7 @@ export const BeamformingVisualizer: React.FC<BeamformingVisualizerProps> = ({
                 {/* B4: Export Button */}
                 <ExportButton
                   heatmapData={currentHeatmap}
-                  targetSPL={targetSPL}
+                  targetSPL={mapTarget}
                   canvasRef={canvasRef}
                 />
 
@@ -204,7 +217,7 @@ export const BeamformingVisualizer: React.FC<BeamformingVisualizerProps> = ({
                   <Heatmap2D
                     ref={canvasRef}
                     heatmapData={currentHeatmap}
-                    targetSPL={targetSPL}
+                    targetSPL={mapTarget}
                     width={800}
                     height={500}
                     gratingLobes={currentHeatmap.gratingLobeLocations}
@@ -234,7 +247,7 @@ export const BeamformingVisualizer: React.FC<BeamformingVisualizerProps> = ({
               {viewMode === 'slice' && (
                 <VerticalSliceView
                   heatmapData={currentHeatmap}
-                  targetSPL={targetSPL}
+                  targetSPL={mapTarget}
                   slicePosition={slicePosition}
                   width={800}
                   height={400}
@@ -244,7 +257,7 @@ export const BeamformingVisualizer: React.FC<BeamformingVisualizerProps> = ({
           </div>
 
           {/* Color Legend */}
-          <ColorLegend targetSPL={targetSPL} />
+          <ColorLegend targetSPL={mapTarget} />
         </div>
       )}
 
@@ -259,7 +272,7 @@ export const BeamformingVisualizer: React.FC<BeamformingVisualizerProps> = ({
                 </h4>
                 <Heatmap2D
                   heatmapData={heatmap}
-                  targetSPL={targetSPL}
+                  targetSPL={mapTargetOf(heatmap)}
                   width={400}
                   height={300}
                   showGrid={false}

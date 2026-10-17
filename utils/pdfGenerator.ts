@@ -119,6 +119,8 @@ export const generateSystemReportPDF = async (state: AppState, activeProject: Pr
 
         if (refHeatmap) {
             const variation = refHeatmap.maxSPL - refHeatmap.minSPL;
+            // Mapas por banda de 1/3 oct: nivel LEQ por banda -> objetivo por banda (objetivo - 10*log10 N_b)
+            const mapTarget = refHeatmap.bandTargetSPL ?? state.targetSPL;
 
             doc.setFontSize(12);
             doc.text("ANÁLISIS DE COBERTURA SPL (BEAMFORMING 2D)", 14, currentY);
@@ -128,13 +130,16 @@ export const generateSystemReportPDF = async (state: AppState, activeProject: Pr
                 startY: currentY,
                 head: [['MÉTRICA', 'VALOR', 'ESTADO']],
                 body: [
-                    ['SPL Mínimo', `${refHeatmap.minSPL.toFixed(1)} dB`, refHeatmap.minSPL < state.targetSPL - 6 ? '⚠ Bajo cobertura' : '✓ OK'],
-                    ['SPL Máximo', `${refHeatmap.maxSPL.toFixed(1)} dB`, refHeatmap.maxSPL > state.targetSPL + 6 ? '⚠ Posible clipping' : '✓ OK'],
-                    ['SPL Promedio', `${refHeatmap.avgSPL.toFixed(1)} dB`, Math.abs(refHeatmap.avgSPL - state.targetSPL) < 3 ? '✓ En target' : '(i) Revisar niveles'],
+                    ['SPL Mínimo', `${refHeatmap.minSPL.toFixed(1)} dB`, refHeatmap.minSPL < mapTarget - 6 ? '[!] Bajo cobertura' : 'OK'],
+                    ['SPL Máximo', `${refHeatmap.maxSPL.toFixed(1)} dB`, refHeatmap.maxSPL > mapTarget + 6 ? '[!] Posible clipping' : 'OK'],
+                    ['SPL Promedio', `${refHeatmap.avgSPL.toFixed(1)} dB`, Math.abs(refHeatmap.avgSPL - mapTarget) < 3 ? 'En target' : '(i) Revisar niveles'],
                     ['Cobertura -6dB', `${refHeatmap.coverage6dB.toFixed(0)}%`, refHeatmap.coverage6dB >= 80 ? '✓ Excelente' : refHeatmap.coverage6dB >= 70 ? '(i) Aceptable' : '⚠ Insuficiente'],
                     ['Variación (Max-Min)', `${variation.toFixed(1)} dB`, variation <= 12 ? '✓ Uniforme' : variation <= 20 ? '(i) Aceptable' : '⚠ Alta variación'],
                     ['Tiempo de Cómputo', `${beamforming.computeTimeMs.toFixed(0)} ms`, 'Referencia'],
-                    ['Frecuencia de Referencia', `${refHeatmap.frequency >= 1000 ? `${refHeatmap.frequency/1000} kHz` : `${refHeatmap.frequency} Hz`}`, `Grid: ${refHeatmap.grid.xResolution}x${refHeatmap.grid.yResolution}`]
+                    ['Frecuencia de Referencia', `${refHeatmap.frequency >= 1000 ? `${refHeatmap.frequency/1000} kHz` : `${refHeatmap.frequency} Hz`}`, `Grid: ${refHeatmap.grid.xResolution}x${refHeatmap.grid.yResolution}`],
+                    ...(refHeatmap.levelType === 'band_leq'
+                        ? [['Objetivo por banda 1/3 oct (estimación)', `${mapTarget.toFixed(1)} dB`, `LEQ por banda: ${state.targetSPL} dB - 10*log10(${refHeatmap.spectrumBands ?? 25}); cresta ${refHeatmap.crestFactorDb ?? 12} dB`]]
+                        : [])
                 ],
                 theme: 'grid',
                 headStyles: { fillColor: [59, 130, 246] }, // Blue

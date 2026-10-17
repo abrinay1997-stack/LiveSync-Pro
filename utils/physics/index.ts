@@ -11,8 +11,9 @@ import { attenuationCoefficient, calculateAtmosphericLoss } from './atmospheric'
 import { generateRoomEQCorrection } from './roomEQ';
 import { getFilterTotalRotationDeg } from './crossoverFilters';
 import { buildSystemSources, systemLevelAtPoint, systemHeadroomLeq, DEFAULT_CREST_FACTOR_DB } from './splEngine';
-import { calculateFrequencyDependentCoupling, analyzeGratingLobes, calculateCouplingEfficiency, generateBeamformingGrid, calculateHeatmap } from './coupling';
+import { calculateFrequencyDependentCoupling, analyzeGratingLobes, calculateCouplingEfficiency, generateBeamformingGrid } from './coupling';
 import { buildArrayElements, collectDirectivityWarnings } from './arrayElements';
+import { calculateBandHeatmaps } from './bandHeatmap';
 import type { BeamformingAnalysis, BeamformingConfig } from '../../types';
 
 // --- EXPORTS ---
@@ -30,6 +31,7 @@ export * from './splEngine';
 export * from './arrayGeometry';
 export * from './elementDirectivity';
 export * from './arrayElements';
+export * from './bandHeatmap';
 
 // --- ORCHESTRATOR & ANALYTICS LOGIC ---
 
@@ -274,26 +276,25 @@ export const calculateBeamformingAnalysis = (
     // 3. Frecuencias de análisis
     const frequencies = config.frequencies || [1000, 2000, 4000, 8000, 16000];
 
-    // 4. Calcular heatmaps para cada frecuencia (con absorción atmosférica ISO 9613-1)
-    // Cada elemento ya tiene su nominalSPL, por lo que no necesitamos pasarlo aquí
-    const heatmaps = frequencies.map(freq => {
-        return calculateHeatmap(
-            elements,
-            grid,
-            freq,
-            state.targetSPL,
-            state.temperature,
-            state.humidity,
-            state.altitude,
-            speedOfSound
-        );
-    });
+    // 4. Mapas por banda de 1/3 de octava centrada en cada frecuencia (bandHeatmap.ts):
+    // suma compleja en 5 subfrecuencias, promedio en potencia, nivel LEQ de banda =
+    // pico de catálogo − factor de cresta (12 dB) − 10·log10(25 bandas). Antes:
+    // suma coherente del pico de banda ancha a una sola frecuencia contra el
+    // objetivo LEQ (auditoría 2026-10, HIGH coupling.ts:547/810, index.ts:423:
+    // máx. 141 dB y 99.9 % de cobertura a 1 kHz en el proyecto de referencia).
+    const heatmaps = calculateBandHeatmaps(
+        elements,
+        grid,
+        frequencies,
+        state.targetSPL,
+        { temperature: state.temperature, humidity: state.humidity, altitude: state.altitude, speedOfSound }
+    );
 
-    // 5. Análisis de cobertura
+    // 5. Análisis de cobertura (contra el objetivo POR BANDA: targetSPL − 10·log10 N_b)
     heatmaps.forEach(heatmap => {
         if (heatmap.coverage6dB < 60) {
             warnings.push(
-                `COBERTURA BAJA @ ${heatmap.frequency}Hz: Solo ${heatmap.coverage6dB.toFixed(0)}% del área alcanza target SPL-6dB`
+                `COBERTURA BAJA @ ${heatmap.frequency}Hz (1/3 oct): Solo ${heatmap.coverage6dB.toFixed(0)}% del área alcanza el objetivo por banda ${(heatmap.bandTargetSPL ?? state.targetSPL).toFixed(1)} dB − 6 dB (objetivo ${state.targetSPL} dB LEQ con espectro rosa; estimación con factor de cresta ${heatmap.crestFactorDb ?? DEFAULT_CREST_FACTOR_DB} dB)`
             );
         }
 
