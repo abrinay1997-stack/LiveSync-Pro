@@ -1,11 +1,28 @@
 import { AppState } from '../types';
+import { computeSystemLeqGrid, leqCoverageColor } from './physics/systemLevelMap';
 
-// Color Gradient Logic (Standard Acoustic Mapping)
+/**
+ * Textura del mapa de cobertura del visor 3D (plano de 120 × 120 m a la altura de
+ * oído, centrado en el escenario).
+ *
+ * Auditoría física 2026-10 (MED heatmapEngine.ts:28-99): antes cada fuente tenía un
+ * peso inventado (PA 70 + 20·log10 N, subs 115 + 18·log10 N, torres 126 + 20·log10 N,
+ * front fill 105 dB) y atenuaciones a ojo; el PA quedaba ~40 dB por debajo de las
+ * torres y la distancia en pies de las torres se tomaba como metros. Ahora el nivel de
+ * cada celda es el LEQ estimado del sistema que calcula el motor
+ * (physics/systemLevelMap.ts: cajas del PA y torres con directividad + subs y fills
+ * de splEngine, − factor de cresta), y el color indica su diferencia con el objetivo
+ * LEQ del proyecto (leqCoverageColor). Es una estimación: ver los límites en
+ * systemLevelMap.ts.
+ *
+ * Orientación: la fila py del lienzo corresponde a y = py·L/res − L/2 (profundidad del
+ * motor; el plano del visor se gira −90° en X, así que la fila 0 queda en z = −60 m),
+ * y la columna px a x (ancho).
+ */
 export const generateHeatmapTexture = (state: AppState): Promise<string> => {
     return new Promise((resolve) => {
-        // 1. Setup Canvas
         const canvas = document.createElement('canvas');
-        const RES = 128; 
+        const RES = 128;
         canvas.width = RES;
         canvas.height = RES;
         const ctx = canvas.getContext('2d');
@@ -15,149 +32,13 @@ export const generateHeatmapTexture = (state: AppState): Promise<string> => {
             return;
         }
 
-        // 2. Define World Bounds 
-        const WORLD_SIZE = 120; // Meters
-        const SCALE = WORLD_SIZE / RES; 
+        const WORLD_SIZE = 120; // m, igual que la PlaneGeometry del visor
+        const grid = computeSystemLeqGrid(state, RES, WORLD_SIZE);
 
-        // 3. Define Sources 
-        const sources: { x: number, z: number, power: number, type: 'pa'|'sub'|'delay' }[] = [];
-        const stageHalf = state.stageWidth / 2;
-
-        // --- CALIBRATION FIX: Use RMS/Continuous estimates instead of Peak Max ---
-        // Previous 140dB base was causing the "All Red" issue.
-        const paSPL = 70 + (20 * Math.log10(Math.max(1, state.paBoxCount))); 
-        
-        if (state.stageLayout === 'arena_360' || state.stageLayout === 'circular') {
-            const off = stageHalf + 1;
-            sources.push({ x: 0, z: -off, power: paSPL, type: 'pa' }); // North (Faces Z-)
-            sources.push({ x: 0, z: off, power: paSPL, type: 'pa' });  // South (Faces Z+)
-            sources.push({ x: -off, z: 0, power: paSPL, type: 'pa' }); // West (Faces X-)
-            sources.push({ x: off, z: 0, power: paSPL, type: 'pa' });  // East (Faces X+)
-        } else if (state.stageLayout === 'proscenium') {
-            if (state.mainPASetup === 'stereo') {
-                sources.push({ x: -stageHalf, z: 0, power: paSPL, type: 'pa' });
-                sources.push({ x: stageHalf, z: 0, power: paSPL, type: 'pa' });
-            } else {
-                sources.push({ x: 0, z: 0, power: paSPL, type: 'pa' });
-            }
-        } else if (state.stageLayout === 'traverse') {
-             sources.push({ x: -stageHalf, z: 0, power: paSPL, type: 'pa' });
-             sources.push({ x: stageHalf, z: 0, power: paSPL, type: 'pa' });
-        } else if (state.stageLayout === 'thrust') {
-             sources.push({ x: -stageHalf, z: -2, power: paSPL, type: 'pa' });
-             sources.push({ x: stageHalf, z: -2, power: paSPL, type: 'pa' });
-             sources.push({ x: 0, z: -4, power: paSPL, type: 'pa' });
-        }
-
-        // Add Subs (Calibrated: Base 115dB)
-        const subSPL = 115 + (18 * Math.log10(Math.max(1, state.subBoxCount)));
-        sources.push({ x: 0, z: state.subDistance, power: subSPL, type: 'sub' });
-
-        // --- NEW: Frontfills Contribution ---
-        if (state.frontFill?.enabled) {
-            // Lower power per box (~120dB peak, calibrated to ~105dB base for map)
-            const ffSPL = 105; 
-            const spread = state.frontFill.spacing * (state.frontFill.count - 1);
-            const startX = -spread / 2;
-            for(let i=0; i<state.frontFill.count; i++) {
-                sources.push({ 
-                    x: startX + (i * state.frontFill.spacing), 
-                    z: 0.5, // Stage lip
-                    power: ffSPL, 
-                    type: 'delay' // Treat as generic point source
-                });
-            }
-        }
-
-        // --- NEW: Outfills Contribution ---
-        if (state.outFill?.enabled) {
-            // Similar to Main PA but usually fewer boxes/power
-            const ofSPL = paSPL - 6; // -6dB relative to main
-            const xOff = (state.stageWidth / 2) + 2;
-            sources.push({ x: -xOff, z: 0, power: ofSPL, type: 'pa' });
-            sources.push({ x: xOff, z: 0, power: ofSPL, type: 'pa' });
-        }
-
-        // Add Towers (Calibrated to 126dB base)
-        state.towers.forEach(t => {
-            const towerSPL = 126 + (20 * Math.log10(Math.max(1, t.boxCount)));
-            const dist = t.distance;
-            
-            if (state.stageLayout === 'arena_360' || state.stageLayout === 'circular') {
-                const zones = 4;
-                for(let i=0; i<zones; i++) {
-                    const angle = (i/zones) * Math.PI * 2;
-                    sources.push({ x: Math.sin(angle)*dist, z: Math.cos(angle)*dist, power: towerSPL, type: 'delay' });
-                }
-            } else {
-                if (t.count > 1) {
-                    sources.push({ x: -10, z: dist, power: towerSPL, type: 'delay' });
-                    sources.push({ x: 10, z: dist, power: towerSPL, type: 'delay' });
-                } else {
-                    sources.push({ x: 0, z: dist, power: towerSPL, type: 'delay' });
-                }
-            }
-        });
-
-        // 4. Calculate Grid
-        // F3.7 (D4): los niveles de las fuentes son "calibrados" (no absolutos),
-        // así que el mapa se colorea en escala RELATIVA al máximo del recinto
-        // (dB por debajo del pico), no con umbrales de dB absolutos falsos.
-        // Se hace en dos pasadas: 1) calcular el SPL de cada celda y el máximo,
-        // 2) colorear cada celda por su diferencia respecto al máximo.
         const imgData = ctx.createImageData(RES, RES);
         const data = imgData.data;
-        const splGrid = new Float32Array(RES * RES);
-        let maxSPL = -Infinity;
-
-        for (let py = 0; py < RES; py++) {
-            for (let px = 0; px < RES; px++) {
-                const worldX = (px * SCALE) - (WORLD_SIZE / 2);
-                const worldZ = (py * SCALE) - (WORLD_SIZE / 2);
-
-                let totalEnergy = 0;
-                for (const src of sources) {
-                    const dx = worldX - src.x;
-                    const dz = worldZ - src.z;
-                    const dist = Math.sqrt(dx*dx + dz*dz);
-                    const effDist = Math.max(1, dist);
-
-                    let attenuation = 0;
-                    if (state.stageLayout === 'proscenium' && src.type === 'pa') {
-                        if (worldZ < -1) attenuation += 20;
-                        if (Math.abs(dx) > Math.abs(dz) * 0.9 && worldZ > 0) attenuation += 12;
-                    }
-                    if (src.type === 'sub' && state.subArrayMode === 'cardioid') {
-                        if (worldZ < src.z) attenuation += 15;
-                    }
-                    if (src.type === 'delay') {
-                        if (state.stageLayout === 'proscenium' && worldZ < src.z) attenuation += 10;
-                    }
-
-                    const splAtPoint = src.power - (20 * Math.log10(effDist)) - attenuation;
-                    if (splAtPoint > 0) totalEnergy += Math.pow(10, splAtPoint / 10);
-                }
-
-                const totalSPL = totalEnergy > 0 ? 10 * Math.log10(totalEnergy) : -Infinity;
-                splGrid[py * RES + px] = totalSPL;
-                if (totalSPL > maxSPL) maxSPL = totalSPL;
-            }
-        }
-
-        // Segunda pasada: color por dB RELATIVO al máximo del recinto.
         for (let i = 0; i < RES * RES; i++) {
-            const spl = splGrid[i];
-            const rel = isFinite(spl) ? spl - maxSPL : -Infinity; // 0 = pico, negativo = por debajo
-
-            let r=0, g=0, b=0, a=0;
-            if (rel >= -3)       { r=239; g=68;  b=68;  a=180; } // dentro de 3 dB del pico
-            else if (rel >= -6)  { r=249; g=115; b=22;  a=160; } // −3..−6 dB
-            else if (rel >= -9)  { r=234; g=179; b=8;   a=140; } // −6..−9 dB
-            else if (rel >= -12) { r=34;  g=197; b=94;  a=120; } // −9..−12 dB
-            else if (rel >= -18) { r=6;   g=182; b=212; a=80;  } // −12..−18 dB
-            else if (rel >= -24) { r=59;  g=130; b=246; a=40;  } // −18..−24 dB
-            else                 { r=30;  g=41;  b=59;  a=0;   } // más de 24 dB por debajo / sin señal
-
+            const [r, g, b, a] = leqCoverageColor(grid.leq[i], grid.targetLeq);
             const index = i * 4;
             data[index] = r;
             data[index + 1] = g;

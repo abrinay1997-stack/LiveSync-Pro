@@ -542,11 +542,18 @@ export const Visualizer3D: React.FC<Props> = ({ state }) => {
 
        {showHeatmap && (
            <div className="absolute top-4 left-1/2 -translate-x-1/2 flex items-center gap-3 bg-black/60 backdrop-blur-md px-4 py-2 rounded-full border border-white/10 text-[10px] font-bold text-white pointer-events-none">
-               <span className="text-slate-400 normal-case font-normal">Relativo al pico:</span>
-               <div className="flex items-center gap-1"><div className="w-2 h-2 rounded-full bg-red-500"></div> −3dB</div>
-               <div className="flex items-center gap-1"><div className="w-2 h-2 rounded-full bg-yellow-500"></div> −9dB</div>
-               <div className="flex items-center gap-1"><div className="w-2 h-2 rounded-full bg-green-500"></div> −12dB</div>
-               <div className="flex items-center gap-1"><div className="w-2 h-2 rounded-full bg-blue-500"></div> −24dB</div>
+               <span
+                 className="text-slate-400 normal-case font-normal"
+                 title="Estimación del motor: PA y torres con directividad de caja (2 kHz) + subs y fills omnidireccionales, nivel de programa − factor de cresta 12 dB. Sin reflexión de suelo ni cardioide de subs."
+               >
+                 LEQ estimado vs objetivo {state.targetSPL} dB:
+               </span>
+               <div className="flex items-center gap-1"><div className="w-2 h-2 rounded-full bg-red-500"></div> ≥+6</div>
+               <div className="flex items-center gap-1"><div className="w-2 h-2 rounded-full bg-orange-500"></div> +3…+6</div>
+               <div className="flex items-center gap-1"><div className="w-2 h-2 rounded-full bg-yellow-500"></div> 0…+3</div>
+               <div className="flex items-center gap-1"><div className="w-2 h-2 rounded-full bg-green-500"></div> −6…0</div>
+               <div className="flex items-center gap-1"><div className="w-2 h-2 rounded-full bg-cyan-500"></div> −12…−6</div>
+               <div className="flex items-center gap-1"><div className="w-2 h-2 rounded-full bg-blue-500"></div> −24…−12 dB</div>
            </div>
        )}
 

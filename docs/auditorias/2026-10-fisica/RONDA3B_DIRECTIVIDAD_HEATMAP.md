@@ -236,3 +236,74 @@ Snapshot de regresión (heatmaps) actualizado.
 - `PhaseCoherenceMap` sigue usando las fases de los contribuyentes en f_c, una métrica heurística.
 - Falta un mapa de banda ancha ponderado A/C, la suma de las bandas, que es el que se compara
   directamente con un LEQ medido.
+
+## 4. Mapa del visor 3D con el nivel del motor (MED, `heatmapEngine.ts:28-99`)
+
+**Antes.** `generateHeatmapTexture` (textura de 128 × 128 sobre 120 × 120 m del visor 3D) usaba pesos
+inventados: PA 70 + 20·log10 N, subs 115 + 18·log10 N, torres 126 + 20·log10 N, front fill 105 dB
+fijos y outfill PA − 6. Las atenuaciones eran a ojo: −20 dB detrás del escenario, −12 en los laterales,
+−15 detrás de subs cardioides y −10 detrás de las torres. La distancia de las torres en pies se leía
+como metros. En el proyecto de referencia, a 30 m del escenario, el PA quedaba **42.2 dB por debajo**
+de las torres (64.9 frente a 107.1 "dB"), así que el mapa "relativo al pico" solo mostraba subs y
+torres.
+
+**Después.** Nuevo módulo `utils/physics/systemLevelMap.ts`:
+
+- `createSystemLevelEvaluator(state, env)`. PA y torres: suma de energía caja a caja con los elementos
+  de `buildArrayElements` (geometría de cadena, inclinación, directividad del elemento, ganancia
+  configurada), 1/r, aire ISO 9613-1 y el término de público de `calculateElementContribution`, a
+  2 kHz (`SYSTEM_MAP_TOP_FREQUENCY_HZ` = la frecuencia del trim de torres). Es exactamente
+  `coupling.elementsEnergyLevelAtPoint`, con α precalculado. Subs y fills: las fuentes de
+  `splEngine.buildSystemSources` con `sourceLevelAtPoint('program')`.
+- El entorno sale de `systemMapEnv`, igual que en systemEngine: c de `calculatePhysics` con la
+  altitud convertida de pies, y T/HR corregidas por ocupación.
+- `computeSystemLeqGrid`: LEQ = programa − 12 dB (`DEFAULT_CREST_FACTOR_DB`), la misma conversión
+  que el LEQ entregado de `calculateAcousticAnalysis`.
+- `leqCoverageColor`: color por diferencia con el objetivo LEQ del proyecto. Rojo ≥ +6, naranja
+  +3…+6, amarillo 0…+3, verde −6…0 (dentro del criterio −6 dB), cian −12…−6, azul −24…−12, y
+  transparente por debajo.
+- `heatmapEngine.ts` queda como un adaptador de lienzo. La leyenda del visor pasa de "Relativo al
+  pico" a "LEQ estimado vs objetivo", con un tooltip que declara la estimación y sus límites.
+
+**Números (proyecto de referencia, LEQ estimado).**
+
+| Punto (x, y) m | Sistema | PA | Torres | Subs |
+|---|---|---|---|---|
+| (0, 30) | 117.8 | 115.6 | 91.5 | 113.9 |
+| (0, 40) FOH | 115.5 | 113.3 | 94.9 | 111.3 |
+| (−8, 66) referencia de la torre | 116.8 | 108.6 | 115.6 | 106.7 |
+| (0, −10) detrás del escenario | 123.6 | 105.4 | 83.3 | 123.6 |
+
+- El PA domina delante (antes quedaba 42 dB por debajo de las torres) y la torre domina en su zona.
+- Detrás del escenario (PA mono, ±30 m), el nivel cae 20.1 dB: es el lóbulo horizontal del K2 a
+  180° (−20.2 dB), no los −20 dB fijos de antes.
+- Los subs omnidireccionales dominan detrás del escenario: es lo que calcula splEngine (ver límites).
+
+Rendimiento: 147–169 ms por textura de 128 × 128 (16 384 puntos × 40 cajas + subs). El cálculo
+antiguo, con 5–8 fuentes puntuales, era casi instantáneo (no se midió). Script:
+`scripts/ronda3b_map3d.ts`.
+
+**Tests.** `systemLevelMap.test.ts` (8, nuevo):
+
+- El evaluador coincide (1e-6 dB) con `elementsEnergyLevelAtPoint` + `sourceLevelAtPoint` en
+  4 puntos.
+- Una caja en eje frente a SPL − 20·log10 r − α·r.
+- Duplicar las cajas de un array recto da +3.01 dB en campo lejano (antes +6.02 dB con 20·log10 N).
+- Una torre a 196.85 ft da el mismo nivel que a 60 m.
+- Proyecto de referencia: PA 115.6 dB y torres 91.5 dB a 30 m; sistema 117.8 dB.
+- Caída trasera de 20.1 dB, igual al lóbulo horizontal (20.2 dB).
+- Orientación de la malla y conversión a LEQ.
+- Umbrales de color.
+
+**Límites y pendientes.**
+
+- Subs y fills son omnidireccionales: el cardioide y el end-fire no están en splEngine. El mapa ya no
+  aplica los −15 dB inventados detrás de los subs cardioides. Para recuperarlo con física hay que
+  integrar el motor de subwoofers (`subwoofer/`), una vez corregidos sus MED de acoplamiento mutuo y
+  de contorno.
+- La directividad de las cajas se evalúa a 2 kHz para un nivel de banda ancha.
+- Los layouts multizona (arena, thrust, traverse) heredan la geometría simplificada del motor: un hang
+  en x = 0 en `buildArrayElements` y fuentes alineadas en splEngine. No coinciden con los arrays
+  orientados que dibuja el visor 3D, y hay que dar orientación a los hangs en el motor.
+- splEngine modela el front fill como una sola fuente agrupada, sin su separación.
+- Sin reflexión de suelo.

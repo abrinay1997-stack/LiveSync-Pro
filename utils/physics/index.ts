@@ -32,6 +32,7 @@ export * from './arrayGeometry';
 export * from './elementDirectivity';
 export * from './arrayElements';
 export * from './bandHeatmap';
+export * from './systemLevelMap';
 
 // --- ORCHESTRATOR & ANALYTICS LOGIC ---
 
