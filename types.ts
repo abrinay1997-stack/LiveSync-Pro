@@ -546,6 +546,31 @@ export interface UserProfile {
   team_name?: string | null;
   team_join_code?: string | null;
   team_max_members?: number;
+  /** Plan efectivo y funciones habilitadas, decididos por el servidor (docs/ESTRATEGIA_CRECIMIENTO.md §10). */
+  plan?: PlanId;
+  features?: PlanFeatures;
+}
+
+export type PlanId = 'free' | 'core' | 'partner' | 'corporate';
+
+export interface PlanFeatures {
+  /** Proyectos propios permitidos en la nube (3 en Gratis); null = sin límite comercial. */
+  cloud_projects_limit: number | null;
+  own_projects: number;
+  export_cad: boolean;
+  export_clean_pdf: boolean;
+  full_band_maps: boolean;
+  ai: 'full' | 'trial';
+  /** Preguntas de bienvenida al Ingeniero IA que le quedan al plan Gratis (0..3). */
+  ai_trial_remaining: number;
+  teams: boolean;
+}
+
+/** Oferta de lanzamiento activa (GET /api/public/promo), o null. */
+export interface LaunchPromo {
+  code: string;
+  percent: number;
+  ends_at: string | null;
 }
 
 export interface ArrayCouplingResult {
