@@ -196,20 +196,199 @@ export const calculateRefraction = (
     };
 };
 
-// --- EXPERT MODULE: STI (IEC 60268-16, método MTF completo) ---
-// Bandas de octava y pesos de ponderación (voz masculina, IEC 60268-16).
-const STI_BANDS = [125, 250, 500, 1000, 2000, 4000, 8000];
-const STI_MALE_WEIGHTS = [0.085, 0.127, 0.230, 0.233, 0.309, 0.224, 0.173];
-// Frecuencias de modulación (1/3 de octava, 0.63–12.5 Hz).
-const STI_MOD_FREQS = [0.63, 0.8, 1, 1.25, 1.6, 2, 2.5, 3.15, 4, 5, 6.3, 8, 10, 12.5];
+// --- EXPERT MODULE: STI (IEC 60268-16:2011, ed. 4, método indirecto) ---
+//
+// Auditoría física 2026-10 (MED): el STI era una MTF real pero SOLO de campo
+// difuso (sin campo directo), sin la redundancia β entre bandas adyacentes, sin
+// enmascaramiento ni umbral, y con SNR fijo de 20 dB en index.ts. Con T = 2 s y
+// el oyente a r = Dc daba 0.43 donde el método con campo directo da 0.59.
+//
+// MTF por banda k y frecuencia de modulación F (Houtgast, Steeneken & Plomp,
+// Acustica 46, 1980; Schroeder, JASA 69(3), 1981; IEC 60268-16:2011 Anexo A):
+//
+//   m_k(F) = |q_k + 1/(1 + j·2πF·T_k/13.8)| / (1 + q_k) · [1 + 10^(−SNR_k/10)]⁻¹
+//
+//   q_k = E_directo/E_reverberante = Q·A_k/(16π·r²) = (Dc_k/r)², con
+//   A_k = 0.161·V/T_k (área de absorción equivalente de Sabine de la banda), de
+//   modo que Dc_k = √(Q·A_k/16π) = 0.057·√(Q·V/T_k) (Kuttruff, Room Acoustics,
+//   5ª ed., ec. 5.40). q = 0 → campo difuso puro; q = ∞ → campo libre.
+//
+// Enmascaramiento auditivo y umbral de recepción (IEC 60268-16:2011 A.2):
+//   m'_k(F) = m_k(F) · I_k / (I_k + I_am,k + I_rt,k)
+//   I_am,k = I_(k−1) · 10^(amdB(L_(k−1))/10)   (enmascaramiento de la banda inferior)
+//   I_rt,k = 10^(L_rt,k/10)                     (umbral absoluto de recepción)
+// donde I_k es la intensidad de la banda (voz + ruido). Solo se aplica cuando se
+// conocen los niveles absolutos de voz y ruido.
+//
+// Índice de transmisión: SNR_ef = 10·log10(m'/(1−m')) recortado a ±15 dB,
+// TI = (SNR_ef + 15)/30, MTI_k = media de TI en las 14 frecuencias F.
+//   STI = Σ α_k·MTI_k − Σ β_k·√(MTI_k·MTI_(k+1))   (voz masculina; Σα − Σβ = 1)
+//
+// NOTA de procedencia: las tablas de α/β, del espectro de voz, del
+// enmascaramiento y del umbral son las de IEC 60268-16:2011 (ed. 4), Anexo A y
+// Tabla 3 (mismos valores en la ed. 5, 2020). Se transcribieron sin acceso al
+// texto oficial desde el entorno de trabajo; se comprueban por consistencia
+// interna en tests/unit/physics/sti.test.ts (Σα − Σβ = 1, continuidad de amdB,
+// espectro de voz = 0 dB(A)). PENDIENTE: cotejar la numeración de tablas.
+
+/** Bandas de octava del STI (Hz). */
+export const STI_BANDS = [125, 250, 500, 1000, 2000, 4000, 8000];
+/** Pesos α_k de voz masculina (IEC 60268-16:2011, Anexo A). */
+export const STI_MALE_ALPHA = [0.085, 0.127, 0.230, 0.233, 0.309, 0.224, 0.173];
+/** Redundancia β_k entre las bandas k y k+1, voz masculina (IEC 60268-16:2011, Anexo A). */
+export const STI_MALE_BETA = [0.085, 0.078, 0.065, 0.011, 0.047, 0.095];
+/** Frecuencias de modulación (1/3 de octava, 0.63–12.5 Hz), IEC 60268-16. */
+export const STI_MOD_FREQS = [0.63, 0.8, 1, 1.25, 1.6, 2, 2.5, 3.15, 4, 5, 6.3, 8, 10, 12.5];
+/**
+ * Espectro de la señal de voz masculina normalizada: nivel de cada banda de
+ * octava (dB) relativo al nivel global ponderado A (IEC 60268-16:2011, Tabla 3).
+ * Comprobación: la suma ponderada A de estas bandas es 0.05 dB(A).
+ */
+export const STI_MALE_SPEECH_SPECTRUM_DB: Record<number, number> = {
+    125: 2.9, 250: 2.9, 500: -0.8, 1000: -6.8, 2000: -12.8, 4000: -18.8, 8000: -24.8
+};
+/** Umbral absoluto de recepción de voz por banda de octava, dB SPL (IEC 60268-16:2011, Anexo A). */
+export const STI_RECEPTION_THRESHOLD_DB: Record<number, number> = {
+    125: 46, 250: 27, 500: 12, 1000: 6.5, 2000: 7.5, 4000: 8, 8000: 12
+};
 
 /**
- * STI real por el método de la Función de Transferencia de Modulación (MTF).
- * Antes era una heurística `1/(1+0.5·RT60)·(SNR+15)/30` que subestimaba
- * fuertemente (RT60=1s daba ~0.22 donde el método real da ~0.55).
+ * Factor de enmascaramiento auditivo amdB (dB) en función del nivel L (dB SPL)
+ * de la banda de octava inferior (IEC 60268-16:2011, Anexo A, enmascaramiento
+ * dependiente del nivel). Tramos continuos en 63 y 67 dB.
+ */
+export const auditoryMaskingDb = (bandLevelDb: number): number => {
+    if (bandLevelDb < 63) return 0.5 * bandLevelDb - 65;
+    if (bandLevelDb < 67) return 1.8 * bandLevelDb - 146.9;
+    if (bandLevelDb < 100) return 0.5 * bandLevelDb - 59.8;
+    return -10;
+};
+
+/**
+ * Factor de reducción de modulación m(F) con campo directo + reverberante
+ * exponencial y ruido estacionario (ver ecuación arriba).
+ * @param modFreq  F (Hz)
+ * @param rt60     T (s); 0 = sin reverberación
+ * @param q        E_directo/E_reverberante (adimensional); Infinity = campo libre
+ * @param snrDb    relación (directo + reverberante)/ruido de la banda (dB); Infinity = sin ruido
+ */
+export const modulationTransferFactor = (
+    modFreq: number, rt60: number, q: number = 0, snrDb: number = Infinity
+): number => {
+    let mRev = 1;
+    if (rt60 > 0 && Number.isFinite(q)) {
+        const x = (2 * Math.PI * modFreq * rt60) / 13.8;
+        const d = 1 + x * x;
+        // q + 1/(1 + jx) = (q + 1/d) − j·x/d
+        mRev = Math.hypot(q + 1 / d, x / d) / (1 + Math.max(0, q));
+    }
+    const mNoise = Number.isFinite(snrDb) ? 1 / (1 + Math.pow(10, -snrDb / 10)) : 1;
+    return mRev * mNoise;
+};
+
+/** TI = (SNR_ef + 15)/30 con SNR_ef = 10·log10(m/(1−m)) recortado a ±15 dB. */
+const transmissionIndex = (m: number): number => {
+    if (m >= 1) return 1;
+    if (m <= 0) return 0;
+    const snrEff = Math.max(-15, Math.min(15, 10 * Math.log10(m / (1 - m))));
+    return (snrEff + 15) / 30;
+};
+
+const perBand = (value: number | Record<number, number> | undefined, band: number, fallback: number): number => {
+    if (value === undefined) return fallback;
+    if (typeof value === 'number') return value;
+    return value[band] ?? fallback;
+};
+
+export interface STIParams {
+    /** T de banda ancha (s); se usa en las bandas sin dato en rt60ByBand. */
+    rt60: number;
+    rt60ByBand?: Record<number, number>;
+    /** q_k = E_directo/E_reverberante por banda o único. 0 = campo difuso (por defecto); Infinity = campo libre. */
+    directToReverberant?: number | Record<number, number>;
+    /** SNR por banda (dB), si no se dan niveles absolutos. Sin enmascaramiento ni umbral. */
+    snrDb?: number | Record<number, number>;
+    /** Niveles absolutos de la VOZ en el oyente por banda (dB SPL, directo + reverberante). */
+    speechLevelsDb?: Record<number, number>;
+    /** Niveles absolutos del RUIDO de fondo en el oyente por banda (dB SPL). */
+    noiseLevelsDb?: Record<number, number>;
+}
+
+export interface STIResult {
+    /** STI sin redondear (0–1). */
+    sti: number;
+    /** MTI por banda de octava. */
+    mtiByBand: Record<number, number>;
+    /** SNR usada por banda (dB). */
+    snrByBand: Record<number, number>;
+    /** true si se aplicaron enmascaramiento y umbral (requiere niveles absolutos). */
+    maskingApplied: boolean;
+}
+
+/**
+ * STI completo de IEC 60268-16:2011 (método indirecto): campo directo +
+ * reverberante, SNR por banda, enmascaramiento y umbral (si hay niveles
+ * absolutos) y redundancia β entre bandas adyacentes.
+ */
+export const calculateSTIDetailed = (p: STIParams): STIResult => {
+    const maskingApplied = p.speechLevelsDb !== undefined;
+    const intensity = (k: number): number => {
+        const band = STI_BANDS[k];
+        const s = Math.pow(10, (p.speechLevelsDb?.[band] ?? -Infinity) / 10);
+        const n = Math.pow(10, (p.noiseLevelsDb?.[band] ?? -Infinity) / 10);
+        return s + n;
+    };
+
+    const mtiByBand: Record<number, number> = {};
+    const snrByBand: Record<number, number> = {};
+    const mti: number[] = [];
+
+    STI_BANDS.forEach((band, k) => {
+        const rt = perBand(p.rt60ByBand, band, p.rt60);
+        const q = perBand(p.directToReverberant, band, 0);
+        let snr: number;
+        let levelCorrection = 1;
+        if (maskingApplied) {
+            const ls = p.speechLevelsDb![band];
+            const ln = p.noiseLevelsDb?.[band];
+            snr = ln === undefined ? Infinity : ls - ln;
+            const ik = intensity(k);
+            let iam = 0;
+            if (k > 0) {
+                const ikm1 = intensity(k - 1);
+                if (ikm1 > 0) iam = ikm1 * Math.pow(10, auditoryMaskingDb(10 * Math.log10(ikm1)) / 10);
+            }
+            const irt = Math.pow(10, STI_RECEPTION_THRESHOLD_DB[band] / 10);
+            levelCorrection = ik > 0 ? ik / (ik + iam + irt) : 0;
+        } else {
+            snr = perBand(p.snrDb, band, Infinity);
+        }
+        snrByBand[band] = snr;
+
+        let tiSum = 0;
+        for (const F of STI_MOD_FREQS) {
+            tiSum += transmissionIndex(modulationTransferFactor(F, rt, q, snr) * levelCorrection);
+        }
+        const bandMti = tiSum / STI_MOD_FREQS.length;
+        mti.push(bandMti);
+        mtiByBand[band] = bandMti;
+    });
+
+    let sti = 0;
+    for (let k = 0; k < STI_BANDS.length; k++) sti += STI_MALE_ALPHA[k] * mti[k];
+    for (let k = 0; k < STI_BANDS.length - 1; k++) sti -= STI_MALE_BETA[k] * Math.sqrt(mti[k] * mti[k + 1]);
+
+    return { sti: Math.min(1, Math.max(0, sti)), mtiByBand, snrByBand, maskingApplied };
+};
+
+/**
+ * STI de campo DIFUSO con SNR uniforme (sin campo directo ni enmascaramiento).
+ * Se conserva por compatibilidad (roomEQ, advancedAnalysis): es el caso
+ * q = 0 de calculateSTIDetailed, ya con la redundancia β de la ed. 4. Para el
+ * oyente real del sistema usar calculateSystemSTI.
  *
  * @param rt60 - RT60 de referencia (s)
- * @param snr  - Relación señal/ruido aparente (dB)
+ * @param snr  - Relación señal/ruido (dB)
  * @param rt60ByBand - RT60 por banda opcional (usa rt60 si falta)
  */
 export const calculateSTI = (
@@ -217,30 +396,92 @@ export const calculateSTI = (
     snr: number = 15,
     rt60ByBand?: Record<number, number>
 ): number => {
-    const snrLinearFactor = 1 / (1 + Math.pow(10, -snr / 10)); // reducción de m por ruido
-    let stiSum = 0;
-    let weightSum = 0;
+    const { sti } = calculateSTIDetailed({ rt60, rt60ByBand, snrDb: snr, directToReverberant: 0 });
+    return parseFloat(sti.toFixed(2));
+};
 
-    STI_BANDS.forEach((band, k) => {
-        const rt = rt60ByBand?.[band] ?? rt60;
-        let tiSum = 0;
+/**
+ * Ruido de fondo por defecto, dB(A), cuando el usuario no lo indica
+ * (AppState.backgroundNoiseDbA). SUPUESTO EDITABLE, no normativo:
+ *  - interior: 35 dB(A), sala desocupada con ventilación (criterio de diseño
+ *    del orden de NR 30; cf. ANSI/ASA S12.60-2010, 35 dB(A) en aulas);
+ *  - exterior / carpa: 45 dB(A), ambiente urbano tranquilo de noche (cf. OMS,
+ *    Guidelines for Community Noise, 1999, 45 dB LAeq nocturno en exteriores).
+ * Con público conversando el ruido real es mucho mayor (60–75 dB(A)): el
+ * usuario debe indicarlo. A niveles de concierto (≥ 95 dB(A)) el resultado lo
+ * domina el enmascaramiento y apenas depende de este valor.
+ */
+export const DEFAULT_BACKGROUND_NOISE_DBA: Record<'indoor' | 'outdoor' | 'semi-outdoor', number> = {
+    indoor: 35,
+    'semi-outdoor': 45,
+    outdoor: 45
+};
 
-        for (const F of STI_MOD_FREQS) {
-            // MTF: reducción por reverberación × reducción por ruido
-            const mRev = 1 / Math.sqrt(1 + Math.pow((2 * Math.PI * F * rt) / 13.8, 2));
-            const m = Math.min(0.9999, mRev * snrLinearFactor);
-            // SNR aparente y su recorte a ±15 dB (IEC)
-            const snrApp = Math.max(-15, Math.min(15, 10 * Math.log10(m / (1 - m))));
-            tiSum += (snrApp + 15) / 30; // índice de transmisión de la banda
+export interface SystemSTIInput {
+    venueType: 'indoor' | 'outdoor' | 'semi-outdoor';
+    /** T de banda ancha (s); 0 en exterior (sin campo difuso). */
+    rt60: number;
+    rt60ByBand?: Record<number, number>;
+    /** Volumen de la sala (m³), necesario para q en interior. */
+    volume?: number;
+    /** Factor de directividad Q de la fuente principal. */
+    directivityQ?: number;
+    /** Distancia de la fuente principal al oyente (m). */
+    listenerDistanceM: number;
+    /** Nivel de la voz en el oyente, dB(A) (directo + reverberante). */
+    speechLevelDbA: number;
+    /** Ruido de fondo en el oyente, dB(A). */
+    backgroundNoiseDbA: number;
+}
+
+export interface SystemSTIResult extends STIResult {
+    speechLevelDbA: number;
+    backgroundNoiseDbA: number;
+    /** q por banda usado (Infinity = campo libre). */
+    directToReverberantByBand: Record<number, number>;
+}
+
+/**
+ * STI en el oyente de referencia del sistema (IEC 60268-16:2011):
+ *  - voz con el espectro masculino normalizado (Tabla 3) escalado a speechLevelDbA;
+ *  - ruido de fondo con el MISMO espectro (ruido de conversación / "babble"),
+ *    escalado a backgroundNoiseDbA → SNR igual en todas las bandas. Es un
+ *    supuesto: un ruido de ventilación real tiene más graves;
+ *  - q_k = Q·(0.161·V/T_k)/(16π·r²) en interior; campo libre (q = ∞) fuera;
+ *  - enmascaramiento y umbral de recepción aplicados.
+ * Límites: fuente única equivalente, sin ecos discretos (que reducen el STI) ni
+ * directividad por banda; T por banda de calculateRT60ByBand (Eyring).
+ */
+export const calculateSystemSTI = (input: SystemSTIInput): SystemSTIResult => {
+    const speechLevelsDb: Record<number, number> = {};
+    const noiseLevelsDb: Record<number, number> = {};
+    const q: Record<number, number> = {};
+    const r = Math.max(0.1, input.listenerDistanceM);
+    const indoor = input.venueType === 'indoor' && input.rt60 > 0 && (input.volume ?? 0) > 0;
+    for (const band of STI_BANDS) {
+        speechLevelsDb[band] = input.speechLevelDbA + STI_MALE_SPEECH_SPECTRUM_DB[band];
+        noiseLevelsDb[band] = input.backgroundNoiseDbA + STI_MALE_SPEECH_SPECTRUM_DB[band];
+        if (indoor) {
+            const t = input.rt60ByBand?.[band] ?? input.rt60;
+            const absorptionArea = (0.161 * input.volume!) / t; // m² Sabine equivalentes
+            q[band] = ((input.directivityQ ?? 1) * absorptionArea) / (16 * Math.PI * r * r);
+        } else {
+            q[band] = Infinity;
         }
-
-        const bandTI = tiSum / STI_MOD_FREQS.length;
-        stiSum += bandTI * STI_MALE_WEIGHTS[k];
-        weightSum += STI_MALE_WEIGHTS[k];
+    }
+    const res = calculateSTIDetailed({
+        rt60: indoor ? input.rt60 : 0,
+        rt60ByBand: indoor ? input.rt60ByBand : undefined,
+        directToReverberant: q,
+        speechLevelsDb,
+        noiseLevelsDb
     });
-
-    const sti = weightSum > 0 ? stiSum / weightSum : 0;
-    return parseFloat(Math.min(1, Math.max(0, sti)).toFixed(2));
+    return {
+        ...res,
+        speechLevelDbA: input.speechLevelDbA,
+        backgroundNoiseDbA: input.backgroundNoiseDbA,
+        directToReverberantByBand: q
+    };
 };
 
 // --- RT60 & Critical Distance ---
@@ -351,7 +592,7 @@ export const midFrequencyRT60 = (rt60ByBand: Record<number, number>): number =>
 
 export const calculateRoomAcoustics = (state: AppState, boxCount: number = 8, splayAngles: string = "") => {
     if (state.venueType !== 'indoor' || !state.roomDimensions) {
-        return { rt60: 0, criticalDistance: 0 };
+        return { rt60: 0, criticalDistance: 0, rt60ByBand: undefined, directivityQ: undefined, volume: undefined };
     }
     const { length, width, height, wallMaterial, ceilingMaterial, floorMaterial, useFieldMeasuredRT60, fieldRT60 } = state.roomDimensions;
 
@@ -400,7 +641,7 @@ export const calculateRoomAcoustics = (state: AppState, boxCount: number = 8, sp
     // Critical Distance (Dc)
     const criticalDistance = 0.057 * Math.sqrt(volume / rt60) * Math.sqrt(Q);
 
-    return { rt60, criticalDistance, rt60ByBand };
+    return { rt60, criticalDistance, rt60ByBand, directivityQ: Q, volume };
 };
 
 // --- Improved Ground Effect (Comb Filtering) ---

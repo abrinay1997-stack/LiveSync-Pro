@@ -109,7 +109,7 @@ exports[`Regresión: proyecto de referencia (12×K2 estéreo + 12×KS28 + 2 torr
   "powerAlleySPL": 164.4,
   "predictedCoherence": 0.83,
   "soundSpeed": 343.51,
-  "sti": 1,
+  "sti": 0.72,
   "subAlignmentDelay": 1.91,
   "systemHeadroom": 15.6,
   "verticalCoveragePenalty": 41.4,

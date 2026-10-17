@@ -2,7 +2,7 @@ import { FREQUENCIES, SAFETY_CONSTANTS, CABLE_RESISTANCE_OHMS_PER_M, AMP_DAMPING
 import { LogisticsReport, AppState, AcousticAnalysis, SpeakerModel, DriftAnalysis, ArrayCouplingResult, PatchLine, FrequencyPoint, ImpulsePoint, FohValidation, PhaseAlignmentResult, RiggingVectorResult, RoomMode, ImageSourceReflection, WSTAnalysis, RefractionAnalysis, ElectricalDynamics, DelayTower, BillOfMaterials, EquipmentItem } from '../../types';
 
 // --- SUB-MODULE IMPORTS ---
-import { calculateRoomModes, calculateImageSourceReflections, analyzeWSTCriteria, calculateRefraction, calculateSTI, calculateRoomAcoustics, calculateOccupancyCorrection, calculateGroundEffect, analyzeArrayCoupling } from './acoustics';
+import { calculateRoomModes, calculateImageSourceReflections, analyzeWSTCriteria, calculateRefraction, calculateSystemSTI, DEFAULT_BACKGROUND_NOISE_DBA, calculateRoomAcoustics, calculateOccupancyCorrection, calculateGroundEffect, analyzeArrayCoupling } from './acoustics';
 import { calculateComplexAlignment, calculateSubMainAlignment, SUB_ACOUSTIC_CENTRE_HEIGHT_M } from './alignment';
 import { calculateElectricalDynamics, generateElectricalDistribution, inrushMultiplierForTopology, amplifierMainsPower } from './electrical';
 import { calculateRiggingVectors } from './rigging';
@@ -713,9 +713,35 @@ export const calculateAcousticAnalysis = (
         };
     }
 
-    const { rt60, criticalDistance } = calculateRoomAcoustics(state, state.paBoxCount, state.splayAngles);
+    const { rt60, criticalDistance, rt60ByBand, directivityQ, volume } = calculateRoomAcoustics(state, state.paBoxCount, state.splayAngles);
 
-    sti = calculateSTI(rt60, 105 - 85);
+    // STI en el oyente objetivo (IEC 60268-16:2011, método indirecto, ver
+    // acoustics.calculateSystemSTI): campo directo + reverberante por banda,
+    // voz al nivel de operación (LEQ objetivo, limitado por lo que el sistema
+    // entrega en ese punto) y ruido de fondo explícito. Antes: campo difuso con
+    // SNR fijo 105 − 85 = 20 dB (exterior → 1.00 siempre). Auditoría 2026-10, MED.
+    const stiNoiseIsDefault = !(typeof state.backgroundNoiseDbA === 'number' && Number.isFinite(state.backgroundNoiseDbA));
+    const stiNoiseDbA = stiNoiseIsDefault ? DEFAULT_BACKGROUND_NOISE_DBA[state.venueType] : state.backgroundNoiseDbA!;
+    const stiSpeechDbA = Math.min(state.targetSPL, deliveredLeqAtTarget);
+    const stiHalfW = state.stageLayout === 'proscenium' && state.mainPASetup === 'stereo' ? state.stageWidth / 2 : 0;
+    const stiListenerDistance = Math.hypot(state.targetDistance, hs - hr, stiHalfW);
+    const systemSti = calculateSystemSTI({
+        venueType: state.venueType,
+        rt60, rt60ByBand, volume, directivityQ,
+        listenerDistanceM: stiListenerDistance,
+        speechLevelDbA: stiSpeechDbA,
+        backgroundNoiseDbA: stiNoiseDbA
+    });
+    sti = parseFloat(systemSti.sti.toFixed(2));
+    const q1k = systemSti.directToReverberantByBand[1000];
+    const stiDetails = {
+        speechLevelDbA: stiSpeechDbA,
+        backgroundNoiseDbA: stiNoiseDbA,
+        noiseIsDefault: stiNoiseIsDefault,
+        listenerDistanceM: stiListenerDistance,
+        directToReverberant1k: Number.isFinite(q1k) ? q1k : null,
+        mtiByBand: systemSti.mtiByBand
+    };
 
     // Rotación total del filtro (display "DSP Phase Shift"). La tabla inline
     // anterior mezclaba convenciones (BW24: 180 era la fase de una rama, no la rotación).
@@ -903,6 +929,7 @@ export const calculateAcousticAnalysis = (
         reflections,
         wstAnalysis,
         sti,
+        stiDetails,
         refraction,
         verticalCoveragePenalty,
         offAxisColoration,

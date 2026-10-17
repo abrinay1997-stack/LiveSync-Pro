@@ -53,6 +53,15 @@ export interface AcousticAnalysis {
   reflections: ImageSourceReflection[];
   wstAnalysis: WSTAnalysis;
   sti: number; // Speech Transmission Index (0-1)
+  /** Supuestos y desglose del STI (IEC 60268-16:2011, método indirecto). */
+  stiDetails?: {
+    speechLevelDbA: number;      // nivel de la voz en el oyente (dB(A))
+    backgroundNoiseDbA: number;  // ruido de fondo usado (dB(A))
+    noiseIsDefault: boolean;     // true si el ruido es el valor por defecto (supuesto)
+    listenerDistanceM: number;   // distancia fuente–oyente usada para q
+    directToReverberant1k: number | null; // q a 1 kHz (null = campo libre)
+    mtiByBand: Record<number, number>;
+  };
   refraction: RefractionAnalysis;
   
   // --- PHYSICS V2 METRICS (Harry Olson / Bessel) ---
@@ -415,6 +424,12 @@ export interface AppState {
   roomDimensions?: RoomDimensions;
   expectedAttendees?: number; // User-defined expected number of attendees (overrides calculated capacity)
   venueOccupancy: number; // Percentage 0-100 of venue occupancy for acoustic correction
+  /**
+   * Ruido de fondo en la zona de público, dB(A) (dato para el STI, IEC 60268-16).
+   * Opcional: si falta se usa DEFAULT_BACKGROUND_NOISE_DBA (acoustics.ts),
+   * 35 dB(A) en interior y 45 dB(A) en exterior/carpa (supuesto editable).
+   */
+  backgroundNoiseDbA?: number;
   mainPASetup: 'stereo' | 'mono';
   paModel: string;
   paHeight: number;

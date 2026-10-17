@@ -193,7 +193,9 @@ export const ResultsVisualizer: React.FC<Props> = ({ result, state, onOpenHelp }
                     subtext={state.roomDimensions?.useFieldMeasuredRT60 ? "Field Measured @ 1kHz" : "Using Eyring Formula"}
                 />
                  <MetricCard label="Distancia Crítica (Dc)" value={acousticAnalysis.criticalDistance.toFixed(1)} unit="m" colorClass="text-cyan-400" subtext="50% Direct / 50% Reverb" />
-                 <MetricCard label="STI (Inteligibilidad)" value={acousticAnalysis.sti.toFixed(2)} unit="" colorClass={acousticAnalysis.sti > 0.6 ? "text-emerald-400" : "text-orange-400"} subtext="Speech Transmission Index" />
+                 <MetricCard label="STI (Inteligibilidad)" value={acousticAnalysis.sti.toFixed(2)} unit="" colorClass={acousticAnalysis.sti > 0.6 ? "text-emerald-400" : "text-orange-400"} subtext={acousticAnalysis.stiDetails
+                    ? `Estimación IEC 60268-16 · voz ${acousticAnalysis.stiDetails.speechLevelDbA.toFixed(0)} dB(A) · ruido ${acousticAnalysis.stiDetails.backgroundNoiseDbA.toFixed(0)} dB(A)${acousticAnalysis.stiDetails.noiseIsDefault ? ' (supuesto, editable en Recinto)' : ''}`
+                    : "Speech Transmission Index"} />
                  <div className="col-span-1 bg-white/5 rounded-xl p-4 border border-white/5">
                      <div className="text-[10px] uppercase text-slate-500 font-bold mb-2">Interpretación</div>
                      <p className="text-sm text-slate-300">

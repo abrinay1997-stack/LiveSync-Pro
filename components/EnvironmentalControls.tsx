@@ -3,6 +3,7 @@ import React, { useState } from 'react';
 import { AppState, Tab } from '../types';
 import { Thermometer, Droplets, Mountain, Wind, MapPin, CloudRain, AlertTriangle, Clock, Moon, Ear, Volume2, Loader2, Compass, Info, CalendarClock, Users } from 'lucide-react';
 import { HelpTrigger, HelpTopicKey } from './HelpSystem';
+import { DEFAULT_BACKGROUND_NOISE_DBA } from '../utils/physics/acoustics';
 
 interface Props {
   state: AppState;
@@ -339,6 +340,24 @@ export const EnvironmentalControls: React.FC<Props> = ({ state, onChange, active
                   <option value="crowd">Público (Absorbente)</option>
                   <option value="sand">Arena</option>
                 </select>
+              </ControlCard>
+              <ControlCard label="Ruido de Fondo (dB(A)) · STI" icon={<Volume2 size={14} className="text-slate-400" />}>
+                <StyledInput
+                  type="number"
+                  step="1"
+                  min="0"
+                  max="130"
+                  placeholder={`Por defecto ${DEFAULT_BACKGROUND_NOISE_DBA[state.venueType]} dB(A) (supuesto)`}
+                  value={state.backgroundNoiseDbA ?? ''}
+                  onChange={(e) => {
+                    const v = parseFloat(e.target.value);
+                    onChange({ backgroundNoiseDbA: Number.isFinite(v) ? v : undefined });
+                  }}
+                />
+                <p className="text-[10px] text-slate-500 mt-2">
+                  Ruido en la zona de público para el STI (IEC 60268-16). Vacío = {DEFAULT_BACKGROUND_NOISE_DBA[state.venueType]} dB(A),
+                  un supuesto de sala/ambiente tranquilo; con público conversando suele ser 60–75 dB(A).
+                </p>
               </ControlCard>
              </div>
 
