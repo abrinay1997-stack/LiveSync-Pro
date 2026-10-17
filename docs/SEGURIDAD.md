@@ -54,7 +54,9 @@ recursión en el entorno real antes de aplicarla. La solución definitiva es la 
 ## Dependencias (2026-10-16)
 
 - `worker/`: `npm audit` → 0 vulnerabilidades (vitest actualizado a 4.x).
-- Frontend (producción): solo queda `dompurify` (moderada) dentro de `jspdf@2`. Únicamente es
+- Frontend (producción), 2026-10-17: jsPDF actualizado a 4.2.1 (jspdf ≤4.2.0 acumulaba avisos
+  críticos y altos: inyección en AcroForm/addJS, HTML en ventanas nuevas, DoS) y dompurify 3.4.17;
+  `npm audit --omit=dev` = 0 vulnerabilidades. Antes: solo quedaba `dompurify` (moderada) dentro de `jspdf@2`. Únicamente es
   alcanzable vía `jsPDF.html()`, que la app no usa (los PDF se generan con texto/autotable).
   Pendiente: migrar a `jspdf@3` + `jspdf-autotable@5` verificando `utils/pdfGenerator.ts`.
 

@@ -217,7 +217,9 @@ En curso / siguiente:
 - [x] Bundle dividido: entrada 2.07 MB → 327 kB (la landing ya no descarga Three.js, Recharts,
       jsPDF ni el motor); vistas con `React.lazy`, motor/PDF/DXF con `import()` (App.tsx,
       ResultsView.tsx). Verificado: hub → cálculo → 3D → PDF/DXF sin errores.
-- [ ] jsPDF 3 (dompurify moderada dentro de jspdf@2, inalcanzable hoy).
+- [x] jsPDF 2.5 → 4.2.1 + jspdf-autotable 5 (`npm audit --omit=dev`: 0 vulnerabilidades; había
+      avisos críticos/altos en jspdf ≤4.2.0). PDF: símbolos fuera de WinAnsi saneados
+      (`utils/pdfText.ts`), polar junto a su tabla, tabla de drift con sus 3 columnas.
 
 Limitaciones del entorno de agentes (cloud): la red bloquea `api.cloudflare.com` y los dominios
 `*.livesyncpro.com`; el despliegue a Cloudflare se hace por GitHub Actions o por el conector.

@@ -1,7 +1,18 @@
 
 import jsPDF from 'jspdf';
-import autoTable from 'jspdf-autotable';
+import baseAutoTable, { type UserOptions } from 'jspdf-autotable';
 import { AppState, Project, CalculationResult } from '../types';
+import { pdfSafe } from './pdfText';
+
+/** autoTable con el texto de cada celda pasado por pdfSafe. */
+const autoTable = (doc: jsPDF, opts: UserOptions) =>
+  baseAutoTable(doc, {
+    ...opts,
+    didParseCell: (data) => {
+      data.cell.text = data.cell.text.map(pdfSafe);
+      opts.didParseCell?.(data);
+    },
+  });
 
 export const generateSystemReportPDF = async (state: AppState, activeProject: Project, result: CalculationResult) => {
     const doc = new jsPDF();
@@ -15,7 +26,7 @@ export const generateSystemReportPDF = async (state: AppState, activeProject: Pr
     doc.text("LIVESYNC PRO | SYSTEM REPORT", 14, 16);
     doc.setTextColor(255, 255, 255); 
     doc.setFontSize(10); 
-    doc.text(`Proyecto: ${activeProject.name}`, 14, 22);
+    doc.text(pdfSafe(`Proyecto: ${activeProject.name}`), 14, 22);
     doc.text(`Fecha: ${new Date().toLocaleDateString()}`, 150, 16);
     doc.setFontSize(8);
     doc.setTextColor(200, 200, 200);
@@ -70,6 +81,8 @@ export const generateSystemReportPDF = async (state: AppState, activeProject: Pr
     let currentY = (doc as any).lastAutoTable.finalY + 10;
 
     // --- SUBWOOFER DESIGN ---
+    // El bloque necesita ~70 mm (título + polar de 60 mm): si no cabe, empieza en una página nueva.
+    if (currentY + 70 > doc.internal.pageSize.getHeight() - 15) { doc.addPage(); currentY = 20; }
     doc.setFontSize(12);
     doc.setTextColor(0, 0, 0);
     doc.text("DISEÑO DE SUBGRAVES & TOPOLOGÍA", 14, currentY);
@@ -79,6 +92,7 @@ export const generateSystemReportPDF = async (state: AppState, activeProject: Pr
     const canvas = document.getElementById('sub-polar-canvas') as HTMLCanvasElement;
     const imgData = canvas ? canvas.toDataURL('image/png') : null;
     
+    const subTablePage = doc.getNumberOfPages();
     autoTable(doc, {
         startY: currentY,
         head: [['PARÁMETRO', 'VALOR', 'DESCRIPCIÓN']],
@@ -103,13 +117,19 @@ export const generateSystemReportPDF = async (state: AppState, activeProject: Pr
         margin: { right: 70 } // Leave space for image
     });
 
+    // El polar va junto al inicio de la tabla, aunque la tabla continúe en la página siguiente.
+    const lastPage = doc.getNumberOfPages();
     if (imgData) {
+        doc.setPage(subTablePage);
         doc.addImage(imgData, 'PNG', 145, currentY, 50, 50);
         doc.setFontSize(8);
         doc.text("Patrón Polar @ 63Hz", 155, currentY + 55);
+        doc.setPage(lastPage);
     }
 
-    currentY = Math.max((doc as any).lastAutoTable.finalY, currentY + 60) + 10;
+    currentY = lastPage > subTablePage
+        ? (doc as any).lastAutoTable.finalY + 10
+        : Math.max((doc as any).lastAutoTable.finalY, currentY + 60) + 10;
 
     // --- SPL COVERAGE ANALYSIS (Beamforming Results) ---
     if (acousticAnalysis.beamformingAnalysis && acousticAnalysis.beamformingAnalysis.enabled) {
@@ -128,11 +148,11 @@ export const generateSystemReportPDF = async (state: AppState, activeProject: Pr
                 startY: currentY,
                 head: [['MÉTRICA', 'VALOR', 'ESTADO']],
                 body: [
-                    ['SPL Mínimo', `${refHeatmap.minSPL.toFixed(1)} dB`, refHeatmap.minSPL < state.targetSPL - 6 ? '⚠ Bajo cobertura' : '✓ OK'],
-                    ['SPL Máximo', `${refHeatmap.maxSPL.toFixed(1)} dB`, refHeatmap.maxSPL > state.targetSPL + 6 ? '⚠ Posible clipping' : '✓ OK'],
-                    ['SPL Promedio', `${refHeatmap.avgSPL.toFixed(1)} dB`, Math.abs(refHeatmap.avgSPL - state.targetSPL) < 3 ? '✓ En target' : '(i) Revisar niveles'],
-                    ['Cobertura -6dB', `${refHeatmap.coverage6dB.toFixed(0)}%`, refHeatmap.coverage6dB >= 80 ? '✓ Excelente' : refHeatmap.coverage6dB >= 70 ? '(i) Aceptable' : '⚠ Insuficiente'],
-                    ['Variación (Max-Min)', `${variation.toFixed(1)} dB`, variation <= 12 ? '✓ Uniforme' : variation <= 20 ? '(i) Aceptable' : '⚠ Alta variación'],
+                    ['SPL Mínimo', `${refHeatmap.minSPL.toFixed(1)} dB`, refHeatmap.minSPL < state.targetSPL - 6 ? '[!] Bajo cobertura' : 'OK'],
+                    ['SPL Máximo', `${refHeatmap.maxSPL.toFixed(1)} dB`, refHeatmap.maxSPL > state.targetSPL + 6 ? '[!] Posible clipping' : 'OK'],
+                    ['SPL Promedio', `${refHeatmap.avgSPL.toFixed(1)} dB`, Math.abs(refHeatmap.avgSPL - state.targetSPL) < 3 ? 'En target' : '(i) Revisar niveles'],
+                    ['Cobertura -6dB', `${refHeatmap.coverage6dB.toFixed(0)}%`, refHeatmap.coverage6dB >= 80 ? 'Excelente' : refHeatmap.coverage6dB >= 70 ? '(i) Aceptable' : '[!] Insuficiente'],
+                    ['Variación (Max-Min)', `${variation.toFixed(1)} dB`, variation <= 12 ? 'Uniforme' : variation <= 20 ? '(i) Aceptable' : '[!] Alta variación'],
                     ['Tiempo de Cómputo', `${beamforming.computeTimeMs.toFixed(0)} ms`, 'Referencia'],
                     ['Frecuencia de Referencia', `${refHeatmap.frequency >= 1000 ? `${refHeatmap.frequency/1000} kHz` : `${refHeatmap.frequency} Hz`}`, `Grid: ${refHeatmap.grid.xResolution}x${refHeatmap.grid.yResolution}`]
                 ],
@@ -198,7 +218,7 @@ export const generateSystemReportPDF = async (state: AppState, activeProject: Pr
                 `${m.freq.toFixed(1)} Hz`,
                 m.type,
                 m.axis,
-                '▮'.repeat(m.dangerLevel)
+                '|'.repeat(m.dangerLevel)
             ]),
             theme: 'striped'
         });
@@ -209,7 +229,7 @@ export const generateSystemReportPDF = async (state: AppState, activeProject: Pr
     if (driftAnalysis && driftAnalysis.critical) {
         autoTable(doc, {
              startY: currentY,
-             head: [['DRIFT TÉRMICO DETECTADO (Check vs Show)']],
+             head: [[{ content: 'DRIFT TÉRMICO DETECTADO (Check vs Show)', colSpan: 3 }]],
              body: [
                  ['Temp Check', `${state.temperature}°C`, 'Sound Speed: ' + driftAnalysis.soundSpeedCheck.toFixed(1) + ' m/s'],
                  ['Temp Show', `${state.showtimeTemperature}°C`, 'Sound Speed: ' + driftAnalysis.soundSpeedShow.toFixed(1) + ' m/s'],
@@ -350,7 +370,7 @@ export const generateSystemReportPDF = async (state: AppState, activeProject: Pr
 
         doc.setFontSize(14);
         doc.setTextColor(245, 158, 11); // Orange/Yellow for electrical
-        doc.text("⚡ PLAN DE DISTRIBUCIÓN ELÉCTRICA", 14, elecY);
+        doc.text("PLAN DE DISTRIBUCIÓN ELÉCTRICA", 14, elecY);
         elecY += 8;
 
         // === PHASE BALANCE SECTION ===
@@ -363,7 +383,7 @@ export const generateSystemReportPDF = async (state: AppState, activeProject: Pr
             ['L1 (Rojo)', `${logistics.powerAnalysis.phaseLoad.l1.toFixed(1)} A`, `${((logistics.powerAnalysis.phaseLoad.l1 / logistics.powerAnalysis.totalAmps) * 100).toFixed(0)}%`],
             ['L2 (Negro)', `${logistics.powerAnalysis.phaseLoad.l2.toFixed(1)} A`, `${((logistics.powerAnalysis.phaseLoad.l2 / logistics.powerAnalysis.totalAmps) * 100).toFixed(0)}%`],
             ['L3 (Azul)', `${logistics.powerAnalysis.phaseLoad.l3.toFixed(1)} A`, `${((logistics.powerAnalysis.phaseLoad.l3 / logistics.powerAnalysis.totalAmps) * 100).toFixed(0)}%`],
-            ['Neutro', `${logistics.powerAnalysis.phaseLoad.neutral.toFixed(1)} A`, logistics.powerAnalysis.phaseBalanced ? '✓ Balanceado' : '⚠ Desbalance']
+            ['Neutro', `${logistics.powerAnalysis.phaseLoad.neutral.toFixed(1)} A`, logistics.powerAnalysis.phaseBalanced ? 'Balanceado' : '[!] Desbalance']
         ];
 
         autoTable(doc, {
@@ -387,12 +407,12 @@ export const generateSystemReportPDF = async (state: AppState, activeProject: Pr
             doc.setFillColor(34, 197, 94); // Green
             doc.setTextColor(255, 255, 255);
             doc.rect(115, elecY, 80, 6, 'F');
-            doc.text('✓ Balance Óptimo (<5% Desviación)', 120, elecY + 4);
+            doc.text('Balance Óptimo (<5% Desviación)', 120, elecY + 4);
         } else {
             doc.setFillColor(239, 68, 68); // Red
             doc.setTextColor(255, 255, 255);
             doc.rect(115, elecY, 80, 6, 'F');
-            doc.text('⚠ DESBALANCE DETECTADO - Revisar Distribución', 120, elecY + 4);
+            doc.text('[!] DESBALANCE DETECTADO - Revisar Distribución', 120, elecY + 4);
         }
         elecY += 10;
 
@@ -409,7 +429,7 @@ export const generateSystemReportPDF = async (state: AppState, activeProject: Pr
                 ['Breaker Principal', elec.mainBreaker.rating === null ? `N/D ${elec.mainBreaker.type} (ver errores)` : `${elec.mainBreaker.rating}A ${elec.mainBreaker.type}`, elec.mainBreaker.busbarRating === null ? 'Busbar: N/D' : `Busbar: ${elec.mainBreaker.busbarRating}A`],
                 ['Voltaje Sistema', `${state.powerVoltage}V ${state.powerPhase === 'three' ? 'Trifásico' : 'Monofásico'}`, `PF: ${logistics.powerAnalysis.powerFactorUsed.toFixed(2)} (${state.ampTopology === 'modern_d' ? 'Class-D PFC' : 'Legacy AB'})`],
                 ['Corriente Total', `${logistics.powerAnalysis.totalAmps.toFixed(1)} A`, `Potencia: ${(logistics.powerAnalysis.totalWatts / 1000).toFixed(1)} kW`],
-                ['Inrush Current', `${elec.inrushCurrent.peak.toFixed(0)} A pico`, `Duración: ${elec.inrushCurrent.duration}ms ${elec.inrushCurrent.generatorCanHandle ? '(✓ OK Generador)' : '(⚠ CRÍTICO)'}`],
+                ['Inrush Current', `${elec.inrushCurrent.peak.toFixed(0)} A pico`, `Duración: ${elec.inrushCurrent.duration}ms ${elec.inrushCurrent.generatorCanHandle ? '(OK Generador)' : '([!] CRÍTICO)'}`],
                 ['Cable Principal', elec.cableSpecs.mainFeeder.size, `${elec.cableSpecs.mainFeeder.length}m - ${elec.cableSpecs.mainFeeder.type}`],
                 ['Sistema Tierra', elec.earthing.system, `${elec.earthing.earthStakeRequired ? 'Requiere estaca' : 'Tierra existente'} - Cable: ${elec.earthing.earthCableSize}`]
             ],
@@ -461,29 +481,29 @@ export const generateSystemReportPDF = async (state: AppState, activeProject: Pr
         // Errores de dimensionamiento (IEC 60364-5-52/-5-54): sin breaker o
         // conductor normalizado que cumpla. Nunca se ocultan.
         (elec.errors ?? []).forEach((e: string) => {
-            electricalWarnings.push(`🔴 DIMENSIONAMIENTO: ${e}`);
+            electricalWarnings.push(`[!!] DIMENSIONAMIENTO: ${e}`);
         });
 
         if (!logistics.powerAnalysis.phaseBalanced) {
-            electricalWarnings.push(`⚠ DESBALANCE DE FASE: Neutro con ${logistics.powerAnalysis.phaseLoad.neutral.toFixed(1)}A. Redistribuir cargas.`);
+            electricalWarnings.push(`[!] DESBALANCE DE FASE: Neutro con ${logistics.powerAnalysis.phaseLoad.neutral.toFixed(1)}A. Redistribuir cargas.`);
         }
         if (logistics.powerAnalysis.groundWarning) {
-            electricalWarnings.push(`🔴 PELIGRO ELÉCTRICO: Sistema sin tierra física verificada. OBLIGATORIO antes de energizar.`);
+            electricalWarnings.push(`[!!] PELIGRO ELÉCTRICO: Sistema sin tierra física verificada. OBLIGATORIO antes de energizar.`);
         }
         if (logistics.electricalAnalysis.status === 'critical') {
-            electricalWarnings.push(`🔴 CRÍTICO: ${logistics.electricalAnalysis.advice}`);
+            electricalWarnings.push(`[!!] CRÍTICO: ${logistics.electricalAnalysis.advice}`);
         }
         if (logistics.electricalAnalysis.status === 'poor') {
-            electricalWarnings.push(`⚠ ADVERTENCIA: ${logistics.electricalAnalysis.advice}`);
+            electricalWarnings.push(`[!] ADVERTENCIA: ${logistics.electricalAnalysis.advice}`);
         }
         if (!elec.inrushCurrent.generatorCanHandle) {
-            electricalWarnings.push(`⚠ INRUSH CRÍTICO: Pico de ${elec.inrushCurrent.peak.toFixed(0)}A puede disparar breakers o sobrecargar generador.`);
+            electricalWarnings.push(`[!] INRUSH CRÍTICO: Pico de ${elec.inrushCurrent.peak.toFixed(0)}A puede disparar breakers o sobrecargar generador.`);
         }
 
         if (electricalWarnings.length > 0) {
             doc.setFontSize(10);
             doc.setTextColor(220, 38, 38); // Red
-            doc.text("⚠ ADVERTENCIAS ELÉCTRICAS CRÍTICAS", 14, elecY);
+            doc.text("[!] ADVERTENCIAS ELÉCTRICAS CRÍTICAS", 14, elecY);
             elecY += 5;
 
             autoTable(doc, {
@@ -578,7 +598,7 @@ export const generateSystemReportPDF = async (state: AppState, activeProject: Pr
             autoTable(doc, {
                 startY: patchY,
                 head: [['MEJORA DE INTELIGIBILIDAD (STI)']],
-                body: [[`Antes: ${before.toFixed(2)} → Después: ${after.toFixed(2)} (Mejora: +${percentImprovement.toFixed(1)}%)`]],
+                body: [[`Antes: ${before.toFixed(2)} -> Después: ${after.toFixed(2)} (Mejora: +${percentImprovement.toFixed(1)}%)`]],
                 theme: 'plain',
                 headStyles: { fillColor: [16, 185, 129], textColor: 255, halign: 'center', fontSize: 10 },
                 bodyStyles: { halign: 'center', fontStyle: 'bold', fontSize: 10 }
