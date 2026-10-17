@@ -295,7 +295,11 @@ export const ResultsVisualizer: React.FC<Props> = ({ result, state, onOpenHelp }
                           <div className="bg-cyan-500/20 p-2 rounded-lg text-cyan-400"><Home size={18}/></div>
                           <div>
                               <h3 className="text-lg font-bold text-white">Modos Propios (Room Modes)</h3>
-                              <p className="text-xs text-slate-500 uppercase font-bold">Resonancias Estacionarias &lt; 200Hz</p>
+                              <p className="text-xs text-slate-500 uppercase font-bold">
+                                  {acousticAnalysis.roomModeAnalysis
+                                      ? `Régimen modal < f_Schroeder ${acousticAnalysis.roomModeAnalysis.schroederFrequencyHz.toFixed(0)}Hz`
+                                      : 'Resonancias Estacionarias < 200Hz'}
+                              </p>
                           </div>
                       </div>
                       <HelpTrigger topic="RES_ROOM_MODES" onOpen={onOpenHelp} />
@@ -312,7 +316,7 @@ export const ResultsVisualizer: React.FC<Props> = ({ result, state, onOpenHelp }
                           </thead>
                           <tbody className="divide-y divide-white/5 text-slate-300">
                               {roomModes.slice(0, 8).map((mode, i) => (
-                                  <tr key={i} className={Math.abs(mode.freq - state.crossoverFreq) < 5 ? "bg-red-500/20 text-white font-bold" : ""}>
+                                  <tr key={i} className={mode.type === 'Axial' && acousticAnalysis.roomModeAnalysis && Math.abs(mode.freq - state.crossoverFreq) <= acousticAnalysis.roomModeAnalysis.modalBandwidthHz / 2 ? "bg-red-500/20 text-white font-bold" : ""}>
                                       <td className="py-2 font-mono">{mode.freq.toFixed(1)} Hz</td>
                                       <td className="py-2">{mode.type}</td>
                                       <td className="py-2 text-[10px] text-slate-500">{mode.axis}</td>
@@ -325,7 +329,14 @@ export const ResultsVisualizer: React.FC<Props> = ({ result, state, onOpenHelp }
                               ))}
                           </tbody>
                       </table>
-                      {roomModes.length === 0 && <p className="text-slate-500 text-xs py-4 text-center">Dimensiones de sala no definidas.</p>}
+                      {roomModes.length === 0 && !acousticAnalysis.roomModeAnalysis && <p className="text-slate-500 text-xs py-4 text-center">Dimensiones de sala no definidas.</p>}
+                      {acousticAnalysis.roomModeAnalysis && (
+                          <p className="text-[10px] text-slate-500 pt-3 leading-relaxed">
+                              f_Schroeder = 2000·√(T125/V) = {acousticAnalysis.roomModeAnalysis.schroederFrequencyHz.toFixed(0)} Hz: por encima los modos se solapan
+                              (campo estadístico) y no se listan. {roomModes.length} modo(s) por debajo; {acousticAnalysis.roomModeAnalysis.modeCountTo200Hz} en total hasta 200 Hz
+                              (Weyl: {acousticAnalysis.roomModeAnalysis.weylEstimateTo200Hz.toFixed(0)}). Ancho de banda modal ≈ {acousticAnalysis.roomModeAnalysis.modalBandwidthHz.toFixed(2)} Hz.
+                          </p>
+                      )}
                   </div>
               </div>
           )}

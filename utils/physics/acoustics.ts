@@ -3,21 +3,83 @@ import { attenuationCoefficient } from './atmospheric';
 import { AppState, RoomMode, ImageSourceReflection, WSTAnalysis, RefractionAnalysis, ArrayCouplingResult } from '../../types';
 
 // --- EXPERT MODULE: Room Eigenmodes (Modes) ---
+//
+// Auditoría física 2026-10 (MED): los índices se truncaban en p, q, r ≤ 4. En
+// una sala de 30×20×10 m solo salían 124 de los 5566 modos ≤ 200 Hz (el más
+// alto, 80 Hz), y no existía la frecuencia de Schroeder: el aviso de cruce con
+// un modo se emitía también en el régimen estadístico, donde no significa nada.
+//
+// Modos de una sala rectangular de paredes rígidas (Rayleigh; Kuttruff, Room
+// Acoustics, 5ª ed., ec. 3.13):
+//   f(p,q,r) = (c/2)·√((p/L)² + (q/W)² + (r/H)²)     [Hz; c en m/s; L, W, H en m]
+// Para no perder modos, cada índice recorre 0…⌊2·L_i·f_max/c⌋ (el mayor índice
+// cuyo modo axial cabe por debajo de f_max).
+// Control asintótico (Weyl–Bolt; Kuttruff ec. 3.15–3.16):
+//   N(f) ≈ (4π/3)·V·(f/c)³ + (π/4)·S·(f/c)² + (L_t/8)·(f/c)
+// con S = superficie total y L_t = 4·(L + W + H) la suma de aristas.
+
+/** Velocidad del sonido de referencia para el análisis modal (m/s, aire a 20 °C). */
+export const MODAL_SPEED_OF_SOUND = 343;
+
+/**
+ * Número EXACTO de modos con 0 < f ≤ fMax (sin almacenarlos): para cada (p, q)
+ * el número de r válidos es ⌊H·√((2f/c)² − (p/L)² − (q/W)²)⌋ + 1.
+ */
+export const countRoomModes = (L: number, W: number, H: number, fMax: number, c: number = MODAL_SPEED_OF_SOUND): number => {
+    if (L <= 0 || W <= 0 || H <= 0 || fMax <= 0) return 0;
+    const k2 = Math.pow((2 * fMax) / c, 2);
+    let n = 0;
+    const pMax = Math.floor((2 * L * fMax) / c);
+    const qMax = Math.floor((2 * W * fMax) / c);
+    for (let p = 0; p <= pMax; p++) {
+        for (let q = 0; q <= qMax; q++) {
+            const rest = k2 - Math.pow(p / L, 2) - Math.pow(q / W, 2);
+            if (rest < 0) continue;
+            n += Math.floor(H * Math.sqrt(rest) + 1e-12) + 1;
+        }
+    }
+    return n - 1; // sin el (0,0,0)
+};
+
+/** Estimación asintótica de Weyl–Bolt del número de modos ≤ f (ver arriba). */
+export const weylModeCount = (L: number, W: number, H: number, f: number, c: number = MODAL_SPEED_OF_SOUND): number => {
+    const V = L * W * H;
+    const S = 2 * (L * W + L * H + W * H);
+    const Lt = 4 * (L + W + H);
+    const x = f / c;
+    return (4 * Math.PI / 3) * V * x ** 3 + (Math.PI / 4) * S * x ** 2 + (Lt / 8) * x;
+};
+
+/**
+ * Ancho de banda de media potencia de un modo, B = δ/π = 6.91/(π·T) ≈ 2.2/T
+ * (Hz; T en s). Kuttruff, Room Acoustics, 5ª ed., §3.3. Un modo responde dentro
+ * de 3 dB de su pico en f0 ± B/2.
+ */
+export const modalBandwidthHz = (rt60: number): number => (rt60 > 0 ? 6.91 / (Math.PI * rt60) : Infinity);
+
+/**
+ * Lista de modos 0 < f ≤ limitFreq, ordenada por frecuencia. Sin truncar índices.
+ * Para el análisis del motor usar limitFreq = min(200 Hz, f_Schroeder)
+ * (analyzeRoomModes): por encima de f_S los modos se solapan.
+ */
 export const calculateRoomModes = (
-    L: number, 
-    W: number, 
-    H: number, 
-    limitFreq: number = 200
+    L: number,
+    W: number,
+    H: number,
+    limitFreq: number = 200,
+    speedOfSound: number = MODAL_SPEED_OF_SOUND
 ): RoomMode[] => {
     const modes: RoomMode[] = [];
-    const c = 343; // Standard speed for modal calc
+    const c = speedOfSound;
+    if (L <= 0 || W <= 0 || H <= 0 || limitFreq <= 0) return modes;
 
-    // Loop through integers p, q, r
-    // 0,0,0 is DC (ignore)
-    // Limit indices to reasonable amount (~5) to save perf
-    for (let p = 0; p <= 4; p++) {
-        for (let q = 0; q <= 4; q++) {
-            for (let r = 0; r <= 4; r++) {
+    // Índice máximo por eje: el modo axial n·c/(2L) debe caber bajo limitFreq.
+    const pMax = Math.floor((2 * L * limitFreq) / c);
+    const qMax = Math.floor((2 * W * limitFreq) / c);
+    const rMax = Math.floor((2 * H * limitFreq) / c);
+    for (let p = 0; p <= pMax; p++) {
+        for (let q = 0; q <= qMax; q++) {
+            for (let r = 0; r <= rMax; r++) {
                 if (p===0 && q===0 && r===0) continue;
 
                 const f = (c / 2) * Math.sqrt(
@@ -32,8 +94,12 @@ export const calculateRoomModes = (
                 if (q === 0) zeros++;
                 if (r === 0) zeros++;
 
+                // Peso relativo de energía axial : tangencial : oblicuo = 4 : 2 : 1
+                // (tangenciales −3 dB y oblicuos −6 dB respecto a los axiales;
+                // Morse & Bolt, Rev. Mod. Phys. 16(2), 1944, según Everest &
+                // Pohlmann, Master Handbook of Acoustics). Indicativo.
                 let type: RoomMode['type'] = 'Oblique';
-                let energy = 1; // Arbitrary weight
+                let energy = 1;
                 if (zeros === 2) { type = 'Axial'; energy = 4; }
                 else if (zeros === 1) { type = 'Tangential'; energy = 2; }
 
@@ -48,6 +114,69 @@ export const calculateRoomModes = (
         }
     }
     return modes.sort((a, b) => a.freq - b.freq);
+};
+
+/** Límite superior del análisis modal del motor (Hz): zona de subgraves y cruce. */
+export const MODAL_ANALYSIS_MAX_HZ = 200;
+
+export interface RoomModeAnalysis {
+    /** Modos con f ≤ analysisLimitHz (= min(200 Hz, f_S)), ordenados. */
+    modes: RoomMode[];
+    /** f_S = 2000·√(T/V) con T de la banda de 125 Hz (Hz). */
+    schroederFrequencyHz: number;
+    /** min(200 Hz, f_S): por encima no se listan modos ni se emiten avisos modales. */
+    analysisLimitHz: number;
+    /** T usado para f_S y para el ancho de banda modal (s). */
+    rt60UsedS: number;
+    /** Ancho de banda de media potencia de los modos, 2.2/T (Hz). */
+    modalBandwidthHz: number;
+    /** Conteo exacto de modos ≤ 200 Hz y su control de Weyl–Bolt. */
+    modeCountTo200Hz: number;
+    weylEstimateTo200Hz: number;
+    /** Modo axial cuyo pico está a menos de B/2 del cruce (solo si f_c ≤ f_S). */
+    crossoverCollision: RoomMode | null;
+}
+
+/**
+ * Análisis modal de la sala para el motor: modos solo por debajo de la
+ * frecuencia de Schroeder f_S = 2000·√(T/V) (Schroeder & Kuttruff, JASA 34,
+ * 1962; Kuttruff, Room Acoustics, 5ª ed., ec. 3.43), con T de la banda de
+ * 125 Hz (donde viven los modos; misma convención que roomEQ.ts).
+ * Aviso de cruce: solo si f_c ≤ f_S y un modo AXIAL (los de mayor energía)
+ * tiene su pico a menos de B/2 = 1.1/T del cruce, es decir, si el modo responde
+ * dentro de 3 dB de su máximo en f_c. Antes: cualquier modo a ±5 Hz, también
+ * en el régimen estadístico.
+ */
+export const analyzeRoomModes = (state: AppState, crossoverFreq?: number): RoomModeAnalysis | null => {
+    const room = state.roomDimensions;
+    if (!room || room.length <= 0 || room.width <= 0 || room.height <= 0) return null;
+    const { length: L, width: W, height: H } = room;
+    const volume = L * W * H;
+    const { rt60, rt60ByBand } = calculateRoomAcoustics(state);
+    const measured125 = room.useFieldMeasuredRT60 ? room.fieldRT60Bands?.['125Hz'] : undefined;
+    const t125 = measured125 && measured125 > 0 ? measured125 : (rt60ByBand?.[125] ?? rt60);
+    const fS = volume > 0 && t125 > 0 && Number.isFinite(t125) ? 2000 * Math.sqrt(t125 / volume) : 0;
+    const analysisLimitHz = Math.min(MODAL_ANALYSIS_MAX_HZ, fS);
+    const modes = calculateRoomModes(L, W, H, analysisLimitHz);
+    const bandwidth = modalBandwidthHz(t125);
+
+    let crossoverCollision: RoomMode | null = null;
+    if (crossoverFreq !== undefined && crossoverFreq > 0 && crossoverFreq <= fS) {
+        crossoverCollision = modes
+            .filter(m => m.type === 'Axial' && Math.abs(m.freq - crossoverFreq) <= bandwidth / 2)
+            .sort((a, b) => Math.abs(a.freq - crossoverFreq) - Math.abs(b.freq - crossoverFreq))[0] ?? null;
+    }
+
+    return {
+        modes,
+        schroederFrequencyHz: fS,
+        analysisLimitHz,
+        rt60UsedS: t125,
+        modalBandwidthHz: bandwidth,
+        modeCountTo200Hz: countRoomModes(L, W, H, MODAL_ANALYSIS_MAX_HZ),
+        weylEstimateTo200Hz: weylModeCount(L, W, H, MODAL_ANALYSIS_MAX_HZ),
+        crossoverCollision
+    };
 };
 
 // --- EXPERT MODULE: Image Source Method (Simplified 1st Order) ---

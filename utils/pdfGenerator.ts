@@ -211,7 +211,9 @@ export const generateSystemReportPDF = async (state: AppState, activeProject: Pr
     if (state.venueType === 'indoor' && acousticAnalysis.roomModes.length > 0) {
         autoTable(doc, {
             startY: currentY,
-            head: [['MODOS PROPIOS DE SALA (RESONANCIAS < 200Hz)']],
+            head: [[acousticAnalysis.roomModeAnalysis
+                ? `MODOS PROPIOS DE SALA (por debajo de f_Schroeder = ${acousticAnalysis.roomModeAnalysis.schroederFrequencyHz.toFixed(0)} Hz; ${acousticAnalysis.roomModeAnalysis.modeCountTo200Hz} modos hasta 200 Hz)`
+                : 'MODOS PROPIOS DE SALA (RESONANCIAS < 200Hz)']],
             body: [], 
             theme: 'plain',
             headStyles: { fillColor: [234, 88, 12], textColor: 255, halign: 'center' } // Orange

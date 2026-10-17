@@ -2,7 +2,7 @@ import { FREQUENCIES, SAFETY_CONSTANTS, CABLE_RESISTANCE_OHMS_PER_M, AMP_DAMPING
 import { LogisticsReport, AppState, AcousticAnalysis, SpeakerModel, DriftAnalysis, ArrayCouplingResult, PatchLine, FrequencyPoint, ImpulsePoint, FohValidation, PhaseAlignmentResult, RiggingVectorResult, RoomMode, ImageSourceReflection, WSTAnalysis, RefractionAnalysis, ElectricalDynamics, DelayTower, BillOfMaterials, EquipmentItem } from '../../types';
 
 // --- SUB-MODULE IMPORTS ---
-import { calculateRoomModes, calculateImageSourceReflections, analyzeWSTCriteria, calculateRefraction, calculateSystemSTI, DEFAULT_BACKGROUND_NOISE_DBA, calculateRoomAcoustics, calculateOccupancyCorrection, calculateGroundEffect, analyzeArrayCoupling } from './acoustics';
+import { analyzeRoomModes, RoomModeAnalysis, calculateImageSourceReflections, analyzeWSTCriteria, calculateRefraction, calculateSystemSTI, DEFAULT_BACKGROUND_NOISE_DBA, calculateRoomAcoustics, calculateOccupancyCorrection, calculateGroundEffect, analyzeArrayCoupling } from './acoustics';
 import { calculateComplexAlignment, calculateSubMainAlignment, SUB_ACOUSTIC_CENTRE_HEIGHT_M } from './alignment';
 import { calculateElectricalDynamics, generateElectricalDistribution, inrushMultiplierForTopology, amplifierMainsPower } from './electrical';
 import { calculateRiggingVectors } from './rigging';
@@ -614,6 +614,7 @@ export const calculateAcousticAnalysis = (
 
     // --- EXPERT ACOUSTIC ANALYSES (USING IMPORTS) ---
     const roomModes: RoomMode[] = [];
+    let roomModeAnalysis: RoomModeAnalysis | null = null;
     const reflections: ImageSourceReflection[] = [];
     let sti = 0.5; // Default
 
@@ -628,14 +629,14 @@ export const calculateAcousticAnalysis = (
             structuralWarnings.push("ALERTA ACÚSTICA: Subs OMNIDIRECCIONALES en recinto cerrado causarán acumulación masiva de graves. Considere CARDIOIDE (CSA).");
         }
 
-        // Calculate Modes
-        const modes = calculateRoomModes(state.roomDimensions.length, state.roomDimensions.width, state.roomDimensions.height);
-        roomModes.push(...modes);
-
-        // Check XOver collision
-        const problemMode = modes.find(m => Math.abs(m.freq - state.crossoverFreq) < 5);
-        if (problemMode) {
-            structuralWarnings.push(`RESONANCIA CRÍTICA: Frecuencia de Crossover (${state.crossoverFreq}Hz) coincide con Modo ${problemMode.type} en ${problemMode.freq.toFixed(1)}Hz.`);
+        // Modos solo por debajo de f_S = 2000·√(T/V) y aviso de cruce solo si
+        // f_c ≤ f_S y un modo axial responde a < 3 dB en f_c (auditoría 2026-10,
+        // MED; antes índices ≤ 4 y ±5 Hz también en régimen estadístico).
+        roomModeAnalysis = analyzeRoomModes(state, state.crossoverFreq);
+        if (roomModeAnalysis) roomModes.push(...roomModeAnalysis.modes);
+        const problemMode = roomModeAnalysis?.crossoverCollision;
+        if (problemMode && roomModeAnalysis) {
+            structuralWarnings.push(`RESONANCIA CRÍTICA: Frecuencia de Crossover (${state.crossoverFreq}Hz) dentro del ancho de banda (±${(roomModeAnalysis.modalBandwidthHz / 2).toFixed(2)}Hz) del Modo ${problemMode.type} ${problemMode.axis.trim()} en ${problemMode.freq.toFixed(1)}Hz (f_Schroeder ${roomModeAnalysis.schroederFrequencyHz.toFixed(0)}Hz).`);
         }
 
         // Calculate Reflections
@@ -926,6 +927,13 @@ export const calculateAcousticAnalysis = (
         coverageDepth,
         phaseAlignment,
         roomModes,
+        roomModeAnalysis: roomModeAnalysis ? {
+            schroederFrequencyHz: roomModeAnalysis.schroederFrequencyHz,
+            analysisLimitHz: roomModeAnalysis.analysisLimitHz,
+            modalBandwidthHz: roomModeAnalysis.modalBandwidthHz,
+            modeCountTo200Hz: roomModeAnalysis.modeCountTo200Hz,
+            weylEstimateTo200Hz: roomModeAnalysis.weylEstimateTo200Hz
+        } : null,
         reflections,
         wstAnalysis,
         sti,

@@ -49,7 +49,15 @@ export interface AcousticAnalysis {
   phaseAlignment: PhaseAlignmentResult;
 
   // --- EXPERT MODULES (NEW) ---
-  roomModes: RoomMode[];
+  roomModes: RoomMode[]; // solo f ≤ min(200 Hz, f_Schroeder)
+  /** Resumen del análisis modal (acoustics.analyzeRoomModes); null en exterior. */
+  roomModeAnalysis?: {
+    schroederFrequencyHz: number;  // f_S = 2000·√(T125/V)
+    analysisLimitHz: number;       // min(200, f_S)
+    modalBandwidthHz: number;      // 2.2/T125
+    modeCountTo200Hz: number;      // conteo exacto
+    weylEstimateTo200Hz: number;   // control asintótico
+  } | null;
   reflections: ImageSourceReflection[];
   wstAnalysis: WSTAnalysis;
   sti: number; // Speech Transmission Index (0-1)
