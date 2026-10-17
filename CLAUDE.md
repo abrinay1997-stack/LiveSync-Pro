@@ -214,7 +214,10 @@ En curso / siguiente:
 - [ ] Pasar la CSP a obligatoria tras verificarla en staging (sobre todo PayPal del Directorio).
 - [ ] 👤 Dueño: el Directorio cobra con botones de PayPal sin registro en el servidor (solo un
       `alert`); decidir PayPal con webhook verificado o migrar el Directorio a Stripe.
-- [ ] Dividir el bundle (>500 kB); jsPDF 3.
+- [x] Bundle dividido: entrada 2.07 MB → 327 kB (la landing ya no descarga Three.js, Recharts,
+      jsPDF ni el motor); vistas con `React.lazy`, motor/PDF/DXF con `import()` (App.tsx,
+      ResultsView.tsx). Verificado: hub → cálculo → 3D → PDF/DXF sin errores.
+- [ ] jsPDF 3 (dompurify moderada dentro de jspdf@2, inalcanzable hoy).
 
 Limitaciones del entorno de agentes (cloud): la red bloquea `api.cloudflare.com` y los dominios
 `*.livesyncpro.com`; el despliegue a Cloudflare se hace por GitHub Actions o por el conector.

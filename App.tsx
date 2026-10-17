@@ -1,24 +1,31 @@
-import React, { useState, useCallback, useEffect } from 'react';
+import React, { useState, useCallback, useEffect, lazy, Suspense } from 'react';
 import { Lock, ClipboardCopy, CheckSquare, Zap, Users, RefreshCw, Mail, LogOut, Database, ShoppingCart, CreditCard, Crown, Loader2 } from 'lucide-react';
 import { useStripe } from './hooks/useStripe';
 import { AppState, Tab, DelayTower, CalculationResult, MonitorConfig } from './types';
-import { generateSystemReportPDF } from './utils/pdfGenerator';
-import { generateSystemDXF } from './utils/dxfGenerator';
-import { runSystemSimulation } from './utils/systemEngine';
 import { DEFAULT_SPEAKER_MODELS } from './constants';
 import { HelpModal, HelpTopicKey } from './components/HelpSystem';
-import { ScientificReferenceModal } from './components/ScientificReference';
 import { AccessGate } from './components/AccessGate';
-import { DirectoryView } from './components/DirectoryView';
-import { ProjectHub } from './components/ProjectHub';
 import { LandingPage } from './components/LandingPage';
 import { useProjectManager } from './hooks/useProjectManager';
 import { AppHeader } from './components/app/AppHeader';
 import { MobileMenu } from './components/app/MobileMenu';
 import { CloudSyncIndicator } from './components/app/CloudSyncIndicator';
-import { ConfigurationView } from './components/app/ConfigurationView';
-import { ResultsView } from './components/app/ResultsView';
-import { AssistantPanel } from './components/ai/AssistantPanel';
+
+// Vistas pesadas en chunks aparte (Three.js, Recharts, motor físico, jsPDF): la landing no las descarga.
+const named = <K extends string, M extends Record<K, React.ComponentType<any>>>(load: () => Promise<M>, key: K) =>
+  lazy(() => load().then((m) => ({ default: m[key] })));
+const DirectoryView = named(() => import('./components/DirectoryView'), 'DirectoryView');
+const ScientificReferenceModal = named(() => import('./components/ScientificReference'), 'ScientificReferenceModal');
+const ProjectHub = named(() => import('./components/ProjectHub'), 'ProjectHub');
+const ConfigurationView = named(() => import('./components/app/ConfigurationView'), 'ConfigurationView');
+const ResultsView = named(() => import('./components/app/ResultsView'), 'ResultsView');
+const AssistantPanel = named(() => import('./components/ai/AssistantPanel'), 'AssistantPanel');
+
+const ViewLoading: React.FC = () => (
+  <div className="flex justify-center py-24 text-cyan-400" role="status" aria-label="Cargando">
+    <Loader2 className="animate-spin" size={28} />
+  </div>
+);
 
 // --- Main Application ---
 
@@ -205,7 +212,8 @@ const App: React.FC = () => {
     actions.updateProjectData({ towers: newTowers });
   };
 
-  const calculate = useCallback(() => {
+  const calculate = useCallback(async () => {
+    const { runSystemSimulation } = await import('./utils/systemEngine');
     const result = runSystemSimulation(state);
     setResult(result);
     setView('results');
@@ -230,6 +238,7 @@ ${JSON.stringify(result, null, 2)}
     if (!result) return;
     setGeneratingPdf(true);
     try {
+      const { generateSystemReportPDF } = await import('./utils/pdfGenerator');
       await generateSystemReportPDF(state, activeProject, result);
     } catch (error) {
       console.error('PDF generation failed:', error);
@@ -237,15 +246,20 @@ ${JSON.stringify(result, null, 2)}
     setGeneratingPdf(false);
   };
 
-  const handleDownloadDXF = () => {
+  const handleDownloadDXF = async () => {
     if (!result) return;
+    const { generateSystemDXF } = await import('./utils/dxfGenerator');
     generateSystemDXF(state, activeProject?.name || 'Project');
   };
 
   if (viewMode === 'landing') {
     return (
       <>
-        {showDirectory && <DirectoryView onClose={() => setShowDirectory(false)} />}
+        {showDirectory && (
+          <Suspense fallback={null}>
+            <DirectoryView onClose={() => setShowDirectory(false)} />
+          </Suspense>
+        )}
         <LandingPage
           onLoginClick={() => setViewMode('login')}
           onOpenDirectory={() => setShowDirectory(true)}
@@ -456,8 +470,10 @@ ${JSON.stringify(result, null, 2)}
         topicKey={activeHelpTopic}
         onOpenScientificRef={() => setScientificRefOpen(true)}
       />
-      <ScientificReferenceModal isOpen={scientificRefOpen} onClose={() => setScientificRefOpen(false)} />
-      {showDirectory && <DirectoryView onClose={() => setShowDirectory(false)} />}
+      <Suspense fallback={null}>
+        {scientificRefOpen && <ScientificReferenceModal isOpen onClose={() => setScientificRefOpen(false)} />}
+        {showDirectory && <DirectoryView onClose={() => setShowDirectory(false)} />}
+      </Suspense>
 
       <AppHeader
         activeProjectId={activeProjectId}
@@ -484,6 +500,7 @@ ${JSON.stringify(result, null, 2)}
       />
 
       <main className="flex-1 w-full max-w-7xl mx-auto md:px-6 z-10">
+        <Suspense fallback={<ViewLoading />}>
         {!activeProjectId ? (
           <ProjectHub
             projects={projects}
@@ -551,10 +568,13 @@ ${JSON.stringify(result, null, 2)}
             )}
           </div>
         )}
+        </Suspense>
       </main>
 
       {activeProjectId && currentUser?.has_access && (
-        <AssistantPanel projectName={activeProject?.name} state={state} result={result} />
+        <Suspense fallback={null}>
+          <AssistantPanel projectName={activeProject?.name} state={state} result={result} />
+        </Suspense>
       )}
 
       {/* Barra de estado de la cuenta */}

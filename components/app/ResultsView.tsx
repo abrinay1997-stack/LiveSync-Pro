@@ -1,9 +1,11 @@
-import React from 'react';
+import React, { lazy, Suspense } from 'react';
 import { Activity, Cuboid, ClipboardCopy, CheckCircle2, FileDown, PenTool, ArrowLeft } from 'lucide-react';
 import { CalculationResult, AppState } from '../../types';
-import { Visualizer3D } from '../Visualizer3D';
 import { ResultsVisualizer } from '../ResultsVisualizer';
 import { HelpTopicKey } from '../HelpSystem';
+
+// Three.js solo se descarga al abrir la vista 3D.
+const Visualizer3D = lazy(() => import('../Visualizer3D').then((m) => ({ default: m.Visualizer3D })));
 
 interface ResultsViewProps {
   result: CalculationResult | null;
@@ -80,7 +82,9 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
       {show3D && (
         <div className="mb-8 animate-in fade-in zoom-in duration-500">
           <div className="bg-slate-950/40 backdrop-blur-xl rounded-3xl border border-cyan-500/30 p-1 shadow-[0_0_40px_rgba(6,182,212,0.05)]">
-            <Visualizer3D state={state} />
+            <Suspense fallback={<div className="h-full min-h-[300px] flex items-center justify-center text-xs text-slate-500">Cargando vista 3D…</div>}>
+              <Visualizer3D state={state} />
+            </Suspense>
           </div>
           <div className="text-center mt-2 text-[9px] md:text-[10px] text-slate-500 uppercase font-bold tracking-widest">
             Visualización Geométrica (Click + Arrastrar para rotar)
