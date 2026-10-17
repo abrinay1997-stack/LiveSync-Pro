@@ -1,5 +1,6 @@
 
 import React from 'react';
+import { MANUAL_URL, SCIENCE_URL } from '../lib/brand';
 import { X, BookOpen, Zap, GraduationCap, HelpCircle, ChevronRight, Atom, LifeBuoy } from 'lucide-react';
 
 export type HelpTopicKey = 
@@ -348,6 +349,28 @@ export const HelpModal = ({
               <ChevronRight size={16} className="group-hover:translate-x-1 transition-transform" />
             </button>
           )}
+
+          {/* Manual y base científica (plataforma unificada: /manual/ y /ciencia/) */}
+          <div className="grid grid-cols-2 gap-3 mb-3">
+            <a
+              href={MANUAL_URL}
+              target="_blank"
+              rel="noopener"
+              className="flex items-center justify-center gap-2 px-3 py-3 bg-white/5 hover:bg-white/10 border border-white/10 hover:border-cyan-500/40 rounded-xl text-slate-300 hover:text-white transition-all"
+            >
+              <BookOpen size={16} />
+              <span className="text-xs font-bold uppercase tracking-wider">Manual</span>
+            </a>
+            <a
+              href={SCIENCE_URL}
+              target="_blank"
+              rel="noopener"
+              className="flex items-center justify-center gap-2 px-3 py-3 bg-white/5 hover:bg-white/10 border border-white/10 hover:border-purple-500/40 rounded-xl text-slate-300 hover:text-white transition-all"
+            >
+              <Atom size={16} />
+              <span className="text-xs font-bold uppercase tracking-wider">Ciencia</span>
+            </a>
+          </div>
 
           {/* Support Button */}
           <button

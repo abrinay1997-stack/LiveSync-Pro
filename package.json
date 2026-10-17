@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
+    "build:platform": "npm run build && node scripts/build-platform.mjs",
     "preview": "vite preview",
     "test": "vitest",
     "test:ui": "vitest --ui",

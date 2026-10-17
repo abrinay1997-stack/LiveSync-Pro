@@ -11,8 +11,11 @@ export interface KnowledgeDoc {
   source: 'manual' | 'ciencia';
   title: string;
   text: string;
+  /** Página interna de la plataforma (/manual/#id, /ciencia/#id). */
   url: string | null;
   citation: string | null;
+  /** Fuente original (paper, norma, DOI) de los conceptos científicos. */
+  source_url?: string | null;
 }
 
 export interface KnowledgeHit extends KnowledgeDoc {
@@ -99,7 +102,8 @@ export function knowledgeBlock(hits: KnowledgeHit[], maxCharsPerDoc = 1800): str
   const parts = hits.map((h, n) => {
     const text = h.text.length > maxCharsPerDoc ? `${h.text.slice(0, maxCharsPerDoc)}…` : h.text;
     const src = [h.source === 'manual' ? 'Manual LiveSync Pro' : 'Base científica', h.citation].filter(Boolean).join(' | ');
-    return `[${n + 1}] ${h.title}\nFuente: ${src}${h.url ? ` (${h.url})` : ''}\n${text}`;
+    const link = h.source_url ?? h.url;
+    return `[${n + 1}] ${h.title}\nFuente: ${src}${link ? ` (${link})` : ''}\n${text}`;
   });
   return `<knowledge>\n${parts.join('\n\n')}\n</knowledge>`;
 }

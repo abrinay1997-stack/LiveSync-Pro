@@ -1,5 +1,6 @@
 
 import React, { useState, useEffect, useRef } from 'react';
+import { LOGO_URL, MANUAL_URL, SCIENCE_URL, onLogoError } from '../lib/brand';
 import {
     Waves, Thermometer, Zap, PenTool, ShieldCheck, FileText, Activity,
     ChevronRight, ChevronLeft, CheckCircle2, Menu, X, ArrowRight,
@@ -397,7 +398,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLoginClick, onOpenDi
                                     <div className="flex items-center justify-between mb-6">
                                         <div className="flex items-center gap-3">
                                             <img 
-                                                src="https://hostedimages-cdn.aweber-static.com/MjM0MTQ0NQ==/optimized/20657f92efa544489526caee3beef9d2.png" 
+                                                src={LOGO_URL} onError={onLogoError} 
                                                 alt="LiveSync Logo" 
                                                 className="h-8 w-auto object-contain brightness-125 drop-shadow-[0_0_10px_rgba(6,182,212,0.5)]" 
                                             />
@@ -601,7 +602,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLoginClick, onOpenDi
                 <div className="max-w-6xl mx-auto px-4">
                     <div className={`relative rounded-full px-6 h-16 flex items-center justify-between transition-all duration-500 ${scrolled ? 'bg-[#050505]/80 backdrop-blur-xl border border-white/15 shadow-[0_10px_30px_-10px_rgba(0,0,0,0.5)]' : 'bg-transparent border border-transparent'}`}>
                         <div className="flex items-center gap-3">
-                            <img src="https://hostedimages-cdn.aweber-static.com/MjM0MTQ0NQ==/optimized/20657f92efa544489526caee3beef9d2.png" alt="LiveSync PRO Logo" className="h-8 w-auto object-contain brightness-125 drop-shadow-[0_0_10px_rgba(6,182,212,0.5)]" />
+                            <img src={LOGO_URL} onError={onLogoError} alt="LiveSync PRO Logo" className="h-8 w-auto object-contain brightness-125 drop-shadow-[0_0_10px_rgba(6,182,212,0.5)]" />
                             <span className="text-lg font-bold text-white tracking-tight hidden sm:block">LiveSync <span className="text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 to-purple-400 font-extrabold ml-1">PRO</span></span>
                         </div>
                         <div className="hidden md:flex items-center gap-6 text-sm font-medium text-slate-300">
@@ -609,6 +610,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLoginClick, onOpenDi
                             <button onClick={() => scrollTo('comparison')} className="hover:text-white transition-colors duration-300">Arquitectura</button>
                             <button onClick={() => scrollTo('testimonials')} className="hover:text-white transition-colors duration-300">Marcas</button>
                             
+                            <a href={MANUAL_URL} className="hover:text-white transition-colors duration-300">Manual</a>
+                            <a href={SCIENCE_URL} className="hover:text-white transition-colors duration-300">Ciencia</a>
+
                             {onOpenDirectory && (
                                 <button onClick={onOpenDirectory} className="flex items-center gap-2 text-slate-300 hover:text-white transition-colors hover:bg-white/5 px-3 py-1 rounded-full">
                                     <Globe size={16} />
@@ -636,6 +640,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLoginClick, onOpenDi
                         <button onClick={() => scrollTo('features')} className="text-left text-xl text-white font-light border-b border-white/10 pb-4 flex justify-between items-center group w-full mb-4">Prestaciones <ChevronRight size={16} className="opacity-50 group-hover:opacity-100 group-hover:translate-x-1 transition-all"/></button>
                         <button onClick={() => scrollTo('comparison')} className="text-left text-xl text-white font-light border-b border-white/10 pb-4 flex justify-between items-center group w-full mb-4">Arquitectura <ChevronRight size={16} className="opacity-50 group-hover:opacity-100 group-hover:translate-x-1 transition-all"/></button>
                         <button onClick={() => scrollTo('testimonials')} className="text-left text-xl text-white font-light border-b border-white/10 pb-4 flex justify-between items-center group w-full mb-4">Marcas <ChevronRight size={16} className="opacity-50 group-hover:opacity-100 group-hover:translate-x-1 transition-all"/></button>
+                        <a href={MANUAL_URL} className="text-left text-xl text-white font-light border-b border-white/10 pb-4 flex justify-between items-center group w-full mb-4">Manual de usuario <ChevronRight size={16} className="opacity-50 group-hover:opacity-100 group-hover:translate-x-1 transition-all"/></a>
+                        <a href={SCIENCE_URL} className="text-left text-xl text-white font-light border-b border-white/10 pb-4 flex justify-between items-center group w-full mb-4">Base científica <ChevronRight size={16} className="opacity-50 group-hover:opacity-100 group-hover:translate-x-1 transition-all"/></a>
                         {onOpenDirectory && (
                             <button onClick={() => { onOpenDirectory(); setMobileMenuOpen(false); }} className="text-left text-xl text-white font-light border-b border-white/10 pb-4 flex justify-between items-center group w-full mb-4">
                                 <span className="flex items-center gap-2"><Globe size={20}/> Directorio</span> <ChevronRight size={16} className="opacity-50 group-hover:opacity-100 group-hover:translate-x-1 transition-all"/>
@@ -881,7 +887,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLoginClick, onOpenDi
             <footer className="relative z-10 bg-[#0f1115] py-16 px-6 border-t border-white/10 text-center md:text-left flex flex-col md:flex-row justify-between items-center gap-8 shadow-[0_-10px_40px_-10px_rgba(0,0,0,0.5)]">
                 <div className="flex flex-col gap-4 items-center md:items-start">
                     <div className="flex items-center gap-3 opacity-80 hover:opacity-100 transition-opacity">
-                        <img src="https://hostedimages-cdn.aweber-static.com/MjM0MTQ0NQ==/optimized/20657f92efa544489526caee3beef9d2.png" alt="LiveSync PRO Logo" className="h-6 w-auto grayscale brightness-200" />
+                        <img src={LOGO_URL} onError={onLogoError} alt="LiveSync PRO Logo" className="h-6 w-auto grayscale brightness-200" />
                         <span className="text-sm font-bold text-white tracking-wider">LiveSync <span className="text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 to-purple-400 font-extrabold ml-1">PRO</span></span>
                     </div>
                     <div className="text-xs text-slate-400 font-mono text-center md:text-left">&copy; {new Date().getFullYear()} LIVE SYNC AUDIO ENGINEERING.<br/>ALL RIGHTS RESERVED.</div>
@@ -893,6 +899,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLoginClick, onOpenDi
                     </div>
                 </div>
                 <div className="flex flex-wrap justify-center gap-8 text-xs text-slate-500 font-mono tracking-wide">
+                    <a href={MANUAL_URL} className="hover:text-cyan-400 transition-colors border-b border-transparent hover:border-cyan-400 pb-0.5">MANUAL</a>
+                    <a href={SCIENCE_URL} className="hover:text-cyan-400 transition-colors border-b border-transparent hover:border-cyan-400 pb-0.5">BASE CIENTÍFICA</a>
                     <button onClick={() => setActivePolicy('privacy')} className="hover:text-cyan-400 transition-colors border-b border-transparent hover:border-cyan-400 pb-0.5">PRIVACY POLICY</button>
                     <button onClick={() => setActivePolicy('terms')} className="hover:text-cyan-400 transition-colors border-b border-transparent hover:border-cyan-400 pb-0.5">TERMS OF SERVICE</button>
                     <button onClick={() => setActivePolicy('support')} className="hover:text-cyan-400 transition-colors border-b border-transparent hover:border-cyan-400 pb-0.5">SUPPORT & FAQ</button>

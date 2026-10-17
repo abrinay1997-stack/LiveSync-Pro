@@ -210,4 +210,13 @@ describe('base de conocimiento (BM25)', async () => {
   it('el corpus empaquetado responde preguntas del manual', () => {
     expect(searchKnowledge('cómo crear un equipo corporativo', 3).length).toBeGreaterThan(0);
   });
+  it('las citas enlazan a la plataforma unificada (/manual/#id, /ciencia/#id) y conservan la fuente original', async () => {
+    const corpus = (await import('../knowledge/corpus.json')).default as Array<{ source: string; url: string | null; source_url?: string | null }>;
+    for (const d of corpus) {
+      expect(d.url).toMatch(d.source === 'manual' ? /^\/manual\/#[\w-]+$/ : /^\/ciencia\/#[\w%-]+$/);
+    }
+    expect(corpus.some((d) => d.source === 'ciencia' && /^https:\/\//.test(d.source_url ?? ''))).toBe(true);
+    const hit = searchKnowledge('absorción atmosférica humedad ISO 9613', 5).find((h) => h.source === 'ciencia' && h.source_url);
+    if (hit) expect(knowledgeBlock([hit])).toContain(hit.source_url!);
+  });
 });

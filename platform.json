@@ -1,0 +1,22 @@
+{
+  "_comment": "Plataforma unificada: sitios compilados dentro de dist/ y servidos por el mismo Worker. Commits fijados (builds reproducibles); actualizar con: node scripts/build-platform.mjs --pin. Ver CLAUDE.md §4.4.",
+  "origin": "https://livesyncpro.com",
+  "sites": [
+    {
+      "route": "manual",
+      "repo": "abrinay1997-stack/Manual-LiveSync-PRO",
+      "branch": "claude/affectionate-faraday-gr7n50",
+      "commit": "9f9acbeebcb83a42a1ba87d92a404e5566b7c69b",
+      "dirEnv": "MANUAL_DIR",
+      "defaultDir": "../Manual-LiveSync-PRO"
+    },
+    {
+      "route": "ciencia",
+      "repo": "abrinay1997-stack/LiveSync-PRO-Dataset-Explorer",
+      "branch": "claude/affectionate-faraday-gr7n50",
+      "commit": "5d4b73b067d66ec6c40908c22a298cfe8a03c21c",
+      "dirEnv": "CIENCIA_DIR",
+      "defaultDir": "../LiveSync-PRO-Dataset-Explorer"
+    }
+  ]
+}

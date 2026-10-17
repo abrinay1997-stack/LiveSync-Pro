@@ -27,7 +27,27 @@ jobs:
       - run: npm ci
       - run: npx tsc --noEmit
       - run: npx vitest run
-      - run: npm run build
+      # Plataforma unificada: manual y base científica (repos públicos) en los commits de platform.json.
+      - name: Versiones fijadas de la plataforma
+        id: platform
+        run: node -e 'for (const s of require("./platform.json").sites) console.log(`${s.route}_repo=${s.repo}\n${s.route}_commit=${s.commit}`)' >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ steps.platform.outputs.manual_repo }}
+          ref: ${{ steps.platform.outputs.manual_commit }}
+          path: satellites/manual
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ steps.platform.outputs.ciencia_repo }}
+          ref: ${{ steps.platform.outputs.ciencia_commit }}
+          path: satellites/ciencia
+          persist-credentials: false
+      - name: Build de la plataforma (app + /manual/ + /ciencia/)
+        run: npm run build && node scripts/build-platform.mjs --strict
+        env:
+          MANUAL_DIR: satellites/manual
+          CIENCIA_DIR: satellites/ciencia
 
   worker:
     name: Worker (API + D1)

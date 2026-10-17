@@ -23,11 +23,14 @@ en inglés.
 | Repo | Qué es | Hoy se sirve en |
 |---|---|---|
 | `LiveSync-Pro` (este) | App principal: motor físico + UI + cuentas/pagos | livesyncpro.com (Netlify, sitio `livesyncpro`) |
-| `Manual-LiveSync-PRO` | Manual de usuario (React, contenido en `data/part*.ts`) | manual.livesyncpro.com (Netlify) |
-| `LiveSync-PRO-Dataset-Explorer` | Base de conocimiento científico (101 conceptos en `data_*.ts`) | data-livesync.netlify.app |
+| `Manual-LiveSync-PRO` (público) | Manual de usuario (React, contenido en `data/part*.ts`) | manual.livesyncpro.com (Netlify) → destino `livesyncpro.com/manual/` |
+| `LiveSync-PRO-Dataset-Explorer` (público) | Base de conocimiento científico (136 conceptos en `data_*.ts`) | data-livesync.netlify.app → destino `livesyncpro.com/ciencia/` |
 
-Otros subdominios en Netlify (sin repo en esta sesión): `axiom.`, `spl.`, `support.`, `lab.livesyncpro.com`.
+Otros subdominios en Netlify: `axiom.` (repo público `LiveSync-Axiom`), `spl.` (`LiveSync-PRO-SPL-METER`),
+`support.`, `lab.livesyncpro.com`; repos públicos relacionados: `LiveSync-Desing`,
+`LiveSync-PRO-x-Audio-Concept` (no adjuntos a la sesión; se leen con `git clone` anónimo).
 Visión: unificar todo en **una sola plataforma en Cloudflare** (app + manual + conocimiento + IA).
+Hecho para manual y ciencia (§4.4); los demás sitios pueden sumarse igual.
 
 ## 3. Stack y comandos (este repo)
 
@@ -42,6 +45,7 @@ npm ci                 # dependencias del frontend
 npx tsc --noEmit       # typecheck (excluye worker/ y docs/)
 npx vitest run         # suite de física (tests/unit/physics, tests/regression)
 npm run build          # tsc && vite build → dist/
+npm run build:platform # build + manual y ciencia dentro de dist/ (scripts/build-platform.mjs, §4.4)
 ```
 
 Backend Cloudflare (carpeta `worker/`, paquete npm independiente):
@@ -124,6 +128,26 @@ BM25 en memoria (`ai/knowledge.ts`); el modelo cita `[n]` y la UI muestra las fu
 `components/ai/AssistantPanel.tsx` ("Ingeniero IA"). Precios en `ai/pricing.ts` (verificar
 OpenAI/Workers AI antes de producción).
 
+### 4.4 Plataforma unificada (`/manual/`, `/ciencia/`)
+El manual y la base científica se **compilan dentro de `dist/`** de la app y los sirve el mismo
+Worker (assets estáticos): un dominio, un despliegue, sin Workers ni DNS extra.
+`scripts/build-platform.mjs` lee `platform.json` (repo + **commit fijado** de cada sitio), compila
+cada repo con `vite build --base ./ --outDir dist/<ruta>` y `SITE_URL=https://livesyncpro.com/<ruta>/`
+(canonical), y falla si el HTML resultante tiene rutas absolutas. Ambos sitios navegan por hash
+(`/manual/#seccion`, `/ciencia/#id_concepto`), así que no necesitan reglas de servidor; `/manual`
+redirige a `/manual/` (307 de Workers Assets, conserva el hash). Caché inmutable de
+`/manual/assets/*` y `/ciencia/assets/*` en `public/_headers`. Sin CDN de terceros en runtime
+(Tailwind compilado y KaTeX empaquetado en ambos repos), salvo el logo.
+- Publicar cambios del manual o de la ciencia: commit/push en su repo → aquí
+  `node scripts/build-platform.mjs --pin` (con los repos hermanos en el commit deseado) → commit.
+  El CI y el deploy clonan los repos públicos en esos commits (`satellites/`, ignorada) y compilan
+  con `--strict`.
+- Las citas del asistente enlazan a las páginas internas (`url`: `/manual/#id`, `/ciencia/#id`) y a
+  la fuente original (`source_url`: paper/DOI); lo genera `worker/scripts/sync-knowledge.mjs`.
+- Enlaces en la UI: `lib/brand.ts` (`MANUAL_URL`, `SCIENCE_URL`), en la landing y en Ayuda.
+- Logo: sigue en el CDN de aweber (desde el entorno de agentes el host no resolvía el 2026-10-17);
+  `onLogoError` muestra `public/favicon.svg`. Pendiente: el PNG original del dueño en `public/`.
+
 ## 5. Seguridad — reglas no negociables
 
 1. **Secretos solo en Cloudflare** (`wrangler secret put`) o en variables de entorno del proveedor.
@@ -180,8 +204,12 @@ En curso / siguiente:
 - [ ] Revisar a mano las licencias marcadas `REVISAR` por `supabase-to-d1.ts` antes del corte.
 - [ ] Staging → importar datos → probar → DNS de livesyncpro.com a Cloudflare → webhook de Stripe
       → apagar Edge Functions de Supabase → mergear a `main` → apagar Supabase/Netlify tras 30 días.
-- [ ] Unificar manual y base de conocimiento dentro de livesyncpro.com (rutas `/manual`, `/ciencia`).
-- [ ] Alojar el logo localmente (hoy en un CDN de aweber); dividir el bundle (>500 kB); jsPDF 3.
+- [x] Manual y base científica dentro de livesyncpro.com (`/manual/`, `/ciencia/`, §4.4), probado
+      en workerd + Chromium; citas de la IA enlazadas a las fichas internas. Falta el corte de DNS y
+      las redirecciones de los subdominios (docs/MIGRACION_CLOUDFLARE.md, paso 11).
+- [ ] 👤 Dueño: aportar el logo original (PNG/SVG) para alojarlo en `public/` de los 3 repos.
+- [ ] Al mergear los repos satélite a su `main`, volver a fijar `platform.json` (`--pin`).
+- [ ] Dividir el bundle (>500 kB); jsPDF 3; CSP con `script-src` estricta (ya sin CDNs en manual/ciencia).
 
 Limitaciones del entorno de agentes (cloud): la red bloquea `api.cloudflare.com` y los dominios
 `*.livesyncpro.com`; el despliegue a Cloudflare se hace por GitHub Actions o por el conector.

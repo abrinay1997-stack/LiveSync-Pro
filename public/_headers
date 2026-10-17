@@ -10,3 +10,10 @@
 
 /assets/*
   Cache-Control: public, max-age=31536000, immutable
+
+# Plataforma unificada (scripts/build-platform.mjs): manual y base científica con hash en el nombre.
+/manual/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/ciencia/assets/*
+  Cache-Control: public, max-age=31536000, immutable

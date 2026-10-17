@@ -34,7 +34,8 @@ if (manual) {
       source: 'manual',
       title: String(r.title ?? '').trim(),
       text: String(r.text ?? '').trim(),
-      url: r.url ?? null,
+      // Enlace interno de la plataforma unificada (mismo origen): /manual/#<ancla>.
+      url: r.url ? `/manual/${new URL(r.url).hash}` : null,
       citation: `Manual de LiveSync Pro — ${r.part ?? ''}`.trim(),
     });
   }
@@ -62,7 +63,9 @@ if (concepts) {
       ]
         .filter(Boolean)
         .join('\n'),
-      url: src.url ?? (src.doi ? `https://doi.org/${src.doi}` : null),
+      // Ficha interna (/ciencia/#id) y, aparte, la fuente original (paper, norma, DOI).
+      url: `/ciencia/#${encodeURIComponent(c.id)}`,
+      source_url: src.url ?? (src.doi ? `https://doi.org/${src.doi}` : null),
       citation: citation || null,
     });
   }

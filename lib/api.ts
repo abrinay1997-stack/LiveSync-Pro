@@ -132,8 +132,11 @@ export interface ChatSource {
   n: number;
   title: string;
   source: 'manual' | 'ciencia';
+  /** Página interna (/manual/#id, /ciencia/#id). */
   url: string | null;
   citation: string | null;
+  /** Fuente original (paper, norma, DOI) cuando existe. */
+  source_url?: string | null;
 }
 
 export interface ChatDone {

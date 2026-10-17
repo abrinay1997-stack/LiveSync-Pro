@@ -26,6 +26,7 @@ pausen solas, con secretos centralizados, IA integrada y costo predecible.
 | Pieza legado | Reemplazo en Cloudflare |
 |---|---|
 | Netlify (hosting SPA) | Worker con Static Assets (`worker/wrangler.jsonc` → `assets.directory = ../dist`) |
+| manual.livesyncpro.com y data-livesync.netlify.app | `/manual/` y `/ciencia/` dentro de `dist/` (`npm run build:platform`) |
 | Supabase Auth (Google) | OAuth propio en el Worker (`/api/auth/google/*`), sesiones en D1 |
 | Supabase Postgres + RLS + RPC | D1 + autorización en handlers (`worker/src/routes/*`) |
 | Edge Functions Stripe | `/api/billing/checkout`, `/api/billing/portal`, `/api/stripe/webhook` |
@@ -56,8 +57,12 @@ pausen solas, con secretos centralizados, IA integrada y costo predecible.
 10. Desplegar a **staging**, importar datos, probar: login Google con usuario existente → ve sus
     proyectos; equipo; canje de licencia; checkout Stripe en modo test; webhook.
 11. 👤 **DNS**: mover `livesyncpro.com` a Cloudflare (cambiar nameservers en el registrador) o,
-    si ya está, apuntar el dominio al Worker (`routes` con `custom_domain`). Mantener los
-    subdominios `manual.`, `support.`, etc. apuntando a Netlify hasta migrarlos.
+    si ya está, apuntar el dominio al Worker (`routes` con `custom_domain`). El manual y la base
+    científica ya viajan dentro del Worker (`/manual/`, `/ciencia/`, CLAUDE.md §4.4): tras
+    verificarlos en producción, crear en Cloudflare → Rules → Redirect Rules (o Bulk Redirects)
+    `manual.livesyncpro.com/*` → `https://livesyncpro.com/manual/` (301, el `#ancla` se conserva en
+    el navegador) y redirigir `data-livesync.netlify.app` a `https://livesyncpro.com/ciencia/`
+    (`_redirects` de Netlify). `support.`, `axiom.`, `spl.` y `lab.` siguen en Netlify hasta migrarlos.
 12. 👤 Stripe → Webhooks: endpoint `https://livesyncpro.com/api/stripe/webhook`, eventos
     `checkout.session.completed`, `invoice.paid`, `invoice.payment_failed`,
     `customer.subscription.updated`, `customer.subscription.deleted`.

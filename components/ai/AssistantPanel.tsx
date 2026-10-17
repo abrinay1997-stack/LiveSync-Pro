@@ -244,6 +244,14 @@ export const AssistantPanel: React.FC<AssistantPanelProps> = ({ projectName, sta
                               <span className="text-slate-400">{src.title}</span>
                             )}
                             {src.citation ? ` — ${src.citation}` : ''}
+                            {src.source_url && (
+                              <>
+                                {' · '}
+                                <a href={src.source_url} target="_blank" rel="noopener noreferrer" className="text-slate-400 hover:text-cyan-400 hover:underline">
+                                  fuente original
+                                </a>
+                              </>
+                            )}
                           </li>
                         ))}
                       </ol>

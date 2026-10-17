@@ -169,7 +169,14 @@ export const aiRoutes = new Hono<AppEnv>()
         if (hits.length) {
           await send({
             type: 'sources',
-            items: hits.map((h, n) => ({ n: n + 1, title: h.title, source: h.source, url: h.url, citation: h.citation })),
+            items: hits.map((h, n) => ({
+              n: n + 1,
+              title: h.title,
+              source: h.source,
+              url: h.url,
+              citation: h.citation,
+              source_url: h.source_url ?? null,
+            })),
           });
         }
         const result = await streamChat(c.env, provider, messages, (t) => {
