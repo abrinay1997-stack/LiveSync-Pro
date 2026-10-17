@@ -133,10 +133,10 @@ describe('IA', () => {
     expect(costMicroUsd('claude-opus-5-5', { inputTokens: 0, outputTokens: 1000 })).toBe(20_000);
   });
 
-  it('sin licencia → 403; sin proveedor configurado → 503', async () => {
+  it('sin proveedor configurado → 503 (plan Gratis y de pago; las preguntas de bienvenida no se consumen)', async () => {
     const trial = await createUser(t);
     const r1 = await call(t, 'POST', '/api/ai/chat', { cookie: await sessionCookie(t, trial), body: { messages: [{ role: 'user', content: 'hola' }] } });
-    expect(r1.status).toBe(403);
+    expect(r1.status).toBe(503);
     const u = await createUser(t, { subscription_status: 'active', subscription_end_date: isoDaysFromNow(5) });
     const r2 = await call(t, 'POST', '/api/ai/chat', { cookie: await sessionCookie(t, u), body: { messages: [{ role: 'user', content: 'hola' }] } });
     expect(r2.status).toBe(503);

@@ -53,7 +53,7 @@ Backend Cloudflare (carpeta `worker/`, paquete npm independiente):
 ```bash
 cd worker && npm ci
 npm run typecheck      # typecheck del Worker (src con tipos Workers + tests/scripts con tipos Node)
-npx vitest run         # tests de API contra D1 local (Miniflare/workerd), 77+ incluidos los de seguridad
+npx vitest run         # tests de API contra D1 local (Miniflare/workerd), 98+ incluidos los de seguridad
 node scripts/sync-knowledge.mjs   # regenera knowledge/corpus.json desde los repos Manual y Dataset
 # Local completo (API + SPA + D1 local, sin Workers AI): requiere `npm run build` en la raíz
 npx wrangler d1 migrations apply livesync-pro --local --env dev
@@ -130,6 +130,17 @@ del usuario (nunca en el system prompt, para no romper la caché). **Base de con
 BM25 en memoria (`ai/knowledge.ts`); el modelo cita `[n]` y la UI muestra las fuentes. UI:
 `components/ai/AssistantPanel.tsx` ("Ingeniero IA"). Precios en `ai/pricing.ts` (verificar
 OpenAI/Workers AI antes de producción).
+
+### 4.5 Planes: Gratis y Pro (`docs/ESTRATEGIA_CRECIMIENTO.md`)
+"La física es gratis": el plan **Gratis** (sin tarjeta) tiene el motor completo, 3 proyectos propios en la
+nube (`FREE_PROJECT_LIMIT`, inserción atómica; los proyectos que ya existían se conservan y se editan),
+mapa por bandas solo a 1 kHz, PDF con pie y **3 preguntas de bienvenida** al Ingeniero IA de por vida
+(Sonnet 5.5, ≤ 2.000 tokens, reserva atómica con tope global diario `AI_FREE_DAILY_USD`, filas
+`ai_usage.plan = 'free'`, migración 0004). **Pro** (Core 97 USD/año) desbloquea exportación DXF y PDF sin
+marca, nube ilimitada, todas las bandas e IA completa (salida máx. 4.000 tokens). El servidor publica
+`plan` y `features` en `/api/auth/me` (`lib/entitlements.ts: planFor, featuresFor`); `has_access`
+sigue siendo "plan de pago vigente". Oferta "Fundadores": código promocional de Stripe +
+`LAUNCH_PROMO_*` → `GET /api/public/promo`. Tests: `worker/test/freemium.test.ts`.
 
 ### 4.4 Plataforma unificada (`/manual/`, `/ciencia/`)
 El manual y la base científica se **compilan dentro de `dist/`** de la app y los sirve el mismo
@@ -214,12 +225,15 @@ En curso / siguiente:
 - [ ] Al mergear los repos satélite a su `main`, volver a fijar `platform.json` (`--pin`).
 - [x] CSP estricta en modo informe + `/api/csp-report`; fuentes locales; importmap de AI Studio
       eliminado (docs/SEGURIDAD.md, "CSP estricta").
-- [ ] Pasar la CSP a obligatoria tras verificarla en staging (sobre todo PayPal del Directorio).
-- [ ] 👤 Dueño: el Directorio cobra con botones de PayPal sin registro en el servidor (solo un
-      `alert`); decidir PayPal con webhook verificado o migrar el Directorio a Stripe.
+- [ ] Pasar la CSP a obligatoria tras verificarla en staging.
+- [x] Directorio: PayPal (sin registro en el servidor) sustituido por Stripe Checkout (partner/corporate).
 - [x] Bundle dividido: entrada 2.07 MB → 327 kB (la landing ya no descarga Three.js, Recharts,
       jsPDF ni el motor); vistas con `React.lazy`, motor/PDF/DXF con `import()` (App.tsx,
       ResultsView.tsx). Verificado: hub → cálculo → 3D → PDF/DXF sin errores.
+- [x] Freemium — servidor: plan Gratis/Pro, límites atómicos, IA de bienvenida con tope global y oferta
+      de lanzamiento (§4.5). Interfaz (paywalls, pie del PDF, landing con plan Gratis): en curso.
+- [ ] 👤 Dueño: crear en Stripe el cupón 30 % `forever` y el código FUNDADORES (100 canjes, 60 días) y
+      fijar `LAUNCH_PROMO_*` en el Worker; revisar la estrategia y los precios.
 - [x] jsPDF 2.5 → 4.2.1 + jspdf-autotable 5 (`npm audit --omit=dev`: 0 vulnerabilidades; había
       avisos críticos/altos en jspdf ≤4.2.0). PDF: símbolos fuera de WinAnsi saneados
       (`utils/pdfText.ts`), polar junto a su tabla, tabla de drift con sus 3 columnas.

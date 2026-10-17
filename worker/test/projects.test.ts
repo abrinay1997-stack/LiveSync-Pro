@@ -41,12 +41,11 @@ describe('computeAccess (lógica de licencias portada de Supabase)', () => {
 });
 
 describe('proyectos', () => {
-  it('trial no puede crear proyectos (403 LICENSE_REQUIRED) pero sí listar', async () => {
+  it('plan Gratis: crea proyectos propios (hasta el límite, ver freemium.test.ts) y lista', async () => {
     const u = await createUser(t);
     const cookie = await sessionCookie(t, u);
     const res = await call(t, 'PUT', `/api/projects/${crypto.randomUUID()}`, { cookie, body: { name: 'X', data: {} } });
-    expect(res.status).toBe(403);
-    expect((await res.json<any>()).error.code).toBe('LICENSE_REQUIRED');
+    expect(res.status).toBe(200);
     expect((await call(t, 'GET', '/api/projects', { cookie })).status).toBe(200);
   });
 

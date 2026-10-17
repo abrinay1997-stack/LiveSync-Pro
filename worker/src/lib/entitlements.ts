@@ -97,3 +97,61 @@ export function publicProfile(user: UserRow, access: Access) {
     inherited_from_team: access.inheritedFromTeam,
   };
 }
+
+// ---------------------------------------------------------------------------
+// Plan gratuito (docs/ESTRATEGIA_CRECIMIENTO.md §3 y §10). El servidor decide; el cliente solo muestra.
+// ---------------------------------------------------------------------------
+
+/** Proyectos propios en la nube del plan Gratis. Los que ya existan se conservan y se pueden editar. */
+export const FREE_PROJECT_LIMIT = 3;
+/** Preguntas de bienvenida al Ingeniero IA, una vez por cuenta (no se renuevan). */
+export const AI_TRIAL_QUESTIONS = 3;
+
+export type PlanId = 'free' | 'core' | 'partner' | 'corporate';
+
+export interface PlanFeatures {
+  cloud_projects_limit: number | null;
+  own_projects: number;
+  export_cad: boolean;
+  export_clean_pdf: boolean;
+  full_band_maps: boolean;
+  ai: 'full' | 'trial';
+  ai_trial_remaining: number;
+  teams: boolean;
+}
+
+export function planFor(access: Access): PlanId {
+  if (!access.hasAccess) return 'free';
+  if (access.status === 'partner') return 'partner';
+  if (access.tier === 'corporate' || access.inheritedFromTeam) return 'corporate';
+  return 'core';
+}
+
+export function featuresFor(access: Access, counts: { ownProjects: number; aiQuestionsUsed: number }): PlanFeatures {
+  const paid = access.hasAccess;
+  return {
+    cloud_projects_limit: paid ? null : FREE_PROJECT_LIMIT,
+    own_projects: counts.ownProjects,
+    export_cad: paid,
+    export_clean_pdf: paid,
+    full_band_maps: paid,
+    ai: paid ? 'full' : 'trial',
+    ai_trial_remaining: paid ? 0 : Math.max(0, AI_TRIAL_QUESTIONS - counts.aiQuestionsUsed),
+    teams: paid && planFor(access) === 'corporate',
+  };
+}
+
+/**
+ * Preguntas de IA consumidas: las que produjeron respuesta (output_tokens > 0) más las que están en
+ * curso. Un fallo del proveedor antes de responder no consume una pregunta de bienvenida.
+ */
+export const AI_QUESTIONS_USED_SQL = `SELECT COUNT(*) AS n FROM ai_usage
+  WHERE user_id = ? AND (output_tokens > 0 OR (pending = 1 AND created_at >= ?))`;
+
+export async function usageCounts(db: D1Database, userId: string, pendingSinceIso: string) {
+  const [projects, ai] = await db.batch<{ n: number }>([
+    db.prepare('SELECT COUNT(*) AS n FROM projects WHERE user_id = ?').bind(userId),
+    db.prepare(AI_QUESTIONS_USED_SQL).bind(userId, pendingSinceIso),
+  ]);
+  return { ownProjects: projects.results[0]?.n ?? 0, aiQuestionsUsed: ai.results[0]?.n ?? 0 };
+}

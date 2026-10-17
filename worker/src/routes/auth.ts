@@ -4,7 +4,7 @@ import type { AppEnv, UserRow } from '../env';
 import { pkceChallenge, randomToken, signPayload, verifyPayload } from '../lib/crypto';
 import { buildGoogleAuthUrl, exchangeGoogleCode, type GoogleIdentity } from '../lib/google';
 import { createSession, destroySession, requireUser } from '../lib/session';
-import { accessFor, publicProfile } from '../lib/entitlements';
+import { accessFor, publicProfile, featuresFor, planFor, usageCounts } from '../lib/entitlements';
 import { enforceRateLimit, clientIp } from '../lib/rateLimit';
 import { audit } from '../lib/audit';
 import { ApiError } from '../lib/http';
@@ -163,5 +163,8 @@ export const authRoutes = new Hono<AppEnv>()
     const user = requireUser(c);
     const access = await accessFor(c.env.DB, user);
     const planName = user.stripe_price_id ? tierForPrice(c.env, user.stripe_price_id).name : null;
-    return c.json({ user: { ...publicProfile(user, access), plan_name: planName } });
+    const counts = await usageCounts(c.env.DB, user.id, new Date(Date.now() - 5 * 60_000).toISOString());
+    return c.json({
+      user: { ...publicProfile(user, access), plan_name: planName, plan: planFor(access), features: featuresFor(access, counts) },
+    });
   });

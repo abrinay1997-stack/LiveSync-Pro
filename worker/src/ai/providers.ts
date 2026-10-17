@@ -24,8 +24,26 @@ export const MODELS: Record<ProviderId, string> = {
   meta: '@cf/meta/llama-4-scout-17b-16e-instruct',
 };
 
-/** Tope de tokens de salida por proveedor (coincide con max_tokens de cada llamada). */
-export const MAX_OUTPUT_TOKENS: Record<ProviderId, number> = { anthropic: 16000, openai: 16000, meta: 4096 };
+/**
+ * Tope de tokens de salida por proveedor (coincide con max_tokens de cada llamada). 4.000 tokens dan
+ * respuestas técnicas largas; con 16.000 la reserva previa de Opus (~0.34 USD) limitaba a un usuario Pro
+ * a 4–5 preguntas al día con el presupuesto de 0.50 USD (docs/ESTRATEGIA_CRECIMIENTO.md §9).
+ */
+export const MAX_OUTPUT_TOKENS: Record<ProviderId, number> = { anthropic: 4000, openai: 4000, meta: 4000 };
+
+/** Plan Gratis (preguntas de bienvenida): modelo y salida más económicos. */
+export const FREE_MODELS: Record<ProviderId, string> = {
+  anthropic: 'claude-sonnet-5-5',
+  openai: 'gpt-5',
+  meta: '@cf/meta/llama-4-scout-17b-16e-instruct',
+};
+export const FREE_MAX_OUTPUT_TOKENS = 2000;
+
+/** Modelo y salida máxima de una llamada concreta (por defecto, los del plan de pago). */
+export interface ChatOptions {
+  model: string;
+  maxTokens: number;
+}
 
 export function availableProviders(env: Env): ProviderId[] {
   const out: ProviderId[] = [];
@@ -39,12 +57,12 @@ export function availableProviders(env: Env): ProviderId[] {
 // Anthropic (Claude) — SDK oficial, streaming, prompt caching del system prompt y
 // fallback server-side ante rechazos de política (beta server-side-fallback).
 // ---------------------------------------------------------------------------
-async function streamAnthropic(env: Env, messages: ChatMessage[], onText: (t: string) => void): Promise<ProviderResult> {
+async function streamAnthropic(env: Env, messages: ChatMessage[], onText: (t: string) => void, opts: ChatOptions): Promise<ProviderResult> {
   const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY });
-  const model = MODELS.anthropic;
+  const model = opts.model;
   const stream = client.beta.messages.stream({
     model,
-    max_tokens: MAX_OUTPUT_TOKENS.anthropic,
+    max_tokens: opts.maxTokens,
     betas: ['server-side-fallback-2026-07-01'],
     fallbacks: 'default',
     output_config: { effort: 'medium' },
@@ -106,8 +124,8 @@ const approxTokens = (s: string) => Math.ceil(s.length / 4);
 // ---------------------------------------------------------------------------
 // OpenAI — Chat Completions con streaming (fetch directo; la API key nunca sale del Worker).
 // ---------------------------------------------------------------------------
-async function streamOpenAI(env: Env, messages: ChatMessage[], onText: (t: string) => void): Promise<ProviderResult> {
-  const model = MODELS.openai;
+async function streamOpenAI(env: Env, messages: ChatMessage[], onText: (t: string) => void, opts: ChatOptions): Promise<ProviderResult> {
+  const model = opts.model;
   const res = await fetch('https://api.openai.com/v1/chat/completions', {
     method: 'POST',
     headers: { Authorization: `Bearer ${env.OPENAI_API_KEY}`, 'Content-Type': 'application/json' },
@@ -115,7 +133,7 @@ async function streamOpenAI(env: Env, messages: ChatMessage[], onText: (t: strin
       model,
       stream: true,
       stream_options: { include_usage: true },
-      max_completion_tokens: MAX_OUTPUT_TOKENS.openai,
+      max_completion_tokens: opts.maxTokens,
       messages: [{ role: 'system', content: SYSTEM_PROMPT }, ...messages],
     }),
   });
@@ -150,11 +168,11 @@ async function streamOpenAI(env: Env, messages: ChatMessage[], onText: (t: strin
 // ---------------------------------------------------------------------------
 // Meta Llama vía Workers AI (corre dentro de Cloudflare, sin API key externa).
 // ---------------------------------------------------------------------------
-async function streamMeta(env: Env, messages: ChatMessage[], onText: (t: string) => void): Promise<ProviderResult> {
+async function streamMeta(env: Env, messages: ChatMessage[], onText: (t: string) => void, opts: ChatOptions): Promise<ProviderResult> {
   if (!env.AI) throw new ApiError(503, 'AI_NOT_CONFIGURED', 'Workers AI no está configurado');
-  const model = MODELS.meta;
+  const model = opts.model;
   const all = [{ role: 'system', content: SYSTEM_PROMPT }, ...messages];
-  const stream = (await env.AI.run(model as any, { messages: all, stream: true, max_tokens: MAX_OUTPUT_TOKENS.meta } as any)) as ReadableStream<Uint8Array>;
+  const stream = (await env.AI.run(model as any, { messages: all, stream: true, max_tokens: opts.maxTokens } as any)) as ReadableStream<Uint8Array>;
   let out = '';
   let usage: Usage | null = null;
   for await (const data of sseData(stream)) {
@@ -186,15 +204,16 @@ export async function streamChat(
   provider: ProviderId,
   messages: ChatMessage[],
   onText: (t: string) => void,
+  opts: ChatOptions = { model: MODELS[provider], maxTokens: MAX_OUTPUT_TOKENS[provider] },
 ): Promise<ProviderResult> {
   switch (provider) {
     case 'anthropic':
       if (!env.ANTHROPIC_API_KEY) throw new ApiError(503, 'AI_NOT_CONFIGURED', 'Claude no está configurado');
-      return streamAnthropic(env, messages, onText);
+      return streamAnthropic(env, messages, onText, opts);
     case 'openai':
       if (!env.OPENAI_API_KEY) throw new ApiError(503, 'AI_NOT_CONFIGURED', 'OpenAI no está configurado');
-      return streamOpenAI(env, messages, onText);
+      return streamOpenAI(env, messages, onText, opts);
     case 'meta':
-      return streamMeta(env, messages, onText);
+      return streamMeta(env, messages, onText, opts);
   }
 }

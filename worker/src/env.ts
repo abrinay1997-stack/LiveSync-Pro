@@ -13,6 +13,12 @@ export interface Env {
   STRIPE_PRICE_PARTNER: string;
   STRIPE_PRICE_CORPORATE: string;
   AI_DAILY_BUDGET_USD?: string;
+  /** Tope global diario (USD) de la IA del plan Gratis, sumando todos los usuarios. Por defecto 5. */
+  AI_FREE_DAILY_USD?: string;
+  /** Oferta de lanzamiento (código promocional de Stripe ya creado por el dueño). Opcionales. */
+  LAUNCH_PROMO_CODE?: string;
+  LAUNCH_PROMO_PERCENT?: string;
+  LAUNCH_PROMO_ENDS?: string;
   AI_DEFAULT_PROVIDER?: string;
 
   // Secretos

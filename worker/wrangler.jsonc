@@ -45,7 +45,11 @@
     "STRIPE_PRICE_PARTNER": "price_1SwwYRRZDFOe5umEeBJmAoBQ",
     "STRIPE_PRICE_CORPORATE": "price_1SwwZkRZDFOe5umEc0eM3ln6",
     "AI_DAILY_BUDGET_USD": "0.50",
-    "AI_DEFAULT_PROVIDER": "anthropic"
+    "AI_DEFAULT_PROVIDER": "anthropic",
+    // Tope global diario de la IA del plan Gratis (todas las cuentas juntas).
+    "AI_FREE_DAILY_USD": "5"
+    // Oferta de lanzamiento: añadir cuando el código exista en Stripe (docs/ESTRATEGIA_CRECIMIENTO.md §6):
+    // "LAUNCH_PROMO_CODE": "FUNDADORES", "LAUNCH_PROMO_PERCENT": "30", "LAUNCH_PROMO_ENDS": "2026-12-31T23:59:59Z"
   },
 
   "routes": [

@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import type { AppEnv, UserRow } from '../env';
 import { requireUser } from '../lib/session';
-import { accessFor } from '../lib/entitlements';
+import { accessFor, FREE_PROJECT_LIMIT } from '../lib/entitlements';
 import { badRequest, forbidden, isRecord, isUuid, notFound, readJson } from '../lib/http';
 import { enforceRateLimit } from '../lib/rateLimit';
 
@@ -46,12 +46,6 @@ function canEdit(user: UserRow, p: Pick<ProjectRow, 'user_id' | 'team_id'>): boo
   return p.user_id === user.id || (!!p.team_id && p.team_id === user.team_id);
 }
 
-async function requireAccess(c: Parameters<typeof requireUser>[0]) {
-  const user = requireUser(c);
-  const access = await accessFor(c.env.DB, user);
-  if (!access.hasAccess) throw forbidden('LICENSE_REQUIRED', 'Necesitas una licencia activa para editar proyectos');
-  return user;
-}
 
 export const projectRoutes = new Hono<AppEnv>()
   // Lista: propios + del equipo. La lectura no exige licencia activa (el usuario es dueño de sus datos).
@@ -80,7 +74,9 @@ export const projectRoutes = new Hono<AppEnv>()
 
   // Upsert idempotente (crear o guardar). Body: { name, data, team_id?: string|null, base_version?: number }
   .put('/:id', async (c) => {
-    const user = await requireAccess(c);
+    const user = requireUser(c);
+    // Plan Gratis: proyectos propios hasta FREE_PROJECT_LIMIT; los de equipo requieren plan de pago.
+    const access = await accessFor(c.env.DB, user);
     // El autoguardado envía como máximo ~1 petición cada 2 s mientras se edita.
     await enforceRateLimit(c.env.DB, `project-write:${user.id}`, 300, 600);
     const id = c.req.param('id');
@@ -104,16 +100,31 @@ export const projectRoutes = new Hono<AppEnv>()
     const baseVersion = typeof body.base_version === 'number' ? body.base_version : null;
 
     const existing = await c.env.DB.prepare('SELECT * FROM projects WHERE id = ?').bind(id).first<ProjectRow>();
+    if (!access.hasAccess) {
+      if (existing && existing.user_id !== user.id) {
+        if (canEdit(user, existing)) throw forbidden('PLAN_REQUIRED', 'Editar proyectos del equipo requiere un plan de pago');
+        throw notFound();
+      }
+      // Un dueño en plan Gratis conserva la visibilidad que ya tenía, pero no comparte proyectos nuevos.
+      if (teamId !== null && existing?.team_id !== teamId) {
+        throw forbidden('PLAN_REQUIRED', 'Compartir proyectos con un equipo requiere un plan de pago');
+      }
+    }
     if (!existing) {
-      const owned = await c.env.DB.prepare('SELECT COUNT(*) AS n FROM projects WHERE user_id = ?').bind(user.id).first<{ n: number }>();
-      if ((owned?.n ?? 0) >= MAX_PROJECTS_PER_USER) {
+      // Inserción condicionada: el límite se respeta aunque lleguen peticiones simultáneas.
+      const limit = access.hasAccess ? MAX_PROJECTS_PER_USER : FREE_PROJECT_LIMIT;
+      const inserted = await c.env.DB.prepare(
+        `INSERT INTO projects (id, user_id, team_id, name, data)
+         SELECT ?, ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM projects WHERE user_id = ?) < ?`,
+      )
+        .bind(id, user.id, teamId, name, data, user.id, limit)
+        .run();
+      if (!inserted.meta.changes) {
+        if (!access.hasAccess) {
+          throw forbidden('FREE_PROJECT_LIMIT', `El plan Gratis incluye ${FREE_PROJECT_LIMIT} proyectos en la nube. Pásate a Pro para crear proyectos ilimitados.`);
+        }
         throw forbidden('PROJECT_QUOTA', `Alcanzaste el máximo de ${MAX_PROJECTS_PER_USER} proyectos. Elimina alguno para crear otro.`);
       }
-      await c.env.DB.prepare(
-        `INSERT INTO projects (id, user_id, team_id, name, data) VALUES (?, ?, ?, ?, ?)`,
-      )
-        .bind(id, user.id, teamId, name, data)
-        .run();
     } else {
       if (!canEdit(user, existing)) throw notFound();
       // Solo el dueño puede cambiar la visibilidad (compartir/descompartir con el equipo).

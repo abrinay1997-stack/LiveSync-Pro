@@ -11,6 +11,7 @@ import { billingRoutes } from './routes/billing';
 import { stripeWebhookRoutes } from './routes/stripeWebhook';
 import { aiRoutes } from './routes/ai';
 import { cspReportRoutes } from './routes/cspReport';
+import { publicRoutes } from './routes/public';
 
 export const app = new Hono<AppEnv>();
 
@@ -41,6 +42,7 @@ api.route('/teams', teamRoutes);
 api.route('/licenses', licenseRoutes);
 api.route('/billing', billingRoutes);
 api.route('/ai', aiRoutes);
+api.route('/public', publicRoutes);
 
 api.notFound((c) => c.json({ error: { code: 'NOT_FOUND', message: 'Ruta no encontrada' } }, 404));
 api.onError(errorResponse);
