@@ -1,6 +1,7 @@
 import { AppState, RoomEQCorrection, EQPoint, RoomMode, ImageSourceReflection } from '../../types';
 import { EQ_BANDS } from '../../constants';
 import { calculateRT60ByBand, calculateOccupancyCorrection } from './acoustics';
+import { toMeters } from './units';
 
 /**
  * ROOM EQ CORRECTION MODULE
@@ -99,7 +100,7 @@ export const generateRoomEQCorrection = (
         const occ = calculateOccupancyCorrection(
             state.temperature ?? 20, state.humidity ?? 50, state.venueOccupancy || 0, state.venueType, 0
         );
-        const altitudeM = state.altitudeUnit === 'ft' ? (state.altitude || 0) * 0.3048 : (state.altitude || 0);
+        const altitudeM = toMeters(state.altitude || 0, state.altitudeUnit);
         rt60ByFreq = calculateRT60ByBand({
             length, width, height, wallMaterial, ceilingMaterial, floorMaterial,
             occupancyPercent: state.venueOccupancy || 0,

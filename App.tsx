@@ -189,7 +189,10 @@ const App: React.FC = () => {
         boxCount: 4,
         count: 1,
         width: defaultWidth,
-        distanceUnit: state.distanceUnit
+        // La UI pide la distancia en metros ('Dist. (m)'): la torre nueva siempre es 'm'.
+        // Antes heredaba state.distanceUnit y, en un proyecto en 'ft', los metros tecleados
+        // se interpretaban como pies en unos módulos y como metros en otros.
+        distanceUnit: 'm'
       } as DelayTower
     ];
     actions.updateProjectData({ towers: newTowers });

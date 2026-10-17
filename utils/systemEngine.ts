@@ -15,9 +15,13 @@ import {
   calculateTemporalDrift,
   calculateTowerDelayMs
 } from './physics';
+import { normalizeStateUnits, toMeters } from './physics/units';
 
-export const runSystemSimulation = (currentState: AppState): CalculationResult => {
-    const altM = currentState.altitudeUnit === 'ft' ? currentState.altitude * 0.3048 : currentState.altitude;
+export const runSystemSimulation = (inputState: AppState): CalculationResult => {
+    // Unidades normalizadas UNA vez a la entrada (torres en ft → m, altitud en ft → m;
+    // auditoría física 2026-10, MED). Todo lo que sigue trabaja en metros.
+    const currentState = normalizeStateUnits(inputState);
+    const altM = toMeters(currentState.altitude, currentState.altitudeUnit);
     const physics = calculatePhysics(currentState.temperature, currentState.humidity, altM, currentState.windSpeed, currentState.windDirection);
     const resultsTowers: CalculationResult['towers'] = [];
     let rawBoxWeight = 0;
@@ -108,7 +112,7 @@ export const runSystemSimulation = (currentState: AppState): CalculationResult =
     };
 
     currentState.towers.forEach((t, towerIndex) => {
-      const horizontalDistM = t.distanceUnit === 'ft' ? t.distance * 0.3048 : t.distance;
+      const horizontalDistM = toMeters(t.distance, t.distanceUnit);
       const heightM = t.height || 0;
 
       const slantDistM = Math.sqrt(Math.pow(horizontalDistM, 2) + Math.pow(heightM, 2));

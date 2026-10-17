@@ -1,6 +1,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { CalculationResult, AppState } from '../types';
+import { toMeters } from '../utils/physics/units';
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, AreaChart, Area, ReferenceLine } from 'recharts';
 import { FileText, Zap, Anchor, AlignLeft, Waves, Moon, ArrowRight, Speaker, Scale, ShieldAlert, GitMerge, Network, Home, Layers, List, Activity, Clock, Microscope, Flame, Target } from 'lucide-react';
 import { HelpTrigger, HelpTopicKey } from './HelpSystem';
@@ -1293,7 +1294,7 @@ export const ResultsVisualizer: React.FC<Props> = ({ result, state, onOpenHelp }
 
                       {/* Delay Towers Processing */}
                       {state.towers.map((tower, idx) => {
-                          const towerDist = tower.distanceUnit === 'ft' ? tower.distance * 0.3048 : tower.distance;
+                          const towerDist = toMeters(tower.distance, tower.distanceUnit);
                           const delayMs = ((towerDist - state.targetDistance) / 343) * 1000;
                           return (
                               <React.Fragment key={idx}>

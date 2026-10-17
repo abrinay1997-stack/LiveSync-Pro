@@ -10,6 +10,7 @@ referencia calculado de forma independiente (a mano, en el comentario del test).
 | 2 | MED | Compresión térmica de la bobina: 20·log10(R_hot/R_cold) | `electrical.ts` (`voiceCoilThermalCompressionDb`, `calculateElectricalDynamics`) | 2 h a potencia máxima: **1.8 → 3.6 dB**; 1 h: 1.7 → 3.4 dB | `electrical.test.ts` (2 nuevos + 1 actualizado) |
 | 3 | MED | Neutro con armónicos triplen y feeder según IEC 60364-5-52 Anexo E; kVA = kW/cos φ verificado | `electrical.ts` (`estimateThirdHarmonicFraction`, `harmonicCableSizing`, `neutralCurrentWithHarmonics`, `calculateCableSize`), `index.ts`, `types.ts` (`AppState.thirdHarmonicPct`) | Proyecto de referencia: neutro **17 → 86 A** (cota superior con PF 0.95); 125 A/fase: feeder **70 → 95 mm²** | `harmonicNeutral.test.ts` (13), `conductorSizing.test.ts` (1 nuevo + 1 aclarado), snapshot de regresión (`neutral`) |
 | 4 | MED | Salidas fabricadas: `Math.random()`, rechazos y anchos de haz fijos, "+5 % de cobertura", fila de outfills inventada, SPL de torre a la distancia equivocada, "el EQ añade SNR" | `zoneAnalysis.ts`, `subwoofer/arrayModes.ts`, `index.ts` (`subArrayStats`), `advancedAnalysis.ts` (`autoOptimize`), `systemEngine.ts`, `roomEQ.ts`, `ResultsVisualizer.tsx` | CSA (12 subs) 15 dB fijos → **9.1 dB** calculados; end-fire 12 → **23.7 dB**; torre de referencia **124.5 → 134.3 dB** en su zona; STI "con EQ" eliminado | `fabricatedOutputs.test.ts` (16), `roomEQ.test.ts` (caso 10), `speakerModels.test.ts`, snapshot (`splAtTarget`) |
+| 5 | MED | Pies → metros una sola vez al ingresar los datos | `utils/physics/units.ts` (nuevo), `systemEngine.ts`, `heatmapEngine.ts`, `useProjectManager.ts`, `App.tsx`; conversiones sueltas sustituidas por `toMeters` | Torre a 196.85 ft (= 60 m): beamforming 196.85 → **60 m**; cable de la torre 246 → **95 m** | `unitsNormalization.test.ts` (7) |
 
 ### 1. Viento por modelo (EN 1991-1-4) y estática plana del bridle (HIGH)
 
@@ -257,4 +258,54 @@ el de `zoneAnalysis.ts`.
 - `autoOptimize`: la subida de ganancia de las torres (≤ 3 dB, según la distancia a las zonas
   bajas) sigue siendo heurística, aunque su efecto ya se mide con el heatmap.
 - Frontfill: la geometría de referencia (oyente a 3 m, caja a 0.2 m y 1.5 m de altura) es fija.
+
+### 5. Pies → metros una sola vez al ingresar los datos (MED)
+
+**Antes.** `tower.distanceUnit === 'ft'` solo se respetaba en `systemEngine`, `alignment` y
+`splEngine`. Estos módulos usaban `tower.distance` tal cual:
+- el beamforming (`index.ts`, posición de los elementos de torre);
+- la logística (tirada de cable) y el BOM;
+- el heatmap 3D (`heatmapEngine.ts:84`);
+- el DXF y el visor 3D.
+
+Una torre a 200 ft quedaba a 60.96 m en el delay y a 200 m en el beamforming. Además, App.tsx
+creaba las torres nuevas con `distanceUnit` heredado del proyecto, aunque la UI pide la distancia
+en metros ("Dist. (m)").
+
+**Después.** Nuevo módulo `utils/physics/units.ts`:
+- `FT_TO_M = 0.3048`, exacto (International Yard and Pound Agreement, 1959; NIST SP 811,
+  Apéndice B).
+- `toMeters(valor, unidad)`.
+- `normalizeTowerDistances` para la UI: torres en metros y `distanceUnit` en 'm'. La altitud se
+  conserva porque su unidad es una preferencia de visualización.
+- `normalizeStateUnits` para el motor: torres y altitud en metros. Es idempotente y no muta la
+  entrada.
+
+La conversión se hace **una vez a la entrada**:
+- **UI:** al cargar un proyecto (`useProjectManager`: desde la API y desde la caché local). Las
+  torres nuevas son siempre 'm' (App.tsx).
+- **Motor:** al entrar en `runSystemSimulation` y en `generateHeatmapTexture`, para los estados
+  que no pasan por la UI (tests, API, proyectos antiguos). `heatmapEngine.ts` solo cambia en esa
+  línea de entrada.
+
+Las seis conversiones sueltas (`=== 'ft' ? × 0.3048`) de systemEngine, alignment (×3), splEngine,
+index, acoustics, roomEQ y ResultsVisualizer pasan a usar `toMeters`: una sola definición de la
+conversión. Sobre un estado ya normalizado no hacen nada.
+
+**Números de referencia (en el test):**
+
+| Caso | Antes | Después |
+|---|---|---|
+| 200 ft | — | **60.96 m**; altitud 1000 ft → **304.8 m** |
+| Torre del proyecto de referencia expresada como 196.85 ft | delay y trim iguales a la de 60 m, pero elementos del beamforming a 196.85 m y cable de 246 m | todo idéntico a la torre de 60 m: elementos a 60 m y cable de ⌈60·1.1 + 20 + 1.5·6⌉ = **95 m** |
+
+**Límites:**
+- `distanceUnit` solo declara la unidad de `distance`. La altura y el ancho de la torre se tratan
+  en metros: es lo que muestra la UI y lo que el motor hizo siempre.
+- El visor 3D y el DXF dependen de la normalización de la UI (al cargar), no tienen la suya.
+
+**Pendiente:**
+- Si en el futuro la UI permite introducir pies, convertir en el `onChange` o guardar la unidad
+  por campo.
+- `AppState.distanceUnit` global ya no tiene uso en el motor.
 

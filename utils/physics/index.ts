@@ -10,6 +10,7 @@ import { calculateLineSourceDirectivity, getLayoutMultiplier, getZoneLabel, getE
 import { attenuationCoefficient, calculateAtmosphericLoss } from './atmospheric';
 import { generateRoomEQCorrection } from './roomEQ';
 import { getFilterTotalRotationDeg } from './crossoverFilters';
+import { toMeters } from './units';
 import { calculateCSAConfiguration, calculateEndFireDelays, bandAxialRejectionDb, PointSourceDrive } from './subwoofer/arrayModes';
 import { calculateTowerDelayMs } from './delays';
 import { buildSystemSources, systemLevelAtPoint, systemHeadroomLeq, DEFAULT_CREST_FACTOR_DB } from './splEngine';
@@ -28,6 +29,7 @@ export * from './coupling';
 export * from './crossoverFilters';
 export * from './delays';
 export * from './splEngine';
+export * from './units';
 
 // --- ORCHESTRATOR & ANALYTICS LOGIC ---
 
@@ -620,7 +622,7 @@ export const calculateAcousticAnalysis = (
 
     if (state.venueType === 'indoor' && state.roomDimensions) {
         state.towers.forEach(t => {
-            const tDist = t.distanceUnit === 'ft' ? t.distance * 0.3048 : t.distance;
+            const tDist = toMeters(t.distance, t.distanceUnit);
             if (tDist > state.roomDimensions!.length) {
                 structuralWarnings.push(`ERROR GEOMÉTRICO: Torre "${t.id}" a ${tDist.toFixed(1)}m excede la longitud del recinto (${state.roomDimensions!.length}m).`);
             }
