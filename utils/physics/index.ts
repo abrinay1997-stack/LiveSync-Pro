@@ -5,7 +5,7 @@ import { LogisticsReport, AppState, AcousticAnalysis, SpeakerModel, DriftAnalysi
 import { calculateRoomModes, calculateImageSourceReflections, analyzeWSTCriteria, calculateRefraction, calculateSTI, calculateRoomAcoustics, calculateOccupancyCorrection, calculateGroundEffect, analyzeArrayCoupling } from './acoustics';
 import { calculateComplexAlignment, calculateSubMainAlignment, SUB_ACOUSTIC_CENTRE_HEIGHT_M } from './alignment';
 import { calculateElectricalDynamics, generateElectricalDistribution, inrushMultiplierForTopology, amplifierMainsPower } from './electrical';
-import { calculateRiggingVectors } from './rigging';
+import { calculateRiggingVectors, calculateWindForce, speakerFrontAreaM2 } from './rigging';
 import { calculateLineSourceDirectivity, getLayoutMultiplier, getZoneLabel, getElementHeight } from './helpers';
 import { attenuationCoefficient, calculateAtmosphericLoss } from './atmospheric';
 import { generateRoomEQCorrection } from './roomEQ';
@@ -1024,7 +1024,31 @@ export const generateLogisticsReport = (
     const DYNAMIC_LOAD_FACTOR = 1.25;
     const mainCableWeight = (state.paBoxCount * 0.4) * SAFETY_CONSTANTS.CABLE_WEIGHT_PER_M;
     const singleArrayTotalWeight = mainArraySingleWeight + bumperWeight + mainCableWeight;
-    const loadPerPoint = (singleArrayTotalWeight * DYNAMIC_LOAD_FACTOR) / state.riggingPointsPerArray;
+
+    // Viento sobre UN array principal (auditoría física 2026-10, HIGH). Antes:
+    // 0.15 m² por caja sin fuente (12 × K2 → 1.8 m²; la cara real es 12 × 0.474 =
+    // 5.68 m²). Ahora: A_ref = N × ancho × alto frontal de la hoja técnica
+    // (speakerFrontAreaM2) o un respaldo conservador por tipo con aviso.
+    // F = c_f · ½ρv² · A_ref (EN 1991-1-4 ec. 5.3 y 4.10; c_f = 1.80, ec. 7.7).
+    const riggingWarnings: string[] = [];
+    const paFace = speakerFrontAreaM2(findSpeakerModel(state.paModel, { category: 'top' })?.model);
+    const arrayArea = state.paBoxCount * paFace.areaM2;
+    const windSpeed = state.venueType === 'indoor' ? 0 : Math.max(0, state.windSpeed || 0);
+    const mainWind = calculateWindForce(windSpeed, arrayArea);
+    if (windSpeed > 0) {
+        if (paFace.source === 'fallback') {
+            riggingWarnings.push(`ÁREA DE VIENTO ESTIMADA: ${paFace.note}. Verifique con la hoja técnica.`);
+        }
+        riggingWarnings.push(
+            `VIENTO EN EL PA: ${Math.ceil(mainWind.forceKg)} kg por array (q = ${mainWind.pressurePa.toFixed(0)} Pa, c_f = ${mainWind.forceCoefficient}, A = ${arrayArea.toFixed(2)} m², EN 1991-1-4). ` +
+            `Supone que ${state.windSpeed} m/s es la ráfaga de diseño a la altura del array; con la velocidad media la carga real es mayor.`
+        );
+    }
+
+    // Carga por punto: la cadena se alinea con la resultante de peso (× factor
+    // dinámico) y viento → |R| = √((W·f_d)² + F_w²), repartida entre los puntos.
+    // Sin viento coincide con el cálculo anterior.
+    const loadPerPoint = Math.hypot(singleArrayTotalWeight * DYNAMIC_LOAD_FACTOR, mainWind.forceKg) / state.riggingPointsPerArray;
 
     const capacity = state.riggingCapPerPoint || 1000;
     const usagePercent = (loadPerPoint / capacity) * 100;
@@ -1033,12 +1057,12 @@ export const generateLogisticsReport = (
     if (usagePercent > 90) safetyStatus = 'critical';
     else if (usagePercent > 75) safetyStatus = 'warning';
 
-    const arrayArea = state.paBoxCount * 0.15;
-
     let bridleResult: RiggingVectorResult | undefined = undefined;
     if (state.bridleConfig && state.bridleConfig.enabled) {
-        bridleResult = calculateRiggingVectors(singleArrayTotalWeight, state.bridleConfig, state.windSpeed, arrayArea);
+        bridleResult = calculateRiggingVectors(singleArrayTotalWeight, state.bridleConfig, windSpeed, arrayArea);
         if (bridleResult?.safetyStatus === 'critical') safetyStatus = 'critical';
+        else if (bridleResult?.safetyStatus === 'warning' && safetyStatus === 'safe') safetyStatus = 'warning';
+        if (bridleResult) riggingWarnings.push(...bridleResult.alerts.map(a => `BRIDLE: ${a}`));
     }
 
     // --- POWER ANALYSIS (CONSERVATIVE) ---
@@ -1270,7 +1294,11 @@ export const generateLogisticsReport = (
             capacityPerPoint: capacity,
             safetyStatus,
             safetyMargin: parseFloat(usagePercent.toFixed(1)),
-            bridleDetails: bridleResult
+            bridleDetails: bridleResult,
+            windLoadKg: parseFloat(mainWind.forceKg.toFixed(1)),
+            windAreaM2: parseFloat(arrayArea.toFixed(3)),
+            windAreaSource: paFace.source,
+            warnings: riggingWarnings
         },
         electricalAnalysis: {
             cableResistance: totalCableResistance,

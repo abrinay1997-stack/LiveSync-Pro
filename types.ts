@@ -146,6 +146,14 @@ export interface LogisticsReport {
     safetyStatus: 'safe' | 'warning' | 'critical';
     safetyMargin: number; // Percentage used
     bridleDetails?: RiggingVectorResult; // NEW: Advanced Vector Math
+    /** Carga de viento sobre un array principal (kg-fuerza), EN 1991-1-4: F = q·c_f·A_ref. */
+    windLoadKg?: number;
+    /** Área frontal de viento del array principal (m²). */
+    windAreaM2?: number;
+    /** 'datasheet' = ancho × alto frontal de la hoja técnica; 'fallback' = estimación conservadora por tipo. */
+    windAreaSource?: 'datasheet' | 'fallback';
+    /** Avisos del análisis de rigging (área de viento estimada, hipótesis de ráfaga…). */
+    warnings?: string[];
   };
   electricalAnalysis: {
     cableResistance: number;
@@ -296,8 +304,15 @@ export interface SpeakerModel {
   verticalDispersion: number; 
   impedance?: number; 
   driverSizeInches?: number; 
-  elementHeight?: number; 
-  voiceCoilDiameter?: number; 
+  elementHeight?: number;
+  voiceCoilDiameter?: number;
+  /**
+   * Dimensiones exteriores publicadas por el fabricante (mm). `heightFront` es la
+   * altura de la cara frontal (las cajas de line array son trapezoidales). Solo se
+   * rellena con el dato de la hoja técnica; `source` cita el documento. Se usa para
+   * el área frontal de viento (EN 1991-1-4, A_ref = ancho × alto frontal).
+   */
+  dimensionsMm?: { width: number; heightFront: number; depth?: number; source: string };
 }
 
 export interface SpeakerBrand {
@@ -395,6 +410,19 @@ export interface RiggingVectorResult {
   alerts: string[];
   windLoadKg: number;
   dynamicTotalLoad: number;
+  /** Tensión de la pata de sotavento (kg); ≤ 0 → pata floja. */
+  leewardLegTension?: number;
+  /** Presión dinámica q = ½ρv² usada (Pa), EN 1991-1-4 ec. 4.10 con v = velocidad introducida. */
+  windPressurePa?: number;
+  /** Coeficiente de fuerza c_f usado (EN 1991-1-4). */
+  windForceCoefficient?: number;
+  /** Área de referencia A_ref (m²) usada para el viento. */
+  windAreaM2?: number;
+  /** Carga de rotura mínima exigida a cada pata: T × factor de seguridad del bridle (kg). */
+  requiredBreakingStrength?: number;
+  /** Factor de seguridad real del componente recomendado: MBS / T. */
+  achievedSafetyFactor?: number;
+  recommendedComponent?: string;
 }
 
 export type StageLayout = 'proscenium' | 'arena_360' | 'circular' | 'thrust' | 'traverse';

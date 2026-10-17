@@ -4,35 +4,35 @@ import { SpeakerBrand, SpeakerModel, Provider, AppState } from './types';
 
 export const SPEAKER_MODELS: SpeakerBrand = {
   "L-Acoustics": [
-    { id: "l-acoustics.k1", name: "K1 (SPL 149)", category: "top", type: "line_array_large", spl: 149, weight: 106, verticalDispersion: 5, impedance: 8, elementHeight: 0.44 },
-    { id: "l-acoustics.k2", name: "K2 (SPL 147)", category: "top", type: "line_array_large", spl: 147, weight: 56, verticalDispersion: 10, impedance: 8, elementHeight: 0.35 },
-    { id: "l-acoustics.k3", name: "K3 (SPL 143)", category: "top", type: "line_array_medium", spl: 143, weight: 43, verticalDispersion: 10, impedance: 8, elementHeight: 0.31 },
+    { id: "l-acoustics.k1", name: "K1 (SPL 149)", category: "top", type: "line_array_large", spl: 149, weight: 106, verticalDispersion: 5, impedance: 8, elementHeight: 0.44, dimensionsMm: { width: 1342, heightFront: 438, depth: 520, source: 'L-Acoustics, K1, página de producto (Specifications): 1342 / 438 / 520 mm' } },
+    { id: "l-acoustics.k2", name: "K2 (SPL 147)", category: "top", type: "line_array_large", spl: 147, weight: 56, verticalDispersion: 10, impedance: 8, elementHeight: 0.35, dimensionsMm: { width: 1338, heightFront: 354, depth: 400, source: 'L-Acoustics, K2, especificaciones: W×H×D 1338 × 354 × 400 mm (alto trasero 286 mm)' } },
+    { id: "l-acoustics.k3", name: "K3 (SPL 143)", category: "top", type: "line_array_medium", spl: 143, weight: 43, verticalDispersion: 10, impedance: 8, elementHeight: 0.31, dimensionsMm: { width: 950, heightFront: 357, depth: 403, source: 'L-Acoustics, K3, ficha técnica: 950 / 403 / 357 / 287 mm; se toma el alto frontal mayor publicado (357 mm; un distribuidor indica 355 mm)' } },
     { id: "l-acoustics.kara-ii", name: "Kara II (SPL 142)", category: "top", type: "line_array_medium", spl: 142, weight: 26, verticalDispersion: 10, impedance: 8, elementHeight: 0.25 },
     { id: "l-acoustics.kiva-ii", name: "Kiva II (SPL 138)", category: "top", type: "line_array_medium", spl: 138, weight: 14, verticalDispersion: 15, impedance: 16, elementHeight: 0.17 },
     { id: "l-acoustics.ks28", name: "KS28 (SPL 145)", category: "sub", type: "subwoofer", spl: 145, weight: 79, verticalDispersion: 0, impedance: 4 },
     { id: "l-acoustics.sb28", name: "SB28 (SPL 142)", category: "sub", type: "subwoofer", spl: 142, weight: 93, verticalDispersion: 0, impedance: 4 }
   ],
   "Meyer Sound": [
-    { id: "meyer-sound.panther", name: "Panther (SPL 150)", category: "top", type: "line_array_large", spl: 150, weight: 68, verticalDispersion: 7, impedance: 8, elementHeight: 0.28 },
+    { id: "meyer-sound.panther", name: "Panther (SPL 150)", category: "top", type: "line_array_large", spl: 150, weight: 68, verticalDispersion: 7, impedance: 8, elementHeight: 0.28, dimensionsMm: { width: 969, heightFront: 377, depth: 565, source: 'Meyer Sound, PANTHER, especificaciones: W/H/D 969 / 377 / 565 mm' } },
     { id: "meyer-sound.leo-m", name: "LEO-M (SPL 146)", category: "top", type: "line_array_large", spl: 146, weight: 120, verticalDispersion: 5, impedance: 8 },
     { id: "meyer-sound.lyon-m", name: "Lyon-M (SPL 144)", category: "top", type: "line_array_large", spl: 144, weight: 90, verticalDispersion: 9, impedance: 8 },
-    { id: "meyer-sound.leopard", name: "Leopard (SPL 139)", category: "top", type: "line_array_medium", spl: 139, weight: 34, verticalDispersion: 10, impedance: 8 },
+    { id: "meyer-sound.leopard", name: "Leopard (SPL 139)", category: "top", type: "line_array_medium", spl: 139, weight: 34, verticalDispersion: 10, impedance: 8, dimensionsMm: { width: 684, heightFront: 282, depth: 550, source: 'Meyer Sound, LEOPARD, especificaciones de arquitecto (docs.meyersound.com): W 684 × H 282 × D 550 mm' } },
     { id: "meyer-sound.lina", name: "LINA (SPL 138)", category: "top", type: "line_array_medium", spl: 138, weight: 19, verticalDispersion: 15, impedance: 8 },
     { id: "meyer-sound.1100-lfc", name: "1100-LFC (SPL 140)", category: "sub", type: "subwoofer", spl: 140, weight: 113, verticalDispersion: 0, impedance: 4 },
     { id: "meyer-sound.900-lfc", name: "900-LFC (SPL 136)", category: "sub", type: "subwoofer", spl: 136, weight: 61, verticalDispersion: 0, impedance: 4 },
     { id: "meyer-sound.750-lfc", name: "750-LFC (SPL 135)", category: "sub", type: "subwoofer", spl: 135, weight: 47, verticalDispersion: 0, impedance: 4 }
   ],
   "d&b audiotechnik": [
-    { id: "db-audiotechnik.gsl8", name: "GSL8 (SPL 150)", category: "top", type: "line_array_large", spl: 150, weight: 80, verticalDispersion: 7, impedance: 8, elementHeight: 0.37 },
-    { id: "db-audiotechnik.ksl8", name: "KSL8 (SPL 145)", category: "top", type: "line_array_large", spl: 145, weight: 58, verticalDispersion: 7, impedance: 8 },
-    { id: "db-audiotechnik.j8", name: "J8 (SPL 145)", category: "top", type: "line_array_large", spl: 145, weight: 60, verticalDispersion: 7, impedance: 8 },
-    { id: "db-audiotechnik.v8", name: "V8 (SPL 142)", category: "top", type: "line_array_medium", spl: 142, weight: 34, verticalDispersion: 10, impedance: 8 },
-    { id: "db-audiotechnik.y8", name: "Y8 (SPL 139)", category: "top", type: "line_array_medium", spl: 139, weight: 20, verticalDispersion: 14, impedance: 8 },
+    { id: "db-audiotechnik.gsl8", name: "GSL8 (SPL 150)", category: "top", type: "line_array_large", spl: 150, weight: 80, verticalDispersion: 7, impedance: 8, elementHeight: 0.37, dimensionsMm: { width: 1300, heightFront: 391, depth: 627, source: 'd&b audiotechnik, GSL8, especificaciones de arquitecto (dbaudio-arch-specs-gsl8-en): W×H×D 1300 × 391 × 627 mm' } },
+    { id: "db-audiotechnik.ksl8", name: "KSL8 (SPL 145)", category: "top", type: "line_array_large", spl: 145, weight: 58, verticalDispersion: 7, impedance: 8, dimensionsMm: { width: 1000, heightFront: 330, depth: 597, source: 'd&b audiotechnik, KSL8, especificaciones de arquitecto (dbaudio-arch-specs-ksl8-en): W×H×D 1000 × 330 × 597 mm' } },
+    { id: "db-audiotechnik.j8", name: "J8 (SPL 145)", category: "top", type: "line_array_large", spl: 145, weight: 60, verticalDispersion: 7, impedance: 8, dimensionsMm: { width: 1100, heightFront: 360, depth: 570, source: 'd&b audiotechnik, J8, especificaciones de arquitecto (dbaudio-arch-specs-j8-en): W×H×D 1100 × 360 × 570 mm' } },
+    { id: "db-audiotechnik.v8", name: "V8 (SPL 142)", category: "top", type: "line_array_medium", spl: 142, weight: 34, verticalDispersion: 10, impedance: 8, dimensionsMm: { width: 700, heightFront: 310, depth: 460, source: 'd&b audiotechnik, V8, página de producto: H×W×D 310 × 700 × 460 mm (la especificación de arquitecto da 406 mm de fondo)' } },
+    { id: "db-audiotechnik.y8", name: "Y8 (SPL 139)", category: "top", type: "line_array_medium", spl: 139, weight: 20, verticalDispersion: 14, impedance: 8, dimensionsMm: { width: 630, heightFront: 257, depth: 375, source: 'd&b audiotechnik, Y8, especificaciones de arquitecto (dbaudio-arch-specs-y8-en): W×H×D 630 × 257 × 375 mm' } },
     { id: "db-audiotechnik.sl-sub", name: "SL-SUB (SPL 144)", category: "sub", type: "subwoofer", spl: 144, weight: 138, verticalDispersion: 0, impedance: 4 },
     { id: "db-audiotechnik.j-sub", name: "J-SUB (SPL 139)", category: "sub", type: "subwoofer", spl: 139, weight: 64, verticalDispersion: 0, impedance: 4 }
   ],
   "JBL Professional": [
-    { id: "jbl.vtx-a12", name: "VTX A12 (SPL 146)", category: "top", type: "line_array_large", spl: 146, weight: 61, verticalDispersion: 10, impedance: 8 },
+    { id: "jbl.vtx-a12", name: "VTX A12 (SPL 146)", category: "top", type: "line_array_large", spl: 146, weight: 61, verticalDispersion: 10, impedance: 8, dimensionsMm: { width: 1118, heightFront: 330, depth: 495, source: 'JBL Professional, VTX A12W spec sheet 5093534-00E: H×W×D 330 × 1118 × 495 mm (el folleto VTX A12 indica especificaciones idénticas salvo la dispersión horizontal)' } },
     { id: "jbl.vtx-v25", name: "VTX V25 (SPL 147)", category: "top", type: "line_array_large", spl: 147, weight: 88, verticalDispersion: 10, impedance: 8 },
     { id: "jbl.vtx-a8", name: "VTX A8 (SPL 139)", category: "top", type: "line_array_medium", spl: 139, weight: 29, verticalDispersion: 10, impedance: 8 },
     { id: "jbl.vrx932la-1", name: "VRX932LA-1 (SPL 130)", category: "top", type: "line_array_medium", spl: 130, weight: 21, verticalDispersion: 15, impedance: 8 },

@@ -29,6 +29,7 @@ export const generateSystemReportPDF = async (state: AppState, activeProject: Pr
             ...(!logistics.powerAnalysis.phaseBalanced ? [`DESBALANCE DE FASE: Neutro con ${logistics.powerAnalysis.phaseLoad.neutral}A.`] : []),
             ...(logistics.powerAnalysis.groundWarning ? [`PELIGRO: Sistema sin tierra física verificada.`] : []),
             ...((logistics.electricalDistribution?.errors ?? []) as string[]).map(e => `ELÉCTRICO: ${e}`),
+            ...((logistics.riggingAnalysis.warnings ?? []) as string[]).map(w => `RIGGING: ${w}`),
             ...(logistics.networkAnalysis.linkStatus === 'Critical' ? [`RED SATURADA: Ancho de banda > 900Mbps.`] : []),
             ...(logistics.fohValidation.status === 'critical' || logistics.fohValidation.status === 'warning' ? logistics.fohValidation.messages : [])
     ];
@@ -328,7 +329,7 @@ export const generateSystemReportPDF = async (state: AppState, activeProject: Pr
         head: [['RIGGING & RED', 'DETALLES']],
         body: [
             ['Peso Total', `${logistics.totalWeight} kg (Incluye cableado y bumpers)`],
-            ['Carga por Punto', `${logistics.riggingAnalysis.loadPerPoint} kg (Factor Dinámico 1.25x)`],
+            ['Carga por Punto', `${logistics.riggingAnalysis.loadPerPoint} kg (Factor Dinámico 1.25x${(logistics.riggingAnalysis.windLoadKg ?? 0) > 0 ? ` + viento ${logistics.riggingAnalysis.windLoadKg} kg/array, EN 1991-1-4` : ''})`],
             ['Seguridad Rigging', `Margen usado: ${logistics.riggingAnalysis.safetyMargin}% (${logistics.riggingAnalysis.safetyStatus.toUpperCase()})`],
             ['Red Audio', `${state.networkConfig.protocol.toUpperCase()} @ ${state.networkConfig.sampleRate}Hz`],
             ['Ancho de Banda', `${logistics.networkAnalysis.bandwidthMbps} Mbps (${logistics.networkAnalysis.linkStatus})`]
