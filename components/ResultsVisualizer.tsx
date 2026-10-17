@@ -1060,14 +1060,14 @@ export const ResultsVisualizer: React.FC<Props> = ({ result, state, onOpenHelp }
                       value={logistics.powerDynamics.voiceCoilTemp.toFixed(0)}
                       unit="°C"
                       colorClass={logistics.powerDynamics.voiceCoilTemp > 100 ? "text-red-400" : "text-orange-400"}
-                      subtext="Tras 2h @ Max Power"
+                      subtext="Estimación genérica: 2h @ Max Power (ΔT 130 K)"
                   />
                   <MetricCard
                       label="Compresión Térmica"
                       value={logistics.powerDynamics.powerCompressionDB.toFixed(1)}
                       unit="dB"
                       colorClass="text-yellow-400"
-                      subtext="Pérdida de SPL por calor"
+                      subtext="Pérdida de SPL: 20·log(R_hot/R_cold)"
                   />
               </div>
               <div className="bg-white/5 p-4 rounded-xl border border-white/5">

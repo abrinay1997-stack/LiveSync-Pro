@@ -316,8 +316,8 @@ export const generateSystemReportPDF = async (state: AppState, activeProject: Pr
             ['Voltaje / PFC', `${state.powerVoltage}V`, `PFC: ${logistics.powerAnalysis.powerFactorUsed}`],
             ['Cableado', `${state.cableLengthMeters}m @ ${state.speakerCableGauge}AWG`, `${logistics.electricalAnalysis.voltageDropPct.toFixed(1)}% Caída`],
             ['Damping Factor', logistics.electricalAnalysis.effectiveDampingFactor.toFixed(0), logistics.electricalAnalysis.status.toUpperCase()],
-            ['Temp. Bobina', `${logistics.powerDynamics.voiceCoilTemp}°C`, 'Estimado 2h @ Max'],
-            ['Compresión Térmica', `${logistics.powerDynamics.powerCompressionDB} dB`, 'Pérdida por Calor']
+            ['Temp. Bobina', `${logistics.powerDynamics.voiceCoilTemp}°C`, 'Estimación genérica 2h @ Max (ΔT 130 K)'],
+            ['Compresión Térmica', `${logistics.powerDynamics.powerCompressionDB} dB`, '20·log(R_hot/R_cold), tensión constante']
         ],
         theme: 'grid',
         headStyles: { fillColor: [245, 158, 11] }, // Amber

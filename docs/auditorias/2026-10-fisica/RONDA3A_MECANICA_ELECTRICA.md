@@ -7,6 +7,7 @@ referencia calculado de forma independiente (a mano, en el comentario del test).
 | # | Sev | Corrección | file (tras el fix) | Antes → después | Test |
 |---|---|---|---|---|---|
 | 1 | HIGH | Viento sobre el array y estática del bridle | `rigging.ts` (`calculateWindForce`, `speakerFrontAreaM2`, `calculateRiggingVectors`), `index.ts` (logística), `constants.ts` (`dimensionsMm`), `types.ts` | 12 × K2 a 15 m/s: viento **35 → 146.7 kg**; pata del bridle (1000 kg, θ = 30°) **580 → 724 kg** | `windRigging.test.ts` (16) |
+| 2 | MED | Compresión térmica de la bobina: 20·log10(R_hot/R_cold) | `electrical.ts` (`voiceCoilThermalCompressionDb`, `calculateElectricalDynamics`) | 2 h a potencia máxima: **1.8 → 3.6 dB**; 1 h: 1.7 → 3.4 dB | `electrical.test.ts` (2 nuevos + 1 actualizado) |
 
 ### 1. Viento por modelo (EN 1991-1-4) y estática plana del bridle (HIGH)
 
@@ -86,3 +87,41 @@ fija los dos valores, y también reproduce los 111 kg con las hipótesis de la a
 - Viento sobre torres de delay y outfills: hoy solo se calcula para el array principal.
 - La UI de configuración del bridle no existe: `bridleConfig` solo llega por proyectos guardados
   o por la API.
+
+### 2. Compresión térmica de la bobina (MED)
+
+**Antes.** `compression = 10·log10(R_hot/R_cold)`. Eso es solo la caída de la potencia eléctrica
+V²/R a tensión constante.
+
+**Después.**
+- La caída de SPL es ΔL = 20·log10(R_hot/R_cold), con R_hot/R_cold = 1 + α20·ΔT.
+- α20 = 0.00393 K⁻¹ (IEC 60028, cobre recocido).
+- **Por qué 20·log:** con amplificador de tensión, i = V/R_E. La fuerza Bl·i, y con ella la
+  presión en la banda controlada por masa, es ∝ 1/R_E. Dicho de otra forma, la potencia acústica
+  es η0·P_e con η0 ∝ (Bl)²/R_E (Small, JAES 20(5), 1972) y P_e ∝ 1/R_E, luego ∝ 1/R_E².
+  Es la definición de Button (JAES 40(1/2), 1992).
+- Nueva función `voiceCoilThermalCompressionDb(ΔT, α)`.
+- La UI y el PDF declaran que la temperatura es una **estimación genérica**: ΔT_max = 130 K y
+  τ = 20 min, sin dato del fabricante, en el peor caso de "2 h a potencia máxima".
+- La referencia científica pasa de −10·log a −20·log. También se corrige "8 Ω → 10 Ω a 70 °C":
+  son 9.6 Ω.
+
+**Números de referencia:**
+
+| Caso | Antes | Después |
+|---|---|---|
+| 2 h: ΔT = 129.68 K, R_hot/R_cold = 1.5096 | 1.8 dB | **3.6 dB** (3.578) |
+| 1 h: ΔT = 123.5 K | 1.7 dB | **3.4 dB** |
+| ΔT = 100 K | — | 2.879 dB (Cu); 2.941 dB (Al, α = 0.00403) |
+
+**Test que fijaba el error:** `electrical.test.ts` caso 1 exigía < 3 dB a 1 h ("1–2.5 dB
+típico"). Ahora exige 3.4 dB, con la derivación en el comentario.
+
+**Límites:**
+- Solo cuenta la resistencia de la bobina, sin la variación de Bl ni de la suspensión.
+- La temperatura no depende del nivel de programa real: es el peor caso declarado.
+
+**Pendiente:**
+- Resistencia térmica y τ por modelo de altavoz, y ΔT = P_bobina·R_th con la potencia de
+  programa (1/8 o 1/3).
+

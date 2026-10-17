@@ -70,29 +70,61 @@ export const inrushMultiplierForTopology = (topology?: string): number => {
     }
 };
 
+/**
+ * Coeficiente de temperatura de la resistencia del cobre recocido a 20 °C:
+ * α20 = 0.00393 K⁻¹ (IEC 60028:1925, patrón internacional de cobre recocido).
+ * Las bobinas de aluminio o CCAW tienen α ≈ 0.0040 K⁻¹ (diferencia < 3 %).
+ */
+export const COPPER_TEMPERATURE_COEFFICIENT_PER_K = 0.00393;
+
+/**
+ * Compresión térmica por calentamiento de la bobina móvil (dB).
+ *
+ * Con el amplificador como fuente de TENSIÓN constante, la corriente es i = V/R_E y
+ * la fuerza motriz Bl·i ∝ 1/R_E. En la banda controlada por masa la presión es
+ * proporcional a la aceleración del diafragma, es decir, a la fuerza. Por tanto
+ * p ∝ 1/R_E y la caída de SPL es
+ *   ΔL = 20·log10(R_hot/R_cold),  con R_hot/R_cold = 1 + α20·ΔT.
+ * La potencia acústica escala como el rendimiento de referencia η0 ∝ (Bl)²/R_E
+ * (Small, "Direct-Radiator Loudspeaker System Analysis", JAES 20(5), 1972) por la
+ * potencia eléctrica V²/R_E, es decir ∝ 1/R_E²: da los mismos 20·log10. Es la
+ * definición de compresión de potencia por temperatura de Button ("Heat Dissipation
+ * and Power Compression in Loudspeakers", JAES 40(1/2), 1992).
+ * Antes se usaba 10·log10(R_hot/R_cold): solo la caída de la potencia ELÉCTRICA,
+ * la mitad de los dB reales.
+ *
+ * Límites: solo la resistencia de la bobina, sin cambios de Bl ni de la
+ * suspensión con la temperatura. Una línea con R_E dominante es la peor situación
+ * (por debajo de la resonancia la caída es menor).
+ */
+export const voiceCoilThermalCompressionDb = (deltaTK: number, alphaPerK: number = COPPER_TEMPERATURE_COEFFICIENT_PER_K): number =>
+    20 * Math.log10(1 + alphaPerK * Math.max(0, deltaTK));
+
 // --- EXPERT MODULE: Electrical Dynamics (Updated Exponential) ---
 export const calculateElectricalDynamics = (
     totalAmps: number,
     runtimeHours: number = 1,
     inrushMultiplier: number = 4
 ): ElectricalDynamics => {
-    // 1. Power Compression (Exponential Model)
-    // Temp = Tamb + (P * Rth) * (1 - e^(-t/tau))
-    // Assume Tau = 20 min (1200s) for big coil
-    // Assume Max Temp Rise at full power = 150C
+    // 1. Calentamiento de la bobina: modelo térmico de primer orden
+    //    ΔT(t) = ΔT_max·(1 − e^(−t/τ)).
+    //    ESTIMACIÓN GENÉRICA (declarada así en la UI): τ = 20 min y ΔT_max = 130 K
+    //    a potencia máxima sostenida. No hay dato de fabricante por modelo
+    //    (resistencia térmica y τ del motor). No depende del nivel de programa: es
+    //    el peor caso "2 h a potencia máxima". PENDIENTE: R_th y τ por modelo, y
+    //    ΔT = P_bobina·R_th con la potencia real (1/8 o 1/3).
     const TAU = 20/60; // hours (20 mins)
-    const MAX_TEMP_RISE = 130; 
-    
+    const MAX_TEMP_RISE = 130;
+
     const timeFactor = 1 - Math.exp(-runtimeHours / TAU);
     const tempRise = MAX_TEMP_RISE * timeFactor;
+
+    // 2. Compresión = 20·log10(R_hot/R_cold) a tensión constante (ver
+    //    voiceCoilThermalCompressionDb). Antes 10·log10 → 1.8 dB en lugar de 3.6 dB
+    //    a 2 h (auditoría física 2026-10, MED).
+    const compression = voiceCoilThermalCompressionDb(tempRise);
     
-    // Copper resistance rise: 0.393% per deg C
-    // dB Loss = 20 * log10 (R_hot / R_cold) roughly, or power loss 10log(R_hot/R_cold)
-    // R_hot = R_cold * (1 + 0.00393 * deltaT)
-    const rRatio = 1 + (0.00393 * tempRise);
-    const compression = 10 * Math.log10(rRatio); // Power Compression
-    
-    // 2. Inrush Current — multiplicador según topología (F3.2), antes fijo 4×
+    // 3. Inrush Current — multiplicador según topología (F3.2), antes fijo 4×
     const inrush = totalAmps * inrushMultiplier;
 
     return {
