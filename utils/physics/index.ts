@@ -13,6 +13,7 @@ import { getFilterTotalRotationDeg } from './crossoverFilters';
 import { calculateTowerDelayMs } from './delays';
 import { buildSystemSources, systemLevelAtPoint, systemHeadroomLeq, DEFAULT_CREST_FACTOR_DB } from './splEngine';
 import { calculateFrequencyDependentCoupling, analyzeGratingLobes, calculateCouplingEfficiency, generateBeamformingGrid, calculateHeatmap } from './coupling';
+import { computeLineArrayChain } from './arrayGeometry';
 import type { ArrayElement, BeamformingAnalysis, BeamformingConfig, BeamformingPoint } from '../../types';
 
 // --- EXPORTS ---
@@ -27,6 +28,7 @@ export * from './coupling';
 export * from './crossoverFilters';
 export * from './delays';
 export * from './splEngine';
+export * from './arrayGeometry';
 
 // --- ORCHESTRATOR & ANALYTICS LOGIC ---
 
@@ -247,17 +249,22 @@ const buildArrayElements = (
             ? [-state.stageWidth / 2, state.stageWidth / 2]
             : [0];
 
+    // Geometría de cadena (arrayGeometry.ts): centro de la cara frontal de cada
+    // caja acumulando h·u(θ) con pivote frontal; la caja superior a (y = 0,
+    // z = paHeight). Antes: z = top − i·h·cos(θ_i), y = 0 (auditoría 2026-10,
+    // MED index.ts:229-275): en 12×K2 con splays 1…6 la caja inferior quedaba
+    // 0.51 m demasiado alta y sin su retroceso de 1.05 m.
+    const chain = computeLineArrayChain(state.paBoxCount, splayAngles, elementHeight, { y: 0, z: currentY });
+
     for (const hangX of hangXPositions) {
-        cumulativeAngle = 0;
         for (let i = 0; i < state.paBoxCount; i++) {
-            const splayAngle = splayAngles[i] || 0;
-            cumulativeAngle += splayAngle;
+            cumulativeAngle = chain.tilts[i];
 
             // Convención: {x: ancho, y: profundidad, z: altura}
             const position: BeamformingPoint = {
                 x: hangX,
-                y: 0, // En la línea de escenario
-                z: currentY - (i * elementHeight * Math.cos(cumulativeAngle * Math.PI / 180))
+                y: chain.centres[i].y, // ≤ 0: las cajas inferiores retroceden hacia el escenario
+                z: chain.centres[i].z
             };
 
             elements.push({
