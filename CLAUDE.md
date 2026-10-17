@@ -209,7 +209,12 @@ En curso / siguiente:
       las redirecciones de los subdominios (docs/MIGRACION_CLOUDFLARE.md, paso 11).
 - [ ] 👤 Dueño: aportar el logo original (PNG/SVG) para alojarlo en `public/` de los 3 repos.
 - [ ] Al mergear los repos satélite a su `main`, volver a fijar `platform.json` (`--pin`).
-- [ ] Dividir el bundle (>500 kB); jsPDF 3; CSP con `script-src` estricta (ya sin CDNs en manual/ciencia).
+- [x] CSP estricta en modo informe + `/api/csp-report`; fuentes locales; importmap de AI Studio
+      eliminado (docs/SEGURIDAD.md, "CSP estricta").
+- [ ] Pasar la CSP a obligatoria tras verificarla en staging (sobre todo PayPal del Directorio).
+- [ ] 👤 Dueño: el Directorio cobra con botones de PayPal sin registro en el servidor (solo un
+      `alert`); decidir PayPal con webhook verificado o migrar el Directorio a Stripe.
+- [ ] Dividir el bundle (>500 kB); jsPDF 3.
 
 Limitaciones del entorno de agentes (cloud): la red bloquea `api.cloudflare.com` y los dominios
 `*.livesyncpro.com`; el despliegue a Cloudflare se hace por GitHub Actions o por el conector.

@@ -80,5 +80,29 @@ pasa con el comportamiento seguro.
 | B3 | BAJO | Sin HSTS ni `frame-ancestors` en la SPA | `public/_headers` (HSTS, CSP `frame-ancestors 'none'`, `object-src`, `base-uri`, `form-action`) + HSTS en la API |
 
 Pendiente (fuera del código): en GitHub → Settings → Environments → `production`, exigir
-revisores y limitar a `main`; usar claves de Stripe **de prueba** en staging. CSP completa de
-`script-src` tras verificar compatibilidad de jsPDF/Three.js.
+revisores y limitar a `main`; usar claves de Stripe **de prueba** en staging.
+
+## CSP estricta y terceros en runtime (2026-10-17)
+
+- Eliminado de `index.html` un `importmap` heredado de AI Studio que apuntaba a CDNs (aistudiocdn,
+  unpkg, esm.sh; incluía `@supabase/supabase-js` y `@google/genai`). Con Vite era inerte, pero
+  cualquier import "desnudo" en runtime habría cargado código de terceros.
+- Fuente Inter alojada en el sitio (`@fontsource/inter`) en lugar de Google Fonts (tercero en runtime
+  y envío de la IP de cada visitante). JetBrains Mono no se usaba: eliminada.
+- Manual y base científica sin CDNs (Tailwind compilado, KaTeX empaquetado) y servidos desde el mismo
+  origen (`/manual/`, `/ciencia/`).
+- `public/_headers` añade `Content-Security-Policy-Report-Only` estricta (`script-src 'self'` +
+  PayPal, `connect-src 'self'` + Open-Meteo + PayPal, `frame-src` PayPal, `img-src https:` por los
+  logos de marcas de la landing). Los informes llegan a `POST /api/csp-report`
+  (`worker/src/routes/cspReport.ts`): sin sesión ni BD, máx. 16 KB, solo se registra origen + ruta
+  (nunca la query: puede llevar ids de sesión de Stripe), visible con `wrangler tail`.
+  Verificado en workerd + Chromium: landing, app con sesión y proyecto abierto, `/manual/` y
+  `/ciencia/` sin violaciones.
+- **Pasar a obligatoria**: tras unos días en staging/producción sin violaciones legítimas (revisar
+  sobre todo el flujo de PayPal del Directorio, que no se pudo probar desde el entorno de agentes),
+  renombrar la cabecera a `Content-Security-Policy`, fusionarla con la actual y añadir
+  `upgrade-insecure-requests`.
+- Pendiente de negocio (👤): el Directorio cobra suscripciones con **botones de PayPal** cuyo
+  `onApprove` solo muestra un `alert`; ningún registro llega al servidor ni otorga acceso
+  automáticamente. Decidir si se mantiene PayPal (y conectarlo con un webhook verificado, como
+  Stripe) o si el Directorio pasa a Stripe.

@@ -10,6 +10,7 @@ import { licenseRoutes } from './routes/licenses';
 import { billingRoutes } from './routes/billing';
 import { stripeWebhookRoutes } from './routes/stripeWebhook';
 import { aiRoutes } from './routes/ai';
+import { cspReportRoutes } from './routes/cspReport';
 
 export const app = new Hono<AppEnv>();
 
@@ -29,6 +30,8 @@ api.get('/health', (c) => c.json({ ok: true, service: 'livesync-pro', time: new 
 
 // El webhook de Stripe va antes de sesión/CSRF: se autentica por firma, no por cookie.
 api.route('/stripe/webhook', stripeWebhookRoutes);
+// Informes CSP: sin credenciales ni Origin fiable; solo se registran en los logs.
+api.route('/csp-report', cspReportRoutes);
 
 api.use('*', loadSession);
 api.use('*', csrfGuard);
