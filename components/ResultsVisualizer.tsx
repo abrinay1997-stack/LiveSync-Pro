@@ -572,7 +572,12 @@ export const ResultsVisualizer: React.FC<Props> = ({ result, state, onOpenHelp }
                     {tower.id.includes('Main') ? (
                       <span className="text-slate-500">0.0 dB</span>
                     ) : (
-                      <span className={`font-bold ${tower.gainTrim > 0 ? 'text-orange-400' : 'text-cyan-400'}`}>
+                      <span
+                        className={`font-bold ${tower.gainTrim > 0 ? 'text-orange-400' : 'text-cyan-400'}`}
+                        title={tower.gainTrimReference
+                          ? `Estimación (fuente puntual, sin directividad): a ${tower.gainTrimReference.depthM.toFixed(1)} m el main da ${tower.gainTrimReference.mainLevelDb.toFixed(1)} dB y la torre sin trim ${tower.gainTrimReference.towerLevelDb.toFixed(1)} dB; objetivo torre = main ${tower.gainTrimReference.levelOffsetDb >= 0 ? '+' : ''}${tower.gainTrimReference.levelOffsetDb} dB (precedencia de Haas).`
+                          : undefined}
+                      >
                         {tower.gainTrim > 0 ? 'MAX' : `${tower.gainTrim.toFixed(1)} dB`}
                       </span>
                     )}

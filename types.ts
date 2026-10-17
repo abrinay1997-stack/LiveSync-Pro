@@ -241,7 +241,19 @@ export interface CalculationResult {
     distanceMeters: number;
     slantDistanceMeters: number; // NEW: Actual hypotenuse distance
     splAtTarget: number;
-    gainTrim: number; // NEW: Level Alignment (Gain Shading)
+    /** Trim recomendado (dB) = L_main(ref) + Δ − L_tower(ref) (alignment.calculateTowerGainTrim). */
+    gainTrim: number;
+    /** Punto y niveles usados para el trim (opcional por compatibilidad). */
+    gainTrimReference?: {
+      /** Profundidad del punto de referencia (m desde la línea de escenario). */
+      depthM: number;
+      /** Nivel del main en el punto (dB SPL, programa). */
+      mainLevelDb: number;
+      /** Nivel de la torre sin trim en el punto (dB SPL, programa). */
+      towerLevelDb: number;
+      /** Δ aplicado (dB): +3 dentro de la ventana de Haas, 0 fuera. */
+      levelOffsetDb: number;
+    };
     headroomWarning: boolean;
     atmosphericLoss: { [freq: number]: number };
   }[];

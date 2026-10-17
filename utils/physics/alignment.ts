@@ -5,6 +5,8 @@ import { AppState, DriftAnalysis, PhaseAlignmentResult, SubMainAlignment } from 
 import { attenuationCoefficient } from './atmospheric';
 import { getFilterRelativePhaseDeg, getFilterGroupDelayMs, filterRequiresPolarityInversion } from './crossoverFilters';
 import { calculatePhysics, coherentSummationGainDb } from './helpers';
+import { calculateTowerDelayMs } from './delays';
+import { buildSystemSources, systemLevelAtPoint, SplEnv } from './splEngine';
 
 // --- Temporal Drift Calculation (Time Alignment Stability) ---
 export const calculateTemporalDrift = (
@@ -294,16 +296,123 @@ export const calculateSubMainAlignment = (state: AppState, speedOfSound: number)
   return { ...r, referenceSource: hasFoh ? 'foh' : 'two_thirds_depth' };
 };
 
-// --- Level Alignment (Gain Shading) ---
-export const calculateGainShading = (
-  mainMaxSPL: number,
-  towerMaxSPL: number,
-  distanceMeters: number
-): number => {
-  const mainFalloff = 20 * Math.log10(distanceMeters);
-  const mainSPLAtTower = mainMaxSPL - mainFalloff;
-  // Target: Tower should be +3dB over Main PA at that position for seamless transition
-  const targetTowerLevel = mainSPLAtTower + 3;
-  const trim = targetTowerLevel - towerMaxSPL;
-  return trim;
+// ============================================================================
+// NIVEL DE TORRES DE DELAY (Gain Shading) — auditoría física 2026-10, HIGH
+// ============================================================================
+
+/**
+ * Ventana de fusión del efecto de precedencia (ms). Haas, "The Influence of a
+ * Single Echo on the Audibility of Speech", J. Audio Eng. Soc. 20(2):146–159
+ * (1972; trad. de Acustica 1:49–58, 1951): con retardos de ~5 a 30 ms la segunda
+ * llegada se funde con la primera y la localización sigue en la primera aunque
+ * la segunda sea hasta ~10 dB más intensa. Las fuentes secundarias citan 5–30,
+ * 5–35 o 1–40 ms; se toma la intersección conservadora 5–30 ms (cifras exactas
+ * del artículo pendientes de verificar, ver Dataset Explorer `efecto_precedencia_haas`).
+ */
+export const HAAS_FUSION_WINDOW_MS = { min: 5, max: 30 } as const;
+
+/**
+ * Δ (dB) de nivel de la torre sobre el main en el punto de referencia cuando la
+ * torre llega dentro de la ventana de Haas: +3 dB, muy por debajo del margen de
+ * ~10 dB de Haas (la torre domina en su zona y la imagen sigue en el escenario).
+ */
+export const TOWER_PRECEDENCE_LEVEL_OFFSET_DB = 3;
+
+/**
+ * Δ según el margen de precedencia configurado: +3 dB si la torre llega entre
+ * 5 y 30 ms después del main; 0 dB (igual nivel, cruce espacial a nivel igual)
+ * si llega sincronizada (< 5 ms) o fuera de la ventana de fusión (> 30 ms,
+ * riesgo de eco: no conviene reforzar la segunda llegada).
+ */
+export const towerLevelOffsetDb = (precedenceMs: number): number =>
+  precedenceMs >= HAAS_FUSION_WINDOW_MS.min && precedenceMs <= HAAS_FUSION_WINDOW_MS.max
+    ? TOWER_PRECEDENCE_LEVEL_OFFSET_DB
+    : 0;
+
+/**
+ * Trim de ganancia de una torre (dB):
+ *
+ *   trim = L_main(ref) + Δ − L_tower(ref)
+ *
+ * con ambos niveles evaluados en el MISMO punto de referencia detrás de la torre.
+ * Antes se comparaba el nivel del main en la torre con el nivel de la torre a
+ * 1 m (+3 dB), lo que dejaba la torre ~20 dB por debajo del main en su zona
+ * (proyecto de referencia: −24.1 dB).
+ * Unidades: dB SPL (los dos niveles en la misma convención) y dB para Δ.
+ */
+export const calculateGainShading = ({
+  mainLevelAtRefDb,
+  towerLevelAtRefDb,
+  levelOffsetDb = 0
+}: {
+  mainLevelAtRefDb: number;
+  towerLevelAtRefDb: number;
+  levelOffsetDb?: number;
+}): number => mainLevelAtRefDb + levelOffsetDb - towerLevelAtRefDb;
+
+export interface TowerGainTrimResult {
+  /** Trim recomendado (dB), sin contar el `level` que ya haya puesto el usuario. */
+  trimDb: number;
+  /** Punto de referencia (m) {x, y, z}: el mismo de calculateTowerDelayMs, en línea con la torre. */
+  referencePoint: Point3D;
+  /** Nivel del main (todos los hangs) en el punto (dB SPL, programa). */
+  mainLevelAtRefDb: number;
+  /** Nivel de la torre (todas sus posiciones, sin trim) en el punto (dB SPL, programa). */
+  towerLevelAtRefDb: number;
+  /** Δ aplicado (dB). */
+  levelOffsetDb: number;
+}
+
+/**
+ * Trim de la torre `towerIndex` del proyecto.
+ * - Punto de referencia: profundidad de calculateTowerDelayMs (torre + 30 % del
+ *   tramo hasta el fondo, mínimo 3 m), a la altura de oído, en línea con la
+ *   posición de la torre más cercana al eje (la torre cubre ese punto).
+ * - Niveles con la suma del sistema (splEngine.sourceLevelAtPoint, modo
+ *   'program': ganancia de array 10·log10 N, divergencia esférica 20·log10 r y
+ *   absorción del aire ISO 9613-1 a 2 kHz): main = todos los hangs del PA;
+ *   torre = todas las posiciones de ESTA torre con trim 0.
+ * Límites: sin directividad vertical (la torre se trata como fuente puntual
+ * aunque el punto quede por debajo de su eje) ni reflexión de suelo; trim de
+ * banda ancha. Estimación de partida a verificar con medición.
+ */
+export const calculateTowerGainTrim = (
+  state: AppState,
+  towerIndex: number,
+  speedOfSound: number,
+  env: SplEnv
+): TowerGainTrimResult | null => {
+  const tower = state.towers?.[towerIndex];
+  if (!tower) return null;
+  const distM = tower.distanceUnit === 'ft' ? tower.distance * 0.3048 : tower.distance;
+  const { referenceDepth } = calculateTowerDelayMs({
+    paHeight: state.paHeight,
+    towerDistance: distM,
+    towerHeight: tower.height || 0,
+    venueDepth: Math.max(state.targetDistance, distM + 20),
+    precedenceMs: state.precedenceMs || 0,
+    speedOfSound
+  });
+
+  const sources = buildSystemSources(state, speedOfSound);
+  const mainSources = sources.filter(s => s.kind === 'pa');
+  const towerSources = sources
+    .filter(s => s.kind === 'tower' && s.id.startsWith(`tower-${towerIndex}-`))
+    .map(s => ({ ...s, gainDb: 0 }));
+  if (mainSources.length === 0 || towerSources.length === 0) return null;
+
+  const nearestX = towerSources.reduce((best, s) => Math.abs(s.position.x) < Math.abs(best) ? s.position.x : best, towerSources[0].position.x);
+  const referencePoint: Point3D = { x: nearestX, y: referenceDepth, z: LISTENER_EAR_HEIGHT_M };
+
+  const mainLevelAtRefDb = systemLevelAtPoint(mainSources, referencePoint, env, 'program');
+  const towerLevelAtRefDb = systemLevelAtPoint(towerSources, referencePoint, env, 'program');
+  const levelOffsetDb = towerLevelOffsetDb(state.precedenceMs || 0);
+
+  return {
+    trimDb: calculateGainShading({ mainLevelAtRefDb, towerLevelAtRefDb, levelOffsetDb }),
+    referencePoint,
+    mainLevelAtRefDb,
+    towerLevelAtRefDb,
+    levelOffsetDb
+  };
 };

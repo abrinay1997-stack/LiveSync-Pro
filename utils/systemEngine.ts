@@ -6,7 +6,8 @@ import { SPEAKER_MODELS } from '../constants';
 import {
   calculatePhysics,
   calculateSubMainAlignment,
-  calculateGainShading,
+  calculateTowerGainTrim,
+  calculateOccupancyCorrection,
   calculateAtmosphericLoss,
   getLayoutMultiplier,
   calculateAcousticAnalysis,
@@ -99,7 +100,19 @@ export const runSystemSimulation = (currentState: AppState): CalculationResult =
 
     const towerMultiplier = getLayoutMultiplier(currentState.stageLayout);
 
-    currentState.towers.forEach(t => {
+    // Entorno de la suma del sistema para el trim de torres: misma corrección por
+    // ocupación (T/HR) que usa calculateAcousticAnalysis para splEngine.
+    const occupancy = calculateOccupancyCorrection(
+      currentState.temperature, currentState.humidity, currentState.venueOccupancy || 0, currentState.venueType, 0
+    );
+    const splEnv = {
+      temperature: occupancy.correctedTemperature,
+      humidity: occupancy.correctedHumidity,
+      altitude: altM,
+      speedOfSound: physics.speedOfSound
+    };
+
+    currentState.towers.forEach((t, towerIndex) => {
       const horizontalDistM = t.distanceUnit === 'ft' ? t.distance * 0.3048 : t.distance;
       const heightM = t.height || 0;
 
@@ -127,11 +140,22 @@ export const runSystemSimulation = (currentState: AppState): CalculationResult =
       rawBoxWeight += towerWeight;
       totalBoxes += (t.boxCount * effectiveCount);
       
-      const gainTrim = calculateGainShading(mainMaxSPL, maxOutput, slantDistM);
+      // Trim = L_main(ref) + Δ − L_tower(ref) en el MISMO punto de referencia que
+      // el delay (calculateTowerDelayMs). Antes: nivel del main en la torre contra
+      // el de la torre a 1 m (+3 dB) → −24.1 dB en el proyecto de referencia, la
+      // torre quedaba ~20 dB por debajo del main en su zona (auditoría 2026-10).
+      const trim = calculateTowerGainTrim(currentState, towerIndex, physics.speedOfSound, splEnv);
+      const gainTrim = trim ? trim.trimDb : 0;
       const loss = calculateAtmosphericLoss(slantDistM, physics.tempK, currentState.humidity, physics.pressure);
 
       resultsTowers.push({
-        id: t.id, delayTime: delayTime, distanceMeters: horizontalDistM, slantDistanceMeters: slantDistM, splAtTarget: predictedSplAtTarget, headroomWarning: predictedSplAtTarget < currentState.targetSPL, atmosphericLoss: loss, gainTrim
+        id: t.id, delayTime: delayTime, distanceMeters: horizontalDistM, slantDistanceMeters: slantDistM, splAtTarget: predictedSplAtTarget, headroomWarning: predictedSplAtTarget < currentState.targetSPL, atmosphericLoss: loss, gainTrim,
+        gainTrimReference: trim ? {
+          depthM: trim.referencePoint.y,
+          mainLevelDb: trim.mainLevelAtRefDb,
+          towerLevelDb: trim.towerLevelAtRefDb,
+          levelOffsetDb: trim.levelOffsetDb
+        } : undefined
       });
     });
     const acousticAnalysis = calculateAcousticAnalysis(currentState, physics.speedOfSound, currentState.paBoxCount, paModelData, subModelData);
