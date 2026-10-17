@@ -230,6 +230,8 @@ export interface CalculationResult {
   subPolarityInvert: boolean;
   /** Detalle geométrico de la alineación sub↔main (opcional por compatibilidad). */
   subMainAlignment?: SubMainAlignment;
+  /** Avisos de modelos de altavoz no encontrados o resueltos por alias (también en structuralWarnings). */
+  modelWarnings?: string[];
 
   acousticAnalysis: AcousticAnalysis;
   logistics: LogisticsReport;
@@ -284,6 +286,8 @@ export interface Provider {
 }
 // Add missing types that might be relied upon by other files but weren't in the snippet
 export interface SpeakerModel {
+  /** Id estable del catálogo (`marca.modelo`, p. ej. "l-acoustics.k2"). No cambia aunque cambie `name`. */
+  id?: string;
   name: string;
   category: 'top' | 'sub';
   type: 'line_array_large' | 'line_array_medium' | 'line_array_compact' | 'point_source_single' | 'subwoofer';

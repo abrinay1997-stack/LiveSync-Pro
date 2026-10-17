@@ -2,7 +2,7 @@
   // --- Este archivo toma las fórmulas de physics.ts y las aplica a tus datos (cuántas cajas hay, qué modelos son, etc.). Orquesta la simulación completa. Si quieres cambiar cómo se calcula el reporte final o agregar una nueva sección de análisis, este es el lugar. ---
 
 import { AppState, CalculationResult, SpeakerModel } from '../types';
-import { SPEAKER_MODELS } from '../constants';
+import { findSpeakerModel, collectSpeakerModelWarnings } from '../constants';
 import {
   calculatePhysics,
   calculateSubMainAlignment,
@@ -23,8 +23,11 @@ export const runSystemSimulation = (currentState: AppState): CalculationResult =
     let rawBoxWeight = 0;
     let totalBoxes = 0;
 
-    const paModelData = Object.values(SPEAKER_MODELS).flat().find(m => currentState.paModel.includes(m.name)) || { name: "Unknown", category: 'top', type: "point_source_single", spl: 140, weight: 50, verticalDispersion: 10 };
-    const subModelData = Object.values(SPEAKER_MODELS).flat().find(m => currentState.subModel.includes(m.name)) || { name: "Unknown", category: 'sub', type: "subwoofer", spl: 135, weight: 60, verticalDispersion: 0 };
+    // Resolvedor único de modelos (constants.findSpeakerModel). Si no se encuentra,
+    // se usa el genérico de siempre PERO se avisa en los resultados
+    // (collectSpeakerModelWarnings), en lugar de caer en silencio.
+    const paModelData: SpeakerModel = findSpeakerModel(currentState.paModel, { category: 'top' })?.model || { name: "Unknown", category: 'top', type: "point_source_single", spl: 140, weight: 50, verticalDispersion: 10 };
+    const subModelData: SpeakerModel = findSpeakerModel(currentState.subModel, { category: 'sub' })?.model || { name: "Unknown", category: 'sub', type: "subwoofer", spl: 135, weight: 60, verticalDispersion: 0 };
 
     let mainArraysCount = 1;
     if (currentState.stageLayout === 'proscenium') {
@@ -70,7 +73,7 @@ export const runSystemSimulation = (currentState: AppState): CalculationResult =
         
         const delayMs = Math.max(0, ((mainPath - ffPath) / physics.speedOfSound) * 1000);
         
-        const ffModel = Object.values(SPEAKER_MODELS).flat().find(m => currentState.frontFill.model.includes(m.name));
+        const ffModel = findSpeakerModel(currentState.frontFill.model, { category: 'top' })?.model;
         const predictedSpl = (ffModel?.spl || 130) - (20 * Math.log10(listenerDist));
 
         resultsTowers.push({
@@ -130,7 +133,7 @@ export const runSystemSimulation = (currentState: AppState): CalculationResult =
 
       const refDist = 1; 
       const splDrop = 20 * Math.log10(slantDistM / refDist);
-      const towerModel = Object.values(SPEAKER_MODELS).flat().find(m => t.model.includes(m.name));
+      const towerModel = findSpeakerModel(t.model, { category: 'top' })?.model;
       const maxOutput = (towerModel?.spl || 130) + (20 * Math.log10(t.boxCount)); 
       const predictedSplAtTarget = maxOutput - splDrop; 
       
@@ -159,6 +162,9 @@ export const runSystemSimulation = (currentState: AppState): CalculationResult =
       });
     });
     const acousticAnalysis = calculateAcousticAnalysis(currentState, physics.speedOfSound, currentState.paBoxCount, paModelData, subModelData);
+    // Avisos de modelos no encontrados o resueltos por alias, al principio de la lista.
+    const modelWarnings = collectSpeakerModelWarnings(currentState);
+    if (modelWarnings.length > 0) acousticAnalysis.structuralWarnings.unshift(...modelWarnings);
     
     // Pass the calculated physics/acoustics to logistics to ensure thermal dynamics uses updated formulas internally
     const logistics = generateLogisticsReport(currentState, currentState.towers, rawBoxWeight, totalBoxes, mainSingleArrayWeight);
@@ -171,6 +177,7 @@ export const runSystemSimulation = (currentState: AppState): CalculationResult =
         subAlignmentDelay, 
         subPolarityInvert, 
         subMainAlignment,
+        modelWarnings,
         towers: resultsTowers, 
         acousticAnalysis, 
         logistics, 

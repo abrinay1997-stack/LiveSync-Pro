@@ -11,17 +11,13 @@ import type {
   VenueDefinition,
   UnifiedAnalysisOptions
 } from './types';
-import { SPEAKER_MODELS } from '../../../constants';
+import { findSpeakerModel as resolveSpeakerModel } from '../../../constants';
 
 /**
- * Helper to find speaker model data
+ * Datos del modelo con el resolvedor único del catálogo (constants.findSpeakerModel).
  */
 function findSpeakerModel(modelName: string): SpeakerModel | null {
-  for (const models of Object.values(SPEAKER_MODELS)) {
-    const found = models.find(m => modelName.includes(m.name));
-    if (found) return found;
-  }
-  return null;
+  return resolveSpeakerModel(modelName)?.model ?? null;
 }
 
 // ============================================================================

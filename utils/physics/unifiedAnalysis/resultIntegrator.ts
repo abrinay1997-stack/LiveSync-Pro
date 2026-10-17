@@ -10,7 +10,7 @@ import type { CalculationResult, AppState, SpeakerModel, ArrayElement } from '..
 import type { UnifiedAnalysisResult, UnifiedMetrics, UnifiedWarning, UnifiedRecommendation } from './types';
 import type { SubwooferAnalysisResult } from '../subwoofer/types';
 import { calculateSubwooferAnalysis } from '../subwoofer';
-import { SPEAKER_MODELS } from '../../../constants';
+import { findSpeakerModel } from '../../../constants';
 import { buildSystemSources, systemStats, buildAudienceGrid } from '../splEngine';
 import { calculateOccupancyCorrection } from '../acoustics';
 
@@ -29,9 +29,7 @@ function runRealSubwooferAnalysis(
 ): SubwooferAnalysisResult | null {
   if (!state.subBoxCount || state.subBoxCount <= 0) return null;
 
-  const subModelData = Object.values(SPEAKER_MODELS)
-    .flat()
-    .find(m => state.subModel.includes(m.name)) as SpeakerModel | undefined;
+  const subModelData: SpeakerModel | undefined = findSpeakerModel(state.subModel, { category: 'sub' })?.model;
   if (!subModelData) return null;
 
   // Elementos del PA principal (delay === 0) desde el beamforming ya calculado.

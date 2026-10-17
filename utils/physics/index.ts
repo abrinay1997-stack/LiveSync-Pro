@@ -1,4 +1,4 @@
-import { FREQUENCIES, SAFETY_CONSTANTS, CABLE_RESISTANCE_OHMS_PER_M, AMP_DAMPING_FACTOR, MATERIAL_ABSORPTION, DIGITAL_AUDIO, DRIVE_PROCESSOR_CAPS, SNAKE_LIMITS, SPEAKER_MODELS, MONITOR_MODELS, AMPLIFIER_MODELS } from '../../constants';
+import { FREQUENCIES, SAFETY_CONSTANTS, CABLE_RESISTANCE_OHMS_PER_M, AMP_DAMPING_FACTOR, MATERIAL_ABSORPTION, DIGITAL_AUDIO, DRIVE_PROCESSOR_CAPS, SNAKE_LIMITS, AMPLIFIER_MODELS, findSpeakerModel } from '../../constants';
 import { LogisticsReport, AppState, AcousticAnalysis, SpeakerModel, DriftAnalysis, ArrayCouplingResult, PatchLine, FrequencyPoint, ImpulsePoint, FohValidation, PhaseAlignmentResult, RiggingVectorResult, RoomMode, ImageSourceReflection, WSTAnalysis, RefractionAnalysis, ElectricalDynamics, DelayTower, BillOfMaterials, EquipmentItem } from '../../types';
 
 // --- SUB-MODULE IMPORTS ---
@@ -282,13 +282,16 @@ const buildArrayElements = (
 
         state.towers.forEach((tower, towerIndex) => {
             // Obtener datos del modelo del speaker de la torre
-            const towerModelData = Object.values(SPEAKER_MODELS)
-                .flat()
-                .find(m => tower.model.includes(m.name));
+            // Resolvedor único (constants.findSpeakerModel): acepta id, nombre de la
+            // UI, nombre sin sufijo "(SPL …)" y alias documentados. Antes, con
+            // `includes`, 'L-Acoustics Kara II' no coincidía y la torre se perdía.
+            const towerModelData = findSpeakerModel(tower.model, { category: 'top' })?.model;
 
             if (!towerModelData) {
+                // Sin datos del modelo no se inventa una directividad: la torre se
+                // excluye del mapa y collectSpeakerModelWarnings lo avisa en resultados.
                 console.warn(`[Beamforming] Tower ${towerIndex + 1} model not found: ${tower.model}`);
-                return; // Skip this tower
+                return;
             }
 
             const towerElementHeight = getElementHeight(towerModelData);
@@ -936,7 +939,8 @@ export const generateLogisticsReport = (
     let fillBoxes = 0;
 
     if (state.frontFill && state.frontFill.enabled) {
-        const ffModel = Object.values(SPEAKER_MODELS).flat().find(m => m.name === state.frontFill.model);
+        // `m.name === modelo` nunca coincidía ("Kara II (SPL 142)" vs "L-Acoustics Kara II (SPL 142)").
+        const ffModel = findSpeakerModel(state.frontFill.model, { category: 'top' })?.model;
         fillBoxes += state.frontFill.count;
         fillWeight += (ffModel?.weight || 20) * state.frontFill.count;
         fillChannels += 1;
@@ -944,7 +948,7 @@ export const generateLogisticsReport = (
     }
 
     if (state.outFill && state.outFill.enabled) {
-        const ofModel = Object.values(SPEAKER_MODELS).flat().find(m => m.name === state.outFill.model);
+        const ofModel = findSpeakerModel(state.outFill.model, { category: 'top' })?.model;
         const totalOutfills = state.outFill.count * 2;
         fillBoxes += totalOutfills;
         fillWeight += (ofModel?.weight || 30) * totalOutfills;
@@ -956,13 +960,13 @@ export const generateLogisticsReport = (
     let monWeight = 0;
     if (state.monitorConfig) {
         if (state.monitorConfig.wedges?.enabled) {
-            const wModel = Object.values(MONITOR_MODELS).flat().find(m => m.name === state.monitorConfig.wedges.model);
+            const wModel = findSpeakerModel(state.monitorConfig.wedges.model, { catalog: 'monitors' })?.model;
             const wCount = state.monitorConfig.wedges.count;
             monWeight += (wModel?.weight || 25) * wCount;
             monAmps += Math.ceil(wCount / 4);
         }
         if (state.monitorConfig.sidefills?.enabled) {
-            const sModel = Object.values(MONITOR_MODELS).flat().find(m => m.name === state.monitorConfig.sidefills.model);
+            const sModel = findSpeakerModel(state.monitorConfig.sidefills.model, { catalog: 'monitors' })?.model;
             const sCount = state.monitorConfig.sidefills.count;
             monWeight += (sModel?.weight || 30) * sCount;
             monAmps += Math.ceil(sCount / 2);
@@ -1000,7 +1004,10 @@ export const generateLogisticsReport = (
         xlrInterconnects.push({ count: t.count * multiplier, length: run, type: `Delay Zone ${i + 1} (${t.id})` });
     });
 
-    const isLargeFormat = state.paModel.toLowerCase().includes('k1') || state.paModel.toLowerCase().includes('k2') || state.paModel.toLowerCase().includes('leo') || state.paModel.toLowerCase().includes('gsl');
+    // Formato grande según el TIPO del modelo resuelto en el catálogo. Antes se
+    // buscaban subcadenas ('k1', 'k2', 'leo', 'gsl'): 'leo' marcaba Leopard (medio)
+    // como grande y J8, Panther, KSL8, E15… no lo eran.
+    const isLargeFormat = findSpeakerModel(state.paModel, { category: 'top' })?.model.type === 'line_array_large';
     const bumperWeight = isLargeFormat ? SAFETY_CONSTANTS.BUMPER_WEIGHT_LARGE : SAFETY_CONSTANTS.BUMPER_WEIGHT_MEDIUM;
 
     const numMainArrays = mainChannels;

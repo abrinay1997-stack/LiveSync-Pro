@@ -1,194 +1,375 @@
-import { SpeakerBrand, Provider } from './types';
+import { SpeakerBrand, SpeakerModel, Provider, AppState } from './types';
 
 // NOTE: ACCESS_DB removed. License keys are now stored securely in Supabase 'license_keys' table.
 
 export const SPEAKER_MODELS: SpeakerBrand = {
   "L-Acoustics": [
-    { name: "K1 (SPL 149)", category: "top", type: "line_array_large", spl: 149, weight: 106, verticalDispersion: 5, impedance: 8, elementHeight: 0.44 },
-    { name: "K2 (SPL 147)", category: "top", type: "line_array_large", spl: 147, weight: 56, verticalDispersion: 10, impedance: 8, elementHeight: 0.35 },
-    { name: "K3 (SPL 143)", category: "top", type: "line_array_medium", spl: 143, weight: 43, verticalDispersion: 10, impedance: 8, elementHeight: 0.31 },
-    { name: "Kara II (SPL 142)", category: "top", type: "line_array_medium", spl: 142, weight: 26, verticalDispersion: 10, impedance: 8, elementHeight: 0.25 },
-    { name: "Kiva II (SPL 138)", category: "top", type: "line_array_medium", spl: 138, weight: 14, verticalDispersion: 15, impedance: 16, elementHeight: 0.17 },
-    { name: "KS28 (SPL 145)", category: "sub", type: "subwoofer", spl: 145, weight: 79, verticalDispersion: 0, impedance: 4 },
-    { name: "SB28 (SPL 142)", category: "sub", type: "subwoofer", spl: 142, weight: 93, verticalDispersion: 0, impedance: 4 }
+    { id: "l-acoustics.k1", name: "K1 (SPL 149)", category: "top", type: "line_array_large", spl: 149, weight: 106, verticalDispersion: 5, impedance: 8, elementHeight: 0.44 },
+    { id: "l-acoustics.k2", name: "K2 (SPL 147)", category: "top", type: "line_array_large", spl: 147, weight: 56, verticalDispersion: 10, impedance: 8, elementHeight: 0.35 },
+    { id: "l-acoustics.k3", name: "K3 (SPL 143)", category: "top", type: "line_array_medium", spl: 143, weight: 43, verticalDispersion: 10, impedance: 8, elementHeight: 0.31 },
+    { id: "l-acoustics.kara-ii", name: "Kara II (SPL 142)", category: "top", type: "line_array_medium", spl: 142, weight: 26, verticalDispersion: 10, impedance: 8, elementHeight: 0.25 },
+    { id: "l-acoustics.kiva-ii", name: "Kiva II (SPL 138)", category: "top", type: "line_array_medium", spl: 138, weight: 14, verticalDispersion: 15, impedance: 16, elementHeight: 0.17 },
+    { id: "l-acoustics.ks28", name: "KS28 (SPL 145)", category: "sub", type: "subwoofer", spl: 145, weight: 79, verticalDispersion: 0, impedance: 4 },
+    { id: "l-acoustics.sb28", name: "SB28 (SPL 142)", category: "sub", type: "subwoofer", spl: 142, weight: 93, verticalDispersion: 0, impedance: 4 }
   ],
   "Meyer Sound": [
-    { name: "Panther (SPL 150)", category: "top", type: "line_array_large", spl: 150, weight: 68, verticalDispersion: 7, impedance: 8, elementHeight: 0.28 },
-    { name: "LEO-M (SPL 146)", category: "top", type: "line_array_large", spl: 146, weight: 120, verticalDispersion: 5, impedance: 8 },
-    { name: "Lyon-M (SPL 144)", category: "top", type: "line_array_large", spl: 144, weight: 90, verticalDispersion: 9, impedance: 8 },
-    { name: "Leopard (SPL 139)", category: "top", type: "line_array_medium", spl: 139, weight: 34, verticalDispersion: 10, impedance: 8 },
-    { name: "LINA (SPL 138)", category: "top", type: "line_array_medium", spl: 138, weight: 19, verticalDispersion: 15, impedance: 8 },
-    { name: "1100-LFC (SPL 140)", category: "sub", type: "subwoofer", spl: 140, weight: 113, verticalDispersion: 0, impedance: 4 },
-    { name: "900-LFC (SPL 136)", category: "sub", type: "subwoofer", spl: 136, weight: 61, verticalDispersion: 0, impedance: 4 },
-    { name: "750-LFC (SPL 135)", category: "sub", type: "subwoofer", spl: 135, weight: 47, verticalDispersion: 0, impedance: 4 }
+    { id: "meyer-sound.panther", name: "Panther (SPL 150)", category: "top", type: "line_array_large", spl: 150, weight: 68, verticalDispersion: 7, impedance: 8, elementHeight: 0.28 },
+    { id: "meyer-sound.leo-m", name: "LEO-M (SPL 146)", category: "top", type: "line_array_large", spl: 146, weight: 120, verticalDispersion: 5, impedance: 8 },
+    { id: "meyer-sound.lyon-m", name: "Lyon-M (SPL 144)", category: "top", type: "line_array_large", spl: 144, weight: 90, verticalDispersion: 9, impedance: 8 },
+    { id: "meyer-sound.leopard", name: "Leopard (SPL 139)", category: "top", type: "line_array_medium", spl: 139, weight: 34, verticalDispersion: 10, impedance: 8 },
+    { id: "meyer-sound.lina", name: "LINA (SPL 138)", category: "top", type: "line_array_medium", spl: 138, weight: 19, verticalDispersion: 15, impedance: 8 },
+    { id: "meyer-sound.1100-lfc", name: "1100-LFC (SPL 140)", category: "sub", type: "subwoofer", spl: 140, weight: 113, verticalDispersion: 0, impedance: 4 },
+    { id: "meyer-sound.900-lfc", name: "900-LFC (SPL 136)", category: "sub", type: "subwoofer", spl: 136, weight: 61, verticalDispersion: 0, impedance: 4 },
+    { id: "meyer-sound.750-lfc", name: "750-LFC (SPL 135)", category: "sub", type: "subwoofer", spl: 135, weight: 47, verticalDispersion: 0, impedance: 4 }
   ],
   "d&b audiotechnik": [
-    { name: "GSL8 (SPL 150)", category: "top", type: "line_array_large", spl: 150, weight: 80, verticalDispersion: 7, impedance: 8, elementHeight: 0.37 },
-    { name: "KSL8 (SPL 145)", category: "top", type: "line_array_large", spl: 145, weight: 58, verticalDispersion: 7, impedance: 8 },
-    { name: "J8 (SPL 145)", category: "top", type: "line_array_large", spl: 145, weight: 60, verticalDispersion: 7, impedance: 8 },
-    { name: "V8 (SPL 142)", category: "top", type: "line_array_medium", spl: 142, weight: 34, verticalDispersion: 10, impedance: 8 },
-    { name: "Y8 (SPL 139)", category: "top", type: "line_array_medium", spl: 139, weight: 20, verticalDispersion: 14, impedance: 8 },
-    { name: "SL-SUB (SPL 144)", category: "sub", type: "subwoofer", spl: 144, weight: 138, verticalDispersion: 0, impedance: 4 },
-    { name: "J-SUB (SPL 139)", category: "sub", type: "subwoofer", spl: 139, weight: 64, verticalDispersion: 0, impedance: 4 }
+    { id: "db-audiotechnik.gsl8", name: "GSL8 (SPL 150)", category: "top", type: "line_array_large", spl: 150, weight: 80, verticalDispersion: 7, impedance: 8, elementHeight: 0.37 },
+    { id: "db-audiotechnik.ksl8", name: "KSL8 (SPL 145)", category: "top", type: "line_array_large", spl: 145, weight: 58, verticalDispersion: 7, impedance: 8 },
+    { id: "db-audiotechnik.j8", name: "J8 (SPL 145)", category: "top", type: "line_array_large", spl: 145, weight: 60, verticalDispersion: 7, impedance: 8 },
+    { id: "db-audiotechnik.v8", name: "V8 (SPL 142)", category: "top", type: "line_array_medium", spl: 142, weight: 34, verticalDispersion: 10, impedance: 8 },
+    { id: "db-audiotechnik.y8", name: "Y8 (SPL 139)", category: "top", type: "line_array_medium", spl: 139, weight: 20, verticalDispersion: 14, impedance: 8 },
+    { id: "db-audiotechnik.sl-sub", name: "SL-SUB (SPL 144)", category: "sub", type: "subwoofer", spl: 144, weight: 138, verticalDispersion: 0, impedance: 4 },
+    { id: "db-audiotechnik.j-sub", name: "J-SUB (SPL 139)", category: "sub", type: "subwoofer", spl: 139, weight: 64, verticalDispersion: 0, impedance: 4 }
   ],
   "JBL Professional": [
-    { name: "VTX A12 (SPL 146)", category: "top", type: "line_array_large", spl: 146, weight: 61, verticalDispersion: 10, impedance: 8 },
-    { name: "VTX V25 (SPL 147)", category: "top", type: "line_array_large", spl: 147, weight: 88, verticalDispersion: 10, impedance: 8 },
-    { name: "VTX A8 (SPL 139)", category: "top", type: "line_array_medium", spl: 139, weight: 29, verticalDispersion: 10, impedance: 8 },
-    { name: "VRX932LA-1 (SPL 130)", category: "top", type: "line_array_medium", spl: 130, weight: 21, verticalDispersion: 15, impedance: 8 },
-    { name: "SRX910LA (SPL 137)", category: "top", type: "line_array_medium", spl: 137, weight: 27, verticalDispersion: 10, impedance: 8 },
-    { name: "VTX B28 (SPL 141)", category: "sub", type: "subwoofer", spl: 141, weight: 87, verticalDispersion: 0, impedance: 4 },
-    { name: "VTX G28 (SPL 142)", category: "sub", type: "subwoofer", spl: 142, weight: 93, verticalDispersion: 0, impedance: 4 },
-    { name: "SRX928S (SPL 140)", category: "sub", type: "subwoofer", spl: 140, weight: 70, verticalDispersion: 0, impedance: 4 }
+    { id: "jbl.vtx-a12", name: "VTX A12 (SPL 146)", category: "top", type: "line_array_large", spl: 146, weight: 61, verticalDispersion: 10, impedance: 8 },
+    { id: "jbl.vtx-v25", name: "VTX V25 (SPL 147)", category: "top", type: "line_array_large", spl: 147, weight: 88, verticalDispersion: 10, impedance: 8 },
+    { id: "jbl.vtx-a8", name: "VTX A8 (SPL 139)", category: "top", type: "line_array_medium", spl: 139, weight: 29, verticalDispersion: 10, impedance: 8 },
+    { id: "jbl.vrx932la-1", name: "VRX932LA-1 (SPL 130)", category: "top", type: "line_array_medium", spl: 130, weight: 21, verticalDispersion: 15, impedance: 8 },
+    { id: "jbl.srx910la", name: "SRX910LA (SPL 137)", category: "top", type: "line_array_medium", spl: 137, weight: 27, verticalDispersion: 10, impedance: 8 },
+    { id: "jbl.vtx-b28", name: "VTX B28 (SPL 141)", category: "sub", type: "subwoofer", spl: 141, weight: 87, verticalDispersion: 0, impedance: 4 },
+    { id: "jbl.vtx-g28", name: "VTX G28 (SPL 142)", category: "sub", type: "subwoofer", spl: 142, weight: 93, verticalDispersion: 0, impedance: 4 },
+    { id: "jbl.srx928s", name: "SRX928S (SPL 140)", category: "sub", type: "subwoofer", spl: 140, weight: 70, verticalDispersion: 0, impedance: 4 }
   ],
   "Adamson": [
-    { name: "E15 (SPL 147)", category: "top", type: "line_array_large", spl: 147, weight: 80, verticalDispersion: 6, impedance: 8 },
-    { name: "E12 (SPL 145)", category: "top", type: "line_array_large", spl: 145, weight: 60, verticalDispersion: 8, impedance: 8 },
-    { name: "S10 (SPL 141)", category: "top", type: "line_array_medium", spl: 141, weight: 27, verticalDispersion: 10, impedance: 8 },
-    { name: "CS10 (SPL 141)", category: "top", type: "line_array_medium", spl: 141, weight: 31, verticalDispersion: 10, impedance: 8 },
-    { name: "E219 (SPL 144)", category: "sub", type: "subwoofer", spl: 144, weight: 106, verticalDispersion: 0, impedance: 4 }
+    { id: "adamson.e15", name: "E15 (SPL 147)", category: "top", type: "line_array_large", spl: 147, weight: 80, verticalDispersion: 6, impedance: 8 },
+    { id: "adamson.e12", name: "E12 (SPL 145)", category: "top", type: "line_array_large", spl: 145, weight: 60, verticalDispersion: 8, impedance: 8 },
+    { id: "adamson.s10", name: "S10 (SPL 141)", category: "top", type: "line_array_medium", spl: 141, weight: 27, verticalDispersion: 10, impedance: 8 },
+    { id: "adamson.cs10", name: "CS10 (SPL 141)", category: "top", type: "line_array_medium", spl: 141, weight: 31, verticalDispersion: 10, impedance: 8 },
+    { id: "adamson.e219", name: "E219 (SPL 144)", category: "sub", type: "subwoofer", spl: 144, weight: 106, verticalDispersion: 0, impedance: 4 }
   ],
   "RCF": [
-    { name: "HDL 50-A 4K (SPL 143)", category: "top", type: "line_array_large", spl: 143, weight: 58, verticalDispersion: 10, impedance: 8 },
-    { name: "HDL 30-A (SPL 137)", category: "top", type: "line_array_medium", spl: 137, weight: 25, verticalDispersion: 15, impedance: 8 },
-    { name: "HDL 20-A (SPL 135)", category: "top", type: "line_array_medium", spl: 135, weight: 30, verticalDispersion: 10, impedance: 8 },
-    { name: "HDL 6-A (SPL 131)", category: "top", type: "line_array_medium", spl: 131, weight: 11, verticalDispersion: 10, impedance: 8 },
-    { name: "SUB 9006-AS (SPL 142)", category: "sub", type: "subwoofer", spl: 142, weight: 86, verticalDispersion: 0, impedance: 8 },
-    { name: "SUB 8006-AS (SPL 137)", category: "sub", type: "subwoofer", spl: 137, weight: 90, verticalDispersion: 0, impedance: 8 }
+    { id: "rcf.hdl-50-a-4k", name: "HDL 50-A 4K (SPL 143)", category: "top", type: "line_array_large", spl: 143, weight: 58, verticalDispersion: 10, impedance: 8 },
+    { id: "rcf.hdl-30-a", name: "HDL 30-A (SPL 137)", category: "top", type: "line_array_medium", spl: 137, weight: 25, verticalDispersion: 15, impedance: 8 },
+    { id: "rcf.hdl-20-a", name: "HDL 20-A (SPL 135)", category: "top", type: "line_array_medium", spl: 135, weight: 30, verticalDispersion: 10, impedance: 8 },
+    { id: "rcf.hdl-6-a", name: "HDL 6-A (SPL 131)", category: "top", type: "line_array_medium", spl: 131, weight: 11, verticalDispersion: 10, impedance: 8 },
+    { id: "rcf.sub-9006-as", name: "SUB 9006-AS (SPL 142)", category: "sub", type: "subwoofer", spl: 142, weight: 86, verticalDispersion: 0, impedance: 8 },
+    { id: "rcf.sub-8006-as", name: "SUB 8006-AS (SPL 137)", category: "sub", type: "subwoofer", spl: 137, weight: 90, verticalDispersion: 0, impedance: 8 }
   ],
   "Electro-Voice (EV)": [
-    { name: "X1-212/90 (SPL 143)", category: "top", type: "line_array_medium", spl: 143, weight: 42, verticalDispersion: 10, impedance: 8 },
-    { name: "X2-212/90 (SPL 146)", category: "top", type: "line_array_large", spl: 146, weight: 42, verticalDispersion: 10, impedance: 8 },
-    { name: "X12-128 (SPL 145)", category: "sub", type: "subwoofer", spl: 145, weight: 88, verticalDispersion: 0, impedance: 4 },
-    { name: "ETX-35P (SPL 136)", category: "top", type: "point_source_single", spl: 136, weight: 38, verticalDispersion: 40, impedance: 8 },
-    { name: "ETX-18SP (SPL 135)", category: "sub", type: "subwoofer", spl: 135, weight: 51, verticalDispersion: 0, impedance: 8 }
+    { id: "electro-voice.x1-212-90", name: "X1-212/90 (SPL 143)", category: "top", type: "line_array_medium", spl: 143, weight: 42, verticalDispersion: 10, impedance: 8 },
+    { id: "electro-voice.x2-212-90", name: "X2-212/90 (SPL 146)", category: "top", type: "line_array_large", spl: 146, weight: 42, verticalDispersion: 10, impedance: 8 },
+    { id: "electro-voice.x12-128", name: "X12-128 (SPL 145)", category: "sub", type: "subwoofer", spl: 145, weight: 88, verticalDispersion: 0, impedance: 4 },
+    { id: "electro-voice.etx-35p", name: "ETX-35P (SPL 136)", category: "top", type: "point_source_single", spl: 136, weight: 38, verticalDispersion: 40, impedance: 8 },
+    { id: "electro-voice.etx-18sp", name: "ETX-18SP (SPL 135)", category: "sub", type: "subwoofer", spl: 135, weight: 51, verticalDispersion: 0, impedance: 8 }
   ],
   "Audio Center": [
-    { name: "AVANDA 212A (SPL 142)", category: "top", type: "line_array_large", spl: 142, weight: 67, verticalDispersion: 7, impedance: 8 },
-    { name: "K-LA212-DSP (SPL 139)", category: "top", type: "line_array_medium", spl: 139, weight: 55, verticalDispersion: 10, impedance: 8 },
-    { name: "K-LA210-DSP (SPL 135)", category: "top", type: "line_array_medium", spl: 135, weight: 36, verticalDispersion: 10, impedance: 8 },
-    { name: "Artis T45-DSP (SPL 136)", category: "top", type: "line_array_medium", spl: 136, weight: 12, verticalDispersion: 20, impedance: 8 },
-    { name: "K-LA218-DSP (SPL 140)", category: "sub", type: "subwoofer", spl: 140, weight: 101, verticalDispersion: 0, impedance: 4 },
-    { name: "T115S-DSP (SPL 136)", category: "sub", type: "subwoofer", spl: 136, weight: 35, verticalDispersion: 0, impedance: 4 }
+    { id: "audio-center.avanda-212a", name: "AVANDA 212A (SPL 142)", category: "top", type: "line_array_large", spl: 142, weight: 67, verticalDispersion: 7, impedance: 8 },
+    { id: "audio-center.k-la212-dsp", name: "K-LA212-DSP (SPL 139)", category: "top", type: "line_array_medium", spl: 139, weight: 55, verticalDispersion: 10, impedance: 8 },
+    { id: "audio-center.k-la210-dsp", name: "K-LA210-DSP (SPL 135)", category: "top", type: "line_array_medium", spl: 135, weight: 36, verticalDispersion: 10, impedance: 8 },
+    { id: "audio-center.artis-t45-dsp", name: "Artis T45-DSP (SPL 136)", category: "top", type: "line_array_medium", spl: 136, weight: 12, verticalDispersion: 20, impedance: 8 },
+    { id: "audio-center.k-la218-dsp", name: "K-LA218-DSP (SPL 140)", category: "sub", type: "subwoofer", spl: 140, weight: 101, verticalDispersion: 0, impedance: 4 },
+    { id: "audio-center.t115s-dsp", name: "T115S-DSP (SPL 136)", category: "sub", type: "subwoofer", spl: 136, weight: 35, verticalDispersion: 0, impedance: 4 }
   ],
   "FBT": [
-    { name: "Horizon VHA 406A (SPL 133)", category: "top", type: "line_array_medium", spl: 133, weight: 29, verticalDispersion: 20, impedance: 8 },
-    { name: "MUSE 210LA (SPL 135)", category: "top", type: "line_array_medium", spl: 135, weight: 37, verticalDispersion: 10, impedance: 8 },
-    { name: "Mitus 206L (SPL 133)", category: "top", type: "line_array_medium", spl: 133, weight: 14, verticalDispersion: 10, impedance: 16 },
-    { name: "MUSE 218SA (SPL 149)", category: "sub", type: "subwoofer", spl: 149, weight: 99, verticalDispersion: 0, impedance: 4 },
-    { name: "Vertus CS 1000 (System) (SPL 129)", category: "top", type: "line_array_medium", spl: 129, weight: 31, verticalDispersion: 30, impedance: 8 }
+    { id: "fbt.horizon-vha-406a", name: "Horizon VHA 406A (SPL 133)", category: "top", type: "line_array_medium", spl: 133, weight: 29, verticalDispersion: 20, impedance: 8 },
+    { id: "fbt.muse-210la", name: "MUSE 210LA (SPL 135)", category: "top", type: "line_array_medium", spl: 135, weight: 37, verticalDispersion: 10, impedance: 8 },
+    { id: "fbt.mitus-206l", name: "Mitus 206L (SPL 133)", category: "top", type: "line_array_medium", spl: 133, weight: 14, verticalDispersion: 10, impedance: 16 },
+    { id: "fbt.muse-218sa", name: "MUSE 218SA (SPL 149)", category: "sub", type: "subwoofer", spl: 149, weight: 99, verticalDispersion: 0, impedance: 4 },
+    { id: "fbt.vertus-cs-1000-system", name: "Vertus CS 1000 (System) (SPL 129)", category: "top", type: "line_array_medium", spl: 129, weight: 31, verticalDispersion: 30, impedance: 8 }
   ],
   "BassBoss": [
-    { name: "DV12-MK3 (SPL 138)", category: "top", type: "point_source_single", spl: 138, weight: 28, verticalDispersion: 40, impedance: 8 },
-    { name: "AT212 (SPL 142)", category: "top", type: "point_source_single", spl: 142, weight: 39, verticalDispersion: 50, impedance: 8 },
-    { name: "ZV28-MK3 (SPL 146)", category: "sub", type: "subwoofer", spl: 146, weight: 102, verticalDispersion: 0, impedance: 8 },
-    { name: "SSP218-MK3 (SPL 142)", category: "sub", type: "subwoofer", spl: 142, weight: 90, verticalDispersion: 0, impedance: 8 }
+    { id: "bassboss.dv12-mk3", name: "DV12-MK3 (SPL 138)", category: "top", type: "point_source_single", spl: 138, weight: 28, verticalDispersion: 40, impedance: 8 },
+    { id: "bassboss.at212", name: "AT212 (SPL 142)", category: "top", type: "point_source_single", spl: 142, weight: 39, verticalDispersion: 50, impedance: 8 },
+    { id: "bassboss.zv28-mk3", name: "ZV28-MK3 (SPL 146)", category: "sub", type: "subwoofer", spl: 146, weight: 102, verticalDispersion: 0, impedance: 8 },
+    { id: "bassboss.ssp218-mk3", name: "SSP218-MK3 (SPL 142)", category: "sub", type: "subwoofer", spl: 142, weight: 90, verticalDispersion: 0, impedance: 8 }
   ],
   "Yamaha": [
-    { name: "DZR12 (SPL 139)", category: "top", type: "point_source_single", spl: 139, weight: 21, verticalDispersion: 60, impedance: 8 },
-    { name: "DZR15 (SPL 139)", category: "top", type: "point_source_single", spl: 139, weight: 25, verticalDispersion: 50, impedance: 8 },
-    { name: "DZR315 (SPL 143)", category: "top", type: "point_source_single", spl: 143, weight: 41, verticalDispersion: 50, impedance: 8 },
-    { name: "DXS18XLF (SPL 136)", category: "sub", type: "subwoofer", spl: 136, weight: 48, verticalDispersion: 0, impedance: 8 }
+    { id: "yamaha.dzr12", name: "DZR12 (SPL 139)", category: "top", type: "point_source_single", spl: 139, weight: 21, verticalDispersion: 60, impedance: 8 },
+    { id: "yamaha.dzr15", name: "DZR15 (SPL 139)", category: "top", type: "point_source_single", spl: 139, weight: 25, verticalDispersion: 50, impedance: 8 },
+    { id: "yamaha.dzr315", name: "DZR315 (SPL 143)", category: "top", type: "point_source_single", spl: 143, weight: 41, verticalDispersion: 50, impedance: 8 },
+    { id: "yamaha.dxs18xlf", name: "DXS18XLF (SPL 136)", category: "sub", type: "subwoofer", spl: 136, weight: 48, verticalDispersion: 0, impedance: 8 }
   ],
   "Bose Professional": [
-    { name: "ShowMatch SM5 (SPL 145)", category: "top", type: "line_array_large", spl: 145, weight: 29, verticalDispersion: 5, impedance: 8 },
-    { name: "F1 Model 812 (SPL 132)", category: "top", type: "point_source_single", spl: 132, weight: 20, verticalDispersion: 40, impedance: 8 },
-    { name: "L1 Pro32 (SPL 128)", category: "top", type: "line_array_medium", spl: 128, weight: 13, verticalDispersion: 0, impedance: 8 },
-    { name: "SMS118 (SPL 137)", category: "sub", type: "subwoofer", spl: 137, weight: 47, verticalDispersion: 0, impedance: 4 },
-    { name: "F1 Subwoofer (SPL 130)", category: "sub", type: "subwoofer", spl: 130, weight: 25, verticalDispersion: 0, impedance: 8 }
+    { id: "bose.showmatch-sm5", name: "ShowMatch SM5 (SPL 145)", category: "top", type: "line_array_large", spl: 145, weight: 29, verticalDispersion: 5, impedance: 8 },
+    { id: "bose.f1-model-812", name: "F1 Model 812 (SPL 132)", category: "top", type: "point_source_single", spl: 132, weight: 20, verticalDispersion: 40, impedance: 8 },
+    { id: "bose.l1-pro32", name: "L1 Pro32 (SPL 128)", category: "top", type: "line_array_medium", spl: 128, weight: 13, verticalDispersion: 0, impedance: 8 },
+    { id: "bose.sms118", name: "SMS118 (SPL 137)", category: "sub", type: "subwoofer", spl: 137, weight: 47, verticalDispersion: 0, impedance: 4 },
+    { id: "bose.f1-subwoofer", name: "F1 Subwoofer (SPL 130)", category: "sub", type: "subwoofer", spl: 130, weight: 25, verticalDispersion: 0, impedance: 8 }
   ],
   "DAS Audio": [
-    { name: "LARA (SPL 146)", category: "top", type: "line_array_large", spl: 146, weight: 89, verticalDispersion: 8, impedance: 8 },
-    { name: "AERO-40A (SPL 138)", category: "top", type: "line_array_medium", spl: 138, weight: 68, verticalDispersion: 10, impedance: 8 },
-    { name: "EVENT-210A (SPL 134)", category: "top", type: "line_array_medium", spl: 134, weight: 34, verticalDispersion: 10, impedance: 8 },
-    { name: "UX-218A (SPL 143)", category: "sub", type: "subwoofer", spl: 143, weight: 92, verticalDispersion: 0, impedance: 8 }
+    { id: "das-audio.lara", name: "LARA (SPL 146)", category: "top", type: "line_array_large", spl: 146, weight: 89, verticalDispersion: 8, impedance: 8 },
+    { id: "das-audio.aero-40a", name: "AERO-40A (SPL 138)", category: "top", type: "line_array_medium", spl: 138, weight: 68, verticalDispersion: 10, impedance: 8 },
+    { id: "das-audio.event-210a", name: "EVENT-210A (SPL 134)", category: "top", type: "line_array_medium", spl: 134, weight: 34, verticalDispersion: 10, impedance: 8 },
+    { id: "das-audio.ux-218a", name: "UX-218A (SPL 143)", category: "sub", type: "subwoofer", spl: 143, weight: 92, verticalDispersion: 0, impedance: 8 }
   ],
   "Mackie": [
-    { name: "DRM12A (SPL 135)", category: "top", type: "line_array_medium", spl: 135, weight: 25, verticalDispersion: 20, impedance: 8 },
-    { name: "SRM215 V-Class (SPL 136)", category: "top", type: "point_source_single", spl: 136, weight: 22, verticalDispersion: 60, impedance: 8 },
-    { name: "Thump215 (SPL 129)", category: "top", type: "point_source_single", spl: 129, weight: 15, verticalDispersion: 60, impedance: 8 },
-    { name: "DRM18S (SPL 135)", category: "sub", type: "subwoofer", spl: 135, weight: 40, verticalDispersion: 0, impedance: 8 }
+    { id: "mackie.drm12a", name: "DRM12A (SPL 135)", category: "top", type: "line_array_medium", spl: 135, weight: 25, verticalDispersion: 20, impedance: 8 },
+    { id: "mackie.srm215-v-class", name: "SRM215 V-Class (SPL 136)", category: "top", type: "point_source_single", spl: 136, weight: 22, verticalDispersion: 60, impedance: 8 },
+    { id: "mackie.thump215", name: "Thump215 (SPL 129)", category: "top", type: "point_source_single", spl: 129, weight: 15, verticalDispersion: 60, impedance: 8 },
+    { id: "mackie.drm18s", name: "DRM18S (SPL 135)", category: "sub", type: "subwoofer", spl: 135, weight: 40, verticalDispersion: 0, impedance: 8 }
   ],
   "LD Systems": [
-    { name: "MAUI 44 G2 (SPL 132)", category: "top", type: "line_array_medium", spl: 132, weight: 47, verticalDispersion: 20, impedance: 8 },
-    { name: "STINGER G3 12 (SPL 131)", category: "top", type: "point_source_single", spl: 131, weight: 20, verticalDispersion: 50, impedance: 8 }
+    { id: "ld-systems.maui-44-g2", name: "MAUI 44 G2 (SPL 132)", category: "top", type: "line_array_medium", spl: 132, weight: 47, verticalDispersion: 20, impedance: 8 },
+    { id: "ld-systems.stinger-g3-12", name: "STINGER G3 12 (SPL 131)", category: "top", type: "point_source_single", spl: 131, weight: 20, verticalDispersion: 50, impedance: 8 }
   ],
   "Alto Professional": [
-    { name: "TS415 (SPL 135)", category: "top", type: "point_source_single", spl: 135, weight: 17, verticalDispersion: 50, impedance: 8 },
-    { name: "TS412 (SPL 132)", category: "top", type: "point_source_single", spl: 132, weight: 15, verticalDispersion: 50, impedance: 8 },
-    { name: "TS318S (SPL 133)", category: "sub", type: "subwoofer", spl: 133, weight: 39, verticalDispersion: 0, impedance: 8 }
+    { id: "alto.ts415", name: "TS415 (SPL 135)", category: "top", type: "point_source_single", spl: 135, weight: 17, verticalDispersion: 50, impedance: 8 },
+    { id: "alto.ts412", name: "TS412 (SPL 132)", category: "top", type: "point_source_single", spl: 132, weight: 15, verticalDispersion: 50, impedance: 8 },
+    { id: "alto.ts318s", name: "TS318S (SPL 133)", category: "sub", type: "subwoofer", spl: 133, weight: 39, verticalDispersion: 0, impedance: 8 }
   ],
   "Peavey": [
-    { name: "Versarray 112 (SPL 132)", category: "top", type: "line_array_medium", spl: 132, weight: 25, verticalDispersion: 15, impedance: 8 },
-    { name: "SP 2 (SPL 131)", category: "top", type: "point_source_single", spl: 131, weight: 34, verticalDispersion: 40, impedance: 8 },
-    { name: "SP 218 Sub (SPL 141)", category: "sub", type: "subwoofer", spl: 141, weight: 66, verticalDispersion: 0, impedance: 4 }
+    { id: "peavey.versarray-112", name: "Versarray 112 (SPL 132)", category: "top", type: "line_array_medium", spl: 132, weight: 25, verticalDispersion: 15, impedance: 8 },
+    { id: "peavey.sp-2", name: "SP 2 (SPL 131)", category: "top", type: "point_source_single", spl: 131, weight: 34, verticalDispersion: 40, impedance: 8 },
+    { id: "peavey.sp-218-sub", name: "SP 218 Sub (SPL 141)", category: "sub", type: "subwoofer", spl: 141, weight: 66, verticalDispersion: 0, impedance: 4 }
   ],
   "Soundbarrier": [
-    { name: "Core 82P (SPL 136)", category: "top", type: "line_array_medium", spl: 136, weight: 26, verticalDispersion: 10, impedance: 8 },
-    { name: "SBLA210 (SPL 137)", category: "top", type: "line_array_medium", spl: 137, weight: 28, verticalDispersion: 8, impedance: 8 },
-    { name: "Core 102A (SPL 136)", category: "top", type: "line_array_medium", spl: 136, weight: 36, verticalDispersion: 10, impedance: 8 },
-    { name: "Core 8218SA (SPL 131)", category: "sub", type: "subwoofer", spl: 131, weight: 61, verticalDispersion: 0, impedance: 4 }
+    { id: "soundbarrier.core-82p", name: "Core 82P (SPL 136)", category: "top", type: "line_array_medium", spl: 136, weight: 26, verticalDispersion: 10, impedance: 8 },
+    { id: "soundbarrier.sbla210", name: "SBLA210 (SPL 137)", category: "top", type: "line_array_medium", spl: 137, weight: 28, verticalDispersion: 8, impedance: 8 },
+    { id: "soundbarrier.core-102a", name: "Core 102A (SPL 136)", category: "top", type: "line_array_medium", spl: 136, weight: 36, verticalDispersion: 10, impedance: 8 },
+    { id: "soundbarrier.core-8218sa", name: "Core 8218SA (SPL 131)", category: "sub", type: "subwoofer", spl: 131, weight: 61, verticalDispersion: 0, impedance: 4 }
   ],
   "Gemini": [
-    { name: "WRX-843 (Column) (SPL 126)", category: "top", type: "line_array_medium", spl: 126, weight: 11, verticalDispersion: 40, impedance: 8 },
-    { name: "WRX-843 (Sub) (SPL 126)", category: "sub", type: "subwoofer", spl: 126, weight: 13, verticalDispersion: 0, impedance: 4 },
-    { name: "GD-L115BT (SPL 120)", category: "top", type: "point_source_single", spl: 120, weight: 18, verticalDispersion: 60, impedance: 8 }
+    { id: "gemini.wrx-843-column", name: "WRX-843 (Column) (SPL 126)", category: "top", type: "line_array_medium", spl: 126, weight: 11, verticalDispersion: 40, impedance: 8 },
+    { id: "gemini.wrx-843-sub", name: "WRX-843 (Sub) (SPL 126)", category: "sub", type: "subwoofer", spl: 126, weight: 13, verticalDispersion: 0, impedance: 4 },
+    { id: "gemini.gd-l115bt", name: "GD-L115BT (SPL 120)", category: "top", type: "point_source_single", spl: 120, weight: 18, verticalDispersion: 60, impedance: 8 }
   ],
   "K-array": [
-    { name: "Mugello-KH2 (SPL 136)", category: "top", type: "line_array_medium", spl: 136, weight: 29, verticalDispersion: 20, impedance: 8 },
-    { name: "KR802 (SPL 138)", category: "top", type: "line_array_medium", spl: 138, weight: 25, verticalDispersion: 10, impedance: 8 }
+    { id: "k-array.mugello-kh2", name: "Mugello-KH2 (SPL 136)", category: "top", type: "line_array_medium", spl: 136, weight: 29, verticalDispersion: 20, impedance: 8 },
+    { id: "k-array.kr802", name: "KR802 (SPL 138)", category: "top", type: "line_array_medium", spl: 138, weight: 25, verticalDispersion: 10, impedance: 8 }
   ],
   "Crest Audio": [
-    { name: "Versarray 212 (SPL 138)", category: "top", type: "line_array_medium", spl: 138, weight: 38, verticalDispersion: 15, impedance: 8 }
+    { id: "crest-audio.versarray-212", name: "Versarray 212 (SPL 138)", category: "top", type: "line_array_medium", spl: 138, weight: 38, verticalDispersion: 15, impedance: 8 }
   ],
   "Soundking": [
-    { name: "G210A (SPL 136)", category: "top", type: "line_array_medium", spl: 136, weight: 32, verticalDispersion: 10, impedance: 8 },
-    { name: "L10 (SPL 131)", category: "top", type: "point_source_single", spl: 131, weight: 18, verticalDispersion: 45, impedance: 8 }
+    { id: "soundking.g210a", name: "G210A (SPL 136)", category: "top", type: "line_array_medium", spl: 136, weight: 32, verticalDispersion: 10, impedance: 8 },
+    { id: "soundking.l10", name: "L10 (SPL 131)", category: "top", type: "point_source_single", spl: 131, weight: 18, verticalDispersion: 45, impedance: 8 }
   ],
   "Steren Pro": [
-    { name: "BAF-1595 (SPL 125)", category: "top", type: "point_source_single", spl: 125, weight: 21, verticalDispersion: 60, impedance: 8 }
+    { id: "steren.baf-1595", name: "BAF-1595 (SPL 125)", category: "top", type: "point_source_single", spl: 125, weight: 21, verticalDispersion: 60, impedance: 8 }
   ],
   "Behringer": [
-    { name: "B115D (SPL 126)", category: "top", type: "point_source_single", spl: 126, weight: 17, verticalDispersion: 50, impedance: 8 },
-    { name: "B1800XP (SPL 129)", category: "sub", type: "subwoofer", spl: 129, weight: 35, verticalDispersion: 0, impedance: 8 }
+    { id: "behringer.b115d", name: "B115D (SPL 126)", category: "top", type: "point_source_single", spl: 126, weight: 17, verticalDispersion: 50, impedance: 8 },
+    { id: "behringer.b1800xp", name: "B1800XP (SPL 129)", category: "sub", type: "subwoofer", spl: 129, weight: 35, verticalDispersion: 0, impedance: 8 }
   ]
 };
 
 export const MONITOR_MODELS: SpeakerBrand = {
   "L-Acoustics": [
-    { name: "X15 HiQ (SPL 138)", category: "top", type: "point_source_single", spl: 138, weight: 21, verticalDispersion: 40, impedance: 8 },
-    { name: "X12 (SPL 136)", category: "top", type: "point_source_single", spl: 136, weight: 20, verticalDispersion: 60, impedance: 8 },
-    { name: "Kara II (Side) (SPL 142)", category: "top", type: "line_array_medium", spl: 142, weight: 26, verticalDispersion: 10, impedance: 8 }
+    { id: "l-acoustics.x15-hiq", name: "X15 HiQ (SPL 138)", category: "top", type: "point_source_single", spl: 138, weight: 21, verticalDispersion: 40, impedance: 8 },
+    { id: "l-acoustics.x12", name: "X12 (SPL 136)", category: "top", type: "point_source_single", spl: 136, weight: 20, verticalDispersion: 60, impedance: 8 },
+    { id: "l-acoustics.kara-ii-side", name: "Kara II (Side) (SPL 142)", category: "top", type: "line_array_medium", spl: 142, weight: 26, verticalDispersion: 10, impedance: 8 }
   ],
   "d&b audiotechnik": [
-    { name: "M2 (SPL 143)", category: "top", type: "point_source_single", spl: 143, weight: 38, verticalDispersion: 45, impedance: 8 },
-    { name: "M4 (SPL 138)", category: "top", type: "point_source_single", spl: 138, weight: 20, verticalDispersion: 50, impedance: 8 },
-    { name: "MAX2 (SPL 135)", category: "top", type: "point_source_single", spl: 135, weight: 23, verticalDispersion: 75, impedance: 8 }
+    { id: "db-audiotechnik.m2", name: "M2 (SPL 143)", category: "top", type: "point_source_single", spl: 143, weight: 38, verticalDispersion: 45, impedance: 8 },
+    { id: "db-audiotechnik.m4", name: "M4 (SPL 138)", category: "top", type: "point_source_single", spl: 138, weight: 20, verticalDispersion: 50, impedance: 8 },
+    { id: "db-audiotechnik.max2", name: "MAX2 (SPL 135)", category: "top", type: "point_source_single", spl: 135, weight: 23, verticalDispersion: 75, impedance: 8 }
   ],
   "Meyer Sound": [
-    { name: "MJF-212A (SPL 139)", category: "top", type: "point_source_single", spl: 139, weight: 48, verticalDispersion: 50, impedance: 8 },
-    { name: "MJF-210 (SPL 136)", category: "top", type: "point_source_single", spl: 136, weight: 30, verticalDispersion: 50, impedance: 8 },
-    { name: "UM-1P (SPL 133)", category: "top", type: "point_source_single", spl: 133, weight: 21, verticalDispersion: 45, impedance: 8 }
+    { id: "meyer-sound.mjf-212a", name: "MJF-212A (SPL 139)", category: "top", type: "point_source_single", spl: 139, weight: 48, verticalDispersion: 50, impedance: 8 },
+    { id: "meyer-sound.mjf-210", name: "MJF-210 (SPL 136)", category: "top", type: "point_source_single", spl: 136, weight: 30, verticalDispersion: 50, impedance: 8 },
+    { id: "meyer-sound.um-1p", name: "UM-1P (SPL 133)", category: "top", type: "point_source_single", spl: 133, weight: 21, verticalDispersion: 45, impedance: 8 }
   ],
   "JBL Professional": [
-    { name: "VTX M22 (SPL 138)", category: "top", type: "point_source_single", spl: 138, weight: 27, verticalDispersion: 60, impedance: 8 },
-    { name: "VTX M20 (SPL 136)", category: "top", type: "point_source_single", spl: 136, weight: 23, verticalDispersion: 60, impedance: 8 },
-    { name: "SRX812P (SPL 136)", category: "top", type: "point_source_single", spl: 136, weight: 26, verticalDispersion: 60, impedance: 8 }
+    { id: "jbl.vtx-m22", name: "VTX M22 (SPL 138)", category: "top", type: "point_source_single", spl: 138, weight: 27, verticalDispersion: 60, impedance: 8 },
+    { id: "jbl.vtx-m20", name: "VTX M20 (SPL 136)", category: "top", type: "point_source_single", spl: 136, weight: 23, verticalDispersion: 60, impedance: 8 },
+    { id: "jbl.srx812p", name: "SRX812P (SPL 136)", category: "top", type: "point_source_single", spl: 136, weight: 26, verticalDispersion: 60, impedance: 8 }
   ],
   "RCF": [
-    { name: "TT 25-CXA (SPL 133)", category: "top", type: "point_source_single", spl: 133, weight: 18, verticalDispersion: 60, impedance: 8 },
-    { name: "NX 12-SMA (SPL 129)", category: "top", type: "point_source_single", spl: 129, weight: 16, verticalDispersion: 60, impedance: 8 }
+    { id: "rcf.tt-25-cxa", name: "TT 25-CXA (SPL 133)", category: "top", type: "point_source_single", spl: 133, weight: 18, verticalDispersion: 60, impedance: 8 },
+    { id: "rcf.nx-12-sma", name: "NX 12-SMA (SPL 129)", category: "top", type: "point_source_single", spl: 129, weight: 16, verticalDispersion: 60, impedance: 8 }
   ],
   "Yamaha": [
-    { name: "CHR12M (SPL 123)", category: "top", type: "point_source_single", spl: 123, weight: 16, verticalDispersion: 90, impedance: 8 },
-    { name: "DHR12M (SPL 129)", category: "top", type: "point_source_single", spl: 129, weight: 18, verticalDispersion: 90, impedance: 8 }
+    { id: "yamaha.chr12m", name: "CHR12M (SPL 123)", category: "top", type: "point_source_single", spl: 123, weight: 16, verticalDispersion: 90, impedance: 8 },
+    { id: "yamaha.dhr12m", name: "DHR12M (SPL 129)", category: "top", type: "point_source_single", spl: 129, weight: 18, verticalDispersion: 90, impedance: 8 }
   ],
   "Electro-Voice (EV)": [
-    { name: "PXM-12MP (SPL 129)", category: "top", type: "point_source_single", spl: 129, weight: 13, verticalDispersion: 90, impedance: 8 }
+    { id: "electro-voice.pxm-12mp", name: "PXM-12MP (SPL 129)", category: "top", type: "point_source_single", spl: 129, weight: 13, verticalDispersion: 90, impedance: 8 }
   ],
   "Clair Brothers": [
-    { name: "12AM (SPL 138)", category: "top", type: "point_source_single", spl: 138, weight: 32, verticalDispersion: 40, impedance: 8 }
+    { id: "clair-brothers.12am", name: "12AM (SPL 138)", category: "top", type: "point_source_single", spl: 138, weight: 32, verticalDispersion: 40, impedance: 8 }
   ]
+};
+
+// ============================================================================
+// RESOLUCIÓN DE MODELOS DE ALTAVOZ — IDs ESTABLES (auditoría física 2026-10, HIGH)
+// ============================================================================
+//
+// Antes cada módulo buscaba el modelo a su manera: `nombre.includes(m.name)`
+// (systemEngine, splEngine, beamforming, adaptador unificado) o `m.name === nombre`
+// (logística). Los nombres por defecto ('L-Acoustics K2', 'Kara') no contenían el
+// sufijo "(SPL 147)" del catálogo y la logística comparaba "K2 (SPL 147)" con
+// "L-Acoustics K2 (SPL 147)": nunca coincidían. Resultado: genérico 140/138/130 dB
+// en silencio, torres fuera del beamforming (40 → 24 elementos) y pesos de fills
+// y monitores inventados. Ahora hay UN resolvedor y un aviso explícito si falla.
+
+export type SpeakerCatalog = 'speakers' | 'monitors' | 'all';
+export type SpeakerMatchKind = 'id' | 'name' | 'normalized' | 'alias';
+
+export interface SpeakerModelMatch {
+  /** Id estable (`marca.modelo`). */
+  id: string;
+  /** Marca tal como aparece en el catálogo. */
+  brand: string;
+  model: SpeakerModel;
+  /** Valor que guarda la UI: `${marca} ${nombre}` (formato de los proyectos guardados). */
+  optionValue: string;
+  /** Cómo se resolvió: id exacto, nombre exacto, nombre normalizado o alias documentado. */
+  matchedBy: SpeakerMatchKind;
+  /** Explicación del alias (solo si matchedBy === 'alias'). */
+  aliasNote?: string;
+}
+
+/**
+ * Alias documentados: nombres que no existen en el catálogo pero que la app guardó
+ * en algún momento (compatibilidad con proyectos antiguos). Clave = nombre
+ * normalizado (ver normalizeSpeakerKey); valor = id del catálogo + motivo.
+ * Un alias siempre genera un aviso en los resultados (los datos son aproximados).
+ */
+export const SPEAKER_MODEL_ALIASES: Record<string, { id: string; note: string }> = {
+  // App.tsx creaba torres nuevas con 'L-Acoustics Kara' (modelo predecesor de
+  // Kara II, mismo formato 2×8" + 3"), que no está en el catálogo.
+  'l acoustics kara': {
+    id: 'l-acoustics.kara-ii',
+    note: 'Kara no está en el catálogo; se usan los datos de su sucesor Kara II (mismo formato 2×8" + 3") como aproximación'
+  }
+};
+
+/** Quita el sufijo "(SPL nnn)", pasa a minúsculas y deja solo letras/dígitos separados por un espacio. */
+export const normalizeSpeakerKey = (raw: string): string =>
+  raw
+    .replace(/\s*\(SPL\s*[\d.]+\)\s*$/i, '')
+    .toLowerCase()
+    .replace(/&/g, '')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+
+interface CatalogEntry { id: string; brand: string; model: SpeakerModel; catalog: 'speakers' | 'monitors'; }
+
+const buildCatalogIndex = (): CatalogEntry[] => {
+  const out: CatalogEntry[] = [];
+  const add = (brands: SpeakerBrand, catalog: 'speakers' | 'monitors') => {
+    for (const [brand, models] of Object.entries(brands)) {
+      for (const model of models) out.push({ id: model.id ?? `${brand}.${model.name}`, brand, model, catalog });
+    }
+  };
+  add(SPEAKER_MODELS, 'speakers');
+  add(MONITOR_MODELS, 'monitors');
+  return out;
+};
+
+const CATALOG_INDEX: CatalogEntry[] = buildCatalogIndex();
+
+const toMatch = (e: CatalogEntry, matchedBy: SpeakerMatchKind, aliasNote?: string): SpeakerModelMatch => ({
+  id: e.id, brand: e.brand, model: e.model, optionValue: `${e.brand} ${e.model.name}`, matchedBy, aliasNote
+});
+
+/**
+ * Resolvedor ÚNICO de modelos de altavoz. Orden:
+ *  1. id exacto (sin distinguir mayúsculas): "l-acoustics.k2".
+ *  2. nombre exacto sin distinguir mayúsculas: "L-Acoustics K2 (SPL 147)" (valor de la UI)
+ *     o "K2 (SPL 147)".
+ *  3. nombre normalizado (sin "(SPL nnn)", sin puntuación), dentro de la marca si el
+ *     texto empieza por una marca conocida: "L-Acoustics K2" → K2. Si hay varios
+ *     candidatos se desempata por `category`; si sigue ambiguo, no se resuelve.
+ *  4. alias documentado (SPEAKER_MODEL_ALIASES).
+ * Devuelve null si no hay coincidencia: el llamador debe avisar (collectSpeakerModelWarnings).
+ */
+export const findSpeakerModel = (
+  raw: string | null | undefined,
+  opts: { catalog?: SpeakerCatalog; category?: SpeakerModel['category'] } = {}
+): SpeakerModelMatch | null => {
+  if (!raw || typeof raw !== 'string') return null;
+  const text = raw.trim();
+  if (!text) return null;
+  const catalog = opts.catalog ?? 'speakers';
+  const entries = catalog === 'all' ? CATALOG_INDEX : CATALOG_INDEX.filter(e => e.catalog === catalog);
+  const lower = text.toLowerCase();
+
+  // 1. id exacto
+  const byId = entries.find(e => e.id.toLowerCase() === lower);
+  if (byId) return toMatch(byId, 'id');
+
+  // 2. nombre exacto (con o sin marca)
+  const byFull = entries.find(e => `${e.brand} ${e.model.name}`.toLowerCase() === lower);
+  if (byFull) return toMatch(byFull, 'name');
+  const byName = entries.filter(e => e.model.name.toLowerCase() === lower);
+  if (byName.length === 1) return toMatch(byName[0], 'name');
+
+  // 3. nombre normalizado, restringido a la marca si se reconoce el prefijo
+  const brands = Array.from(new Set(entries.map(e => e.brand))).sort((a, b) => b.length - a.length);
+  const brand = brands.find(b => lower.startsWith(b.toLowerCase() + ' '));
+  const rest = brand ? text.slice(brand.length + 1) : text;
+  const key = normalizeSpeakerKey(rest);
+  let candidates = entries.filter(e => (!brand || e.brand === brand) && normalizeSpeakerKey(e.model.name) === key);
+  if (candidates.length > 1 && opts.category) candidates = candidates.filter(e => e.model.category === opts.category);
+  if (candidates.length === 1) return toMatch(candidates[0], 'normalized');
+
+  // 4. alias documentado
+  const alias = SPEAKER_MODEL_ALIASES[normalizeSpeakerKey(text)];
+  if (alias) {
+    const target = CATALOG_INDEX.find(e => e.id === alias.id);
+    if (target) return toMatch(target, 'alias', alias.note);
+  }
+  return null;
+};
+
+/** Valor de la UI (`${marca} ${nombre}`) para un id del catálogo; devuelve el id si no existe. */
+export const speakerOptionValue = (id: string): string => {
+  const e = CATALOG_INDEX.find(x => x.id === id);
+  return e ? `${e.brand} ${e.model.name}` : id;
+};
+
+/** Valor a mostrar en un <select>: el del modelo resuelto o, si no se resuelve, el texto guardado. */
+export const speakerSelectValue = (raw: string | null | undefined, catalog: SpeakerCatalog = 'speakers'): string =>
+  findSpeakerModel(raw, { catalog })?.optionValue ?? (raw || '');
+
+/** Ids de los modelos por defecto de un proyecto nuevo. */
+export const DEFAULT_SPEAKER_MODEL_IDS = {
+  pa: 'l-acoustics.k2',
+  sub: 'l-acoustics.ks28',
+  frontFill: 'l-acoustics.kara-ii',
+  outFill: 'l-acoustics.kara-ii',
+  tower: 'l-acoustics.kara-ii',
+  wedge: 'l-acoustics.x15-hiq',
+  sidefill: 'l-acoustics.kara-ii-side'
+} as const;
+
+/** Valores por defecto en el formato que guarda la UI (siempre resuelven por nombre exacto). */
+export const DEFAULT_SPEAKER_MODELS: Record<keyof typeof DEFAULT_SPEAKER_MODEL_IDS, string> = {
+  pa: speakerOptionValue(DEFAULT_SPEAKER_MODEL_IDS.pa),
+  sub: speakerOptionValue(DEFAULT_SPEAKER_MODEL_IDS.sub),
+  frontFill: speakerOptionValue(DEFAULT_SPEAKER_MODEL_IDS.frontFill),
+  outFill: speakerOptionValue(DEFAULT_SPEAKER_MODEL_IDS.outFill),
+  tower: speakerOptionValue(DEFAULT_SPEAKER_MODEL_IDS.tower),
+  wedge: speakerOptionValue(DEFAULT_SPEAKER_MODEL_IDS.wedge),
+  sidefill: speakerOptionValue(DEFAULT_SPEAKER_MODEL_IDS.sidefill)
+};
+
+/**
+ * Avisos de resolución de modelos del proyecto, para mostrarlos en los resultados.
+ * Un modelo no encontrado ya no cae en silencio a un genérico: se informa qué se usó.
+ */
+export const collectSpeakerModelWarnings = (state: AppState): string[] => {
+  const warnings: string[] = [];
+  const check = (label: string, raw: string | undefined, fallback: string, catalog: SpeakerCatalog = 'speakers') => {
+    const m = findSpeakerModel(raw, { catalog });
+    if (!m) {
+      warnings.push(`MODELO NO ENCONTRADO: ${label} «${raw ?? ''}» no está en el catálogo; ${fallback}. Resultados no fiables: elige un modelo de la lista.`);
+    } else if (m.matchedBy === 'alias') {
+      warnings.push(`MODELO POR ALIAS: ${label} «${raw}» se calcula como ${m.optionValue}. ${m.aliasNote}.`);
+    }
+  };
+  check('PA principal', state.paModel, 'se usa un genérico de 140 dB y 50 kg por caja');
+  if (state.subBoxCount > 0) check('Subwoofer', state.subModel, 'se usa un genérico de 135 dB y 60 kg por caja');
+  if (state.frontFill?.enabled) check('Frontfill', state.frontFill.model, 'se usan valores genéricos (130 dB, 20 kg)');
+  if (state.outFill?.enabled) check('Outfill', state.outFill.model, 'se usan valores genéricos (138 dB, 30 kg)');
+  (state.towers || []).forEach(t =>
+    check(`Torre "${t.id}"`, t.model, 'se usan valores genéricos (130 dB en la tabla de torres, 138 dB en la suma del sistema, 30 kg) y la torre queda fuera del mapa de cobertura')
+  );
+  if (state.monitorConfig?.wedges?.enabled) check('Monitores de piso', state.monitorConfig.wedges.model, 'se usa un peso genérico de 25 kg', 'monitors');
+  if (state.monitorConfig?.sidefills?.enabled) check('Sidefills', state.monitorConfig.sidefills.model, 'se usa un peso genérico de 30 kg', 'monitors');
+  return warnings;
 };
 
 // AMPLIFIER MODELS - Real manufacturer specs with CONSERVATIVE safety factors

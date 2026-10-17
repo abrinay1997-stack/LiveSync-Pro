@@ -9,9 +9,11 @@ import { AppState } from '../../types';
  * - 2 torres de delay Kara II (8 cajas) a 60 m
  * - Outdoor, 20 °C / 50 % HR, nivel del mar
  *
- * IMPORTANTE: los nombres de modelo deben incluir el sufijo "(SPL xxx)"
- * tal como los guarda la UI (ConfigurationView usa `${brand} ${m.name}`),
- * de lo contrario el lookup `model.includes(m.name)` cae al genérico 140 dB.
+ * Los nombres de modelo están en el formato que guarda la UI
+ * (`${brand} ${m.name}`, con el sufijo "(SPL xxx)"). Desde la auditoría 2026-10
+ * se resuelven con constants.findSpeakerModel (id, nombre, nombre normalizado o
+ * alias), así que también resolverían sin el sufijo; un modelo inexistente ya no
+ * cae en silencio al genérico, genera un aviso en los resultados.
  *
  * NO modificar este fixture al corregir física: los cambios intencionados
  * de resultados se reflejan actualizando el snapshot en el MISMO commit

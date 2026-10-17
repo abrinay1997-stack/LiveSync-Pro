@@ -17,7 +17,7 @@
  */
 
 import { AppState, SpeakerModel } from '../../types';
-import { SPEAKER_MODELS } from '../../constants';
+import { findSpeakerModel } from '../../constants';
 import { attenuationCoefficient } from './atmospheric';
 import { getLayoutMultiplier } from './helpers';
 import { calculateTowerDelayMs } from './delays';
@@ -70,8 +70,10 @@ export interface SplEnv {
     airRefFreq?: number;
 }
 
+// Resolvedor único (constants.findSpeakerModel). El genérico solo se usa si el
+// modelo no existe, y en ese caso collectSpeakerModelWarnings lo avisa.
 const findModel = (name: string, fallbackSPL: number): SpeakerModel => {
-    const m = Object.values(SPEAKER_MODELS).flat().find(x => name.includes(x.name));
+    const m = findSpeakerModel(name)?.model;
     return m || ({ name: 'Unknown', category: 'top', type: 'point_source_single', spl: fallbackSPL, weight: 40, verticalDispersion: 10 } as SpeakerModel);
 };
 

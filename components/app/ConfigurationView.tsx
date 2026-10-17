@@ -1,7 +1,9 @@
 import React from 'react';
 import { Calculator, Waves, AudioWaveform, Mic2, Sliders, Ruler, Zap, ShieldCheck, Box, Settings, Speaker, CheckCircle2, Plus, Trash2, LayoutTemplate, Home, ScanLine, CheckSquare, Network, Activity, Cpu, Cable, ArrowLeft, Info, ExternalLink } from 'lucide-react';
 import { AppState, Tab, DelayTower, MonitorConfig } from '../../types';
-import { SPEAKER_MODELS, MONITOR_MODELS, AMPLIFIER_MODELS } from '../../constants';
+// speakerSelectValue: muestra el modelo resuelto aunque el proyecto guarde un nombre
+// antiguo ('L-Acoustics K2'); el valor que se guarda sigue siendo `${marca} ${nombre}`.
+import { SPEAKER_MODELS, MONITOR_MODELS, AMPLIFIER_MODELS, speakerSelectValue } from '../../constants';
 import { EnvironmentalControls } from '../EnvironmentalControls';
 import { AccordionSection, InputGroup, StyledInput, StyledSelect } from '../UILib';
 import { SplayEditor } from '../SplayEditor';
@@ -184,7 +186,7 @@ export const ConfigurationView: React.FC<ConfigurationViewProps> = ({
                </StyledSelect>
              </InputGroup>
              <InputGroup label="Modelo Main (Top)" icon={<Box size={14}/>}>
-                <StyledSelect value={state.paModel} onChange={(e) => actions.updateProjectData({ paModel: e.target.value })}>
+                <StyledSelect value={speakerSelectValue(state.paModel)} onChange={(e) => actions.updateProjectData({ paModel: e.target.value })}>
                 {Object.keys(SPEAKER_MODELS).map(brand => ( <optgroup label={brand} key={brand} className="bg-slate-900 text-slate-400 font-bold">{SPEAKER_MODELS[brand].filter(m => m.category === 'top').map(m => (<option key={m.name} value={`${brand} ${m.name}`} className="bg-slate-900 text-slate-200 font-normal">{m.name}</option>))}</optgroup>))}
                </StyledSelect>
              </InputGroup>
@@ -203,7 +205,7 @@ export const ConfigurationView: React.FC<ConfigurationViewProps> = ({
             </div>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6 md:gap-8">
                <div className="md:col-span-1">
-                 <InputGroup label="Modelo de Subwoofer"><StyledSelect value={state.subModel} onChange={(e) => actions.updateProjectData({ subModel: e.target.value })}>{Object.keys(SPEAKER_MODELS).map(brand => ( <optgroup label={brand} key={brand} className="bg-slate-900 text-slate-400 font-bold">{SPEAKER_MODELS[brand].filter(m => m.category === 'sub').map(m => (<option key={m.name} value={`${brand} ${m.name}`} className="bg-slate-900 text-slate-200 font-normal">{m.name}</option>))}</optgroup>))}</StyledSelect></InputGroup>
+                 <InputGroup label="Modelo de Subwoofer"><StyledSelect value={speakerSelectValue(state.subModel)} onChange={(e) => actions.updateProjectData({ subModel: e.target.value })}>{Object.keys(SPEAKER_MODELS).map(brand => ( <optgroup label={brand} key={brand} className="bg-slate-900 text-slate-400 font-bold">{SPEAKER_MODELS[brand].filter(m => m.category === 'sub').map(m => (<option key={m.name} value={`${brand} ${m.name}`} className="bg-slate-900 text-slate-200 font-normal">{m.name}</option>))}</optgroup>))}</StyledSelect></InputGroup>
                </div>
                <InputGroup label="Topología / Modo"><StyledSelect value={state.subArrayMode} onChange={(e) => actions.updateProjectData({ subArrayMode: e.target.value as any })}><option value="omni" className="bg-slate-900 text-slate-200">Omnidireccional (Estándar)</option><option value="cardioid" className="bg-slate-900 text-slate-200">Cardioide Invertido (CSA)</option><option value="end-fire" className="bg-slate-900 text-slate-200">End-Fire Line</option></StyledSelect></InputGroup>
                <InputGroup label="Cantidad Total Subs"><StyledInput type="number" min="0" max="64" step="1" value={state.subBoxCount} onChange={e => actions.updateProjectData({subBoxCount: parseInt(e.target.value) || 0})} /></InputGroup>
@@ -228,7 +230,7 @@ export const ConfigurationView: React.FC<ConfigurationViewProps> = ({
                    </label>
                    {state.frontFill?.enabled && (
                        <div className="flex-1 grid grid-cols-3 gap-4 w-full">
-                           <div className="col-span-3"><InputGroup label="Modelo"><StyledSelect value={state.frontFill?.model} onChange={e => updateFrontFill({ model: e.target.value })} className="!py-2 !text-xs">{Object.keys(SPEAKER_MODELS).map(brand => ( <optgroup label={brand} key={brand} className="bg-slate-900 text-slate-400 font-bold">{SPEAKER_MODELS[brand].filter(m => m.category === 'top').map(m => (<option key={m.name} value={`${brand} ${m.name}`} className="bg-slate-900 text-slate-200 font-normal">{m.name}</option>))}</optgroup>))}</StyledSelect></InputGroup></div>
+                           <div className="col-span-3"><InputGroup label="Modelo"><StyledSelect value={speakerSelectValue(state.frontFill?.model)} onChange={e => updateFrontFill({ model: e.target.value })} className="!py-2 !text-xs">{Object.keys(SPEAKER_MODELS).map(brand => ( <optgroup label={brand} key={brand} className="bg-slate-900 text-slate-400 font-bold">{SPEAKER_MODELS[brand].filter(m => m.category === 'top').map(m => (<option key={m.name} value={`${brand} ${m.name}`} className="bg-slate-900 text-slate-200 font-normal">{m.name}</option>))}</optgroup>))}</StyledSelect></InputGroup></div>
                            <div className="col-span-3"><InputGroup label="Cantidad"><StyledInput type="number" step="1" value={state.frontFill?.count} onChange={e => updateFrontFill({ count: parseInt(e.target.value) })} className="!py-2 !text-xs" /></InputGroup></div>
                            <div className="col-span-3"><InputGroup label="Separación (m)"><StyledInput type="number" step="0.5" value={state.frontFill?.spacing} onChange={e => updateFrontFill({ spacing: parseFloat(e.target.value) })} className="!py-2 !text-xs" /></InputGroup></div>
                        </div>
@@ -245,7 +247,7 @@ export const ConfigurationView: React.FC<ConfigurationViewProps> = ({
                    </label>
                    {state.outFill?.enabled && (
                        <div className="flex-1 grid grid-cols-2 gap-4 w-full">
-                           <div className="col-span-3"><InputGroup label="Modelo"><StyledSelect value={state.outFill?.model} onChange={e => updateOutFill({ model: e.target.value })} className="!py-2 !text-xs">{Object.keys(SPEAKER_MODELS).map(brand => ( <optgroup label={brand} key={brand} className="bg-slate-900 text-slate-400 font-bold">{SPEAKER_MODELS[brand].filter(m => m.category === 'top').map(m => (<option key={m.name} value={`${brand} ${m.name}`} className="bg-slate-900 text-slate-200 font-normal">{m.name}</option>))}</optgroup>))}</StyledSelect></InputGroup></div>
+                           <div className="col-span-3"><InputGroup label="Modelo"><StyledSelect value={speakerSelectValue(state.outFill?.model)} onChange={e => updateOutFill({ model: e.target.value })} className="!py-2 !text-xs">{Object.keys(SPEAKER_MODELS).map(brand => ( <optgroup label={brand} key={brand} className="bg-slate-900 text-slate-400 font-bold">{SPEAKER_MODELS[brand].filter(m => m.category === 'top').map(m => (<option key={m.name} value={`${brand} ${m.name}`} className="bg-slate-900 text-slate-200 font-normal">{m.name}</option>))}</optgroup>))}</StyledSelect></InputGroup></div>
                            <div className="col-span-3"><InputGroup label="Cajas por Lado"><StyledInput type="number" step="1" value={state.outFill?.count} onChange={e => updateOutFill({ count: parseInt(e.target.value) })} className="!py-2 !text-xs" /></InputGroup></div>
                        </div>
                    )}
@@ -277,7 +279,7 @@ export const ConfigurationView: React.FC<ConfigurationViewProps> = ({
                    </label>
                   {state.monitorConfig.wedges.enabled && (
                       <div className="flex-1 grid grid-cols-1 md:grid-cols-3 gap-4 w-full">
-                          <div className="md:col-span-1"><InputGroup label="Modelo"><StyledSelect value={state.monitorConfig.wedges.model} onChange={e => updateMonitors({ wedges: { ...state.monitorConfig.wedges, model: e.target.value } })} className="!py-2 !text-xs">{Object.keys(MONITOR_MODELS).map(brand => ( <optgroup label={brand} key={brand} className="bg-slate-900 text-slate-400 font-bold">{MONITOR_MODELS[brand].map(m => (<option key={m.name} value={`${brand} ${m.name}`} className="bg-slate-900 text-slate-200 font-normal">{m.name}</option>))}</optgroup>))}</StyledSelect></InputGroup></div>
+                          <div className="md:col-span-1"><InputGroup label="Modelo"><StyledSelect value={speakerSelectValue(state.monitorConfig.wedges.model, 'monitors')} onChange={e => updateMonitors({ wedges: { ...state.monitorConfig.wedges, model: e.target.value } })} className="!py-2 !text-xs">{Object.keys(MONITOR_MODELS).map(brand => ( <optgroup label={brand} key={brand} className="bg-slate-900 text-slate-400 font-bold">{MONITOR_MODELS[brand].map(m => (<option key={m.name} value={`${brand} ${m.name}`} className="bg-slate-900 text-slate-200 font-normal">{m.name}</option>))}</optgroup>))}</StyledSelect></InputGroup></div>
                           <div className="md:col-span-1"><InputGroup label="Cantidad Total"><StyledInput type="number" step="1" value={state.monitorConfig.wedges.count} onChange={e => updateMonitors({ wedges: { ...state.monitorConfig.wedges, count: parseInt(e.target.value) } })} className="!py-2 !text-xs" /></InputGroup></div>
                           <div className="md:col-span-1"><InputGroup label="Mezclas"><StyledInput type="number" step="1" value={state.monitorConfig.wedges.mixes} onChange={e => updateMonitors({ wedges: { ...state.monitorConfig.wedges, mixes: parseInt(e.target.value) } })} className="!py-2 !text-xs" /></InputGroup></div>
                       </div>
@@ -293,7 +295,7 @@ export const ConfigurationView: React.FC<ConfigurationViewProps> = ({
                   </label>
                   {state.monitorConfig.sidefills.enabled && (
                       <div className="flex-1 grid grid-cols-1 md:grid-cols-2 gap-4 w-full">
-                          <div className="md:col-span-1"><InputGroup label="Modelo"><StyledSelect value={state.monitorConfig.sidefills.model} onChange={e => updateMonitors({ sidefills: { ...state.monitorConfig.sidefills, model: e.target.value } })} className="!py-2 !text-xs">{Object.keys(MONITOR_MODELS).map(brand => ( <optgroup label={brand} key={brand} className="bg-slate-900 text-slate-400 font-bold">{MONITOR_MODELS[brand].map(m => (<option key={m.name} value={`${brand} ${m.name}`} className="bg-slate-900 text-slate-200 font-normal">{m.name}</option>))}</optgroup>))}</StyledSelect></InputGroup></div>
+                          <div className="md:col-span-1"><InputGroup label="Modelo"><StyledSelect value={speakerSelectValue(state.monitorConfig.sidefills.model, 'monitors')} onChange={e => updateMonitors({ sidefills: { ...state.monitorConfig.sidefills, model: e.target.value } })} className="!py-2 !text-xs">{Object.keys(MONITOR_MODELS).map(brand => ( <optgroup label={brand} key={brand} className="bg-slate-900 text-slate-400 font-bold">{MONITOR_MODELS[brand].map(m => (<option key={m.name} value={`${brand} ${m.name}`} className="bg-slate-900 text-slate-200 font-normal">{m.name}</option>))}</optgroup>))}</StyledSelect></InputGroup></div>
                           <div className="md:col-span-1"><InputGroup label="Cajas Totales (L+R)"><StyledInput type="number" step="1" value={state.monitorConfig.sidefills.count} onChange={e => updateMonitors({ sidefills: { ...state.monitorConfig.sidefills, count: parseInt(e.target.value) } })} className="!py-2 !text-xs" /></InputGroup></div>
                       </div>
                   )}
@@ -440,7 +442,7 @@ export const ConfigurationView: React.FC<ConfigurationViewProps> = ({
                  {/* Row 4: Modelo (full width) */}
                  <div>
                    <label className="text-[11px] text-slate-400 uppercase font-bold mb-2 block">Modelo</label>
-                   <StyledSelect value={tower.model} onChange={(e) => updateTower(index, { model: e.target.value })} className="!py-3 !text-sm">
+                   <StyledSelect value={speakerSelectValue(tower.model)} onChange={(e) => updateTower(index, { model: e.target.value })} className="!py-3 !text-sm">
                      {Object.keys(SPEAKER_MODELS).map(brand => (
                        <optgroup label={brand} key={brand} className="bg-slate-900 text-slate-400">
                          {SPEAKER_MODELS[brand].filter(m => m.category === 'top').map(m => (
@@ -491,7 +493,7 @@ export const ConfigurationView: React.FC<ConfigurationViewProps> = ({
 
                     <div className="col-span-3">
                       <label className="text-[10px] text-slate-500 uppercase font-bold mb-2 block">Modelo</label>
-                      <StyledSelect value={tower.model} onChange={(e) => updateTower(index, { model: e.target.value })} className="!py-2.5 !text-xs">
+                      <StyledSelect value={speakerSelectValue(tower.model)} onChange={(e) => updateTower(index, { model: e.target.value })} className="!py-2.5 !text-xs">
                         {Object.keys(SPEAKER_MODELS).map(brand => (
                           <optgroup label={brand} key={brand} className="bg-slate-900 text-slate-400">
                             {SPEAKER_MODELS[brand].filter(m => m.category === 'top').map(m => (

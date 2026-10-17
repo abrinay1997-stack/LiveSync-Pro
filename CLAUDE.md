@@ -34,7 +34,7 @@ Visión: unificar todo en **una sola plataforma en Cloudflare** (app + manual + 
 - Frontend: React 18 + TypeScript + Vite 5, Tailwind 3 compilado en el build (`tailwind.config.js`,
   `index.css`, + `tailwindcss-animate`), Three.js, Recharts, jsPDF. Cabeceras de seguridad de la SPA en
   `public/_headers`.
-- Tests: Vitest 1.6 + jsdom. La suite de física (`tests/`) debe pasar siempre (192+ tests).
+- Tests: Vitest 1.6 + jsdom. La suite de física (`tests/`) debe pasar siempre (214+ tests).
 - Node 22.
 
 ```bash
@@ -80,9 +80,12 @@ verificada numéricamente; scripts en la misma carpeta; sección "Correcciones a
 Corregidos el 16-oct: signo del splay (CRÍTICO), dimensionamiento eléctrico por ampacidad
 IEC 60364-5-52 + PE (CRÍTICO), consumo real de amplificadores (1/8 de potencia), topes del Room EQ,
 ganancia de suma coherente `10·log(2+2cosφ)`, RT60 con público/aire/Eyring continuo.
-**Abiertos (HIGH/MEDIUM):** delay sub↔main con geometría real, trim de torres (`gainShading.test.ts`
-aún fija el error), directividad por elemento, heatmap por bandas con factor de cresta, área de
-viento por modelo, coincidencia de nombres de modelos (IDs estables), armónicos en el neutro.
+Corregidos el 17-oct: delay sub↔main con geometría real en FOH (`calculateSubMainAlignment`), trim de
+torres en el punto de referencia del delay con Δ de Haas (`calculateTowerGainTrim`), modelos de
+altavoz con ids estables y resolvedor único `findSpeakerModel` (constants.ts) con avisos explícitos.
+**Abiertos (HIGH/MEDIUM):** directividad por elemento (también afecta al trim de torres), heatmap por
+bandas con factor de cresta, área de viento por modelo y estática de la brida, armónicos en el neutro,
+y los MED/LOW del informe.
 Auditorías previas: `INFORME_AUDITORIA_CALCULOS.md`, `CORRECCIONES_APLICADAS.md`, `AUDITORIA_RECTIFICACION.md`.
 Algunos tests **fijan comportamiento erróneo**: al corregir la física, actualiza el test con el valor
 físicamente correcto y cita la referencia en el test.
@@ -150,11 +153,11 @@ OpenAI/Workers AI antes de producción).
 
 ## 7. Estado actual y próximos pasos (actualizar en cada sesión)
 
-Última actualización: **2026-10-16**.
+Última actualización: **2026-10-17**.
 
 Hecho:
 - [x] Diagnóstico: Supabase estaba pausado (causa de la caída); restaurado. 3 repos leídos.
-- [x] Auditoría física verificada numéricamente + 6 correcciones CRÍTICAS/HIGH (ver §4.1).
+- [x] Auditoría física verificada numéricamente + 9 correcciones CRÍTICAS/HIGH (ver §4.1).
 - [x] Auditoría de seguridad del sistema legado (`docs/SEGURIDAD.md`): 2 críticos, 4 altos.
 - [x] Backend Cloudflare completo (`worker/`) + auditoría independiente del backend nuevo:
       2 ALTOS y 7 MEDIOS corregidos con tests de explotación (77 tests contra D1 local).

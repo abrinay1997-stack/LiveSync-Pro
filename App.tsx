@@ -5,6 +5,7 @@ import { AppState, Tab, DelayTower, CalculationResult, MonitorConfig } from './t
 import { generateSystemReportPDF } from './utils/pdfGenerator';
 import { generateSystemDXF } from './utils/dxfGenerator';
 import { runSystemSimulation } from './utils/systemEngine';
+import { DEFAULT_SPEAKER_MODELS } from './constants';
 import { HelpModal, HelpTopicKey } from './components/HelpSystem';
 import { ScientificReferenceModal } from './components/ScientificReference';
 import { AccessGate } from './components/AccessGate';
@@ -184,7 +185,7 @@ const App: React.FC = () => {
         id: `Delay ${state.towers.length + 1}`,
         distance: 40,
         height: 0,
-        model: 'L-Acoustics Kara',
+        model: DEFAULT_SPEAKER_MODELS.tower, // antes 'L-Acoustics Kara': no existe en el catálogo
         boxCount: 4,
         count: 1,
         width: defaultWidth,
