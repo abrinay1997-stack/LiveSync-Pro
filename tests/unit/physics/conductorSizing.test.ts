@@ -117,15 +117,32 @@ describe('Breaker: sin recorte silencioso a 250 A', () => {
     expect(dist.errors.some(e => e.startsWith('Breaker principal'))).toBe(true);
   });
 
-  it('distribución con 125 A/fase: breaker 160 A, feeder 70 mm², PE 35 mm², sin errores', () => {
+  it('distribución con 125 A/fase SIN armónicos (h3 = 0): breaker 160 A, feeder 70 mm², PE 35 mm², sin errores', () => {
     const dist = generateElectricalDistribution(
       { ...REFERENCE_STATE, powerPhase: 'three' } as any,
-      [], 6, 4500, { l1: 125, l2: 125, l3: 125 }, 0.95, 4
+      [], 6, 4500, { l1: 125, l2: 125, l3: 125 }, 0.95, 4, 0
     );
     expect(dist.mainBreaker.rating).toBe(160);
     expect(dist.cableSpecs.mainFeeder.sizeMm2).toBe(70);
     expect(dist.cableSpecs.mainFeeder.ampacityA).toBeGreaterThanOrEqual(160);
     expect(dist.earthing.earthCableSizeMm2).toBe(35);
+    expect(dist.errors).toEqual([]);
+  });
+
+  it('125 A/fase con PF 0.95 y sin dato de armónicos: feeder 95 mm² (antes 70 mm²)', () => {
+    // Auditoría física 2026-10 (MED): sin medida, h3 ≤ √(1 − 0.95²) = 31.2 % → banda 15–33 %
+    // de IEC 60364-5-52 Anexo E Tabla E.52.1 → factor 0.86 → I_z ≥ 160/0.86 = 186 A.
+    // 70 mm² PVC método C da 184 A (< 186) → 95 mm² (223 A); PE = 95/2 → 50 mm² (Tabla 54.2).
+    // Este caso pedía 70 mm² porque ignoraba los armónicos; se conserva arriba con h3 = 0.
+    const dist = generateElectricalDistribution(
+      { ...REFERENCE_STATE, powerPhase: 'three' } as any,
+      [], 6, 4500, { l1: 125, l2: 125, l3: 125 }, 0.95, 4
+    );
+    expect(dist.cableSpecs.mainFeeder.harmonics?.band).toBe('15-33');
+    expect(dist.cableSpecs.mainFeeder.harmonics?.reductionFactor).toBe(0.86);
+    expect(dist.cableSpecs.mainFeeder.sizeMm2).toBe(95);
+    expect(dist.cableSpecs.mainFeeder.neutralSizeMm2).toBe(95);
+    expect(dist.earthing.earthCableSizeMm2).toBe(50);
     expect(dist.errors).toEqual([]);
   });
 });

@@ -43,6 +43,10 @@ export interface ElectricalDistribution {
       voltageDropPct: number;   // ΔU (%) Anexo G
       length: number;
       type: string;
+      /** Sección del neutro (mm²); en cable multipolar, igual a la de fase. */
+      neutralSizeMm2?: number | null;
+      /** Selección por armónicos (IEC 60364-5-52 Anexo E); solo trifásico. */
+      harmonics?: HarmonicCableSizing;
     };
     subFeeders: { zone: string; size: string; length: number }[];
   };
@@ -70,29 +74,61 @@ export const inrushMultiplierForTopology = (topology?: string): number => {
     }
 };
 
+/**
+ * Coeficiente de temperatura de la resistencia del cobre recocido a 20 °C:
+ * α20 = 0.00393 K⁻¹ (IEC 60028:1925, patrón internacional de cobre recocido).
+ * Las bobinas de aluminio o CCAW tienen α ≈ 0.0040 K⁻¹ (diferencia < 3 %).
+ */
+export const COPPER_TEMPERATURE_COEFFICIENT_PER_K = 0.00393;
+
+/**
+ * Compresión térmica por calentamiento de la bobina móvil (dB).
+ *
+ * Con el amplificador como fuente de TENSIÓN constante, la corriente es i = V/R_E y
+ * la fuerza motriz Bl·i ∝ 1/R_E. En la banda controlada por masa la presión es
+ * proporcional a la aceleración del diafragma, es decir, a la fuerza. Por tanto
+ * p ∝ 1/R_E y la caída de SPL es
+ *   ΔL = 20·log10(R_hot/R_cold),  con R_hot/R_cold = 1 + α20·ΔT.
+ * La potencia acústica escala como el rendimiento de referencia η0 ∝ (Bl)²/R_E
+ * (Small, "Direct-Radiator Loudspeaker System Analysis", JAES 20(5), 1972) por la
+ * potencia eléctrica V²/R_E, es decir ∝ 1/R_E²: da los mismos 20·log10. Es la
+ * definición de compresión de potencia por temperatura de Button ("Heat Dissipation
+ * and Power Compression in Loudspeakers", JAES 40(1/2), 1992).
+ * Antes se usaba 10·log10(R_hot/R_cold): solo la caída de la potencia ELÉCTRICA,
+ * la mitad de los dB reales.
+ *
+ * Límites: solo la resistencia de la bobina, sin cambios de Bl ni de la
+ * suspensión con la temperatura. Una línea con R_E dominante es la peor situación
+ * (por debajo de la resonancia la caída es menor).
+ */
+export const voiceCoilThermalCompressionDb = (deltaTK: number, alphaPerK: number = COPPER_TEMPERATURE_COEFFICIENT_PER_K): number =>
+    20 * Math.log10(1 + alphaPerK * Math.max(0, deltaTK));
+
 // --- EXPERT MODULE: Electrical Dynamics (Updated Exponential) ---
 export const calculateElectricalDynamics = (
     totalAmps: number,
     runtimeHours: number = 1,
     inrushMultiplier: number = 4
 ): ElectricalDynamics => {
-    // 1. Power Compression (Exponential Model)
-    // Temp = Tamb + (P * Rth) * (1 - e^(-t/tau))
-    // Assume Tau = 20 min (1200s) for big coil
-    // Assume Max Temp Rise at full power = 150C
+    // 1. Calentamiento de la bobina: modelo térmico de primer orden
+    //    ΔT(t) = ΔT_max·(1 − e^(−t/τ)).
+    //    ESTIMACIÓN GENÉRICA (declarada así en la UI): τ = 20 min y ΔT_max = 130 K
+    //    a potencia máxima sostenida. No hay dato de fabricante por modelo
+    //    (resistencia térmica y τ del motor). No depende del nivel de programa: es
+    //    el peor caso "2 h a potencia máxima". PENDIENTE: R_th y τ por modelo, y
+    //    ΔT = P_bobina·R_th con la potencia real (1/8 o 1/3).
     const TAU = 20/60; // hours (20 mins)
-    const MAX_TEMP_RISE = 130; 
-    
+    const MAX_TEMP_RISE = 130;
+
     const timeFactor = 1 - Math.exp(-runtimeHours / TAU);
     const tempRise = MAX_TEMP_RISE * timeFactor;
+
+    // 2. Compresión = 20·log10(R_hot/R_cold) a tensión constante (ver
+    //    voiceCoilThermalCompressionDb). Antes 10·log10 → 1.8 dB en lugar de 3.6 dB
+    //    a 2 h (auditoría física 2026-10, MED).
+    const compression = voiceCoilThermalCompressionDb(tempRise);
     
-    // Copper resistance rise: 0.393% per deg C
-    // dB Loss = 20 * log10 (R_hot / R_cold) roughly, or power loss 10log(R_hot/R_cold)
-    // R_hot = R_cold * (1 + 0.00393 * deltaT)
-    const rRatio = 1 + (0.00393 * tempRise);
-    const compression = 10 * Math.log10(rRatio); // Power Compression
-    
-    // 2. Inrush Current — multiplicador según topología (F3.2), antes fijo 4×
+    // 3. Inrush Current — multiplicador según topología (F3.2), antes fijo 4×
     const inrush = totalAmps * inrushMultiplier;
 
     return {
@@ -288,9 +324,119 @@ export const protectiveConductorSize = (phaseMm2: number): number => {
   return CONDUCTOR_TABLE.find(c => c.mm2 >= half)?.mm2 ?? half;
 };
 
+// ============================================================================
+// ARMÓNICOS TRIPLEN EN EL NEUTRO (auditoría física 2026-10, MED)
+// ============================================================================
+//
+// Antes el neutro era solo la suma vectorial de las fundamentales (≈ 0 A con fases
+// equilibradas). Las fuentes conmutadas y los rectificadores con condensador de los
+// amplificadores inyectan 3.er armónico. Los triplen (3, 9, 15…) de las tres fases
+// están EN FASE y se suman aritméticamente en el neutro: con carga equilibrada,
+// I_N = 3·I_3. El feeder de 4/5 conductores lleva entonces cuatro conductores
+// cargados y se calienta más.
+
+/**
+ * Cota superior del contenido de 3.er armónico (fracción de la corriente de fase
+ * RMS) a partir del factor de potencia, con tensión senoidal:
+ *   PF = (I_1/I)·cos φ_1 ≤ I_1/I   (IEEE Std 1459-2010, factor de distorsión)
+ *   ⇒ I_H/I = √(1 − (I_1/I)²) ≤ √(1 − PF²),  y además I_3 ≤ I_H.
+ * Atribuir toda la distorsión al 3.er armónico es CONSERVADOR para el neutro.
+ * Ejemplos: PF 0.99 → ≤ 14 %; PF 0.95 → ≤ 31 %; PF 0.70 → ≤ 71 %.
+ * Si hay una medida (analizador de red) o el dato del fabricante, úsese en su lugar
+ * (`AppState.thirdHarmonicPct`).
+ */
+export const estimateThirdHarmonicFraction = (powerFactor: number): number => {
+  const pf = Math.min(1, Math.max(0, powerFactor));
+  return Math.sqrt(1 - pf * pf);
+};
+
+export type HarmonicBand = '0-15' | '15-33' | '33-45' | '>45';
+
+export interface HarmonicCableSizing {
+  /** Contenido de 3.er armónico usado (fracción de la corriente de fase). */
+  thirdHarmonicFraction: number;
+  band: HarmonicBand;
+  /** Factor de reducción de la Tabla E.52.1 (aplica a la ampacidad del cable). */
+  reductionFactor: number;
+  /** Corriente que fija la sección: la de fase o la de neutro. */
+  basis: 'phase' | 'neutral';
+  /** Corriente de neutro por triplen con carga equilibrada: I_N = 3·h3·I_B (A). */
+  neutralCurrentA: number;
+  /** Corriente de diseño para elegir la sección: (I_B o I_N) / factor (A). */
+  designCurrentA: number;
+}
+
+/**
+ * Selección de cables de 4 y 5 conductores con armónicos, IEC 60364-5-52:2009
+ * Anexo E, Tabla E.52.1 (h3 = 3.er armónico en % de la corriente de fase):
+ *   0–15 %  → sección por corriente de FASE, factor 1.0
+ *   15–33 % → sección por corriente de FASE, factor 0.86
+ *   33–45 % → sección por corriente de NEUTRO (I_N = 3·h3·I_B), factor 0.86
+ *   > 45 %  → sección por corriente de NEUTRO, factor 1.0
+ * Corriente de diseño = I_base / factor. Con más del 33 % el neutro conduce más
+ * que las fases y fija la sección. En un cable multipolar las cuatro secciones son
+ * iguales: el neutro queda dimensionado por su propia corriente.
+ * Ejemplo del Anexo E (I_B = 39 A): 20 % → 45 A; 40 % → 46.8/0.86 = 54.4 A;
+ * 50 % → 58.5 A.
+ * Límites: carga trifásica equilibrada (I_N = 3·I_3) y triplen dominado por el 3.º.
+ * No aplica a circuitos monofásicos (el neutro lleva la corriente de fase).
+ */
+export const harmonicCableSizing = (phaseCurrentA: number, thirdHarmonicFraction: number): HarmonicCableSizing => {
+  const h3 = Math.max(0, thirdHarmonicFraction);
+  const neutralCurrentA = 3 * h3 * phaseCurrentA;
+  let band: HarmonicBand;
+  let reductionFactor: number;
+  let basis: 'phase' | 'neutral';
+  if (h3 <= 0.15) { band = '0-15'; reductionFactor = 1.0; basis = 'phase'; }
+  else if (h3 <= 0.33) { band = '15-33'; reductionFactor = 0.86; basis = 'phase'; }
+  else if (h3 <= 0.45) { band = '33-45'; reductionFactor = 0.86; basis = 'neutral'; }
+  else { band = '>45'; reductionFactor = 1.0; basis = 'neutral'; }
+  const base = basis === 'phase' ? phaseCurrentA : neutralCurrentA;
+  return { thirdHarmonicFraction: h3, band, reductionFactor, basis, neutralCurrentA, designCurrentA: base / reductionFactor };
+};
+
+export interface NeutralCurrentResult {
+  /** Suma vectorial de las fundamentales de las tres fases (A). */
+  fundamentalA: number;
+  /** Suma aritmética de los 3.os armónicos de las tres fases (A). */
+  triplenA: number;
+  /** RMS total del neutro: √(I_N1² + I_N3²) (frecuencias distintas → suma cuadrática). */
+  totalA: number;
+}
+
+/**
+ * Corriente de neutro con desequilibrio y 3.er armónico:
+ *   I_1,k = I_k·√(1 − h3²)   (fundamental de cada fase, si toda la distorsión es 3.º)
+ *   I_N1 = |I_1,1 + I_1,2·e^{j120°} + I_1,3·e^{j240°}|
+ *   I_N3 = h3·(I_1 + I_2 + I_3)   (los triplen están en fase en las tres fases)
+ *   I_N = √(I_N1² + I_N3²)
+ * Con fases equilibradas, I_N = 3·h3·I (IEC 60364-5-52 Anexo E). Sin armónicos se
+ * recupera la suma vectorial de siempre.
+ */
+export const neutralCurrentWithHarmonics = (
+  phaseCurrents: { l1: number; l2: number; l3: number },
+  thirdHarmonicFraction: number
+): NeutralCurrentResult => {
+  const h3 = Math.min(1, Math.max(0, thirdHarmonicFraction));
+  const k1 = Math.sqrt(1 - h3 * h3);
+  const a = (2 * Math.PI) / 3;
+  const i1 = phaseCurrents.l1 * k1, i2 = phaseCurrents.l2 * k1, i3 = phaseCurrents.l3 * k1;
+  const x = i1 + i2 * Math.cos(a) + i3 * Math.cos(2 * a);
+  const y = i2 * Math.sin(a) + i3 * Math.sin(2 * a);
+  const fundamentalA = Math.hypot(x, y);
+  const triplenA = h3 * (phaseCurrents.l1 + phaseCurrents.l2 + phaseCurrents.l3);
+  return { fundamentalA, triplenA, totalA: Math.hypot(fundamentalA, triplenA) };
+};
+
 export interface CableSizingOptions {
   /** I_n del dispositivo de protección aguas arriba: I_z debe ser ≥ I_n (IEC 60364-4-43 §433.1). */
   protectiveDeviceRating?: number | null;
+  /**
+   * Armónicos en cables de 4/5 conductores (IEC 60364-5-52 Anexo E): la ampacidad
+   * efectiva es I_z·factor y debe cubrir max(I_B, I_n, I_N). Sin este campo: factor 1
+   * e I_N = 0.
+   */
+  harmonics?: { reductionFactor: number; neutralCurrentA: number };
   insulation?: CableInsulation;   // por defecto PVC (conservador)
   ambientTempC?: number;          // por defecto 30 °C (referencia de las tablas)
   /** 1 = monofásico (b = 2), 3 = trifásico equilibrado (b = 1), IEC 60364-5-52 Anexo G. */
@@ -352,7 +498,10 @@ export const calculateCableSize = (
   const phases = options.phases ?? 1;
   const pf = options.powerFactor ?? 0.8;
   // Corriente que debe soportar el conductor: max(I_B, I_n) (IEC 60364-4-43 §433.1)
-  const requiredIz = Math.max(current, options.protectiveDeviceRating ?? 0);
+  // y, con armónicos, también la del neutro, todo dividido por el factor de la
+  // Tabla E.52.1 (IEC 60364-5-52 Anexo E).
+  const kH = options.harmonics?.reductionFactor ?? 1;
+  const requiredIz = Math.max(current, options.protectiveDeviceRating ?? 0, options.harmonics?.neutralCurrentA ?? 0) / kH;
 
   let ampacityOk: ConductorSpec | undefined;
   for (const conductor of CONDUCTOR_TABLE) {
@@ -398,7 +547,9 @@ export const generateElectricalDistribution = (
   avgWattsPerAmp: number,
   phaseLoads: { l1: number; l2: number; l3: number },
   powerFactor: number,
-  inrushMultiplier: number
+  inrushMultiplier: number,
+  /** 3.er armónico (fracción de la corriente de fase). Por defecto, cota por PF (estimateThirdHarmonicFraction). */
+  thirdHarmonicFraction?: number
 ): ElectricalDistribution => {
   const voltage = state.powerVoltage || 230;
   const pf = powerFactor;
@@ -524,11 +675,16 @@ export const generateElectricalDistribution = (
   // Main feeder cable (por conductor de fase): I_z ≥ I_n del breaker principal
   // (IEC 60364-4-43 §433.1) y ΔU ≤ 2 % (Anexo G; b = 1 en trifásico equilibrado).
   const mainCableLength = 10; // Typically short from generator to distro
+  // Armónicos en el feeder trifásico de 4/5 conductores (IEC 60364-5-52 Anexo E,
+  // Tabla E.52.1). En monofásico el neutro lleva la corriente de fase y no aplica.
+  const h3 = thirdHarmonicFraction ?? estimateThirdHarmonicFraction(pf);
+  const harmonic = state.powerPhase === 'three' ? harmonicCableSizing(perPhaseCurrent, h3) : null;
   const mainCable = calculateCableSize(perPhaseCurrent, mainCableLength, 2.0, voltage, {
     protectiveDeviceRating: mainBreakerRating,
     ambientTempC,
     phases: state.powerPhase === 'three' ? 3 : 1,
-    powerFactor: pf
+    powerFactor: pf,
+    harmonics: harmonic ? { reductionFactor: harmonic.reductionFactor, neutralCurrentA: harmonic.neutralCurrentA } : undefined
   });
   if (mainCable.error) errors.push(`Feeder principal: ${mainCable.error}`);
 
@@ -576,7 +732,11 @@ export const generateElectricalDistribution = (
         ampacityA: mainCable.ampacityA,
         voltageDropPct: mainCable.voltageDropPct,
         length: mainCableLength,
-        type: state.powerPhase === 'three' ? '4-Core (L1+L2+L3+N+PE)' : '3-Core (L+N+PE)'
+        type: state.powerPhase === 'three' ? '4-Core (L1+L2+L3+N+PE)' : '3-Core (L+N+PE)',
+        // Neutro: misma sección que las fases en cable multipolar; con h3 > 33 % la
+        // sección ya está fijada por la corriente de neutro (Anexo E).
+        neutralSizeMm2: mainCable.sizeMm2,
+        harmonics: harmonic ?? undefined
       },
       subFeeders
     },

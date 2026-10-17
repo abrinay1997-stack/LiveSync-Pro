@@ -6,6 +6,9 @@ import { AppState, Project, UserProfile } from '../types';
 // literales ('L-Acoustics K2') que no coincidían con ninguna entrada y el motor
 // caía al genérico de 140 dB (auditoría física 2026-10).
 import { DEFAULT_SPEAKER_MODELS } from '../constants';
+// Torres en ft → m al cargar (la UI etiqueta las distancias en metros). Módulo
+// pequeño sin dependencias del motor: no arrastra el motor al bundle de la landing.
+import { normalizeTowerDistances } from '../utils/physics/units';
 
 const DEFAULT_STATE: AppState = {
     temperature: 20, showtimeTemperature: 20, distanceUnit: 'm', humidity: 50, altitude: 0, altitudeUnit: 'm', tempAtAltitude: false, windSpeed: 0, windDirection: 0, venueType: 'outdoor', stageLayout: 'proscenium', groundType: 'grass', roomDimensions: { length: 30, width: 20, height: 10, wallMaterial: 'concrete', ceilingMaterial: 'metal', floorMaterial: 'concrete' }, venueOccupancy: 0, mainPASetup: 'stereo', paModel: DEFAULT_SPEAKER_MODELS.pa, paHeight: 6, stageWidth: 12, paBoxCount: 12, speakerCableGauge: 10, cableLengthMeters: 20, subModel: DEFAULT_SPEAKER_MODELS.sub, subBoxCount: 12, subArrayMode: 'omni', subDistance: 0, crossoverFreq: 80, crossoverFilterType: 'LR24', splayAngles: "", frontFill: { enabled: false, model: DEFAULT_SPEAKER_MODELS.frontFill, count: 6, spacing: 2 }, outFill: { enabled: false, model: DEFAULT_SPEAKER_MODELS.outFill, count: 8 }, monitorConfig: { wedges: { enabled: false, model: DEFAULT_SPEAKER_MODELS.wedge, count: 8, mixes: 8 }, sidefills: { enabled: false, model: DEFAULT_SPEAKER_MODELS.sidefill, count: 6 }, iems: { enabled: false, count: 4, type: 'stereo' } }, targetSPL: 105, targetDistance: 30, fohDistance: 40, precedenceMs: 15, riggingCapPerPoint: 1000, riggingPointsPerArray: 2, powerVoltage: 220, powerPhase: 'three', powerGroundCheck: false, ampTopology: 'modern_pfc', amplifierBrand: null, amplifierModel: null, amplifierMode: 'legacy_pfc', networkConfig: { protocol: 'dante', sampleRate: 48000, bitDepth: 24, channelCount: 64, redundancy: true }, fohConfig: { consoleModel: 'DiGiCo Quantum 338', consoleQuantity: 1, consoleMode: 'Main Only', driveProcessor: 'Lake LM44', snakeType: 'digital_fiber', fohInfrastructure: 'Riser 4m x 3m (Techada)', notes: '' }, towers: [{ id: 'Delay 1', distance: 20, distanceUnit: 'm', height: 0, model: DEFAULT_SPEAKER_MODELS.tower, boxCount: 8, count: 2, width: 16 }], beamformingConfig: { enabled: true, gridResolution: 'medium', frequencies: [1000, 2000, 4000, 8000, 16000], includeGratingLobes: true, useWebWorker: false }
@@ -26,7 +29,7 @@ function fromApi(p: ApiProject): Project {
         lastModified: new Date(p.updated_at).getTime(),
         team_id: p.team_id || undefined,
         user_id: p.user_id,
-        data: { ...DEFAULT_STATE, ...data } as AppState,
+        data: normalizeTowerDistances({ ...DEFAULT_STATE, ...data } as AppState),
     };
 }
 
@@ -62,7 +65,7 @@ export const useProjectManager = () => {
     const loadLocalProjects = () => {
         try {
             const saved = localStorage.getItem(LOCAL_CACHE_KEY);
-            if (saved) setProjects(JSON.parse(saved));
+            if (saved) setProjects((JSON.parse(saved) as Project[]).map(p => ({ ...p, data: normalizeTowerDistances(p.data) })));
         } catch (e) {
             console.error('Local load error', e);
         }

@@ -319,14 +319,57 @@ export const calculateZoneTimeAnalysis = (
 // LF ANALYSIS
 // ============================================================================
 
+/** Umbral de desviación espacial (dB) a partir del cual una frecuencia se marca como problemática. */
+export const LF_PROBLEM_STDDEV_DB = 6;
+
 /**
- * Calcula análisis de baja frecuencia para una zona
+ * Nivel por frecuencia de la suma COMPLEJA de los subs en un punto (dB):
+ *   p(f) = Σ_i 10^(L_i/20) / r_i · e^{−j·2πf·(r_i/c + τ_i)} · (−1 si polaridad invertida)
+ * con L_i = SPL nominal + ganancia (dB a 1 m), r_i ≥ 1 m (igual que calculateSPLAtPoint),
+ * τ_i = delay de la fuente. Fuentes omnidireccionales en campo libre (monopolos; Kinsler,
+ * Fundamentals of Acoustics, cap. 7), sin suelo ni recinto.
+ */
+export const subComplexLevelAtPoint = (
+  subSources: ZoneAnalysisSource[],
+  point: Position3D,
+  frequency: number,
+  speedOfSound: number = SPEED_OF_SOUND_DEFAULT
+): number => {
+  let re = 0;
+  let im = 0;
+  for (const s of subSources) {
+    const dx = point.x - s.position.x;
+    const dy = point.y - s.position.y;
+    const dz = point.z - s.position.z;
+    const r = Math.max(1, Math.sqrt(dx * dx + dy * dy + dz * dz));
+    const amp = Math.pow(10, (s.nominalSPL + s.gain) / 20) / r;
+    const phase = -2 * Math.PI * frequency * (r / speedOfSound + s.delay / 1000) + (s.polarity === 'inverted' ? Math.PI : 0);
+    re += amp * Math.cos(phase);
+    im += amp * Math.sin(phase);
+  }
+  const mag = Math.hypot(re, im);
+  return mag > 0 ? 20 * Math.log10(mag) : -Infinity;
+};
+
+/**
+ * Calcula análisis de baja frecuencia para una zona.
+ *
+ * Frecuencias problemáticas (auditoría física 2026-10, MED): antes se elegían con
+ * `Math.random() > 0.5` cuando la desviación de la suma ENERGÉTICA superaba 6 dB.
+ * El resultado no era determinista ni tenía base física. Ahora, para cada frecuencia,
+ * se calcula la suma compleja de los subs (subComplexLevelAtPoint) en todos los
+ * puntos de muestreo. Se marca la frecuencia si la desviación espacial supera
+ * LF_PROBLEM_STDDEV_DB, el mismo umbral de 6 dB de antes, ahora por frecuencia.
+ * Para la desviación, los puntos en cancelación total (−∞) se recortan a 40 dB
+ * por debajo del máximo. Límites: campo libre, sin suelo, paredes ni modos del
+ * recinto, y monopolos sin directividad del sub.
  */
 export const calculateZoneLFAnalysis = (
   sources: ZoneAnalysisSource[],
   samplingPoints: Position2D[],
   listenerHeight: number,
-  frequencies: number[] = [40, 63, 80, 100]
+  frequencies: number[] = [40, 63, 80, 100],
+  speedOfSound: number = SPEED_OF_SOUND_DEFAULT
 ): ZoneLFAnalysis => {
   if (samplingPoints.length === 0) {
     return {
@@ -361,12 +404,16 @@ export const calculateZoneLFAnalysis = (
   // Uniformidad (100 - stdDev * factor)
   const uniformity = Math.max(0, 100 - stdDev * 10);
 
-  // Frecuencias problemáticas (simplificado: si la uniformidad es baja)
-  const problematicFrequencies: number[] = [];
-  if (stdDev > 6) {
-    // Alta variación - probablemente problemas de modos
-    problematicFrequencies.push(...frequencies.filter(() => Math.random() > 0.5));
-  }
+  // Frecuencias problemáticas: desviación espacial de la suma COMPLEJA por frecuencia
+  const problematicFrequencies: number[] = frequencies.filter(f => {
+    const levels = samplingPoints.map(p => subComplexLevelAtPoint(subSources, { ...p, z: listenerHeight }, f, speedOfSound));
+    const maxL = Math.max(...levels.filter(l => isFinite(l)));
+    if (!isFinite(maxL)) return true; // cancelación total en toda la zona
+    const clipped = levels.map(l => Math.max(isFinite(l) ? l : -Infinity, maxL - 40));
+    const mean = clipped.reduce((a, b) => a + b, 0) / clipped.length;
+    const sd = Math.sqrt(clipped.reduce((a, b) => a + (b - mean) ** 2, 0) / clipped.length);
+    return sd > LF_PROBLEM_STDDEV_DB;
+  });
 
   return {
     avgSubSPL: avg,
@@ -789,7 +836,7 @@ export const analyzeZone = (
 
   // Análisis de LF (opcional)
   const lowFrequency = options.includeLFAnalysis
-    ? calculateZoneLFAnalysis(sources, samplingPoints, zone.listenerHeight)
+    ? calculateZoneLFAnalysis(sources, samplingPoints, zone.listenerHeight, undefined, speedOfSound)
     : null;
 
   // Detectar issues

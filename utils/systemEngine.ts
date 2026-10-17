@@ -15,9 +15,13 @@ import {
   calculateTemporalDrift,
   calculateTowerDelayMs
 } from './physics';
+import { normalizeStateUnits, toMeters } from './physics/units';
 
-export const runSystemSimulation = (currentState: AppState): CalculationResult => {
-    const altM = currentState.altitudeUnit === 'ft' ? currentState.altitude * 0.3048 : currentState.altitude;
+export const runSystemSimulation = (inputState: AppState): CalculationResult => {
+    // Unidades normalizadas UNA vez a la entrada (torres en ft → m, altitud en ft → m;
+    // auditoría física 2026-10, MED). Todo lo que sigue trabaja en metros.
+    const currentState = normalizeStateUnits(inputState);
+    const altM = toMeters(currentState.altitude, currentState.altitudeUnit);
     const physics = calculatePhysics(currentState.temperature, currentState.humidity, altM, currentState.windSpeed, currentState.windDirection);
     const resultsTowers: CalculationResult['towers'] = [];
     let rawBoxWeight = 0;
@@ -54,7 +58,6 @@ export const runSystemSimulation = (currentState: AppState): CalculationResult =
     const subAlignmentDelay = subMainAlignment.subDelayMs;
     const subPolarityInvert = subMainAlignment.polarityInvert;
 
-    const mainMaxSPL = paModelData.spl + (20 * Math.log10(currentState.paBoxCount));
 
     resultsTowers.push({
       id: `Main PA (${currentState.stageLayout === 'proscenium' ? (currentState.mainPASetup === 'stereo' ? 'L/R' : 'Mono') : currentState.stageLayout.toUpperCase()})`,
@@ -88,18 +91,11 @@ export const runSystemSimulation = (currentState: AppState): CalculationResult =
         });
     }
 
-    if (currentState.outFill?.enabled) {
-        resultsTowers.push({
-            id: 'Outfills (L/R)',
-            delayTime: 0.5 + (currentState.precedenceMs || 0),
-            distanceMeters: 10,
-            slantDistanceMeters: 12,
-            splAtTarget: mainMaxSPL - 3,
-            headroomWarning: false,
-            atmosphericLoss: calculateAtmosphericLoss(12, physics.tempK, currentState.humidity, physics.pressure),
-            gainTrim: -3 
-        });
-    }
+    // Outfills: antes se añadía una fila con valores fijos (delay 0.5 ms + precedencia,
+    // 10/12 m, SPL = máximo del main − 3 dB, trim −3 dB) sin geometría ni modelo
+    // (auditoría física 2026-10, MED). El estado no guarda la posición ni el ángulo
+    // de los outfills, así que no hay base para calcular su delay, su nivel ni su
+    // trim: la fila se elimina. Siguen contando en logística, patch y BOM.
 
     const towerMultiplier = getLayoutMultiplier(currentState.stageLayout);
 
@@ -116,13 +112,13 @@ export const runSystemSimulation = (currentState: AppState): CalculationResult =
     };
 
     currentState.towers.forEach((t, towerIndex) => {
-      const horizontalDistM = t.distanceUnit === 'ft' ? t.distance * 0.3048 : t.distance;
+      const horizontalDistM = toMeters(t.distance, t.distanceUnit);
       const heightM = t.height || 0;
 
       const slantDistM = Math.sqrt(Math.pow(horizontalDistM, 2) + Math.pow(heightM, 2));
       // Delay unificado (delays.ts): alineación en la zona de cobertura de la
       // torre + margen de precedencia. Mismo cálculo que usa el beamforming.
-      const { delayMs: delayTime } = calculateTowerDelayMs({
+      const { delayMs: delayTime, referenceDepth: refDepthM } = calculateTowerDelayMs({
         paHeight: currentState.paHeight,
         towerDistance: horizontalDistM,
         towerHeight: heightM,
@@ -131,12 +127,7 @@ export const runSystemSimulation = (currentState: AppState): CalculationResult =
         speedOfSound: physics.speedOfSound
       });
 
-      const refDist = 1; 
-      const splDrop = 20 * Math.log10(slantDistM / refDist);
       const towerModel = findSpeakerModel(t.model, { category: 'top' })?.model;
-      const maxOutput = (towerModel?.spl || 130) + (20 * Math.log10(t.boxCount)); 
-      const predictedSplAtTarget = maxOutput - splDrop; 
-      
       const effectiveCount = t.count * towerMultiplier;
 
       const towerWeight = (towerModel?.weight || 30) * t.boxCount * effectiveCount;
@@ -149,7 +140,20 @@ export const runSystemSimulation = (currentState: AppState): CalculationResult =
       // torre quedaba ~20 dB por debajo del main en su zona (auditoría 2026-10).
       const trim = calculateTowerGainTrim(currentState, towerIndex, physics.speedOfSound, splEnv);
       const gainTrim = trim ? trim.trimDb : 0;
-      const loss = calculateAtmosphericLoss(slantDistM, physics.tempK, currentState.humidity, physics.pressure);
+
+      // SPL de la torre en SU zona (auditoría física 2026-10, MED). Antes:
+      // máximo a 1 m − 20·log10(distancia escenario→torre), es decir, el nivel de la
+      // torre evaluado a 60 m de sí misma. Ahora: el nivel de la torre sin trim en el
+      // punto de referencia del delay y del trim (calculateTowerDelayMs: torre + 30 %
+      // del tramo hasta el fondo, mínimo 3 m), con el mismo motor que el trim
+      // (splEngine, todas las posiciones de la torre, aire ISO 9613-1).
+      // Respaldo sin trim: SPL a 1 m + 20·log10(N) − 20·log10(r_ref), con r_ref la
+      // distancia torre→punto de referencia.
+      const towerToRefM = Math.max(1, Math.hypot(refDepthM - horizontalDistM, heightM - 1.7));
+      const predictedSplAtTarget = trim
+        ? trim.towerLevelAtRefDb
+        : (towerModel?.spl || 130) + 20 * Math.log10(Math.max(1, t.boxCount)) - 20 * Math.log10(towerToRefM);
+      const loss = calculateAtmosphericLoss(towerToRefM, physics.tempK, currentState.humidity, physics.pressure);
 
       resultsTowers.push({
         id: t.id, delayTime: delayTime, distanceMeters: horizontalDistM, slantDistanceMeters: slantDistM, splAtTarget: predictedSplAtTarget, headroomWarning: predictedSplAtTarget < currentState.targetSPL, atmosphericLoss: loss, gainTrim,

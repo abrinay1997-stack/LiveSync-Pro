@@ -138,6 +138,14 @@ export interface LogisticsReport {
     /** Fracción de potencia de salida usada para el consumo (1/8 música, 1/3 pesado); null = genérico */
     dutyCycle?: number | null;
     usingGenericAmp?: boolean;
+    /** 3.er armónico usado (% de la corriente de fase). */
+    thirdHarmonicPct?: number;
+    /** 'measured' = introducido por el usuario; 'estimated' = cota superior √(1 − PF²). */
+    thirdHarmonicSource?: 'measured' | 'estimated';
+    /** Componente fundamental del neutro (desequilibrio), A. */
+    neutralFundamentalA?: number;
+    /** Componente de 3.er armónico del neutro (suma aritmética de las fases), A. */
+    neutralTriplenA?: number;
   };
   riggingAnalysis: {
     weightPerMainArray: number;
@@ -146,6 +154,14 @@ export interface LogisticsReport {
     safetyStatus: 'safe' | 'warning' | 'critical';
     safetyMargin: number; // Percentage used
     bridleDetails?: RiggingVectorResult; // NEW: Advanced Vector Math
+    /** Carga de viento sobre un array principal (kg-fuerza), EN 1991-1-4: F = q·c_f·A_ref. */
+    windLoadKg?: number;
+    /** Área frontal de viento del array principal (m²). */
+    windAreaM2?: number;
+    /** 'datasheet' = ancho × alto frontal de la hoja técnica; 'fallback' = estimación conservadora por tipo. */
+    windAreaSource?: 'datasheet' | 'fallback';
+    /** Avisos del análisis de rigging (área de viento estimada, hipótesis de ráfaga…). */
+    warnings?: string[];
   };
   electricalAnalysis: {
     cableResistance: number;
@@ -296,8 +312,15 @@ export interface SpeakerModel {
   verticalDispersion: number; 
   impedance?: number; 
   driverSizeInches?: number; 
-  elementHeight?: number; 
-  voiceCoilDiameter?: number; 
+  elementHeight?: number;
+  voiceCoilDiameter?: number;
+  /**
+   * Dimensiones exteriores publicadas por el fabricante (mm). `heightFront` es la
+   * altura de la cara frontal (las cajas de line array son trapezoidales). Solo se
+   * rellena con el dato de la hoja técnica; `source` cita el documento. Se usa para
+   * el área frontal de viento (EN 1991-1-4, A_ref = ancho × alto frontal).
+   */
+  dimensionsMm?: { width: number; heightFront: number; depth?: number; source: string };
 }
 
 export interface SpeakerBrand {
@@ -395,6 +418,19 @@ export interface RiggingVectorResult {
   alerts: string[];
   windLoadKg: number;
   dynamicTotalLoad: number;
+  /** Tensión de la pata de sotavento (kg); ≤ 0 → pata floja. */
+  leewardLegTension?: number;
+  /** Presión dinámica q = ½ρv² usada (Pa), EN 1991-1-4 ec. 4.10 con v = velocidad introducida. */
+  windPressurePa?: number;
+  /** Coeficiente de fuerza c_f usado (EN 1991-1-4). */
+  windForceCoefficient?: number;
+  /** Área de referencia A_ref (m²) usada para el viento. */
+  windAreaM2?: number;
+  /** Carga de rotura mínima exigida a cada pata: T × factor de seguridad del bridle (kg). */
+  requiredBreakingStrength?: number;
+  /** Factor de seguridad real del componente recomendado: MBS / T. */
+  achievedSafetyFactor?: number;
+  recommendedComponent?: string;
 }
 
 export type StageLayout = 'proscenium' | 'arena_360' | 'circular' | 'thrust' | 'traverse';
@@ -461,6 +497,12 @@ export interface AppState {
   amplifierMode: 'legacy_pfc' | 'modern_pfc' | 'modern_d';
   /** Perfil de carga para el consumo de red: 'music' = 1/8 potencia (IEC 60065 §4.2.4), 'heavy' = 1/3. Por defecto 'music'. */
   ampDutyProfile?: 'music' | 'heavy';
+  /**
+   * 3.er armónico de la corriente de fase de la carga (%), medido con un analizador de
+   * red o tomado de la hoja del fabricante. Sin dato se usa la cota √(1 − PF²).
+   * Se usa para el neutro y el feeder (IEC 60364-5-52 Anexo E).
+   */
+  thirdHarmonicPct?: number;
   networkConfig: NetworkConfig; 
   fohConfig: FohConfig;
   towers: DelayTower[];
@@ -592,6 +634,11 @@ export interface RoomEQCorrection {
     | 'Problemas Menores' // Deprecated, mantener por compatibilidad
     | 'Problemas Moderados'; // Deprecated, mantener por compatibilidad
   recommendations: string[];
+  /**
+   * @deprecated Ya no se calcula (auditoría física 2026-10, MED): el EQ no cambia D/R ni
+   * el STI de IEC 60268-16. Se conserva el tipo para leer proyectos antiguos; generateRoomEQCorrection
+   * nunca lo rellena, así que la sección del PDF que lo usa no se dibuja.
+   */
   stiImprovement?: { before: number; after: number; percentImprovement: number };
 }
 

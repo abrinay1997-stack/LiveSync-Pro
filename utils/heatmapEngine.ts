@@ -1,7 +1,10 @@
 import { AppState } from '../types';
+import { normalizeStateUnits } from './physics/units';
 
 // Color Gradient Logic (Standard Acoustic Mapping)
-export const generateHeatmapTexture = (state: AppState): Promise<string> => {
+export const generateHeatmapTexture = (inputState: AppState): Promise<string> => {
+    // Torres en ft → m una sola vez a la entrada (antes `t.distance` se usaba tal cual).
+    const state = normalizeStateUnits(inputState);
     return new Promise((resolve) => {
         // 1. Setup Canvas
         const canvas = document.createElement('canvas');

@@ -407,33 +407,35 @@ export const SCIENTIFIC_REFERENCES: ScientificReference[] = [
     id: 'bridle-geometry',
     category: 'rigging',
     name: 'Geometría de Bridle (Tensión en Patas)',
-    description: 'Cálculo de tensión en eslingas de un bridle de 2 puntos.',
-    formula: 'T = (W/2) / cos(θ)',
-    formulaExplanation: 'Ángulos >120° causan tensiones excesivas. Óptimo: 60-90°.',
-    standard: 'Principios de Estática',
+    description: 'Tensión en las eslingas de un bridle de 2 patas con peso y viento en el plano del bridle (equilibrio del nudo).',
+    formula: 'T₁ = W/(2·cos θ) + H/(2·sin θ);  T₂ = W/(2·cos θ) − H/(2·sin θ)',
+    formulaExplanation: 'T₁ es la pata de barlovento (caso más desfavorable); si T₂ ≤ 0 la pata de sotavento queda floja y el bridle es inestable. Cada pata debe tener MBS ≥ T₁ × SF. Ángulos >120° causan tensiones excesivas. Óptimo: 60-90°.',
+    standard: 'Estática de fuerzas concurrentes en el plano (Beer & Johnston, Statics, cap. 2)',
     source: 'Mechanical Engineering',
     units: 'kg o N',
     variables: {
-      'T': 'Tensión en cada pata del bridle',
-      'W': 'Peso total suspendido',
-      'θ': 'Ángulo entre pata y vertical'
+      'T₁, T₂': 'Tensión en cada pata del bridle',
+      'W': 'Peso suspendido × factor dinámico',
+      'H': 'Carga horizontal de viento en el plano del bridle',
+      'θ': 'Ángulo entre pata y vertical',
+      'SF': 'Factor de seguridad exigido (5, 7 o 10)'
     }
   },
   {
     id: 'wind-load',
     category: 'rigging',
     name: 'Carga de Viento (Drag Force)',
-    description: 'Fuerza lateral del viento sobre superficies expuestas.',
-    formula: 'F = 0.5 × ρ × v² × Cd × A',
-    formulaExplanation: 'Viento de 15 m/s (~54 km/h) genera ~170 Pa de presión dinámica.',
-    standard: 'Ecuación de Bernoulli (Presión Dinámica)',
-    source: 'Aerodinámica / EN 1991-1-4',
+    description: 'Fuerza horizontal del viento sobre la cara frontal del array.',
+    formula: 'F = c_f × ½ × ρ × v² × A_ref',
+    formulaExplanation: 'Viento de 15 m/s (~54 km/h) genera q = 141 Pa con ρ = 1.25 kg/m³. 12 × K2 (A_ref = 12 × 1.338 m × 0.354 m = 5.68 m², c_f = 1.80): F ≈ 1439 N ≈ 147 kg. v debe ser la ráfaga de diseño a la altura del array; con la velocidad media 10 min, la presión pico es 1.7–2.4 veces mayor (EN 1991-1-4 ec. 4.8).',
+    standard: 'EN 1991-1-4:2005 ec. 5.3 y 4.10; c_f = 1.80 de §7.4.3 ec. 7.7 (cuerpo plano elevado)',
+    source: 'Eurocódigo 1, parte 1-4 (acciones del viento)',
     units: 'N (Newtons)',
     variables: {
-      'ρ': 'Densidad del aire (1.225 kg/m³)',
-      'v': 'Velocidad del viento (m/s)',
-      'Cd': 'Coeficiente de arrastre (~1.2-1.4 para arrays)',
-      'A': 'Área proyectada (m²)'
+      'ρ': 'Densidad del aire (1.25 kg/m³, EN 1991-1-4 §4.5)',
+      'v': 'Velocidad de ráfaga (m/s)',
+      'c_f': 'Coeficiente de fuerza (1.80)',
+      'A_ref': 'Área frontal: N cajas × ancho × alto frontal de la hoja técnica (m²)'
     }
   },
   {
@@ -505,9 +507,9 @@ export const SCIENTIFIC_REFERENCES: ScientificReference[] = [
     category: 'thermal',
     name: 'Compresión de Potencia (Thermal)',
     description: 'Pérdida de SPL debido al calentamiento de la bobina de voz.',
-    formula: 'ΔL = -10 × log₁₀[1 + α × (T - T₀)]',
-    formulaExplanation: 'El cobre aumenta resistencia 0.393%/°C. A +50°C, pérdida ≈ 2-3 dB.',
-    standard: 'Modelo Exponencial de Calentamiento',
+    formula: 'ΔL = -20 × log₁₀[1 + α × (T - T₀)]',
+    formulaExplanation: 'Con el amplificador como fuente de tensión, p ∝ 1/R_E (20·log, no 10·log). El cobre aumenta su resistencia un 0.393 %/°C: +50 °C → 1.6 dB; +100 °C → 2.9 dB; +130 °C → 3.6 dB.',
+    standard: 'Small, JAES 20(5) 1972 (η0 ∝ Bl²/R_E); Button, JAES 40(1/2) 1992',
     source: 'Electroacústica',
     units: 'dB',
     variables: {
@@ -523,7 +525,7 @@ export const SCIENTIFIC_REFERENCES: ScientificReference[] = [
     name: 'Resistencia de Bobina vs Temperatura',
     description: 'Incremento de impedancia por calentamiento.',
     formula: 'R(T) = R₀ × [1 + α × (T - T₀)]',
-    formulaExplanation: 'Una bobina de 8Ω a 20°C puede llegar a 10Ω a 70°C (show largo).',
+    formulaExplanation: 'Una bobina de 8 Ω a 20 °C pasa a 9.6 Ω a 70 °C y a 12.1 Ω a 150 °C (8 × (1 + 0.00393 × ΔT)).',
     standard: 'Resistividad del Cobre',
     source: 'Física de Materiales',
     units: 'Ω (Ohmios)',

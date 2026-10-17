@@ -1,6 +1,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { CalculationResult, AppState } from '../types';
+import { toMeters } from '../utils/physics/units';
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, AreaChart, Area, ReferenceLine } from 'recharts';
 import { FileText, Zap, Anchor, AlignLeft, Waves, Moon, ArrowRight, Speaker, Scale, ShieldAlert, GitMerge, Network, Home, Layers, List, Activity, Clock, Microscope, Flame, Target } from 'lucide-react';
 import { HelpTrigger, HelpTopicKey } from './HelpSystem';
@@ -398,24 +399,6 @@ export const ResultsVisualizer: React.FC<Props> = ({ result, state, onOpenHelp }
                      </ResponsiveContainer>
                  </div>
 
-                 {/* STI Improvement */}
-                 {acousticAnalysis.roomEQCorrection.stiImprovement && (
-                     <div className="bg-emerald-500/10 border border-emerald-500/20 rounded-xl p-4 flex items-center justify-between">
-                         <div>
-                             <div className="text-xs text-emerald-400 font-bold uppercase mb-1">Mejora de inteligibilidad (STI)</div>
-                             <div className="flex items-center gap-4">
-                                 <span className="text-slate-400 text-sm">Sin EQ: <span className="font-mono text-white">{acousticAnalysis.roomEQCorrection.stiImprovement.before.toFixed(2)}</span></span>
-                                 <ArrowRight size={16} className="text-slate-600"/>
-                                 <span className="text-emerald-400 text-sm">Con EQ: <span className="font-mono text-white">{acousticAnalysis.roomEQCorrection.stiImprovement.after.toFixed(2)}</span></span>
-                             </div>
-                         </div>
-                         <div className="text-right">
-                             <div className="text-2xl font-bold text-emerald-400">+{acousticAnalysis.roomEQCorrection.stiImprovement.percentImprovement.toFixed(0)}%</div>
-                             <div className="text-xs text-slate-500">Mejora</div>
-                         </div>
-                     </div>
-                 )}
-
                  {/* Strategy */}
                  <div className="bg-white/5 border border-white/5 rounded-xl p-4">
                      <div className="text-xs text-purple-400 font-bold uppercase mb-2">Estrategia de corrección</div>
@@ -798,7 +781,7 @@ export const ResultsVisualizer: React.FC<Props> = ({ result, state, onOpenHelp }
                <MetricCard label="Modo Array" value={state.subArrayMode === 'omni' ? 'OMNI' : state.subArrayMode === 'cardioid' ? 'CSA' : 'End-Fire'} unit="" colorClass="text-white" helpTopic="RES_ARRAY_MODE" onOpenHelp={onOpenHelp} />
                <MetricCard label="Sub SPL (Max)" value={acousticAnalysis.maxSubSPL.toFixed(0)} unit="dB" colorClass="text-purple-400" subtext="Half-Space" helpTopic="RES_SUB_SPL" onOpenHelp={onOpenHelp} />
                <MetricCard label="Power Alley" value={acousticAnalysis.powerAlleySPL.toFixed(0)} unit="dB" colorClass="text-pink-400" subtext="Center Sum" helpTopic="RES_POWER_ALLEY" onOpenHelp={onOpenHelp} />
-               <MetricCard label="Rechazo Trasero" value={acousticAnalysis.subArrayStats ? acousticAnalysis.subArrayStats.rearRejectionDB : 0} unit="dB" colorClass="text-emerald-400" subtext="Stage Quietness" helpTopic="RES_REAR_REJECTION" onOpenHelp={onOpenHelp} />
+               <MetricCard label="Rechazo Trasero" value={acousticAnalysis.subArrayStats ? acousticAnalysis.subArrayStats.rearRejectionDB : 0} unit="dB" colorClass="text-emerald-400" subtext="Octava 63 Hz · campo lejano" helpTopic="RES_REAR_REJECTION" onOpenHelp={onOpenHelp} />
             </div>
              
              {/* GROUND EFFECT NOTCHES */}
@@ -914,7 +897,7 @@ export const ResultsVisualizer: React.FC<Props> = ({ result, state, onOpenHelp }
             <div className="space-y-6 flex-1">
 
                 {/* MOVED ALERTS SECTION */}
-                {(acousticAnalysis.structuralWarnings.length > 0 || logistics.riggingAnalysis.safetyStatus === 'critical' || logistics.powerAnalysis.groundWarning || logistics.electricalAnalysis.status === 'critical' || !logistics.powerAnalysis.phaseBalanced || logistics.networkAnalysis.linkStatus === 'Critical' || (logistics.electricalDistribution?.errors?.length ?? 0) > 0) && (
+                {(acousticAnalysis.structuralWarnings.length > 0 || logistics.riggingAnalysis.safetyStatus === 'critical' || logistics.powerAnalysis.groundWarning || logistics.electricalAnalysis.status === 'critical' || !logistics.powerAnalysis.phaseBalanced || logistics.networkAnalysis.linkStatus === 'Critical' || (logistics.electricalDistribution?.errors?.length ?? 0) > 0 || (logistics.riggingAnalysis.warnings?.length ?? 0) > 0) && (
                   <div className="bg-red-500/10 backdrop-blur-md border-l-4 border-red-500 rounded-r-xl p-4 shadow-[0_0_30px_rgba(239,68,68,0.1)]">
                       <div className="flex items-center gap-3 text-red-400 font-bold text-xs mb-2 uppercase tracking-widest">
                           <ShieldAlert size={16} /> Alertas Críticas
@@ -937,6 +920,9 @@ export const ResultsVisualizer: React.FC<Props> = ({ result, state, onOpenHelp }
                           )}
                           {(logistics.electricalDistribution?.errors ?? []).map((e: string, i: number) => (
                               <li key={`elec-${i}`}>• DIMENSIONAMIENTO ELÉCTRICO: {e}</li>
+                          ))}
+                          {(logistics.riggingAnalysis.warnings ?? []).map((w: string, i: number) => (
+                              <li key={`rig-${i}`}>• RIGGING: {w}</li>
                           ))}
                           {acousticAnalysis.structuralWarnings.map((w, i) => <li key={i}>• {w}</li>)}
                       </ul>
@@ -969,6 +955,11 @@ export const ResultsVisualizer: React.FC<Props> = ({ result, state, onOpenHelp }
                              <span className="text-[10px] text-slate-500">Neutral Current</span>
                              <span className={`text-[10px] font-mono font-bold ${logistics.powerAnalysis.phaseBalanced ? 'text-emerald-400' : 'text-red-400'}`}>{logistics.powerAnalysis.phaseLoad.neutral}A</span>
                         </div>
+                        {typeof logistics.powerAnalysis.thirdHarmonicPct === 'number' && (
+                            <div className="text-[9px] text-slate-500 leading-snug" title="IEC 60364-5-52 Anexo E: los 3.os armónicos de las tres fases se suman en el neutro (I_N = 3·I_3 con carga equilibrada). Sin medida se usa la cota superior h3 ≤ √(1 − PF²).">
+                                Desequilibrio {logistics.powerAnalysis.neutralFundamentalA} A + 3.er armónico {logistics.powerAnalysis.neutralTriplenA} A (h3 {logistics.powerAnalysis.thirdHarmonicPct}% {logistics.powerAnalysis.thirdHarmonicSource === 'measured' ? 'medido' : 'estimado por PF, cota superior'})
+                            </div>
+                        )}
                     </div>
 
                     {/* Damping Factor */}
@@ -1057,14 +1048,14 @@ export const ResultsVisualizer: React.FC<Props> = ({ result, state, onOpenHelp }
                       value={logistics.powerDynamics.voiceCoilTemp.toFixed(0)}
                       unit="°C"
                       colorClass={logistics.powerDynamics.voiceCoilTemp > 100 ? "text-red-400" : "text-orange-400"}
-                      subtext="Tras 2h @ Max Power"
+                      subtext="Estimación genérica: 2h @ Max Power (ΔT 130 K)"
                   />
                   <MetricCard
                       label="Compresión Térmica"
                       value={logistics.powerDynamics.powerCompressionDB.toFixed(1)}
                       unit="dB"
                       colorClass="text-yellow-400"
-                      subtext="Pérdida de SPL por calor"
+                      subtext="Pérdida de SPL: 20·log(R_hot/R_cold)"
                   />
               </div>
               <div className="bg-white/5 p-4 rounded-xl border border-white/5">
@@ -1303,7 +1294,7 @@ export const ResultsVisualizer: React.FC<Props> = ({ result, state, onOpenHelp }
 
                       {/* Delay Towers Processing */}
                       {state.towers.map((tower, idx) => {
-                          const towerDist = tower.distanceUnit === 'ft' ? tower.distance * 0.3048 : tower.distance;
+                          const towerDist = toMeters(tower.distance, tower.distanceUnit);
                           const delayMs = ((towerDist - state.targetDistance) / 343) * 1000;
                           return (
                               <React.Fragment key={idx}>

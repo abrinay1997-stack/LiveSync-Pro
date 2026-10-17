@@ -40,6 +40,7 @@ export const generateSystemReportPDF = async (state: AppState, activeProject: Pr
             ...(!logistics.powerAnalysis.phaseBalanced ? [`DESBALANCE DE FASE: Neutro con ${logistics.powerAnalysis.phaseLoad.neutral}A.`] : []),
             ...(logistics.powerAnalysis.groundWarning ? [`PELIGRO: Sistema sin tierra física verificada.`] : []),
             ...((logistics.electricalDistribution?.errors ?? []) as string[]).map(e => `ELÉCTRICO: ${e}`),
+            ...((logistics.riggingAnalysis.warnings ?? []) as string[]).map(w => `RIGGING: ${w}`),
             ...(logistics.networkAnalysis.linkStatus === 'Critical' ? [`RED SATURADA: Ancho de banda > 900Mbps.`] : []),
             ...(logistics.fohValidation.status === 'critical' || logistics.fohValidation.status === 'warning' ? logistics.fohValidation.messages : [])
     ];
@@ -335,8 +336,8 @@ export const generateSystemReportPDF = async (state: AppState, activeProject: Pr
             ['Voltaje / PFC', `${state.powerVoltage}V`, `PFC: ${logistics.powerAnalysis.powerFactorUsed}`],
             ['Cableado', `${state.cableLengthMeters}m @ ${state.speakerCableGauge}AWG`, `${logistics.electricalAnalysis.voltageDropPct.toFixed(1)}% Caída`],
             ['Damping Factor', logistics.electricalAnalysis.effectiveDampingFactor.toFixed(0), logistics.electricalAnalysis.status.toUpperCase()],
-            ['Temp. Bobina', `${logistics.powerDynamics.voiceCoilTemp}°C`, 'Estimado 2h @ Max'],
-            ['Compresión Térmica', `${logistics.powerDynamics.powerCompressionDB} dB`, 'Pérdida por Calor']
+            ['Temp. Bobina', `${logistics.powerDynamics.voiceCoilTemp}°C`, 'Estimación genérica 2h @ Max (ΔT 130 K)'],
+            ['Compresión Térmica', `${logistics.powerDynamics.powerCompressionDB} dB`, '20·log(R_hot/R_cold), tensión constante']
         ],
         theme: 'grid',
         headStyles: { fillColor: [245, 158, 11] }, // Amber
@@ -348,7 +349,7 @@ export const generateSystemReportPDF = async (state: AppState, activeProject: Pr
         head: [['RIGGING & RED', 'DETALLES']],
         body: [
             ['Peso Total', `${logistics.totalWeight} kg (Incluye cableado y bumpers)`],
-            ['Carga por Punto', `${logistics.riggingAnalysis.loadPerPoint} kg (Factor Dinámico 1.25x)`],
+            ['Carga por Punto', `${logistics.riggingAnalysis.loadPerPoint} kg (Factor Dinámico 1.25x${(logistics.riggingAnalysis.windLoadKg ?? 0) > 0 ? ` + viento ${logistics.riggingAnalysis.windLoadKg} kg/array, EN 1991-1-4` : ''})`],
             ['Seguridad Rigging', `Margen usado: ${logistics.riggingAnalysis.safetyMargin}% (${logistics.riggingAnalysis.safetyStatus.toUpperCase()})`],
             ['Red Audio', `${state.networkConfig.protocol.toUpperCase()} @ ${state.networkConfig.sampleRate}Hz`],
             ['Ancho de Banda', `${logistics.networkAnalysis.bandwidthMbps} Mbps (${logistics.networkAnalysis.linkStatus})`]
@@ -383,7 +384,7 @@ export const generateSystemReportPDF = async (state: AppState, activeProject: Pr
             ['L1 (Rojo)', `${logistics.powerAnalysis.phaseLoad.l1.toFixed(1)} A`, `${((logistics.powerAnalysis.phaseLoad.l1 / logistics.powerAnalysis.totalAmps) * 100).toFixed(0)}%`],
             ['L2 (Negro)', `${logistics.powerAnalysis.phaseLoad.l2.toFixed(1)} A`, `${((logistics.powerAnalysis.phaseLoad.l2 / logistics.powerAnalysis.totalAmps) * 100).toFixed(0)}%`],
             ['L3 (Azul)', `${logistics.powerAnalysis.phaseLoad.l3.toFixed(1)} A`, `${((logistics.powerAnalysis.phaseLoad.l3 / logistics.powerAnalysis.totalAmps) * 100).toFixed(0)}%`],
-            ['Neutro', `${logistics.powerAnalysis.phaseLoad.neutral.toFixed(1)} A`, logistics.powerAnalysis.phaseBalanced ? 'Balanceado' : '[!] Desbalance']
+            ['Neutro', `${logistics.powerAnalysis.phaseLoad.neutral.toFixed(1)} A`, `${logistics.powerAnalysis.phaseBalanced ? 'Balanceado' : '[!] Desbalance'}${typeof logistics.powerAnalysis.thirdHarmonicPct === 'number' ? ` · incl. 3.er armónico ${logistics.powerAnalysis.thirdHarmonicPct}% (${logistics.powerAnalysis.thirdHarmonicSource === 'measured' ? 'medido' : 'cota por PF'}, IEC 60364-5-52 Anexo E)` : ''}`]
         ];
 
         autoTable(doc, {
@@ -430,7 +431,7 @@ export const generateSystemReportPDF = async (state: AppState, activeProject: Pr
                 ['Voltaje Sistema', `${state.powerVoltage}V ${state.powerPhase === 'three' ? 'Trifásico' : 'Monofásico'}`, `PF: ${logistics.powerAnalysis.powerFactorUsed.toFixed(2)} (${state.ampTopology === 'modern_d' ? 'Class-D PFC' : 'Legacy AB'})`],
                 ['Corriente Total', `${logistics.powerAnalysis.totalAmps.toFixed(1)} A`, `Potencia: ${(logistics.powerAnalysis.totalWatts / 1000).toFixed(1)} kW`],
                 ['Inrush Current', `${elec.inrushCurrent.peak.toFixed(0)} A pico`, `Duración: ${elec.inrushCurrent.duration}ms ${elec.inrushCurrent.generatorCanHandle ? '(OK Generador)' : '([!] CRÍTICO)'}`],
-                ['Cable Principal', elec.cableSpecs.mainFeeder.size, `${elec.cableSpecs.mainFeeder.length}m - ${elec.cableSpecs.mainFeeder.type}`],
+                ['Cable Principal', elec.cableSpecs.mainFeeder.size, `${elec.cableSpecs.mainFeeder.length}m - ${elec.cableSpecs.mainFeeder.type}${elec.cableSpecs.mainFeeder.harmonics ? ` · 3.er armónico ${(elec.cableSpecs.mainFeeder.harmonics.thirdHarmonicFraction * 100).toFixed(0)}%: sección por ${elec.cableSpecs.mainFeeder.harmonics.basis === 'neutral' ? 'neutro' : 'fase'}, factor ${elec.cableSpecs.mainFeeder.harmonics.reductionFactor} (IEC 60364-5-52 Tab. E.52.1)` : ''}`],
                 ['Sistema Tierra', elec.earthing.system, `${elec.earthing.earthStakeRequired ? 'Requiere estaca' : 'Tierra existente'} - Cable: ${elec.earthing.earthCableSize}`]
             ],
             theme: 'grid',

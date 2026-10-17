@@ -18,6 +18,7 @@
 
 import { AppState, SpeakerModel } from '../../types';
 import { findSpeakerModel } from '../../constants';
+import { toMeters } from './units';
 import { attenuationCoefficient } from './atmospheric';
 import { getLayoutMultiplier } from './helpers';
 import { calculateTowerDelayMs } from './delays';
@@ -125,7 +126,7 @@ export const buildSystemSources = (state: AppState, speedOfSound: number): Syste
     // --- TORRES DE DELAY (una fuente por posición física) ---
     (state.towers || []).forEach((t, ti) => {
         const towerModel = findModel(t.model, 138);
-        const distM = t.distanceUnit === 'ft' ? t.distance * 0.3048 : t.distance;
+        const distM = toMeters(t.distance, t.distanceUnit);
         const { delayMs } = calculateTowerDelayMs({
             paHeight: paZ,
             towerDistance: distM,

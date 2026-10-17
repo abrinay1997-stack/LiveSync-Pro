@@ -6,6 +6,7 @@ import { attenuationCoefficient } from './atmospheric';
 import { getFilterRelativePhaseDeg, getFilterGroupDelayMs, filterRequiresPolarityInversion } from './crossoverFilters';
 import { calculatePhysics, coherentSummationGainDb } from './helpers';
 import { calculateTowerDelayMs } from './delays';
+import { toMeters } from './units';
 import { buildSystemSources, systemLevelAtPoint, SplEnv } from './splEngine';
 
 // --- Temporal Drift Calculation (Time Alignment Stability) ---
@@ -16,7 +17,7 @@ export const calculateTemporalDrift = (
 ): DriftAnalysis | null => {
   if (state.showtimeTemperature === state.temperature) return null;
 
-  const altM = state.altitudeUnit === 'ft' ? state.altitude * 0.3048 : state.altitude;
+  const altM = toMeters(state.altitude, state.altitudeUnit);
   // Uses calculatePhysics from parent to simulate showtime conditions
   const showPhysics = calculatePhysics(state.showtimeTemperature, state.humidity, altM, state.windSpeed, state.windDirection);
 
@@ -38,7 +39,7 @@ export const calculateTemporalDrift = (
   let maxDrift = 0;
 
   towers.forEach(t => {
-    const horizontalDistM = t.distanceUnit === 'ft' ? t.distance * 0.3048 : t.distance;
+    const horizontalDistM = toMeters(t.distance, t.distanceUnit);
     const heightM = t.height || 0;
     const slantDistM = Math.sqrt(Math.pow(horizontalDistM, 2) + Math.pow(heightM, 2));
 
@@ -384,7 +385,7 @@ export const calculateTowerGainTrim = (
 ): TowerGainTrimResult | null => {
   const tower = state.towers?.[towerIndex];
   if (!tower) return null;
-  const distM = tower.distanceUnit === 'ft' ? tower.distance * 0.3048 : tower.distance;
+  const distM = toMeters(tower.distance, tower.distanceUnit);
   const { referenceDepth } = calculateTowerDelayMs({
     paHeight: state.paHeight,
     towerDistance: distM,

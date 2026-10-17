@@ -1,6 +1,7 @@
 import { AppState, RoomEQCorrection, EQPoint, RoomMode, ImageSourceReflection } from '../../types';
 import { EQ_BANDS } from '../../constants';
-import { calculateSTI, calculateRT60ByBand, calculateOccupancyCorrection } from './acoustics';
+import { calculateRT60ByBand, calculateOccupancyCorrection } from './acoustics';
+import { toMeters } from './units';
 
 /**
  * ROOM EQ CORRECTION MODULE
@@ -99,7 +100,7 @@ export const generateRoomEQCorrection = (
         const occ = calculateOccupancyCorrection(
             state.temperature ?? 20, state.humidity ?? 50, state.venueOccupancy || 0, state.venueType, 0
         );
-        const altitudeM = state.altitudeUnit === 'ft' ? (state.altitude || 0) * 0.3048 : (state.altitude || 0);
+        const altitudeM = toMeters(state.altitude || 0, state.altitudeUnit);
         rt60ByFreq = calculateRT60ByBand({
             length, width, height, wallMaterial, ceilingMaterial, floorMaterial,
             occupancyPercent: state.venueOccupancy || 0,
@@ -354,17 +355,15 @@ export const generateRoomEQCorrection = (
         strategy = 'Corregir modos especificos y optimizar balance tonal general.';
     }
 
-    // --- STI IMPROVEMENT (Theoretical) ---
-    // NOTA TÉCNICA: El EQ NO reduce el RT60 real de la sala (eso requiere tratamiento acústico físico).
-    // Lo que SÍ hace el EQ es mejorar la relación Direct/Reverberant (D/R) en frecuencias problemáticas,
-    // lo cual mejora la inteligibilidad percibida. Modelamos esto como una mejora "efectiva" del STI.
-
-    const stiBefore = calculateSTI(rt60_1k, 15); // Assume SNR=15dB
-    // Estimación: Cortes EQ mejoran D/R ratio en ~2-3dB en frecuencias tratadas,
-    // lo cual equivale aproximadamente a una mejora del 10-15% en STI efectivo
-    const effectiveSNRImprovement = points.length > 0 ? Math.min(3, points.length * 0.5) : 0; // dB
-    const stiAfter = calculateSTI(rt60_1k, 15 + effectiveSNRImprovement);
-    const percentImprovement = ((stiAfter - stiBefore) / stiBefore) * 100;
+    // --- STI Y EQ (auditoría física 2026-10, MED) ---
+    // Antes se suponía que cada filtro "añade" 0.5 dB de SNR (máx. 3 dB) y se
+    // informaba un STI "con EQ" mayor. No tiene base física: el EQ escala por igual
+    // el campo directo y el reverberante en esa banda, así que no cambia D/R. En la
+    // MTF de IEC 60268-16 (calculateSTI, sin término de enmascaramiento) tampoco
+    // cambia el ruido de fondo. La salida se elimina y se explica en las
+    // recomendaciones. Para mejorar el STI hace falta más directividad (Q), más
+    // absorción o menos ruido.
+    recommendations.push('(i) El EQ no cambia la relación directo/reverberante ni el STI calculado (IEC 60268-16): ambos campos escalan igual con la ganancia. Para mejorar la inteligibilidad: más directividad, tratamiento acústico o menos ruido de fondo.');
 
     // Add final recommendations
     if (points.length > 5) {
@@ -380,11 +379,6 @@ export const generateRoomEQCorrection = (
         frequencyResponse,
         overallStrategy: strategy,
         severity,
-        recommendations,
-        stiImprovement: {
-            before: stiBefore,
-            after: stiAfter,
-            percentImprovement: parseFloat(percentImprovement.toFixed(1))
-        }
+        recommendations
     };
 };

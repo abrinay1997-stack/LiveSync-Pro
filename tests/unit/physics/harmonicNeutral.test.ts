@@ -1,0 +1,139 @@
+import { describe, it, expect } from 'vitest';
+import {
+    calculateCableSize,
+    estimateThirdHarmonicFraction,
+    harmonicCableSizing,
+    neutralCurrentWithHarmonics
+} from '../../../utils/physics';
+import { runSystemSimulation } from '../../../utils/systemEngine';
+import { REFERENCE_STATE } from '../../fixtures/referenceProject';
+import { AppState } from '../../../types';
+
+/**
+ * NEUTRO CON ARMÓNICOS TRIPLEN (auditoría física 2026-10, MED)
+ *
+ * Antes: neutro = suma vectorial de las fundamentales (≈ 0 A con fases equilibradas) y el
+ * feeder trifásico se elegía sin tener en cuenta el 3.er armónico de las fuentes
+ * conmutadas.
+ *
+ * Referencia: IEC 60364-5-52:2009 Anexo E, Tabla E.52.1 y su ejemplo resuelto
+ * (cable de 4 conductores PVC, método C, I_B = 39 A; Tabla B.52.4: 6 mm² → 41 A,
+ * 10 mm² → 57 A, 16 mm² → 76 A):
+ *   sin armónicos → 6 mm²
+ *   20 % → 39/0.86 = 45 A → 10 mm²
+ *   40 % → neutro 39 × 0.4 × 3 = 46.8 A; 46.8/0.86 = 54.4 A → 10 mm²
+ *   50 % → neutro 39 × 0.5 × 3 = 58.5 A, factor 1 → 16 mm²
+ */
+
+const sizeFor = (iB: number, h3: number) => {
+    const h = harmonicCableSizing(iB, h3);
+    // 1 m: la caída de tensión no limita; se aísla el criterio de ampacidad
+    return {
+        h,
+        cable: calculateCableSize(iB, 1, 3, 230, {
+            phases: 3,
+            harmonics: { reductionFactor: h.reductionFactor, neutralCurrentA: h.neutralCurrentA }
+        })
+    };
+};
+
+describe('IEC 60364-5-52 Anexo E, Tabla E.52.1: bandas de 3.er armónico', () => {
+    it('0–15 %: sección por la fase, factor 1.0 → 6 mm² para 39 A', () => {
+        const { h, cable } = sizeFor(39, 0.10);
+        expect(h.band).toBe('0-15');
+        expect(h.reductionFactor).toBe(1.0);
+        expect(h.basis).toBe('phase');
+        expect(h.designCurrentA).toBeCloseTo(39, 6);
+        expect(cable.sizeMm2).toBe(6);
+    });
+
+    it('15–33 %: sección por la fase, factor 0.86 → 45.3 A → 10 mm² (ejemplo del Anexo E, 20 %)', () => {
+        const { h, cable } = sizeFor(39, 0.20);
+        expect(h.band).toBe('15-33');
+        expect(h.reductionFactor).toBe(0.86);
+        expect(h.basis).toBe('phase');
+        expect(h.designCurrentA).toBeCloseTo(45.35, 2);
+        expect(cable.sizeMm2).toBe(10);
+    });
+
+    it('33–45 %: sección por el neutro (3·h3·I_B = 46.8 A), factor 0.86 → 54.4 A → 10 mm² (ejemplo, 40 %)', () => {
+        const { h, cable } = sizeFor(39, 0.40);
+        expect(h.band).toBe('33-45');
+        expect(h.basis).toBe('neutral');
+        expect(h.neutralCurrentA).toBeCloseTo(46.8, 6);
+        expect(h.designCurrentA).toBeCloseTo(54.42, 2);
+        expect(cable.sizeMm2).toBe(10);
+    });
+
+    it('> 45 %: sección por el neutro (58.5 A), factor 1.0 → 16 mm² (ejemplo, 50 %)', () => {
+        const { h, cable } = sizeFor(39, 0.50);
+        expect(h.band).toBe('>45');
+        expect(h.reductionFactor).toBe(1.0);
+        expect(h.basis).toBe('neutral');
+        expect(h.neutralCurrentA).toBeCloseTo(58.5, 6);
+        expect(cable.sizeMm2).toBe(16);
+    });
+
+    it('bordes de banda: 15 % y 33 % pertenecen a la banda inferior; 45 % a la de 33–45 %', () => {
+        expect(harmonicCableSizing(100, 0.15).band).toBe('0-15');
+        expect(harmonicCableSizing(100, 0.33).band).toBe('15-33');
+        expect(harmonicCableSizing(100, 0.45).band).toBe('33-45');
+    });
+});
+
+describe('Cota del 3.er armónico por factor de potencia: h3 ≤ √(1 − PF²) (IEEE 1459)', () => {
+    it('PF 0.95 → 31.2 %; PF 0.99 → 14.1 %; PF 0.70 → 71.4 %; PF 1 → 0', () => {
+        expect(estimateThirdHarmonicFraction(0.95)).toBeCloseTo(0.31225, 5);
+        expect(estimateThirdHarmonicFraction(0.99)).toBeCloseTo(0.14107, 5);
+        expect(estimateThirdHarmonicFraction(0.70)).toBeCloseTo(0.71414, 5);
+        expect(estimateThirdHarmonicFraction(1)).toBe(0);
+    });
+});
+
+describe('Corriente de neutro: fundamental vectorial + triplen aritmético', () => {
+    it('equilibrado 100 A con h3 = 40 % → I_N = 3 × 0.4 × 100 = 120 A (fundamental ≈ 0)', () => {
+        const n = neutralCurrentWithHarmonics({ l1: 100, l2: 100, l3: 100 }, 0.4);
+        expect(n.fundamentalA).toBeCloseTo(0, 9);
+        expect(n.triplenA).toBeCloseTo(120, 9);
+        expect(n.totalA).toBeCloseTo(120, 9);
+    });
+
+    it('sin armónicos se recupera la suma vectorial: (100, 50, 50) A → 50 A', () => {
+        expect(neutralCurrentWithHarmonics({ l1: 100, l2: 50, l3: 50 }, 0).totalA).toBeCloseTo(50, 9);
+    });
+
+    it('desequilibrio + armónicos: (100, 50, 50) A, h3 = 30 % → √(47.70² + 60²) = 76.65 A', () => {
+        const n = neutralCurrentWithHarmonics({ l1: 100, l2: 50, l3: 50 }, 0.3);
+        expect(n.fundamentalA).toBeCloseTo(50 * Math.sqrt(1 - 0.09), 6); // 47.70
+        expect(n.triplenA).toBeCloseTo(60, 9);
+        expect(n.totalA).toBeCloseTo(76.65, 2);
+    });
+});
+
+describe('Integración en la logística (proyecto de referencia, amplificador genérico PF 0.95)', () => {
+    it('sin medida: h3 estimado 31.2 % → neutro 17 → 86 A (cota superior)', () => {
+        const pa = runSystemSimulation(REFERENCE_STATE as AppState).logistics.powerAnalysis;
+        expect(pa.thirdHarmonicSource).toBe('estimated');
+        expect(pa.thirdHarmonicPct).toBeCloseTo(31.2, 1);
+        expect(pa.phaseLoad.neutral).toBe(86);
+    });
+
+    it('con 3.er armónico medido = 0 % se recupera el neutro solo por desequilibrio (17 A)', () => {
+        const pa = runSystemSimulation({ ...REFERENCE_STATE, thirdHarmonicPct: 0 } as AppState).logistics.powerAnalysis;
+        expect(pa.thirdHarmonicSource).toBe('measured');
+        expect(pa.neutralTriplenA).toBe(0);
+        expect(pa.phaseLoad.neutral).toBe(17);
+    });
+
+    it('monofásico: el neutro lleva toda la corriente de fase', () => {
+        const pa = runSystemSimulation({ ...REFERENCE_STATE, powerPhase: 'single' } as AppState).logistics.powerAnalysis;
+        expect(pa.phaseLoad.neutral).toBe(pa.totalAmps);
+    });
+
+    it('kVA del generador = kW / cos φ (ya corregido en la corrección 3; se verifica aquí)', () => {
+        const pa = runSystemSimulation(REFERENCE_STATE as AppState).logistics.powerAnalysis;
+        expect(pa.apparentPowerKVA!).toBeCloseTo(pa.totalWatts / 0.95 / 1000, 2);
+        const kva = Math.ceil(pa.apparentPowerKVA! * 1.25);
+        expect(pa.generatorRecommend).toContain(`${kva} kVA`);
+    });
+});

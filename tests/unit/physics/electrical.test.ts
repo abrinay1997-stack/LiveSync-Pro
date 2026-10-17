@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { calculateElectricalDynamics, inrushMultiplierForTopology, generateElectricalDistribution } from '../../../utils/physics';
+import { calculateElectricalDynamics, inrushMultiplierForTopology, generateElectricalDistribution, voiceCoilThermalCompressionDb } from '../../../utils/physics';
 import { REFERENCE_STATE } from '../../fixtures/referenceProject';
 
 describe('Inrush por topología (F3.2) y breaker por fase (F3.1)', () => {
@@ -42,8 +42,11 @@ describe('Electrical Safety Calculations (calculateElectricalDynamics)', () => {
     
     // Debe haber pérdida por calor (compresión)
     expect(result.powerCompressionDB).toBeGreaterThan(0);
-    // Un valor típico para 1 hora es entre 1dB y 2.5dB dependiendo de la intensidad
-    expect(result.powerCompressionDB).toBeLessThan(3);
+    // Auditoría física 2026-10 (MED): a tensión constante p ∝ 1/R_E → ΔL = 20·log10(R_hot/R_cold)
+    // (Small, JAES 1972; Button, JAES 1992). ΔT(1 h) = 130·(1 − e^(−3)) = 123.5 K →
+    // R_hot/R_cold = 1 + 0.00393·123.5 = 1.4855 → 20·log10 = 3.44 dB. Este test exigía
+    // < 3 dB porque fijaba la fórmula errónea 10·log10 (1.72 dB).
+    expect(result.powerCompressionDB).toBeCloseTo(3.4, 1);
     
     // La bobina debe estar caliente (Temp ambiente 25°C + Rise)
     expect(result.voiceCoilTemp).toBeGreaterThan(25);
@@ -105,4 +108,22 @@ describe('Electrical Safety Calculations (calculateElectricalDynamics)', () => {
     expect(result.inrushCurrentAmps).toBe(1000); // 250 * 4
   });
 
+});
+
+describe('Compresión térmica de la bobina: 20·log10(R_hot/R_cold) (auditoría física 2026-10, MED)', () => {
+  it('2 h a potencia máxima: 1.8 dB (10·log, erróneo) → 3.6 dB', () => {
+    // ΔT(2 h) = 130·(1 − e^(−6)) = 129.68 K; R_hot/R_cold = 1 + 0.00393·129.68 = 1.50964
+    // 20·log10(1.50964) = 3.578 dB (antes 10·log10 = 1.789 dB, valor del informe)
+    const r = calculateElectricalDynamics(100, 2);
+    expect(r.powerCompressionDB).toBeCloseTo(3.6, 5);
+    expect(10 * Math.log10(1 + 0.00393 * 130 * (1 - Math.exp(-6)))).toBeCloseTo(1.789, 3);
+    expect(r.voiceCoilTemp).toBe(154); // 25 + 129.68 → 154 °C
+  });
+
+  it('valores de referencia: ΔT = 100 K → 20·log10(1.393) = 2.879 dB; ΔT = 0 → 0 dB', () => {
+    expect(voiceCoilThermalCompressionDb(100)).toBeCloseTo(2.879, 3);
+    expect(voiceCoilThermalCompressionDb(0)).toBe(0);
+    // Aluminio/CCAW α ≈ 0.00403 K⁻¹: 20·log10(1.403) = 2.941 dB
+    expect(voiceCoilThermalCompressionDb(100, 0.00403)).toBeCloseTo(2.941, 3);
+  });
 });

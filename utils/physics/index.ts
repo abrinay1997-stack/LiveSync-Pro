@@ -4,12 +4,14 @@ import { LogisticsReport, AppState, AcousticAnalysis, SpeakerModel, DriftAnalysi
 // --- SUB-MODULE IMPORTS ---
 import { calculateRoomModes, calculateImageSourceReflections, analyzeWSTCriteria, calculateRefraction, calculateSTI, calculateRoomAcoustics, calculateOccupancyCorrection, calculateGroundEffect, analyzeArrayCoupling } from './acoustics';
 import { calculateComplexAlignment, calculateSubMainAlignment, SUB_ACOUSTIC_CENTRE_HEIGHT_M } from './alignment';
-import { calculateElectricalDynamics, generateElectricalDistribution, inrushMultiplierForTopology, amplifierMainsPower } from './electrical';
-import { calculateRiggingVectors } from './rigging';
+import { calculateElectricalDynamics, generateElectricalDistribution, inrushMultiplierForTopology, amplifierMainsPower, estimateThirdHarmonicFraction, neutralCurrentWithHarmonics } from './electrical';
+import { calculateRiggingVectors, calculateWindForce, speakerFrontAreaM2 } from './rigging';
 import { calculateLineSourceDirectivity, getLayoutMultiplier, getZoneLabel, getElementHeight } from './helpers';
 import { attenuationCoefficient, calculateAtmosphericLoss } from './atmospheric';
 import { generateRoomEQCorrection } from './roomEQ';
 import { getFilterTotalRotationDeg } from './crossoverFilters';
+import { toMeters } from './units';
+import { calculateCSAConfiguration, calculateEndFireDelays, bandAxialRejectionDb, PointSourceDrive } from './subwoofer/arrayModes';
 import { calculateTowerDelayMs } from './delays';
 import { buildSystemSources, systemLevelAtPoint, systemHeadroomLeq, DEFAULT_CREST_FACTOR_DB } from './splEngine';
 import { calculateFrequencyDependentCoupling, analyzeGratingLobes, calculateCouplingEfficiency, generateBeamformingGrid, calculateHeatmap } from './coupling';
@@ -27,6 +29,7 @@ export * from './coupling';
 export * from './crossoverFilters';
 export * from './delays';
 export * from './splEngine';
+export * from './units';
 
 // --- ORCHESTRATOR & ANALYTICS LOGIC ---
 
@@ -619,7 +622,7 @@ export const calculateAcousticAnalysis = (
 
     if (state.venueType === 'indoor' && state.roomDimensions) {
         state.towers.forEach(t => {
-            const tDist = t.distanceUnit === 'ft' ? t.distance * 0.3048 : t.distance;
+            const tDist = toMeters(t.distance, t.distanceUnit);
             if (tDist > state.roomDimensions!.length) {
                 structuralWarnings.push(`ERROR GEOMÉTRICO: Torre "${t.id}" a ${tDist.toFixed(1)}m excede la longitud del recinto (${state.roomDimensions!.length}m).`);
             }
@@ -689,27 +692,45 @@ export const calculateAcousticAnalysis = (
     const windFactor = Math.max(0, 1 - (state.windSpeed / 20));
     const predictedCoherence = parseFloat((distanceRatio * windFactor).toFixed(2));
 
-    let subArrayStats = null;
+    // Rechazo trasero de la topología recomendada (auditoría física 2026-10, MED):
+    // antes eran constantes fijas (CSA 15 dB, end-fire 12 dB). Ahora es el factor de
+    // array en campo lejano de esa topología, con spacing λ/4 a 63 Hz, delays y
+    // polaridades de arrayModes y monopolos de igual ganancia por caja. Se promedia
+    // en energía sobre la octava de 63 Hz (bandAxialRejectionDb). La directividad
+    // propia de las cajas (p. ej. el rear mirando al escenario en un CSA) no se
+    // modela: el rechazo real puede ser mayor.
+    let subArrayStats: AcousticAnalysis['subArrayStats'] = null;
     const subFreq = 63;
     const lambda = speedOfSound / subFreq;
+    const nSubs = Math.max(0, Math.round(state.subBoxCount || 0));
 
     if (state.subArrayMode === 'cardioid') {
         const spacing = lambda / 4;
-        const delayMs = (spacing / speedOfSound) * 1000;
+        // "1 caja invertida por cada 2 frontales"
+        const rearCount = Math.floor(nSubs / 3);
+        const frontCount = nSubs - rearCount;
+        const csa = calculateCSAConfiguration(frontCount, rearCount, spacing, subFreq, speedOfSound);
+        const sources: PointSourceDrive[] = [
+            ...csa.frontDelays.map((d, i) => ({ x: 0, y: 0, delayMs: d, gainDb: csa.frontGains[i], polarity: csa.frontPolarities[i] })),
+            ...csa.rearDelays.map((d, i) => ({ x: 0, y: -spacing, delayMs: d, gainDb: csa.rearGains[i], polarity: csa.rearPolarities[i] }))
+        ];
+        const rejection = rearCount > 0 ? bandAxialRejectionDb(sources, subFreq, speedOfSound) : 0;
         subArrayStats = {
-            rearRejectionDB: 15,
+            rearRejectionDB: parseFloat(rejection.toFixed(1)),
             requiredSpacing: spacing,
-            requiredDelay: delayMs,
-            description: "Configuración CSA (Cardioid Subwoofer Array). 1 caja invertida por cada 2 frontales."
+            requiredDelay: (spacing / speedOfSound) * 1000,
+            description: `Configuración CSA (Cardioid Subwoofer Array). 1 caja invertida por cada 2 frontales (${frontCount} + ${rearCount}). Rechazo calculado con monopolos de igual ganancia por caja (octava de 63 Hz, campo lejano): ${rejection.toFixed(1)} dB; con ${frontCount} frente a ${rearCount} el null queda limitado por el desbalance |N_f − N_r|.`
         };
     } else if (state.subArrayMode === 'end-fire') {
         const spacing = lambda / 4;
-        const delayMs = (spacing / speedOfSound) * 1000;
+        const ef = calculateEndFireDelays(nSubs, spacing, subFreq, speedOfSound);
+        const sources: PointSourceDrive[] = ef.delays.map((d, i) => ({ x: 0, y: i * spacing, delayMs: d, gainDb: 0, polarity: 'normal' }));
+        const rejection = nSubs >= 2 ? bandAxialRejectionDb(sources, subFreq, speedOfSound) : 0;
         subArrayStats = {
-            rearRejectionDB: 12,
+            rearRejectionDB: parseFloat(rejection.toFixed(1)),
             requiredSpacing: spacing,
-            requiredDelay: delayMs,
-            description: "Configuración End-Fire. Línea de subs espaciados λ/4."
+            requiredDelay: (spacing / speedOfSound) * 1000,
+            description: `Configuración End-Fire. Línea de ${nSubs} subs espaciados λ/4. Rechazo calculado (octava de 63 Hz, campo lejano, monopolos): ${rejection.toFixed(1)} dB.`
         };
     }
 
@@ -1024,7 +1045,31 @@ export const generateLogisticsReport = (
     const DYNAMIC_LOAD_FACTOR = 1.25;
     const mainCableWeight = (state.paBoxCount * 0.4) * SAFETY_CONSTANTS.CABLE_WEIGHT_PER_M;
     const singleArrayTotalWeight = mainArraySingleWeight + bumperWeight + mainCableWeight;
-    const loadPerPoint = (singleArrayTotalWeight * DYNAMIC_LOAD_FACTOR) / state.riggingPointsPerArray;
+
+    // Viento sobre UN array principal (auditoría física 2026-10, HIGH). Antes:
+    // 0.15 m² por caja sin fuente (12 × K2 → 1.8 m²; la cara real es 12 × 0.474 =
+    // 5.68 m²). Ahora: A_ref = N × ancho × alto frontal de la hoja técnica
+    // (speakerFrontAreaM2) o un respaldo conservador por tipo con aviso.
+    // F = c_f · ½ρv² · A_ref (EN 1991-1-4 ec. 5.3 y 4.10; c_f = 1.80, ec. 7.7).
+    const riggingWarnings: string[] = [];
+    const paFace = speakerFrontAreaM2(findSpeakerModel(state.paModel, { category: 'top' })?.model);
+    const arrayArea = state.paBoxCount * paFace.areaM2;
+    const windSpeed = state.venueType === 'indoor' ? 0 : Math.max(0, state.windSpeed || 0);
+    const mainWind = calculateWindForce(windSpeed, arrayArea);
+    if (windSpeed > 0) {
+        if (paFace.source === 'fallback') {
+            riggingWarnings.push(`ÁREA DE VIENTO ESTIMADA: ${paFace.note}. Verifique con la hoja técnica.`);
+        }
+        riggingWarnings.push(
+            `VIENTO EN EL PA: ${Math.ceil(mainWind.forceKg)} kg por array (q = ${mainWind.pressurePa.toFixed(0)} Pa, c_f = ${mainWind.forceCoefficient}, A = ${arrayArea.toFixed(2)} m², EN 1991-1-4). ` +
+            `Supone que ${state.windSpeed} m/s es la ráfaga de diseño a la altura del array; con la velocidad media la carga real es mayor.`
+        );
+    }
+
+    // Carga por punto: la cadena se alinea con la resultante de peso (× factor
+    // dinámico) y viento → |R| = √((W·f_d)² + F_w²), repartida entre los puntos.
+    // Sin viento coincide con el cálculo anterior.
+    const loadPerPoint = Math.hypot(singleArrayTotalWeight * DYNAMIC_LOAD_FACTOR, mainWind.forceKg) / state.riggingPointsPerArray;
 
     const capacity = state.riggingCapPerPoint || 1000;
     const usagePercent = (loadPerPoint / capacity) * 100;
@@ -1033,12 +1078,12 @@ export const generateLogisticsReport = (
     if (usagePercent > 90) safetyStatus = 'critical';
     else if (usagePercent > 75) safetyStatus = 'warning';
 
-    const arrayArea = state.paBoxCount * 0.15;
-
     let bridleResult: RiggingVectorResult | undefined = undefined;
     if (state.bridleConfig && state.bridleConfig.enabled) {
-        bridleResult = calculateRiggingVectors(singleArrayTotalWeight, state.bridleConfig, state.windSpeed, arrayArea);
+        bridleResult = calculateRiggingVectors(singleArrayTotalWeight, state.bridleConfig, windSpeed, arrayArea);
         if (bridleResult?.safetyStatus === 'critical') safetyStatus = 'critical';
+        else if (bridleResult?.safetyStatus === 'warning' && safetyStatus === 'safe') safetyStatus = 'warning';
+        if (bridleResult) riggingWarnings.push(...bridleResult.alerts.map(a => `BRIDLE: ${a}`));
     }
 
     // --- POWER ANALYSIS (CONSERVATIVE) ---
@@ -1097,22 +1142,17 @@ export const generateLogisticsReport = (
     const currentL2 = (l2 * avgWattsPerAmp) / (volts * pf);
     const currentL3 = (l3 * avgWattsPerAmp) / (volts * pf);
 
-    // CRITICAL FIX: Neutral current calculation using VECTORIAL SUM (IEC 60038)
-    // In 3-phase systems, phases are 120° apart. Neutral = vector sum of L1+L2+L3
-    // L1 = I∠0°, L2 = I∠120°, L3 = I∠240°
-    const deg120 = (120 * Math.PI) / 180;
-    const deg240 = (240 * Math.PI) / 180;
-
-    const I_L1_x = currentL1;
-    const I_L1_y = 0;
-    const I_L2_x = currentL2 * Math.cos(deg120);
-    const I_L2_y = currentL2 * Math.sin(deg120);
-    const I_L3_x = currentL3 * Math.cos(deg240);
-    const I_L3_y = currentL3 * Math.sin(deg240);
-
-    const I_neutral_x = I_L1_x + I_L2_x + I_L3_x;
-    const I_neutral_y = I_L1_y + I_L2_y + I_L3_y;
-    const neutralCurrent = Math.sqrt(I_neutral_x ** 2 + I_neutral_y ** 2);
+    // Neutro = suma vectorial de las FUNDAMENTALES (fases a 120°) + suma ARITMÉTICA
+    // del 3.er armónico (los triplen están en fase), en cuadratura. Auditoría física
+    // 2026-10 (MED): antes solo la suma vectorial (≈ 0 A con fases equilibradas,
+    // aunque las fuentes conmutadas inyectan 3.er armónico). IEC 60364-5-52 Anexo E.
+    // h3: medido (`thirdHarmonicPct`) o cota superior por PF, h3 ≤ √(1 − PF²).
+    const measuredH3 = typeof state.thirdHarmonicPct === 'number' && isFinite(state.thirdHarmonicPct) && state.thirdHarmonicPct >= 0
+        ? Math.min(100, state.thirdHarmonicPct) / 100
+        : null;
+    const thirdHarmonicFraction = measuredH3 ?? estimateThirdHarmonicFraction(pf);
+    const neutral = neutralCurrentWithHarmonics({ l1: currentL1, l2: currentL2, l3: currentL3 }, thirdHarmonicFraction);
+    let neutralCurrent = neutral.totalA;
 
     // CRITICAL FIX: Phase balance criterion using PERCENTAGE DEVIATION (IEC 60364-5-52)
     // Balanced system: max deviation from average < 10%
@@ -1137,6 +1177,8 @@ export const generateLogisticsReport = (
         requiredAmps = totalWatts / (volts * pf);
         generatorRecommend = `${generatorKVA} kVA Generator (Single Phase)`;
         l1 = requiredAmps; l2 = 0; l3 = 0;
+        // Monofásico: el neutro devuelve TODA la corriente de fase (fundamental + armónicos).
+        neutralCurrent = requiredAmps;
     }
 
     // New Dynamics using Exponential Model
@@ -1236,7 +1278,8 @@ export const generateLogisticsReport = (
         avgWattsPerAmp,
         { l1: currentL1, l2: currentL2, l3: currentL3 },
         pf,
-        inrushMultiplier
+        inrushMultiplier,
+        thirdHarmonicFraction
     );
 
     return {
@@ -1261,6 +1304,10 @@ export const generateLogisticsReport = (
             phaseBalanced: isPhaseBalanced,
             powerFactorUsed: pf,
             apparentPowerKVA: parseFloat(apparentPowerKVA.toFixed(2)),
+            thirdHarmonicPct: parseFloat((thirdHarmonicFraction * 100).toFixed(1)),
+            thirdHarmonicSource: measuredH3 === null ? 'estimated' : 'measured',
+            neutralFundamentalA: parseFloat(neutral.fundamentalA.toFixed(1)),
+            neutralTriplenA: parseFloat(neutral.triplenA.toFixed(1)),
             dutyCycle: dutyCycleUsed,
             usingGenericAmp
         },
@@ -1270,7 +1317,11 @@ export const generateLogisticsReport = (
             capacityPerPoint: capacity,
             safetyStatus,
             safetyMargin: parseFloat(usagePercent.toFixed(1)),
-            bridleDetails: bridleResult
+            bridleDetails: bridleResult,
+            windLoadKg: parseFloat(mainWind.forceKg.toFixed(1)),
+            windAreaM2: parseFloat(arrayArea.toFixed(3)),
+            windAreaSource: paFace.source,
+            warnings: riggingWarnings
         },
         electricalAnalysis: {
             cableResistance: totalCableResistance,

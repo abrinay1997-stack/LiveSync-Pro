@@ -251,7 +251,12 @@ describe('Room EQ Correction Module', () => {
     });
   });
 
-  it('10. Should calculate STI improvement', () => {
+  it('10. El EQ no fabrica mejora de STI (auditoría física 2026-10, MED)', () => {
+    // Antes: STI "con EQ" = calculateSTI(RT, 15 dB + 0.5 dB por filtro, máx. 3 dB), una
+    // suposición sin base física. El EQ escala por igual el campo directo y el
+    // reverberante (D/R no cambia) y no cambia el ruido: la MTF de IEC 60268-16 es la
+    // misma. Este test exigía stiImprovement definido con after ≥ before; ahora exige
+    // que la salida no exista y que la explicación esté en las recomendaciones.
     const result = generateRoomEQCorrection(
       mockStateIndoor as AppState,
       1.2,
@@ -262,14 +267,8 @@ describe('Room EQ Correction Module', () => {
     );
 
     expect(result).not.toBeNull();
-    expect(result!.stiImprovement).toBeDefined();
-    expect(result!.stiImprovement!.before).toBeGreaterThan(0);
-    expect(result!.stiImprovement!.before).toBeLessThanOrEqual(1);
-    // El EQ (modelado como +SNR) mejora el STI, pero con el STI real IEC en una
-    // sala muy reverberante la mejora tiende a 0 (el EQ no arregla una catedral;
-    // eso requiere tratamiento físico). Por eso se acepta >= en vez de >.
-    expect(result!.stiImprovement!.after).toBeGreaterThanOrEqual(result!.stiImprovement!.before);
-    expect(result!.stiImprovement!.percentImprovement).toBeGreaterThanOrEqual(0);
+    expect((result as any).stiImprovement).toBeUndefined();
+    expect(result!.recommendations.some(r => r.includes('no cambia la relación directo/reverberante'))).toBe(true);
   });
 
   it('11. Should assess severity correctly', () => {
