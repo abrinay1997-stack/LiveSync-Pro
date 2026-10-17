@@ -18,6 +18,10 @@
  */
 
 import { SpeakerModel } from '../../types';
+import { elementDirectivityDb, FALLBACK_HORIZONTAL_CONTROL_HZ } from './elementDirectivity';
+
+/** Altura de caja por defecto (m) cuando el elemento no la trae: la de helpers.getElementHeight sin tipo. */
+const DEFAULT_ELEMENT_HEIGHT_M = 0.3;
 
 // ============================================================================
 // A2: CROWD ATTENUATION MODEL (Schultz 1972 / ISO 9613-2)
@@ -132,70 +136,42 @@ export const calculateGroundReflection = (
 // ============================================================================
 
 /**
- * Calcula la directividad dependiente de frecuencia
+ * Directividad de un elemento dependiente de la frecuencia (dB, 0 = eje, ≤ 0).
  *
- * A bajas frecuencias: directividad más amplia (casi omnidireccional)
- * A altas frecuencias: directividad más estrecha (beaming)
+ * Delegada en elementDirectivity.elementDirectivityDb (auditoría física
+ * 2026-10, HIGH coupling.ts:149-198): vertical = línea de altura h, sinc(k·h/2·sin θ)
+ * con transición continua a directividad constante al valor de la guía de onda
+ * (Olson 1957; Ureda, JAES 52(5), 2004; Urban/Heil/Bauman, JAES 51(10), 2003);
+ * horizontal = cobertura publicada por el fabricante, constante por encima de la
+ * frecuencia de control de patrón y ensanchada ∝ 1/f por debajo (Keele 1975).
+ * Antes: dispersión nominal de HF escalada por 1/√f a todas las frecuencias
+ * (caja de 0.35 m a 1 kHz: 14° en vez de ≥ 60°) y horizontal 80° fija que se
+ * estrechaba a 40° a 8 kHz.
  *
- * Basado en el modelo de pistón circular/rectangular
- *
- * @param azimuth - Ángulo horizontal (grados)
- * @param elevation - Ángulo vertical (grados)
- * @param nominalVerticalDispersion - Dispersión vertical nominal (grados) @ 1-2kHz
- * @param nominalHorizontalDispersion - Dispersión horizontal nominal (grados) @ 1-2kHz
+ * @param azimuth - Ángulo horizontal desde el eje (grados)
+ * @param elevation - Ángulo vertical desde el eje de la caja (grados)
+ * @param nominalVerticalDispersion - Cobertura vertical de la guía de onda (grados, catálogo)
+ * @param nominalHorizontalDispersion - Cobertura horizontal publicada (grados, −6 dB)
  * @param frequency - Frecuencia en Hz
- * @returns Atenuación en dB (0 = on-axis, negativo = off-axis)
+ * @param options - Altura de la caja h (m, por defecto 0.3 = getElementHeight sin tipo),
+ *                  frecuencia de control horizontal (Hz) y velocidad del sonido (m/s)
+ * @returns Atenuación en dB (0 = on-axis, negativo = off-axis; techo −30 dB)
  */
 export const calculateFrequencyDependentDirectivity = (
     azimuth: number,
     elevation: number,
     nominalVerticalDispersion: number,
     nominalHorizontalDispersion: number,
-    frequency: number
-): number => {
-    // Frecuencia de referencia para dispersión nominal
-    const refFrequency = 2000; // Hz
-
-    // Factor de escala de frecuencia (beaming effect)
-    // A frecuencias más altas, el patrón se estrecha
-    // A frecuencias más bajas, el patrón se ensancha
-    const freqRatio = frequency / refFrequency;
-
-    // Dispersión efectiva (se estrecha con frecuencia)
-    // Modelo: dispersión ∝ 1/sqrt(f) para pistón
-    const verticalDispersion = nominalVerticalDispersion / Math.sqrt(Math.max(freqRatio, 0.25));
-    const horizontalDispersion = nominalHorizontalDispersion / Math.sqrt(Math.max(freqRatio, 0.25));
-
-    // Limitar dispersión mínima y máxima
-    const effectiveVertical = Math.max(5, Math.min(verticalDispersion, 180));
-    const effectiveHorizontal = Math.max(10, Math.min(horizontalDispersion, 180));
-
-    // Directividad vertical: taper cuadrático dentro del lóbulo (0 → −3 dB en el
-    // borde) y roll-off logarítmico continuo fuera (−3 dB − pendiente·log10(norm)).
-    // El roll-off se endurece ligeramente con la frecuencia (beaming).
-    const verticalAngleNorm = Math.abs(elevation) / (effectiveVertical / 2);
-    let verticalLoss = 0;
-    if (verticalAngleNorm > 1) {
-        const rolloffFactor = 1 + (freqRatio - 1) * 0.15;
-        verticalLoss = -3 - 12 * rolloffFactor * Math.log10(verticalAngleNorm);
-    } else {
-        verticalLoss = -3 * Math.pow(verticalAngleNorm, 2);
-    }
-
-    // Directividad horizontal: mismo modelo con borde de lóbulo en −6 dB
-    const horizontalAngleNorm = Math.abs(azimuth) / (effectiveHorizontal / 2);
-    let horizontalLoss = 0;
-    if (horizontalAngleNorm > 1) {
-        const rolloffFactor = 1 + (freqRatio - 1) * 0.1;
-        horizontalLoss = -6 - 12 * rolloffFactor * Math.log10(horizontalAngleNorm);
-    } else {
-        horizontalLoss = -6 * Math.pow(horizontalAngleNorm, 2);
-    }
-
-    // Piso de atenuación: fuera del patrón nunca hay ganancia, y el rechazo
-    // real de una caja se agota en torno a −30 dB (difracción/leakage).
-    return Math.max(-30, Math.min(0, verticalLoss + horizontalLoss));
-};
+    frequency: number,
+    options: { elementHeight?: number; horizontalControlHz?: number; speedOfSound?: number } = {}
+): number =>
+    elementDirectivityDb(azimuth, elevation, frequency, {
+        nominalVerticalDeg: nominalVerticalDispersion,
+        nominalHorizontalDeg: nominalHorizontalDispersion,
+        elementHeight: options.elementHeight ?? DEFAULT_ELEMENT_HEIGHT_M,
+        horizontalControlHz: options.horizontalControlHz ?? FALLBACK_HORIZONTAL_CONTROL_HZ,
+        speedOfSound: options.speedOfSound ?? 343
+    });
 
 /**
  * Calcula el coupling gain dependiente de frecuencia para un line array.
@@ -478,44 +454,6 @@ const calculateAngles = (
 };
 
 /**
- * Calcula la directividad de un elemento individual
- *
- * Modelo simplificado:
- * - Vertical: función sinc (line source)
- * - Horizontal: función cosine^n (waveguide)
- *
- * @returns Atenuación en dB (0 = on-axis, valores negativos = off-axis)
- */
-const calculateElementDirectivity = (
-    azimuth: number,
-    elevation: number,
-    verticalDispersion: number,
-    horizontalDispersion: number
-): number => {
-    // Directividad vertical: taper cuadrático (0 → −3 dB en el borde del lóbulo)
-    // y roll-off logarítmico continuo fuera del lóbulo.
-    const verticalAngleNorm = Math.abs(elevation) / (verticalDispersion / 2);
-    let verticalLoss = 0;
-    if (verticalAngleNorm > 1) {
-        verticalLoss = -3 - 20 * Math.log10(verticalAngleNorm);
-    } else {
-        verticalLoss = -3 * (verticalAngleNorm * verticalAngleNorm);
-    }
-
-    // Directividad horizontal: borde de lóbulo en −6 dB, mismo roll-off
-    const horizontalAngleNorm = Math.abs(azimuth) / (horizontalDispersion / 2);
-    let horizontalLoss = 0;
-    if (horizontalAngleNorm > 1) {
-        horizontalLoss = -6 - 20 * Math.log10(horizontalAngleNorm);
-    } else {
-        horizontalLoss = -6 * (horizontalAngleNorm * horizontalAngleNorm);
-    }
-
-    // Nunca ganancia fuera de eje; rechazo máximo realista ~−30 dB
-    return Math.max(-30, Math.min(0, verticalLoss + horizontalLoss));
-};
-
-/**
  * Calcula la presión acústica compleja de UN elemento en un punto observador
  *
  * P = (P₀/r) × D(θ,φ,f) × A(d,f) × C(d,f) × G × e^(jωt + φ)
@@ -556,7 +494,12 @@ export const calculateElementContribution = (
         elevation,
         element.verticalDispersion,
         element.horizontalDispersion,
-        frequency
+        frequency,
+        {
+            elementHeight: element.elementHeight,
+            horizontalControlHz: element.horizontalControlHz,
+            speedOfSound
+        }
     );
     const directivityGain = Math.pow(10, directivityLoss / 20); // dB -> lineal
 
@@ -621,6 +564,30 @@ export const calculateElementContribution = (
         phase: phaseShift * (180 / Math.PI), // Convertir a grados
         distance
     };
+};
+
+/**
+ * Nivel de PROGRAMA de un conjunto de elementos en un punto (dB SPL): suma de
+ * ENERGÍA Σ|p_i|² (fuentes decorrelacionadas en banda ancha), con p_i de
+ * calculateElementContribution, es decir, con la directividad del elemento
+ * (elementDirectivity.ts), divergencia 1/r desde 1 m y aire ISO 9613-1 a
+ * `frequency`. Con N elementos iguales en eje se reduce a
+ * L_1m + 10·log10 N − 20·log10 r − α(f)·r (el modo 'program' de splEngine).
+ */
+export const elementsEnergyLevelAtPoint = (
+    elements: ArrayElement[],
+    observerPoint: BeamformingPoint,
+    frequency: number,
+    env: { temperature: number; humidity: number; altitude: number; speedOfSound: number }
+): number => {
+    let power = 0;
+    for (const el of elements) {
+        const c = calculateElementContribution(
+            el, observerPoint, frequency, env.temperature, env.humidity, env.altitude, env.speedOfSound
+        );
+        power += c.magnitude * c.magnitude;
+    }
+    return power > 0 ? 10 * Math.log10(power) : -Infinity;
 };
 
 /**

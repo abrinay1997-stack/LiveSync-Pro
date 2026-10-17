@@ -630,6 +630,12 @@ export interface ArrayElement {
   verticalDispersion: number;       // Dispersión vertical nominal (grados)
   horizontalDispersion: number;     // Dispersión horizontal nominal (grados)
   nominalSPL: number;               // SPL nominal @ 1m (dB) - NUEVO
+  /** Altura de la cara de la caja h (m) para la directividad vertical (sinc de la línea). Por defecto 0.3 m. */
+  elementHeight?: number;
+  /** Frecuencia de control de patrón horizontal (Hz): por debajo la cobertura se ensancha ∝ 1/f (Keele 1975). */
+  horizontalControlHz?: number;
+  /** Agrupación física: 'pa-L', 'pa-R', 'pa-C', 'tower-<i>-<j>' (torre i, posición j). */
+  group?: string;
 }
 
 /**

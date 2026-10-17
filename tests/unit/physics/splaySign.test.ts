@@ -16,7 +16,23 @@ import { ArrayElement } from '../../../types';
  *
  * Referencia geométrica: rotación del eje de cada elemento por su ángulo
  * acumulado (Ureda, JAES 52(5), 2004).
+ *
+ * Ronda 3B (directividad por elemento, auditoría HIGH coupling.ts:149-198): el
+ * patrón vertical ya no es la dispersión de HF escalada por 1/√f sino la línea
+ * de altura h, P(x) con x = (π·h·f/c)·sin θ (sinc para x ≤ π/2 y envolvente 1/x
+ * fuera; elementDirectivity.ts). Las cajas de estos tests no traen altura → h = 0.3 m.
+ * A 1 kHz una caja de 0.3 m es ancha (−0.33 dB a 10° fuera de eje, antes < −3 dB):
+ * las aserciones de nivel usan ahora el valor analítico de la línea, calculado
+ * aquí de forma independiente (lineDb), y el signo se sigue comprobando por la
+ * simetría respecto al eje girado y por la atenuación fuera de él.
  */
+const H_DEFAULT = 0.3;
+/** Directividad vertical analítica de una línea de altura h (dB), independiente del motor. */
+const lineDb = (thetaDeg: number, freq: number, h = H_DEFAULT): number => {
+    const x = Math.abs((Math.PI * h * freq / C) * Math.sin(thetaDeg * Math.PI / 180));
+    const p = x < 1e-9 ? 1 : x <= Math.PI / 2 ? Math.sin(x) / x : 1 / x;
+    return 20 * Math.log10(p);
+};
 
 const TEMP = 20, HUM = 50, ALT = 0, C = 343;
 const SOURCE_Z = 10;   // caja colgada a 10 m
@@ -53,7 +69,10 @@ describe('Signo del splay en la directividad del elemento (coupling.ts calculate
                 const horizontal = relativeLevel(el, 0, freq);       // a la altura de la caja
 
                 expect(onAxis).toBeCloseTo(0, 6);
-                expect(above).toBeLessThan(-3);
+                // 10° fuera de eje: valor de la línea de 0.3 m (antes se exigía < −3 dB
+                // con el modelo 1/√f, que estrechaba la caja a 1 kHz)
+                expect(above).toBeLessThan(onAxis - 0.1);
+                expect(above).toBeCloseTo(lineDb(10, freq), 6);
                 // simetría del lóbulo respecto al eje girado
                 expect(below).toBeCloseTo(above, 6);
                 // el oyente horizontal está N° fuera de eje → atenuado
@@ -66,14 +85,19 @@ describe('Signo del splay en la directividad del elemento (coupling.ts calculate
         }
     }
 
-    it('caso numérico de la auditoría: 10° abajo @ 4 kHz → eje 0 dB (antes −13.4), 10° arriba −9.2 dB (antes 0)', () => {
+    it('caso numérico de la auditoría: 10° abajo @ 4 kHz → eje 0 dB (antes −13.4); 10° arriba −5.6 dB con la línea de 0.3 m (antes 0)', () => {
         const el = box(10);
-        // Oyente sobre el eje: antes θ_off = −10 − 10 = −20° → −13.4 dB; ahora 0 dB.
+        // Oyente sobre el eje: antes θ_off = −10 − 10 = −20° → −13.4 dB con el modelo
+        // antiguo; con el signo correcto, 0 dB.
         expect(relativeLevel(el, -10, 4000)).toBeCloseTo(0, 6);
-        expect(calculateFrequencyDependentDirectivity(0, 20, 10, 80, 4000)).toBeCloseTo(-13.4, 1);
-        // Oyente 10° por encima del eje (horizontal): antes 0 dB; ahora D(10°) = −9.2 dB.
+        // Lo que el signo invertido le daba al oyente del eje es ahora D(20°) de la
+        // línea: x = (π·0.3·4000/343)·sin 20° = 3.759 → 1/x → −11.50 dB.
+        expect(calculateFrequencyDependentDirectivity(0, 20, 10, 80, 4000)).toBeCloseTo(lineDb(20, 4000), 6);
+        expect(lineDb(20, 4000)).toBeCloseTo(-11.50, 2);
+        // Oyente 10° por encima del eje (horizontal): antes 0 dB; ahora D(10°):
+        // x = 10.99·sin 10° = 1.908 → −5.61 dB (antes −9.2 dB con el modelo 1/√f).
         const above = relativeLevel(el, 0, 4000);
         expect(above).toBeCloseTo(calculateFrequencyDependentDirectivity(0, 10, 10, 80, 4000), 6);
-        expect(above).toBeCloseTo(-9.2, 1);
+        expect(above).toBeCloseTo(-5.61, 2);
     });
 });

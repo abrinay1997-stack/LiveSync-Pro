@@ -10,11 +10,10 @@ import { calculateLineSourceDirectivity, getLayoutMultiplier, getZoneLabel, getE
 import { attenuationCoefficient, calculateAtmosphericLoss } from './atmospheric';
 import { generateRoomEQCorrection } from './roomEQ';
 import { getFilterTotalRotationDeg } from './crossoverFilters';
-import { calculateTowerDelayMs } from './delays';
 import { buildSystemSources, systemLevelAtPoint, systemHeadroomLeq, DEFAULT_CREST_FACTOR_DB } from './splEngine';
 import { calculateFrequencyDependentCoupling, analyzeGratingLobes, calculateCouplingEfficiency, generateBeamformingGrid, calculateHeatmap } from './coupling';
-import { computeLineArrayChain } from './arrayGeometry';
-import type { ArrayElement, BeamformingAnalysis, BeamformingConfig, BeamformingPoint } from '../../types';
+import { buildArrayElements, collectDirectivityWarnings } from './arrayElements';
+import type { BeamformingAnalysis, BeamformingConfig } from '../../types';
 
 // --- EXPORTS ---
 export * from './acoustics';
@@ -29,6 +28,8 @@ export * from './crossoverFilters';
 export * from './delays';
 export * from './splEngine';
 export * from './arrayGeometry';
+export * from './elementDirectivity';
+export * from './arrayElements';
 
 // --- ORCHESTRATOR & ANALYTICS LOGIC ---
 
@@ -213,149 +214,7 @@ const calculateImpulseResponse = (
 // BEAMFORMING ANALYSIS (Fase 1+2)
 // ========================================================================
 
-/**
- * Construye el array de elementos (ArrayElement[]) a partir del estado del sistema
- *
- * Cada elemento representa una caja individual del line array con su posición
- * y parámetros acústicos. Incluye PA main + delay towers.
- */
-const buildArrayElements = (
-    state: AppState,
-    paModelData: SpeakerModel,
-    speedOfSound: number = 343
-): ArrayElement[] => {
-    const elements: ArrayElement[] = [];
-    const splayAngles = state.splayAngles
-        .split(',')
-        .map(s => parseFloat(s.trim()))
-        .filter(n => !isNaN(n));
-
-    // ========================================================================
-    // 1. PA MAIN ARRAY
-    // ========================================================================
-    let currentY = state.paHeight; // Altura inicial
-    let cumulativeAngle = 0; // Ángulo acumulado
-
-    const elementHeight = getElementHeight(paModelData);
-    const verticalDispersion = paModelData.verticalDispersion || 10;
-    const horizontalDispersion = 80; // Asumimos 80° horizontal típico
-
-    // Posiciones horizontales de los hangs del PA (F2.3): en estéreo proscenio
-    // se modelan DOS hangs (L/R) en x = ±stageWidth/2 — antes todo iba a x=0
-    // ("stereo se manejará por separado", que nunca se hizo), así que el
-    // heatmap ignoraba el segundo hang y la suma en el eje central.
-    const hangXPositions: number[] =
-        state.stageLayout === 'proscenium' && state.mainPASetup === 'stereo'
-            ? [-state.stageWidth / 2, state.stageWidth / 2]
-            : [0];
-
-    // Geometría de cadena (arrayGeometry.ts): centro de la cara frontal de cada
-    // caja acumulando h·u(θ) con pivote frontal; la caja superior a (y = 0,
-    // z = paHeight). Antes: z = top − i·h·cos(θ_i), y = 0 (auditoría 2026-10,
-    // MED index.ts:229-275): en 12×K2 con splays 1…6 la caja inferior quedaba
-    // 0.51 m demasiado alta y sin su retroceso de 1.05 m.
-    const chain = computeLineArrayChain(state.paBoxCount, splayAngles, elementHeight, { y: 0, z: currentY });
-
-    for (const hangX of hangXPositions) {
-        for (let i = 0; i < state.paBoxCount; i++) {
-            cumulativeAngle = chain.tilts[i];
-
-            // Convención: {x: ancho, y: profundidad, z: altura}
-            const position: BeamformingPoint = {
-                x: hangX,
-                y: chain.centres[i].y, // ≤ 0: las cajas inferiores retroceden hacia el escenario
-                z: chain.centres[i].z
-            };
-
-            elements.push({
-                index: elements.length,
-                position,
-                splayAngle: cumulativeAngle,
-                delay: 0, // Sin delay adicional (solo PA principal)
-                gain: 0,  // Sin ajuste de nivel
-                model: state.paModel,
-                verticalDispersion,
-                horizontalDispersion,
-                nominalSPL: paModelData.spl // SPL nominal del PA @ 1m
-            });
-        }
-    }
-
-    // ========================================================================
-    // 2. DELAY TOWERS
-    // ========================================================================
-    if (state.towers && state.towers.length > 0) {
-        let elementIndex = elements.length; // Continuar índice después del PA (1 o 2 hangs)
-
-        state.towers.forEach((tower, towerIndex) => {
-            // Obtener datos del modelo del speaker de la torre
-            // Resolvedor único (constants.findSpeakerModel): acepta id, nombre de la
-            // UI, nombre sin sufijo "(SPL …)" y alias documentados. Antes, con
-            // `includes`, 'L-Acoustics Kara II' no coincidía y la torre se perdía.
-            const towerModelData = findSpeakerModel(tower.model, { category: 'top' })?.model;
-
-            if (!towerModelData) {
-                // Sin datos del modelo no se inventa una directividad: la torre se
-                // excluye del mapa y collectSpeakerModelWarnings lo avisa en resultados.
-                console.warn(`[Beamforming] Tower ${towerIndex + 1} model not found: ${tower.model}`);
-                return;
-            }
-
-            const towerElementHeight = getElementHeight(towerModelData);
-            const towerVerticalDispersion = towerModelData.verticalDispersion || 10;
-            const towerHorizontalDispersion = 80;
-
-            const towerDistance = tower.distance;
-
-            // Delay unificado (delays.ts): la torre se alinea en su zona de
-            // cobertura real (torre + 30% hacia el fondo) y llega 'precedenceMs'
-            // después del PA. El "focus point 2/3" anterior alineaba en un punto
-            // DELANTE de la torre y la dejaba ~2/3·d/c adelantada (eco).
-            const { delayMs: timeDelay } = calculateTowerDelayMs({
-                paHeight: state.paHeight,
-                towerDistance,
-                towerHeight: tower.height || 0,
-                venueDepth: Math.max(state.targetDistance, towerDistance + 20),
-                precedenceMs: state.precedenceMs || 0,
-                speedOfSound
-            });
-
-            // Crear elementos para cada caja en la torre
-            // Si hay múltiples torres (tower.count), crearlas distribuidas en X
-            for (let towerIdx = 0; towerIdx < tower.count; towerIdx++) {
-                // Calcular posición X para múltiples torres
-                // Si count=1: x=0 (centro)
-                // Si count=2: x=-width/2 y +width/2
-                // Si count=3: x=-width, 0, +width
-                const xOffset = tower.count === 1
-                    ? 0
-                    : (towerIdx - (tower.count - 1) / 2) * tower.width;
-
-                for (let boxIdx = 0; boxIdx < tower.boxCount; boxIdx++) {
-                    const position: BeamformingPoint = {
-                        x: xOffset,
-                        y: towerDistance, // Profundidad de la torre
-                        z: tower.height - (boxIdx * towerElementHeight) // Stack vertical
-                    };
-
-                    elements.push({
-                        index: elementIndex++,
-                        position,
-                        splayAngle: 0, // Torres típicamente sin splay (apuntan recto)
-                        delay: timeDelay, // Delay time calculado
-                        gain: tower.level || 0, // Nivel de ganancia (si existe)
-                        model: tower.model,
-                        verticalDispersion: towerVerticalDispersion,
-                        horizontalDispersion: towerHorizontalDispersion,
-                        nominalSPL: towerModelData.spl // SPL nominal de la torre @ 1m
-                    });
-                }
-            }
-        });
-    }
-
-    return elements;
-};
+// buildArrayElements vive en ./arrayElements (lo comparten el mapa y el trim de torres).
 
 /**
  * Calcula el análisis completo de beamforming para el sistema
@@ -389,6 +248,8 @@ export const calculateBeamformingAnalysis = (
 
     // 1. Construir elementos del array
     const elements = buildArrayElements(state, paModelData, speedOfSound);
+    // Directividad horizontal sin dato publicado → se avisa que el mapa es una estimación.
+    warnings.push(...collectDirectivityWarnings(state, paModelData));
 
     // 2. Definir grid de análisis
     const maxDistance = Math.max(state.targetDistance, state.fohDistance) * 1.5;
