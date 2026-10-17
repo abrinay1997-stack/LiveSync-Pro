@@ -364,7 +364,7 @@ export const generateSystemReportPDF = async (state: AppState, activeProject: Pr
             ['L1 (Rojo)', `${logistics.powerAnalysis.phaseLoad.l1.toFixed(1)} A`, `${((logistics.powerAnalysis.phaseLoad.l1 / logistics.powerAnalysis.totalAmps) * 100).toFixed(0)}%`],
             ['L2 (Negro)', `${logistics.powerAnalysis.phaseLoad.l2.toFixed(1)} A`, `${((logistics.powerAnalysis.phaseLoad.l2 / logistics.powerAnalysis.totalAmps) * 100).toFixed(0)}%`],
             ['L3 (Azul)', `${logistics.powerAnalysis.phaseLoad.l3.toFixed(1)} A`, `${((logistics.powerAnalysis.phaseLoad.l3 / logistics.powerAnalysis.totalAmps) * 100).toFixed(0)}%`],
-            ['Neutro', `${logistics.powerAnalysis.phaseLoad.neutral.toFixed(1)} A`, logistics.powerAnalysis.phaseBalanced ? '✓ Balanceado' : '⚠ Desbalance']
+            ['Neutro', `${logistics.powerAnalysis.phaseLoad.neutral.toFixed(1)} A`, `${logistics.powerAnalysis.phaseBalanced ? '✓ Balanceado' : '⚠ Desbalance'}${typeof logistics.powerAnalysis.thirdHarmonicPct === 'number' ? ` · incl. 3.er armónico ${logistics.powerAnalysis.thirdHarmonicPct}% (${logistics.powerAnalysis.thirdHarmonicSource === 'measured' ? 'medido' : 'cota por PF'}, IEC 60364-5-52 Anexo E)` : ''}`]
         ];
 
         autoTable(doc, {
@@ -411,7 +411,7 @@ export const generateSystemReportPDF = async (state: AppState, activeProject: Pr
                 ['Voltaje Sistema', `${state.powerVoltage}V ${state.powerPhase === 'three' ? 'Trifásico' : 'Monofásico'}`, `PF: ${logistics.powerAnalysis.powerFactorUsed.toFixed(2)} (${state.ampTopology === 'modern_d' ? 'Class-D PFC' : 'Legacy AB'})`],
                 ['Corriente Total', `${logistics.powerAnalysis.totalAmps.toFixed(1)} A`, `Potencia: ${(logistics.powerAnalysis.totalWatts / 1000).toFixed(1)} kW`],
                 ['Inrush Current', `${elec.inrushCurrent.peak.toFixed(0)} A pico`, `Duración: ${elec.inrushCurrent.duration}ms ${elec.inrushCurrent.generatorCanHandle ? '(✓ OK Generador)' : '(⚠ CRÍTICO)'}`],
-                ['Cable Principal', elec.cableSpecs.mainFeeder.size, `${elec.cableSpecs.mainFeeder.length}m - ${elec.cableSpecs.mainFeeder.type}`],
+                ['Cable Principal', elec.cableSpecs.mainFeeder.size, `${elec.cableSpecs.mainFeeder.length}m - ${elec.cableSpecs.mainFeeder.type}${elec.cableSpecs.mainFeeder.harmonics ? ` · 3.er armónico ${(elec.cableSpecs.mainFeeder.harmonics.thirdHarmonicFraction * 100).toFixed(0)}%: sección por ${elec.cableSpecs.mainFeeder.harmonics.basis === 'neutral' ? 'neutro' : 'fase'}, factor ${elec.cableSpecs.mainFeeder.harmonics.reductionFactor} (IEC 60364-5-52 Tab. E.52.1)` : ''}`],
                 ['Sistema Tierra', elec.earthing.system, `${elec.earthing.earthStakeRequired ? 'Requiere estaca' : 'Tierra existente'} - Cable: ${elec.earthing.earthCableSize}`]
             ],
             theme: 'grid',

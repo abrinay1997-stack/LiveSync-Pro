@@ -92,7 +92,7 @@ exports[`Regresión: proyecto de referencia (12×K2 estéreo + 12×KS28 + 2 torr
   "bandwidthMbps": 88.47,
   "dampingFactor": 29.6,
   "dspChannels": 7,
-  "neutral": 17,
+  "neutral": 86,
   "totalAmps": 101,
   "totalBoxes": 52,
   "totalWeight": 3168,

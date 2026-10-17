@@ -153,7 +153,7 @@ export const HELP_DB: Record<HelpTopicKey, HelpContent> = {
   RES_POWER_DIST: {
       title: "Power Distro & Fases",
       basic: "Cálculo de consumo eléctrico. Te dice si necesitas un generador trifásico y cómo repartir los amplificadores para no quemar nada.",
-      advanced: "Utiliza la Ley de Watt (P=IV) y factor de potencia (PFC) para estimar amperaje. Simula el balanceo de cargas en un sistema trifásico (L1/L2/L3) y calcula la corriente de retorno por el Neutro. Un Neutro sobrecargado es la causa #1 de fallas catastróficas por voltaje flotante.",
+      advanced: "Utiliza la Ley de Watt (P=IV) y factor de potencia (PFC) para estimar amperaje. Simula el balanceo de cargas en un sistema trifásico (L1/L2/L3) y calcula la corriente de retorno por el Neutro: suma vectorial de las fundamentales (desequilibrio) más la suma aritmética del 3.er armónico de las tres fases (IEC 60364-5-52 Anexo E; con carga equilibrada I_N = 3·I_3). Sin medida, el 3.er armónico se acota por el factor de potencia (h3 ≤ √(1 − PF²)); introduzca el valor medido si lo tiene. Con más del 33 % de 3.er armónico el neutro conduce más que las fases y fija la sección del feeder. Un Neutro sobrecargado es la causa #1 de fallas catastróficas por voltaje flotante.",
       proTip: "Mantenga el desbalance entre fases por debajo del 20% para minimizar la corriente en el neutro y reducir el 'hum' de inducción."
   },
   RES_REAR_REJECTION: {

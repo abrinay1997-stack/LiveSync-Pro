@@ -972,6 +972,11 @@ export const ResultsVisualizer: React.FC<Props> = ({ result, state, onOpenHelp }
                              <span className="text-[10px] text-slate-500">Neutral Current</span>
                              <span className={`text-[10px] font-mono font-bold ${logistics.powerAnalysis.phaseBalanced ? 'text-emerald-400' : 'text-red-400'}`}>{logistics.powerAnalysis.phaseLoad.neutral}A</span>
                         </div>
+                        {typeof logistics.powerAnalysis.thirdHarmonicPct === 'number' && (
+                            <div className="text-[9px] text-slate-500 leading-snug" title="IEC 60364-5-52 Anexo E: los 3.os armónicos de las tres fases se suman en el neutro (I_N = 3·I_3 con carga equilibrada). Sin medida se usa la cota superior h3 ≤ √(1 − PF²).">
+                                Desequilibrio {logistics.powerAnalysis.neutralFundamentalA} A + 3.er armónico {logistics.powerAnalysis.neutralTriplenA} A (h3 {logistics.powerAnalysis.thirdHarmonicPct}% {logistics.powerAnalysis.thirdHarmonicSource === 'measured' ? 'medido' : 'estimado por PF, cota superior'})
+                            </div>
+                        )}
                     </div>
 
                     {/* Damping Factor */}

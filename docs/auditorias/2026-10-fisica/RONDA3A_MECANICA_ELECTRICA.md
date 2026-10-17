@@ -8,6 +8,7 @@ referencia calculado de forma independiente (a mano, en el comentario del test).
 |---|---|---|---|---|---|
 | 1 | HIGH | Viento sobre el array y estática del bridle | `rigging.ts` (`calculateWindForce`, `speakerFrontAreaM2`, `calculateRiggingVectors`), `index.ts` (logística), `constants.ts` (`dimensionsMm`), `types.ts` | 12 × K2 a 15 m/s: viento **35 → 146.7 kg**; pata del bridle (1000 kg, θ = 30°) **580 → 724 kg** | `windRigging.test.ts` (16) |
 | 2 | MED | Compresión térmica de la bobina: 20·log10(R_hot/R_cold) | `electrical.ts` (`voiceCoilThermalCompressionDb`, `calculateElectricalDynamics`) | 2 h a potencia máxima: **1.8 → 3.6 dB**; 1 h: 1.7 → 3.4 dB | `electrical.test.ts` (2 nuevos + 1 actualizado) |
+| 3 | MED | Neutro con armónicos triplen y feeder según IEC 60364-5-52 Anexo E; kVA = kW/cos φ verificado | `electrical.ts` (`estimateThirdHarmonicFraction`, `harmonicCableSizing`, `neutralCurrentWithHarmonics`, `calculateCableSize`), `index.ts`, `types.ts` (`AppState.thirdHarmonicPct`) | Proyecto de referencia: neutro **17 → 86 A** (cota superior con PF 0.95); 125 A/fase: feeder **70 → 95 mm²** | `harmonicNeutral.test.ts` (13), `conductorSizing.test.ts` (1 nuevo + 1 aclarado), snapshot de regresión (`neutral`) |
 
 ### 1. Viento por modelo (EN 1991-1-4) y estática plana del bridle (HIGH)
 
@@ -124,4 +125,75 @@ típico"). Ahora exige 3.4 dB, con la derivación en el comentario.
 **Pendiente:**
 - Resistencia térmica y τ por modelo de altavoz, y ΔT = P_bobina·R_th con la potencia de
   programa (1/8 o 1/3).
+
+### 3. Neutro con armónicos triplen (IEC 60364-5-52 Anexo E) y kVA del generador (MED)
+
+**Antes.**
+- El neutro era solo la suma vectorial de las fundamentales: ≈ 0 A con fases equilibradas, aunque
+  las fuentes conmutadas y los rectificadores con condensador inyectan 3.er armónico.
+- El feeder de 4 conductores se elegía sin reducción por armónicos.
+- En monofásico, el neutro se calculaba con el reparto en tres fases.
+
+**Después.**
+- **Neutro:** I_N = √(I_N1² + I_N3²), donde:
+  - I_N1 es la suma vectorial de las fundamentales, I_1,k = I_k·√(1 − h3²);
+  - I_N3 = h3·ΣI_k, porque los triplen están en fase.
+  - Con carga equilibrada, I_N = 3·h3·I.
+  - En monofásico, I_N = I_fase.
+- **Contenido de 3.er armónico:** el medido, en el campo nuevo `AppState.thirdHarmonicPct`
+  ("3.er armónico medido" en Configuración). Sin medida se usa la **cota superior**
+  h3 ≤ √(1 − PF²): con tensión senoidal, PF = (I_1/I)·cos φ_1 ≤ I_1/I (IEEE Std 1459-2010). Es
+  conservadora para el neutro. La UI y el PDF indican si es "medido" o "estimado por PF, cota
+  superior" y desglosan desequilibrio y 3.er armónico.
+- **Feeder trifásico**, IEC 60364-5-52 Anexo E, Tabla E.52.1:
+
+  | h3 | Sección por | Factor |
+  |---|---|---|
+  | 0–15 % | fase | 1.0 |
+  | 15–33 % | fase | 0.86 |
+  | 33–45 % | neutro (I_N = 3·h3·I_B) | 0.86 |
+  | > 45 % | neutro | 1.0 |
+
+  `calculateCableSize` exige I_z·k ≥ max(I_B, I_n, I_N). El neutro del cable multipolar tiene la
+  misma sección que las fases y, por encima del 33 %, la fija él (`neutralSizeMm2`). El PE sale de
+  la sección resultante (Tabla 54.2).
+- **kVA del generador = kW/cos φ:** ya estaba corregido en la corrección 3 (2026-10-16). Aquí solo
+  se verifica con un test.
+
+**Números de referencia.** El ejemplo resuelto del Anexo E (I_B = 39 A, PVC método C) se
+reproduce exactamente:
+
+| h3 | Corriente de diseño | Sección |
+|---|---|---|
+| 10 % | 39 A | 6 mm² |
+| 20 % | 45.3 A | 10 mm² |
+| 40 % | 54.4 A (neutro 46.8 A) | 10 mm² |
+| 50 % | 58.5 A (neutro) | 16 mm² |
+
+| Caso | Antes | Después |
+|---|---|---|
+| Neutro equilibrado 100 A, h3 = 40 % | 0 A | 120 A |
+| Neutro (100, 50, 50) A, h3 = 30 % | 50 A | 76.65 A |
+| Cota por PF | — | PF 0.95 → 31.2 %; 0.99 → 14.1 %; 0.70 → 71.4 % |
+| Proyecto de referencia (genérico, PF 0.95) | neutro 17 A | **86 A**; con h3 medido = 0 vuelven los 17 A |
+| 125 A/fase, PF 0.95, sin medida | feeder 70 mm², PE 35 | **95 mm², PE 50** (banda 15–33 %: 160/0.86 = 186 A > 184 A de 70 mm²) |
+
+**Tests.**
+- `harmonicNeutral.test.ts`: 13 casos (bandas del Anexo E, cota por PF, neutro e integración).
+- `conductorSizing.test.ts`: el caso de 125 A/fase pasa h3 = 0 explícito y conserva 70 mm²; un caso
+  nuevo con la estimación exige 95 mm².
+- Snapshot de regresión: solo cambia `neutral`, de 17 a 86 A.
+
+**Límites:**
+- Toda la distorsión se atribuye al 3.er armónico. Es la cota superior y sobrestima el neutro con
+  amplificadores PFC reales.
+- No se modelan el 9.º ni el 15.º por separado.
+- La caída de tensión del feeder no incluye la corriente de neutro.
+- El Anexo E no se aplica a los circuitos monofásicos de zona, donde no corresponde.
+
+**Pendientes:**
+- 3.er armónico por modelo de amplificador desde las hojas de datos.
+- Conductores unipolares con neutro de sección distinta (Powerlock).
+- En monofásico, `phaseLoad.l1..l3` sigue mostrando el reparto trifásico; solo se corrigió el
+  neutro.
 

@@ -138,6 +138,14 @@ export interface LogisticsReport {
     /** Fracción de potencia de salida usada para el consumo (1/8 música, 1/3 pesado); null = genérico */
     dutyCycle?: number | null;
     usingGenericAmp?: boolean;
+    /** 3.er armónico usado (% de la corriente de fase). */
+    thirdHarmonicPct?: number;
+    /** 'measured' = introducido por el usuario; 'estimated' = cota superior √(1 − PF²). */
+    thirdHarmonicSource?: 'measured' | 'estimated';
+    /** Componente fundamental del neutro (desequilibrio), A. */
+    neutralFundamentalA?: number;
+    /** Componente de 3.er armónico del neutro (suma aritmética de las fases), A. */
+    neutralTriplenA?: number;
   };
   riggingAnalysis: {
     weightPerMainArray: number;
@@ -489,6 +497,12 @@ export interface AppState {
   amplifierMode: 'legacy_pfc' | 'modern_pfc' | 'modern_d';
   /** Perfil de carga para el consumo de red: 'music' = 1/8 potencia (IEC 60065 §4.2.4), 'heavy' = 1/3. Por defecto 'music'. */
   ampDutyProfile?: 'music' | 'heavy';
+  /**
+   * 3.er armónico de la corriente de fase de la carga (%), medido con un analizador de
+   * red o tomado de la hoja del fabricante. Sin dato se usa la cota √(1 − PF²).
+   * Se usa para el neutro y el feeder (IEC 60364-5-52 Anexo E).
+   */
+  thirdHarmonicPct?: number;
   networkConfig: NetworkConfig; 
   fohConfig: FohConfig;
   towers: DelayTower[];

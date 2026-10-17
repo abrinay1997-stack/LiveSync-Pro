@@ -4,7 +4,7 @@ import { LogisticsReport, AppState, AcousticAnalysis, SpeakerModel, DriftAnalysi
 // --- SUB-MODULE IMPORTS ---
 import { calculateRoomModes, calculateImageSourceReflections, analyzeWSTCriteria, calculateRefraction, calculateSTI, calculateRoomAcoustics, calculateOccupancyCorrection, calculateGroundEffect, analyzeArrayCoupling } from './acoustics';
 import { calculateComplexAlignment, calculateSubMainAlignment, SUB_ACOUSTIC_CENTRE_HEIGHT_M } from './alignment';
-import { calculateElectricalDynamics, generateElectricalDistribution, inrushMultiplierForTopology, amplifierMainsPower } from './electrical';
+import { calculateElectricalDynamics, generateElectricalDistribution, inrushMultiplierForTopology, amplifierMainsPower, estimateThirdHarmonicFraction, neutralCurrentWithHarmonics } from './electrical';
 import { calculateRiggingVectors, calculateWindForce, speakerFrontAreaM2 } from './rigging';
 import { calculateLineSourceDirectivity, getLayoutMultiplier, getZoneLabel, getElementHeight } from './helpers';
 import { attenuationCoefficient, calculateAtmosphericLoss } from './atmospheric';
@@ -1121,22 +1121,17 @@ export const generateLogisticsReport = (
     const currentL2 = (l2 * avgWattsPerAmp) / (volts * pf);
     const currentL3 = (l3 * avgWattsPerAmp) / (volts * pf);
 
-    // CRITICAL FIX: Neutral current calculation using VECTORIAL SUM (IEC 60038)
-    // In 3-phase systems, phases are 120° apart. Neutral = vector sum of L1+L2+L3
-    // L1 = I∠0°, L2 = I∠120°, L3 = I∠240°
-    const deg120 = (120 * Math.PI) / 180;
-    const deg240 = (240 * Math.PI) / 180;
-
-    const I_L1_x = currentL1;
-    const I_L1_y = 0;
-    const I_L2_x = currentL2 * Math.cos(deg120);
-    const I_L2_y = currentL2 * Math.sin(deg120);
-    const I_L3_x = currentL3 * Math.cos(deg240);
-    const I_L3_y = currentL3 * Math.sin(deg240);
-
-    const I_neutral_x = I_L1_x + I_L2_x + I_L3_x;
-    const I_neutral_y = I_L1_y + I_L2_y + I_L3_y;
-    const neutralCurrent = Math.sqrt(I_neutral_x ** 2 + I_neutral_y ** 2);
+    // Neutro = suma vectorial de las FUNDAMENTALES (fases a 120°) + suma ARITMÉTICA
+    // del 3.er armónico (los triplen están en fase), en cuadratura. Auditoría física
+    // 2026-10 (MED): antes solo la suma vectorial (≈ 0 A con fases equilibradas,
+    // aunque las fuentes conmutadas inyectan 3.er armónico). IEC 60364-5-52 Anexo E.
+    // h3: medido (`thirdHarmonicPct`) o cota superior por PF, h3 ≤ √(1 − PF²).
+    const measuredH3 = typeof state.thirdHarmonicPct === 'number' && isFinite(state.thirdHarmonicPct) && state.thirdHarmonicPct >= 0
+        ? Math.min(100, state.thirdHarmonicPct) / 100
+        : null;
+    const thirdHarmonicFraction = measuredH3 ?? estimateThirdHarmonicFraction(pf);
+    const neutral = neutralCurrentWithHarmonics({ l1: currentL1, l2: currentL2, l3: currentL3 }, thirdHarmonicFraction);
+    let neutralCurrent = neutral.totalA;
 
     // CRITICAL FIX: Phase balance criterion using PERCENTAGE DEVIATION (IEC 60364-5-52)
     // Balanced system: max deviation from average < 10%
@@ -1161,6 +1156,8 @@ export const generateLogisticsReport = (
         requiredAmps = totalWatts / (volts * pf);
         generatorRecommend = `${generatorKVA} kVA Generator (Single Phase)`;
         l1 = requiredAmps; l2 = 0; l3 = 0;
+        // Monofásico: el neutro devuelve TODA la corriente de fase (fundamental + armónicos).
+        neutralCurrent = requiredAmps;
     }
 
     // New Dynamics using Exponential Model
@@ -1260,7 +1257,8 @@ export const generateLogisticsReport = (
         avgWattsPerAmp,
         { l1: currentL1, l2: currentL2, l3: currentL3 },
         pf,
-        inrushMultiplier
+        inrushMultiplier,
+        thirdHarmonicFraction
     );
 
     return {
@@ -1285,6 +1283,10 @@ export const generateLogisticsReport = (
             phaseBalanced: isPhaseBalanced,
             powerFactorUsed: pf,
             apparentPowerKVA: parseFloat(apparentPowerKVA.toFixed(2)),
+            thirdHarmonicPct: parseFloat((thirdHarmonicFraction * 100).toFixed(1)),
+            thirdHarmonicSource: measuredH3 === null ? 'estimated' : 'measured',
+            neutralFundamentalA: parseFloat(neutral.fundamentalA.toFixed(1)),
+            neutralTriplenA: parseFloat(neutral.triplenA.toFixed(1)),
             dutyCycle: dutyCycleUsed,
             usingGenericAmp
         },
