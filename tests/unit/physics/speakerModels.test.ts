@@ -103,9 +103,14 @@ describe('Motor con nombres antiguos: datos reales y avisos explícitos', () => 
         expect(aa.maxTheoreticalSPL).toBeCloseTo(canonical.acousticAnalysis.maxTheoreticalSPL, 6);
         // 2 hangs × 12 K2 + 2 torres × 8 Kara II = 40 elementos (antes 24: torres descartadas)
         expect(aa.beamformingAnalysis?.elements.length).toBe(40);
-        // Torre: Kara II 142 + 20·log10(8) − 20·log10(60.3) = 124.5 dB (antes genérico 130 → 112.5 dB)
+        // Torre: nivel de las 2 torres de 8 × Kara II, sin trim, en SU punto de referencia
+        // (66 m, a 6 m detrás de la torre; splEngine, el mismo motor que el trim) = 134.3 dB.
+        // Antes 142 + 20·log10(8) − 20·log10(60.3) = 124.5 dB: el nivel de la torre evaluado
+        // a la distancia escenario→torre, es decir, a 60 m de sí misma (auditoría 2026-10, MED).
+        // Con el modelo genérico de 130 dB habría salido 12 dB menos.
         expect(legacy.towers[1].splAtTarget).toBeCloseTo(canonical.towers[1].splAtTarget, 6);
-        expect(legacy.towers[1].splAtTarget).toBeCloseTo(124.5, 1);
+        expect(legacy.towers[1].splAtTarget).toBeCloseTo(134.3, 1);
+        expect(legacy.towers[1].splAtTarget).toBeCloseTo(legacy.towers[1].gainTrimReference!.towerLevelDb, 6);
         expect(legacy.logistics.totalWeight).toBe(canonical.logistics.totalWeight);
         expect(legacy.modelWarnings).toEqual([]);
     });

@@ -398,24 +398,6 @@ export const ResultsVisualizer: React.FC<Props> = ({ result, state, onOpenHelp }
                      </ResponsiveContainer>
                  </div>
 
-                 {/* STI Improvement */}
-                 {acousticAnalysis.roomEQCorrection.stiImprovement && (
-                     <div className="bg-emerald-500/10 border border-emerald-500/20 rounded-xl p-4 flex items-center justify-between">
-                         <div>
-                             <div className="text-xs text-emerald-400 font-bold uppercase mb-1">Mejora de inteligibilidad (STI)</div>
-                             <div className="flex items-center gap-4">
-                                 <span className="text-slate-400 text-sm">Sin EQ: <span className="font-mono text-white">{acousticAnalysis.roomEQCorrection.stiImprovement.before.toFixed(2)}</span></span>
-                                 <ArrowRight size={16} className="text-slate-600"/>
-                                 <span className="text-emerald-400 text-sm">Con EQ: <span className="font-mono text-white">{acousticAnalysis.roomEQCorrection.stiImprovement.after.toFixed(2)}</span></span>
-                             </div>
-                         </div>
-                         <div className="text-right">
-                             <div className="text-2xl font-bold text-emerald-400">+{acousticAnalysis.roomEQCorrection.stiImprovement.percentImprovement.toFixed(0)}%</div>
-                             <div className="text-xs text-slate-500">Mejora</div>
-                         </div>
-                     </div>
-                 )}
-
                  {/* Strategy */}
                  <div className="bg-white/5 border border-white/5 rounded-xl p-4">
                      <div className="text-xs text-purple-400 font-bold uppercase mb-2">Estrategia de corrección</div>
@@ -798,7 +780,7 @@ export const ResultsVisualizer: React.FC<Props> = ({ result, state, onOpenHelp }
                <MetricCard label="Modo Array" value={state.subArrayMode === 'omni' ? 'OMNI' : state.subArrayMode === 'cardioid' ? 'CSA' : 'End-Fire'} unit="" colorClass="text-white" helpTopic="RES_ARRAY_MODE" onOpenHelp={onOpenHelp} />
                <MetricCard label="Sub SPL (Max)" value={acousticAnalysis.maxSubSPL.toFixed(0)} unit="dB" colorClass="text-purple-400" subtext="Half-Space" helpTopic="RES_SUB_SPL" onOpenHelp={onOpenHelp} />
                <MetricCard label="Power Alley" value={acousticAnalysis.powerAlleySPL.toFixed(0)} unit="dB" colorClass="text-pink-400" subtext="Center Sum" helpTopic="RES_POWER_ALLEY" onOpenHelp={onOpenHelp} />
-               <MetricCard label="Rechazo Trasero" value={acousticAnalysis.subArrayStats ? acousticAnalysis.subArrayStats.rearRejectionDB : 0} unit="dB" colorClass="text-emerald-400" subtext="Stage Quietness" helpTopic="RES_REAR_REJECTION" onOpenHelp={onOpenHelp} />
+               <MetricCard label="Rechazo Trasero" value={acousticAnalysis.subArrayStats ? acousticAnalysis.subArrayStats.rearRejectionDB : 0} unit="dB" colorClass="text-emerald-400" subtext="Octava 63 Hz · campo lejano" helpTopic="RES_REAR_REJECTION" onOpenHelp={onOpenHelp} />
             </div>
              
              {/* GROUND EFFECT NOTCHES */}

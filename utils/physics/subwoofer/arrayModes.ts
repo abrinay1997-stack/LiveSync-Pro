@@ -21,12 +21,162 @@ import {
   DelayMatrix,
   Position3D
 } from './types';
+import { SUMMATION_FLOOR_DB } from '../helpers';
 
 // ============================================================================
 // CONSTANTS
 // ============================================================================
 
 const SPEED_OF_SOUND = 343;
+
+// ============================================================================
+// FACTOR DE ARRAY EN CAMPO LEJANO (auditoría física 2026-10, MED)
+// ============================================================================
+//
+// Antes el rechazo "teórico" era una tabla inventada: end-fire 15 + 2·(N−4) dB,
+// CSA 12 + 2·min(N_f, N_r) dB, gradiente 15 × score, con multiplicadores 0.6/0.8
+// por spacing. El ancho de haz era fijo (90/120/110°) y la banda útil f/8…2f.
+// Ahora todo sale del factor de array de N monopolos en campo lejano.
+
+/** Fuente puntual con su procesado (posición en m; +y = audiencia, x = ancho). */
+export interface PointSourceDrive {
+  x: number;
+  y: number;
+  delayMs: number;
+  gainDb: number;
+  polarity: 'normal' | 'inverted';
+}
+
+/**
+ * Rechazo máximo que se informa (dB): 40 dB = −SUMMATION_FLOOR_DB (helpers.ts).
+ * Un null perfecto (−∞) no existe en la práctica: un desajuste de 0.09 dB entre
+ * cajas ya limita la cancelación a −40 dB.
+ */
+export const MAX_REPORTED_REJECTION_DB = -SUMMATION_FLOOR_DB;
+
+/**
+ * Normalización de la puntuación de la UI: 20 dB de rechazo = puntuación 1.
+ * Es una escala de presentación, no una magnitud física. Coincide con la que ya
+ * usaba end-fire (rechazo/20).
+ */
+export const REJECTION_FULL_SCORE_DB = 20;
+
+/** Criterio declarado para la banda útil del patrón: rechazo trasero ≥ 10 dB. */
+export const PATTERN_BAND_REJECTION_DB = 10;
+
+/**
+ * |AF(θ)| de N monopolos en campo lejano, en el plano horizontal:
+ *   AF(θ) = Σ_i a_i·s_i·e^{−jω·τ_i}·e^{+jk·(x_i·sin θ + y_i·cos θ)}
+ * con a_i = 10^(g_i/20), s_i = ±1 (polaridad), τ_i el delay, k = ω/c, y θ medido
+ * desde +y (audiencia; θ = 180° es el escenario). Ref.: superposición de fuentes
+ * puntuales en campo lejano (Kinsler et al., Fundamentals of Acoustics, 4ª ed.,
+ * §7.3–7.4; Olson, Acoustical Engineering, §1.8). Límites: monopolos idénticos
+ * sin directividad propia, campo lejano (r ≫ tamaño del array), sin suelo.
+ */
+export const arrayFactorMagnitude = (
+  sources: PointSourceDrive[],
+  frequency: number,
+  thetaDeg: number,
+  speedOfSound: number = SPEED_OF_SOUND
+): number => {
+  const omega = 2 * Math.PI * frequency;
+  const k = omega / speedOfSound;
+  const th = (thetaDeg * Math.PI) / 180;
+  const ux = Math.sin(th);
+  const uy = Math.cos(th);
+  let re = 0;
+  let im = 0;
+  for (const s of sources) {
+    const a = Math.pow(10, s.gainDb / 20) * (s.polarity === 'inverted' ? -1 : 1);
+    const phase = -omega * (s.delayMs / 1000) + k * (s.x * ux + s.y * uy);
+    re += a * Math.cos(phase);
+    im += a * Math.sin(phase);
+  }
+  return Math.hypot(re, im);
+};
+
+/**
+ * Rechazo trasero en el eje (dB) = 20·log10(|AF(0°)| / |AF(180°)|), limitado a
+ * ±MAX_REPORTED_REJECTION_DB. Es positivo si el array radia más hacia la audiencia.
+ */
+export const axialRejectionDb = (
+  sources: PointSourceDrive[],
+  frequency: number,
+  speedOfSound: number = SPEED_OF_SOUND
+): number => {
+  const front = arrayFactorMagnitude(sources, frequency, 0, speedOfSound);
+  const rear = arrayFactorMagnitude(sources, frequency, 180, speedOfSound);
+  if (front <= 0 && rear <= 0) return 0;
+  if (rear <= 0) return MAX_REPORTED_REJECTION_DB;
+  if (front <= 0) return -MAX_REPORTED_REJECTION_DB;
+  const r = 20 * Math.log10(front / rear);
+  return Math.max(-MAX_REPORTED_REJECTION_DB, Math.min(MAX_REPORTED_REJECTION_DB, r));
+};
+
+/**
+ * Rechazo trasero en el eje promediado en ENERGÍA sobre la banda de octava centrada
+ * en `centerHz` (bordes fc/√2…fc·√2, IEC 61260-1, base 2), con 25 muestras en
+ * pasos de 1/24 de octava:
+ *   R = 10·log10( Σ|AF(0°, f)|² / Σ|AF(180°, f)|² ),  limitado a ±40 dB.
+ * Es más representativo que el valor en una sola frecuencia, donde el null puede
+ * ser teórico (−∞).
+ */
+export const bandAxialRejectionDb = (
+  sources: PointSourceDrive[],
+  centerHz: number,
+  speedOfSound: number = SPEED_OF_SOUND
+): number => {
+  let front = 0;
+  let rear = 0;
+  for (let j = -12; j <= 12; j++) {
+    const f = centerHz * Math.pow(2, j / 24);
+    front += arrayFactorMagnitude(sources, f, 0, speedOfSound) ** 2;
+    rear += arrayFactorMagnitude(sources, f, 180, speedOfSound) ** 2;
+  }
+  if (front <= 0 && rear <= 0) return 0;
+  if (rear <= 0) return MAX_REPORTED_REJECTION_DB;
+  if (front <= 0) return -MAX_REPORTED_REJECTION_DB;
+  const r = 10 * Math.log10(front / rear);
+  return Math.max(-MAX_REPORTED_REJECTION_DB, Math.min(MAX_REPORTED_REJECTION_DB, r));
+};
+
+/**
+ * Ancho de haz a −6 dB (grados) en el plano horizontal: 2·θ₆, donde θ₆ es el
+ * primer ángulo (barrido de 0 a 180° en pasos de 1°) con |AF(θ)| ≤ ½·|AF(0)|.
+ * Devuelve 360 si nunca cae 6 dB.
+ */
+export const beamwidth6dBDeg = (
+  sources: PointSourceDrive[],
+  frequency: number,
+  speedOfSound: number = SPEED_OF_SOUND
+): number => {
+  const on = arrayFactorMagnitude(sources, frequency, 0, speedOfSound);
+  if (on <= 0) return 360;
+  for (let th = 1; th <= 180; th++) {
+    if (arrayFactorMagnitude(sources, frequency, th, speedOfSound) <= 0.5 * on) return 2 * th;
+  }
+  return 360;
+};
+
+/**
+ * Banda contigua alrededor de la frecuencia objetivo donde el rechazo trasero en el
+ * eje es ≥ PATTERN_BAND_REJECTION_DB. Barrido en 1/24 de octava entre 20 y 200 Hz.
+ * Devuelve null si la frecuencia objetivo no cumple el criterio.
+ */
+export const patternBandHz = (
+  sources: PointSourceDrive[],
+  targetFrequency: number,
+  speedOfSound: number = SPEED_OF_SOUND
+): { min: number; max: number } | null => {
+  const ok = (f: number) => axialRejectionDb(sources, f, speedOfSound) >= PATTERN_BAND_REJECTION_DB;
+  if (!ok(targetFrequency)) return null;
+  const step = Math.pow(2, 1 / 24);
+  let min = targetFrequency;
+  while (min / step >= 20 && ok(min / step)) min /= step;
+  let max = targetFrequency;
+  while (max * step <= 200 && ok(max * step)) max *= step;
+  return { min, max };
+};
 
 // ============================================================================
 // END-FIRE ARRAY CALCULATIONS
@@ -88,33 +238,21 @@ export const calculateEndFireDelays = (
     delays.push(i * propagationTime);
   }
 
-  // Calcular rechazo teórico
-  // El rechazo depende del número de elementos y el spacing
-  // Con spacing óptimo (λ/4), cada par de elementos cancela ~6dB hacia atrás
-  let theoreticalRejection: number;
-
-  if (count >= 4 && spacingRatio >= 0.8 && spacingRatio <= 1.2) {
-    theoreticalRejection = 15 + (count - 4) * 2; // ~15dB para 4, +2dB por elemento adicional
-  } else if (count >= 3) {
-    theoreticalRejection = 10 + (count - 3) * 2;
-  } else if (count >= 2) {
-    theoreticalRejection = 6;
-  } else {
-    theoreticalRejection = 0;
-  }
-
-  // Ajustar por spacing sub-óptimo
-  if (spacingRatio < 0.5 || spacingRatio > 1.5) {
-    theoreticalRejection *= 0.6;
-  } else if (spacingRatio < 0.8 || spacingRatio > 1.2) {
-    theoreticalRejection *= 0.8;
-  }
+  // Rechazo teórico: factor de array en campo lejano (axialRejectionDb) con el
+  // sub i en y = i·spacing (0 = el más trasero) y delay i·spacing/c. En el eje
+  // trasero la fase entre subs vecinos es 2kd → |AF(180°)| = |sin(N·kd)/sin(kd)|,
+  // frente a |AF(0°)| = N. Con d = λ/4 y N par el null es teórico (se limita a
+  // 40 dB); con N impar queda 20·log10(N). Antes: tabla 15 + 2·(N−4) dB sin fuente.
+  const sources: PointSourceDrive[] = delays.map((delayMs, i) => ({
+    x: 0, y: i * spacing, delayMs, gainDb: 0, polarity: 'normal'
+  }));
+  const theoreticalRejection = count >= 2 ? axialRejectionDb(sources, targetFrequency, speedOfSound) : 0;
 
   const effectivePattern: EffectivePattern = theoreticalRejection > 10 ? 'hypercardioid' : 'cardioid';
 
   return {
     delays,
-    theoreticalRejection: Math.round(theoreticalRejection),
+    theoreticalRejection: Math.round(theoreticalRejection * 10) / 10,
     effectivePattern,
     notes
   };
@@ -193,31 +331,32 @@ export const calculateCSAConfiguration = (
   const rearDelays = new Array(rearCount).fill(propagationDelay);
   const rearPolarities: ('normal' | 'inverted')[] = new Array(rearCount).fill('inverted');
 
-  // Ganancia del rear típicamente 0dB a -3dB respecto al front
-  // para optimizar el patrón
-  const rearGains = new Array(rearCount).fill(-2);
+  // Ganancia del rear: 0 dB. Para monopolos en campo lejano, el rear (más cerca
+  // del escenario en una distancia d) llega antes en d/c; con delay d/c llega a la
+  // vez que el front y, con polaridad invertida y la misma amplitud, se anula
+  // (1 − a = 0 con a = 1). Antes se recomendaba −2 dB sin fuente, lo que limita el
+  // null a 20·log10(1 − 10^(−2/20)) = −13.7 dB. En campo cercano el rear queda más
+  // cerca del oyente trasero: la corrección sería 20·log10(r/(r + d)), según la
+  // distancia del escenario. Se deja a la medición.
+  const rearGains = new Array(rearCount).fill(0);
 
-  // Calcular rechazo teórico
+  // Rechazo teórico: factor de array en campo lejano. Front en y = 0, rear en
+  // y = −spacing (hacia el escenario), con los delays, polaridades y ganancias de
+  // arriba. El desbalance N_f ≠ N_r reduce el null de forma natural:
+  // |AF(180°)| = |N_f − N_r|. Antes era la tabla 12 + 2·min(N_f, N_r) dB con un
+  // ×0.8 por desbalance, sin fuente.
   const spacingRatio = spacing / (wavelength / 4);
-  let theoreticalRejection: number;
-
-  if (spacingRatio >= 0.8 && spacingRatio <= 1.3) {
-    // Spacing óptimo
-    theoreticalRejection = 12 + Math.min(frontCount, rearCount) * 2;
-  } else if (spacingRatio >= 0.5 && spacingRatio <= 2.0) {
-    // Spacing aceptable
-    theoreticalRejection = 8 + Math.min(frontCount, rearCount);
-  } else {
-    // Spacing sub-óptimo
-    theoreticalRejection = 4;
+  if (spacingRatio < 0.5 || spacingRatio > 2.0) {
     notes.push('Spacing fuera de rango óptimo. Considerar ajustar configuración.');
   }
-
-  // Penalizar si hay desbalance front/rear
   if (Math.abs(frontCount - rearCount) > 1) {
-    theoreticalRejection *= 0.8;
     notes.push('Desbalance front/rear reduce efectividad del patrón cardioid.');
   }
+  const sources: PointSourceDrive[] = [
+    ...frontDelays.map((delayMs, i) => ({ x: 0, y: 0, delayMs, gainDb: frontGains[i], polarity: frontPolarities[i] })),
+    ...rearDelays.map((delayMs, i) => ({ x: 0, y: -spacing, delayMs, gainDb: rearGains[i], polarity: rearPolarities[i] }))
+  ];
+  const theoreticalRejection = frontCount > 0 && rearCount > 0 ? axialRejectionDb(sources, targetFrequency, speedOfSound) : 0;
 
   const effectivePattern: EffectivePattern = theoreticalRejection > 10 ? 'cardioid' : 'omni';
 
@@ -228,7 +367,7 @@ export const calculateCSAConfiguration = (
     rearDelays,
     rearPolarities,
     rearGains,
-    theoreticalRejection: Math.round(theoreticalRejection),
+    theoreticalRejection: Math.round(theoreticalRejection * 10) / 10,
     effectivePattern,
     notes
   };
@@ -287,57 +426,38 @@ export const calculateGradientCardioid = (
   const wavelength = speedOfSound / targetFrequency;
   const propagationDelay = (spacing / speedOfSound) * 1000;
 
-  // Configuración front: delays basados en posición relativa
-  const frontConfig = frontPositions.map(pos => {
-    // Pequeños ajustes de delay basados en distancia al centro
-    const distFromCenter = Math.sqrt(
-      Math.pow(pos.x - frontCenter.x, 2) +
-      Math.pow(pos.y - frontCenter.y, 2)
-    );
-    const microDelay = (distFromCenter / speedOfSound) * 1000 * 0.1; // 10% del tiempo de propagación
+  // Configuración front: 0 ms, 0 dB, polaridad normal. Rear: delay = d/c entre
+  // los centros de los grupos, 0 dB, invertido (mismo razonamiento que el CSA:
+  // null en el eje trasero para monopolos en campo lejano). Antes había un
+  // "microDelay" del 10 % del tiempo de propagación hasta el centro del grupo y un
+  // rear a −3 dB, ambos sin base física (auditoría 2026-10, LOW/MED).
+  const frontConfig = frontPositions.map(() => ({
+    delay: 0,
+    gain: 0,
+    polarity: 'normal' as const
+  }));
+  const rearConfig = rearPositions.map(() => ({
+    delay: propagationDelay,
+    gain: 0,
+    polarity: 'inverted' as const
+  }));
 
-    return {
-      delay: microDelay,
-      gain: 0,
-      polarity: 'normal' as const
-    };
-  });
-
-  // Configuración rear: delay base + ajustes, ganancia reducida, polaridad invertida
-  const rearConfig = rearPositions.map(pos => {
-    const distFromCenter = Math.sqrt(
-      Math.pow(pos.x - rearCenter.x, 2) +
-      Math.pow(pos.y - rearCenter.y, 2)
-    );
-    const microDelay = (distFromCenter / speedOfSound) * 1000 * 0.1;
-
-    return {
-      delay: propagationDelay + microDelay,
-      gain: -3, // Típicamente rear -3dB para optimizar patrón
-      polarity: 'inverted' as const
-    };
-  });
-
-  // Evaluar calidad de la configuración
-  const spacingRatio = spacing / (wavelength / 4);
-  let optimizationScore = 0.5;
-
-  if (spacingRatio >= 0.8 && spacingRatio <= 1.3) {
-    optimizationScore = 0.9;
-  } else if (spacingRatio >= 0.5 && spacingRatio <= 2.0) {
-    optimizationScore = 0.7;
-  }
-
-  // Bonus por número de elementos
-  if (frontPositions.length >= 2 && rearPositions.length >= 2) {
-    optimizationScore = Math.min(1.0, optimizationScore + 0.1);
-  }
-
-  const theoreticalRejection = Math.round(15 * optimizationScore);
+  // Rechazo teórico con las posiciones reales (factor de array en campo lejano)
+  const sources: PointSourceDrive[] = [
+    ...frontPositions.map((p, i) => ({ x: p.x, y: p.y, delayMs: frontConfig[i].delay, gainDb: frontConfig[i].gain, polarity: frontConfig[i].polarity })),
+    ...rearPositions.map((p, i) => ({ x: p.x, y: p.y, delayMs: rearConfig[i].delay, gainDb: rearConfig[i].gain, polarity: rearConfig[i].polarity }))
+  ];
+  const rejectionDb = frontPositions.length > 0 && rearPositions.length > 0
+    ? axialRejectionDb(sources, targetFrequency, speedOfSound)
+    : 0;
+  const theoreticalRejection = Math.round(rejectionDb * 10) / 10;
+  // Puntuación de presentación: rechazo / 20 dB, entre 0 y 1 (REJECTION_FULL_SCORE_DB)
+  const optimizationScore = Math.max(0, Math.min(1, rejectionDb / REJECTION_FULL_SCORE_DB));
   const effectivePattern: EffectivePattern = theoreticalRejection > 12 ? 'cardioid' : 'omni';
 
-  if (optimizationScore < 0.7) {
-    notes.push('Configuración sub-óptima. Considerar ajustar spacing o posiciones.');
+  const spacingRatio = spacing / (wavelength / 4);
+  if (rejectionDb < PATTERN_BAND_REJECTION_DB) {
+    notes.push(`Configuración sub-óptima: rechazo teórico ${theoreticalRejection} dB a ${targetFrequency} Hz (spacing = ${spacingRatio.toFixed(2)}·λ/4). Considerar ajustar spacing o posiciones.`);
   }
 
   return {
@@ -451,9 +571,7 @@ export const buildArrayConfiguration = (
   let theoreticalRearRejection = 0;
   let effectivePattern: EffectivePattern = 'omni';
   let beamwidth6dB = 360;
-  let optimizationScore = 0.5;
-
-  const wavelength = speedOfSound / targetFrequency;
+  let optimizationScore = 0; // modos direccionales con < 2 elementos: sin patrón posible
 
   switch (mode) {
     case 'endfire': {
@@ -479,8 +597,6 @@ export const buildArrayConfiguration = (
 
       theoreticalRearRejection = endFireResult.theoreticalRejection;
       effectivePattern = endFireResult.effectivePattern;
-      beamwidth6dB = 90;
-      optimizationScore = theoreticalRearRejection / 20;
       notes.push(...endFireResult.notes);
       break;
     }
@@ -525,8 +641,6 @@ export const buildArrayConfiguration = (
 
       theoreticalRearRejection = csaResult.theoreticalRejection;
       effectivePattern = csaResult.effectivePattern;
-      beamwidth6dB = 120;
-      optimizationScore = theoreticalRearRejection / 15;
       notes.push(...csaResult.notes);
       break;
     }
@@ -562,8 +676,6 @@ export const buildArrayConfiguration = (
 
       theoreticalRearRejection = gradientResult.theoreticalRejection;
       effectivePattern = gradientResult.effectivePattern;
-      beamwidth6dB = 110;
-      optimizationScore = gradientResult.optimizationScore;
       notes.push(...gradientResult.notes);
       break;
     }
@@ -579,9 +691,35 @@ export const buildArrayConfiguration = (
       break;
   }
 
-  // Calcular rangos de frecuencia efectivos del patrón
-  const patternMinFrequency = Math.max(20, speedOfSound / (wavelength * 8));
-  const patternMaxFrequency = Math.min(200, speedOfSound / (wavelength / 2));
+  // Ancho de haz, rechazo en el eje y banda útil desde el factor de array en campo
+  // lejano con las POSICIONES REALES de los elementos y el procesado calculado
+  // (auditoría 2026-10, MED). Antes: 90/120/110° fijos, puntuación rechazo/20 o
+  // rechazo/15 según el modo, y banda f/8…2f, todo sin fuente.
+  let patternMinFrequency = 20;
+  let patternMaxFrequency = 200;
+  if (mode === 'endfire' || mode === 'cardioid-front-back' || mode === 'cardioid-gradient') {
+    const byId = new Map(elements.map(e => [e.id, e] as const));
+    const sources: PointSourceDrive[] = delayMatrix.elementIds
+      .map((id, i) => {
+        const e = byId.get(id);
+        return e ? { x: e.position.x, y: e.position.y, delayMs: delayMatrix.delays[i], gainDb: delayMatrix.gains[i], polarity: delayMatrix.polarities[i] } : null;
+      })
+      .filter((s): s is PointSourceDrive => s !== null);
+    if (sources.length >= 2) {
+      theoreticalRearRejection = Math.round(axialRejectionDb(sources, targetFrequency, speedOfSound) * 10) / 10;
+      beamwidth6dB = beamwidth6dBDeg(sources, targetFrequency, speedOfSound);
+      optimizationScore = Math.max(0, Math.min(1, theoreticalRearRejection / REJECTION_FULL_SCORE_DB));
+      const band = patternBandHz(sources, targetFrequency, speedOfSound);
+      if (band) {
+        patternMinFrequency = Math.round(band.min * 10) / 10;
+        patternMaxFrequency = Math.round(band.max * 10) / 10;
+      } else {
+        patternMinFrequency = 0;
+        patternMaxFrequency = 0;
+        notes.push(`Sin banda con rechazo trasero ≥ ${PATTERN_BAND_REJECTION_DB} dB alrededor de ${targetFrequency} Hz.`);
+      }
+    }
+  }
 
   return {
     mode,

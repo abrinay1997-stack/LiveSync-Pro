@@ -10,6 +10,7 @@ import { calculateLineSourceDirectivity, getLayoutMultiplier, getZoneLabel, getE
 import { attenuationCoefficient, calculateAtmosphericLoss } from './atmospheric';
 import { generateRoomEQCorrection } from './roomEQ';
 import { getFilterTotalRotationDeg } from './crossoverFilters';
+import { calculateCSAConfiguration, calculateEndFireDelays, bandAxialRejectionDb, PointSourceDrive } from './subwoofer/arrayModes';
 import { calculateTowerDelayMs } from './delays';
 import { buildSystemSources, systemLevelAtPoint, systemHeadroomLeq, DEFAULT_CREST_FACTOR_DB } from './splEngine';
 import { calculateFrequencyDependentCoupling, analyzeGratingLobes, calculateCouplingEfficiency, generateBeamformingGrid, calculateHeatmap } from './coupling';
@@ -689,27 +690,45 @@ export const calculateAcousticAnalysis = (
     const windFactor = Math.max(0, 1 - (state.windSpeed / 20));
     const predictedCoherence = parseFloat((distanceRatio * windFactor).toFixed(2));
 
-    let subArrayStats = null;
+    // Rechazo trasero de la topología recomendada (auditoría física 2026-10, MED):
+    // antes eran constantes fijas (CSA 15 dB, end-fire 12 dB). Ahora es el factor de
+    // array en campo lejano de esa topología, con spacing λ/4 a 63 Hz, delays y
+    // polaridades de arrayModes y monopolos de igual ganancia por caja. Se promedia
+    // en energía sobre la octava de 63 Hz (bandAxialRejectionDb). La directividad
+    // propia de las cajas (p. ej. el rear mirando al escenario en un CSA) no se
+    // modela: el rechazo real puede ser mayor.
+    let subArrayStats: AcousticAnalysis['subArrayStats'] = null;
     const subFreq = 63;
     const lambda = speedOfSound / subFreq;
+    const nSubs = Math.max(0, Math.round(state.subBoxCount || 0));
 
     if (state.subArrayMode === 'cardioid') {
         const spacing = lambda / 4;
-        const delayMs = (spacing / speedOfSound) * 1000;
+        // "1 caja invertida por cada 2 frontales"
+        const rearCount = Math.floor(nSubs / 3);
+        const frontCount = nSubs - rearCount;
+        const csa = calculateCSAConfiguration(frontCount, rearCount, spacing, subFreq, speedOfSound);
+        const sources: PointSourceDrive[] = [
+            ...csa.frontDelays.map((d, i) => ({ x: 0, y: 0, delayMs: d, gainDb: csa.frontGains[i], polarity: csa.frontPolarities[i] })),
+            ...csa.rearDelays.map((d, i) => ({ x: 0, y: -spacing, delayMs: d, gainDb: csa.rearGains[i], polarity: csa.rearPolarities[i] }))
+        ];
+        const rejection = rearCount > 0 ? bandAxialRejectionDb(sources, subFreq, speedOfSound) : 0;
         subArrayStats = {
-            rearRejectionDB: 15,
+            rearRejectionDB: parseFloat(rejection.toFixed(1)),
             requiredSpacing: spacing,
-            requiredDelay: delayMs,
-            description: "Configuración CSA (Cardioid Subwoofer Array). 1 caja invertida por cada 2 frontales."
+            requiredDelay: (spacing / speedOfSound) * 1000,
+            description: `Configuración CSA (Cardioid Subwoofer Array). 1 caja invertida por cada 2 frontales (${frontCount} + ${rearCount}). Rechazo calculado con monopolos de igual ganancia por caja (octava de 63 Hz, campo lejano): ${rejection.toFixed(1)} dB; con ${frontCount} frente a ${rearCount} el null queda limitado por el desbalance |N_f − N_r|.`
         };
     } else if (state.subArrayMode === 'end-fire') {
         const spacing = lambda / 4;
-        const delayMs = (spacing / speedOfSound) * 1000;
+        const ef = calculateEndFireDelays(nSubs, spacing, subFreq, speedOfSound);
+        const sources: PointSourceDrive[] = ef.delays.map((d, i) => ({ x: 0, y: i * spacing, delayMs: d, gainDb: 0, polarity: 'normal' }));
+        const rejection = nSubs >= 2 ? bandAxialRejectionDb(sources, subFreq, speedOfSound) : 0;
         subArrayStats = {
-            rearRejectionDB: 12,
+            rearRejectionDB: parseFloat(rejection.toFixed(1)),
             requiredSpacing: spacing,
-            requiredDelay: delayMs,
-            description: "Configuración End-Fire. Línea de subs espaciados λ/4."
+            requiredDelay: (spacing / speedOfSound) * 1000,
+            description: `Configuración End-Fire. Línea de ${nSubs} subs espaciados λ/4. Rechazo calculado (octava de 63 Hz, campo lejano, monopolos): ${rejection.toFixed(1)} dB.`
         };
     }
 

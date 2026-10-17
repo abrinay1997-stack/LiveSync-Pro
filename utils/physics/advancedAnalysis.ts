@@ -7,7 +7,7 @@
  */
 
 import { ArrayElement, BeamformingPoint, BeamformingGrid, HeatmapData } from '../../types';
-import { calculateComplexPressureAtPoint } from './coupling';
+import { calculateComplexPressureAtPoint, calculateHeatmap } from './coupling';
 import { calculateTowerDelayMs } from './delays';
 import { calculateSTI } from './acoustics';
 
@@ -238,7 +238,13 @@ export const autoOptimize = (
   heatmapData: HeatmapData,
   targetSPL: number,
   speedOfSound: number = 343,
-  precedenceMs: number = 10
+  precedenceMs: number = 10,
+  /**
+   * Condiciones para recalcular el heatmap tras optimizar (deben ser las del heatmap
+   * de entrada). Por defecto 20 °C, 50 % HR y nivel del mar, las condiciones del
+   * proyecto de referencia.
+   */
+  environment: { temperature: number; humidity: number; altitude: number } = { temperature: 20, humidity: 50, altitude: 0 }
 ): OptimizationResult => {
   const { splMatrix, grid, coverage6dB, minSPL, maxSPL } = heatmapData;
 
@@ -326,17 +332,31 @@ export const autoOptimize = (
     }
   });
 
-  // Estimar mejora (simplificado - en implementación real se recalcularía el heatmap)
-  const estimatedCoverageImprovement = changes.length > 0 ? 5 : 0;
-  const estimatedVariationReduction = changes.filter(c => c.gainChange !== 0).length * 1.5;
+  // Mejora REAL (auditoría física 2026-10, MED): antes "+5 % de cobertura" fijo si
+  // había cambios y "−1.5 dB de variación" por cada cambio de ganancia, ambos
+  // inventados. Ahora se recalcula el heatmap con los elementos optimizados, con
+  // el mismo motor (calculateHeatmap: suma compleja, aire ISO 9613-1), la misma
+  // frecuencia, el mismo grid y el mismo objetivo.
+  const after = changes.length > 0
+    ? calculateHeatmap(
+        optimizedElements,
+        grid,
+        heatmapData.frequency,
+        targetSPL,
+        environment.temperature,
+        environment.humidity,
+        environment.altitude,
+        speedOfSound
+      )
+    : heatmapData;
 
   return {
     optimizedElements,
     improvement: {
       coverageBefore,
-      coverageAfter: Math.min(100, coverageBefore + estimatedCoverageImprovement),
+      coverageAfter: after.coverage6dB,
       variationBefore,
-      variationAfter: Math.max(0, variationBefore - estimatedVariationReduction)
+      variationAfter: after.maxSPL - after.minSPL
     },
     changes
   };

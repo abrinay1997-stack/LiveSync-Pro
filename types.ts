@@ -634,6 +634,11 @@ export interface RoomEQCorrection {
     | 'Problemas Menores' // Deprecated, mantener por compatibilidad
     | 'Problemas Moderados'; // Deprecated, mantener por compatibilidad
   recommendations: string[];
+  /**
+   * @deprecated Ya no se calcula (auditoría física 2026-10, MED): el EQ no cambia D/R ni
+   * el STI de IEC 60268-16. Se conserva el tipo para leer proyectos antiguos; generateRoomEQCorrection
+   * nunca lo rellena, así que la sección del PDF que lo usa no se dibuja.
+   */
   stiImprovement?: { before: number; after: number; percentImprovement: number };
 }
 

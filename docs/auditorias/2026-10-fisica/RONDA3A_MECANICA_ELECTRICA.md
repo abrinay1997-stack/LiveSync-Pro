@@ -9,6 +9,7 @@ referencia calculado de forma independiente (a mano, en el comentario del test).
 | 1 | HIGH | Viento sobre el array y estática del bridle | `rigging.ts` (`calculateWindForce`, `speakerFrontAreaM2`, `calculateRiggingVectors`), `index.ts` (logística), `constants.ts` (`dimensionsMm`), `types.ts` | 12 × K2 a 15 m/s: viento **35 → 146.7 kg**; pata del bridle (1000 kg, θ = 30°) **580 → 724 kg** | `windRigging.test.ts` (16) |
 | 2 | MED | Compresión térmica de la bobina: 20·log10(R_hot/R_cold) | `electrical.ts` (`voiceCoilThermalCompressionDb`, `calculateElectricalDynamics`) | 2 h a potencia máxima: **1.8 → 3.6 dB**; 1 h: 1.7 → 3.4 dB | `electrical.test.ts` (2 nuevos + 1 actualizado) |
 | 3 | MED | Neutro con armónicos triplen y feeder según IEC 60364-5-52 Anexo E; kVA = kW/cos φ verificado | `electrical.ts` (`estimateThirdHarmonicFraction`, `harmonicCableSizing`, `neutralCurrentWithHarmonics`, `calculateCableSize`), `index.ts`, `types.ts` (`AppState.thirdHarmonicPct`) | Proyecto de referencia: neutro **17 → 86 A** (cota superior con PF 0.95); 125 A/fase: feeder **70 → 95 mm²** | `harmonicNeutral.test.ts` (13), `conductorSizing.test.ts` (1 nuevo + 1 aclarado), snapshot de regresión (`neutral`) |
+| 4 | MED | Salidas fabricadas: `Math.random()`, rechazos y anchos de haz fijos, "+5 % de cobertura", fila de outfills inventada, SPL de torre a la distancia equivocada, "el EQ añade SNR" | `zoneAnalysis.ts`, `subwoofer/arrayModes.ts`, `index.ts` (`subArrayStats`), `advancedAnalysis.ts` (`autoOptimize`), `systemEngine.ts`, `roomEQ.ts`, `ResultsVisualizer.tsx` | CSA (12 subs) 15 dB fijos → **9.1 dB** calculados; end-fire 12 → **23.7 dB**; torre de referencia **124.5 → 134.3 dB** en su zona; STI "con EQ" eliminado | `fabricatedOutputs.test.ts` (16), `roomEQ.test.ts` (caso 10), `speakerModels.test.ts`, snapshot (`splAtTarget`) |
 
 ### 1. Viento por modelo (EN 1991-1-4) y estática plana del bridle (HIGH)
 
@@ -196,4 +197,64 @@ reproduce exactamente:
 - Conductores unipolares con neutro de sección distinta (Powerlock).
 - En monofásico, `phaseLoad.l1..l3` sigue mostrando el reparto trifásico; solo se corrigió el
   neutro.
+
+### 4. Salidas fabricadas (MED)
+
+Regla del proyecto: nunca `Math.random()` en resultados ni constantes mágicas sin fuente. Cada
+salida se sustituyó por un cálculo con un motor existente o se eliminó. Búsqueda de
+`Math.random` en `utils/**`, `components/**`, `hooks/**`, `lib/**` y `App.tsx`: el único caso era
+el de `zoneAnalysis.ts`.
+
+| Salida | Antes | Después | Referencia |
+|---|---|---|---|
+| `zoneAnalysis.calculateZoneLFAnalysis`: frecuencias problemáticas | `frequencies.filter(() => Math.random() > 0.5)` si σ de la suma energética > 6 dB (no determinista) | Suma **compleja** de los subs por frecuencia en cada punto (`subComplexLevelAtPoint`, con delay y polaridad). Se marca la frecuencia si σ espacial > 6 dB, el mismo umbral de antes, ahora por frecuencia. Determinista | Superposición de monopolos (Kinsler cap. 7) |
+| `arrayModes`: rechazo de end-fire | 15 + 2·(N − 4) dB (× 0.6 / 0.8 según spacing) | Factor de array en campo lejano (`axialRejectionDb`): 20·log10(\|AF(0°)\|/\|AF(180°)\|), con límite de 40 dB = −`SUMMATION_FLOOR_DB` | Kinsler §7.3–7.4; Olson §1.8 |
+| `arrayModes`: rechazo de CSA | 12 + 2·min(N_f, N_r) dB (× 0.8 si hay desbalance); rear a −2 dB | El mismo factor de array. Ganancia del rear **0 dB**: es la que da el null trasero en campo lejano; −2 dB no tenía fuente y limita el null a −13.7 dB | Ídem |
+| `arrayModes`: gradiente | Rechazo 15 × puntuación (0.5/0.7/0.9 + 0.1 por bins de spacing), "microDelay" del 10 % del tiempo de propagación, rear a −3 dB | Rechazo por factor de array con las posiciones reales, sin microDelay, rear a 0 dB. Puntuación = rechazo/20 dB, una escala de presentación declarada (`REJECTION_FULL_SCORE_DB`) | Ídem |
+| `buildArrayConfiguration`: ancho de haz y banda | 90/120/110° fijos; banda f/8…2f; puntuación rechazo/20 o /15 según el modo | Ancho a −6 dB del factor de array (`beamwidth6dBDeg`); banda contigua con rechazo ≥ 10 dB, criterio declarado (`patternBandHz`); rechazo con posiciones y procesado reales | Ídem |
+| `index.ts`: `subArrayStats.rearRejectionDB` (tarjeta "Rechazo Trasero", PDF) | CSA 15 dB, end-fire 12 dB fijos | Factor de array de la topología recomendada (λ/4 a 63 Hz, 2:1 en CSA), promediado en energía en la **octava de 63 Hz** (`bandAxialRejectionDb`, bordes IEC 61260-1). Subtítulo de la UI: "Octava 63 Hz · campo lejano" | Ídem |
+| `advancedAnalysis.autoOptimize`: mejora | +5 % de cobertura si había cambios; −1.5 dB de variación por cada cambio de ganancia | Heatmap **recalculado** con los elementos optimizados (`calculateHeatmap`, misma frecuencia, grid y objetivo); nuevo parámetro `environment` | Motor de beamforming |
+| `systemEngine`: fila "Outfills (L/R)" | delay 0.5 ms + precedencia, 10/12 m, SPL = máximo del main − 3 dB, trim −3 dB, todos fijos | **Eliminada**: el estado no guarda la posición ni el ángulo de los outfills, así que no hay modelo defendible. Siguen en la logística, el patch y el BOM | — |
+| `systemEngine`: `splAtTarget` de torre | SPL a 1 m + 20·log N − 20·log10(distancia **escenario → torre**): la torre evaluada a 60 m de sí misma | Nivel de la torre sin trim en **su** punto de referencia, el mismo que el delay y el trim (`gainTrimReference.towerLevelDb`, splEngine). La pérdida atmosférica de la torre se calcula en el tramo torre → punto de referencia | Corrección 8 (2026-10-17) |
+| `roomEQ`: "mejora de STI por EQ" | STI(RT, 15 dB + 0.5 dB por filtro, máx. 3 dB): suposición sin base | **Eliminada** de la salida, de la UI (tarjeta) y del cálculo. Se añade una recomendación que lo explica. El tipo queda como `@deprecated` para proyectos antiguos; la sección del PDF no se dibuja porque el campo ya no se rellena (pdfGenerator no se tocó) | IEC 60268-16: el EQ escala por igual el campo directo y el reverberante |
+
+**Números de referencia (en el test).**
+
+| Caso | Antes | Después |
+|---|---|---|
+| End-fire N = 3, d = λ/4 | 10 dB | 20·log10 3 = **9.54 dB** |
+| End-fire N = 4, d = λ/6 | 10 dB | 20·log10 4 = **12.04 dB** (\|sin(4π/3)/sin(π/3)\| = 1) |
+| End-fire N = 4, d = λ/4 | 15 dB | null teórico → **40 dB** (límite) |
+| CSA 1 + 1, d = λ/4 | 14 dB | null → 40 dB, y +6.02 dB al frente |
+| CSA 2 + 1, d = λ/4 | 14 dB | 20·log10(3/1) = **9.54 dB** |
+| Dos fuentes en fase a λ/2 | — | ancho a −6 dB = 2·asin(2/3) → **84°** |
+| `subArrayStats` CSA, 12 subs (8 + 4) | 15 dB | **9.1 dB** en la octava de 63 Hz; el test lo recalcula de forma independiente |
+| `subArrayStats` end-fire, 12 subs | 12 dB | **23.7 dB** calculados (el test acota entre 12 y 40 dB) |
+| Torre del proyecto de referencia | 124.5 dB | **134.3 dB** a 66 m; coincide con el nivel de la torre del trim (corrección 8) |
+
+**Tests.**
+- `fabricatedOutputs.test.ts`: 16 casos.
+- `roomEQ.test.ts`, caso 10: exigía `stiImprovement` con after ≥ before; ahora exige que no exista
+  y que la recomendación esté presente.
+- `speakerModels.test.ts`: la torre pasa de 124.5 a 134.3 dB, con la explicación en el comentario.
+- Snapshot de regresión: solo cambia `splAtTarget` de la torre, de 124.5 a 134.3.
+
+**Límites:**
+- El factor de array usa monopolos idénticos en campo lejano, sin directividad propia de la caja
+  ni suelo. En un CSA real, el rear que mira al escenario y la directividad de las cajas
+  frontales mejoran el rechazo. Por eso el 2:1 del CSA da 9.1 dB en monopolos: el null queda
+  limitado por |N_f − N_r|.
+- En campo cercano, la ganancia óptima del rear sería 20·log10(r/(r + d)).
+
+**Pendientes:**
+- `predictedCoherence` (index.ts): distancia crítica exterior de 25 m y factor de viento
+  1 − v/20, ambos heurísticos sin fuente. Siguen en la salida y en el snapshot; hay que sustituirlos
+  o declararlos como estimación en la UI.
+- `zoneAnalysis`: `avgRearRejection` sigue en 0 ("requeriría análisis"), aunque ningún consumidor
+  lo usa. La "uniformidad" 100 − 10·σ es una escala de presentación.
+- `subwoofer/index.ts`: spacing de 1.5 m y reparto 60/40 en CSA siguen fijos en la construcción de
+  elementos. La recomendación del CSA de `index.ts` es 2:1: hay que unificarlas.
+- `autoOptimize`: la subida de ganancia de las torres (≤ 3 dB, según la distancia a las zonas
+  bajas) sigue siendo heurística, aunque su efecto ya se mide con el heatmap.
+- Frontfill: la geometría de referencia (oyente a 3 m, caja a 0.2 m y 1.5 m de altura) es fija.
 
