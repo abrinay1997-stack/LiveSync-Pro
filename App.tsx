@@ -1,7 +1,9 @@
-import React, { useState, useCallback, useEffect, lazy, Suspense } from 'react';
-import { Lock, ClipboardCopy, CheckSquare, Zap, Users, RefreshCw, Mail, LogOut, Database, ShoppingCart, CreditCard, Crown, Loader2 } from 'lucide-react';
-import { useStripe } from './hooks/useStripe';
+import React, { useState, useCallback, useEffect, useMemo, lazy, Suspense } from 'react';
+import { RefreshCw, LogOut, Database, Loader2, AlertTriangle } from 'lucide-react';
 import { AppState, Tab, DelayTower, CalculationResult, MonitorConfig } from './types';
+import type { UpgradeReason } from './lib/plan';
+import type { PlanKey } from './lib/api';
+import { PlanProvider, type PlanContextValue } from './components/billing/PlanContext';
 import { DEFAULT_SPEAKER_MODELS } from './constants';
 import { HelpModal, HelpTopicKey } from './components/HelpSystem';
 import { AccessGate } from './components/AccessGate';
@@ -21,6 +23,8 @@ const ProjectHub = named(() => import('./components/ProjectHub'), 'ProjectHub');
 const ConfigurationView = named(() => import('./components/app/ConfigurationView'), 'ConfigurationView');
 const ResultsView = named(() => import('./components/app/ResultsView'), 'ResultsView');
 const AssistantPanel = named(() => import('./components/ai/AssistantPanel'), 'AssistantPanel');
+const UpgradeModal = named(() => import('./components/billing/UpgradeModal'), 'UpgradeModal');
+const PlansView = named(() => import('./components/billing/PlansView'), 'PlansView');
 
 const ViewLoading: React.FC = () => (
   <div className="flex justify-center py-24 text-cyan-400" role="status" aria-label="Cargando">
@@ -31,6 +35,11 @@ const ViewLoading: React.FC = () => (
 // --- Main Application ---
 
 const App: React.FC = () => {
+  // Paywall (docs/ESTRATEGIA_CRECIMIENTO.md §4): motivo abierto o null.
+  const [upgradeReason, setUpgradeReason] = useState<UpgradeReason | null>(null);
+  const requireUpgrade = useCallback((reason: UpgradeReason) => setUpgradeReason(reason), []);
+  const [showPlans, setShowPlans] = useState(false);
+
   // Use Custom Hook for all Logic
   const {
     projects,
@@ -41,9 +50,14 @@ const App: React.FC = () => {
     teamMembers,
     viewMode,
     isLoadingProjects,
+    plan,
+    features,
+    ownProjects,
     actions,
     setViewMode
-  } = useProjectManager();
+  } = useProjectManager({ onUpgradeRequired: requireUpgrade });
+  const isFree = plan === 'free';
+  const planValue = useMemo<PlanContextValue>(() => ({ plan, features, requireUpgrade }), [plan, features, requireUpgrade]);
 
   const [activeTab, setActiveTab] = useState<Tab>(Tab.BASIC);
   const [result, setResult] = useState<CalculationResult | null>(null);
@@ -58,34 +72,34 @@ const App: React.FC = () => {
   const [activeHelpTopic, setActiveHelpTopic] = useState<HelpTopicKey | null>(null);
   const [scientificRefOpen, setScientificRefOpen] = useState(false);
 
-  // State for License Redemption
-  const [licenseKey, setLicenseKey] = useState('');
-  const [isRedeeming, setIsRedeeming] = useState(false);
-
   // State to handle auto-opening the pricing modal on landing page
   const [landingAction, setLandingAction] = useState<'pricing' | null>(null);
 
-  // Stripe checkout hook
-  const { createCheckout, loading: stripeLoading, error: stripeError, clearError: clearStripeError } = useStripe();
-
-  // Check for pending plan selection from landing page
-  const [pendingPlan, setPendingPlan] = useState<'core' | 'partner' | 'corporate' | null>(null);
+  // Plan elegido en la landing antes de iniciar sesión: se retoma al entrar a la app (tras el
+  // redirect de Google), no antes, para que no se pierda en la recarga.
+  const [pendingPlan, setPendingPlan] = useState<PlanKey | null>(null);
 
   useEffect(() => {
-    const savedPlan = sessionStorage.getItem('livesync_selected_plan') as 'core' | 'partner' | 'corporate' | null;
-    if (savedPlan) {
-      setPendingPlan(savedPlan);
-      sessionStorage.removeItem('livesync_selected_plan');
+    if (viewMode !== 'app') return;
+    let savedPlan: PlanKey | null = null;
+    try {
+      savedPlan = sessionStorage.getItem('livesync_selected_plan') as PlanKey | null;
+      if (savedPlan) sessionStorage.removeItem('livesync_selected_plan');
+    } catch {
+      /* sessionStorage no disponible */
     }
-  }, [viewMode]);
+    if (!savedPlan || !['core', 'partner', 'corporate'].includes(savedPlan)) return;
+    setPendingPlan(savedPlan);
+    if (isFree) {
+      if (savedPlan === 'core') setUpgradeReason('generic');
+      else setShowPlans(true);
+    }
+  }, [viewMode, isFree]);
 
-  // Handle Stripe checkout
-  const handleStripeCheckout = async (plan: 'core' | 'partner' | 'corporate') => {
-    if (!currentUser) return;
-    clearStripeError();
-    // createCheckout redirige a Stripe; el servidor identifica al usuario por su sesión.
-    await createCheckout(plan);
-  };
+  // Si el usuario pasa a un plan de pago (licencia canjeada, pago verificado), el paywall sobra.
+  useEffect(() => {
+    if (!isFree) setUpgradeReason(null);
+  }, [isFree]);
 
   // --- UI Helpers ---
 
@@ -125,15 +139,6 @@ const App: React.FC = () => {
       if (newSections.length > 2) newSections.shift();
       return newSections;
     });
-  };
-
-  // Handler for License Redemption
-  const handleRedeem = async () => {
-    if (!licenseKey) return;
-    setIsRedeeming(true);
-    await actions.redeemLicense(licenseKey);
-    setIsRedeeming(false);
-    setLicenseKey('');
   };
 
   // State update wrappers
@@ -300,169 +305,24 @@ ${JSON.stringify(result, null, 2)}
     );
   }
 
-  if (viewMode === 'locked') {
-    const hasError = (currentUser as any)?._debug_error;
+  if (viewMode === 'error') {
     return (
-      <div className="min-h-screen flex flex-col items-center justify-center bg-slate-950 p-6 relative overflow-hidden">
-        {/* Background Glow */}
-        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[500px] h-[500px] bg-red-900/10 rounded-full blur-[100px] pointer-events-none"></div>
-
-        <div className="relative z-10 w-full max-w-md bg-slate-900 border border-white/10 rounded-2xl p-8 shadow-2xl animate-in zoom-in-95 duration-300">
-          <div className="flex flex-col items-center text-center">
-            <div className="w-20 h-20 bg-red-500/10 rounded-full flex items-center justify-center mb-6 border border-red-500/20">
-              <Lock size={40} className="text-red-500" />
-            </div>
-            <h2 className="text-2xl font-bold text-white mb-2">Suscripción Inactiva</h2>
-            <p className="text-slate-400 text-sm mb-6 leading-relaxed">
-              Hola <strong>{currentUser?.email || 'Usuario'}</strong>,<br />
-              Tu cuenta está registrada pero no tienes una licencia activa en este momento.
-            </p>
-
-            <div className="bg-black/30 w-full p-4 rounded-xl border border-white/5 mb-6 text-left">
-              <p className="text-[10px] text-slate-500 uppercase font-bold mb-1">ID DE USUARIO (PARA SOPORTE)</p>
-              <div className="flex items-center justify-between gap-2">
-                <code className="text-xs text-cyan-400 font-mono truncate">{currentUser?.id || 'ID no disponible'}</code>
-                <button onClick={() => navigator.clipboard.writeText(currentUser?.id || '')} className="text-slate-500 hover:text-white">
-                  <ClipboardCopy size={14} />
-                </button>
-              </div>
-            </div>
-
-            {/* REDEEM LICENSE SECTION */}
-            <div className="bg-slate-800/50 p-4 rounded-xl border border-white/10 w-full mb-4 text-left">
-              <p className="text-[10px] text-emerald-400 uppercase font-bold mb-2 flex items-center gap-1">
-                <Zap size={12} /> Tengo una Licencia
-              </p>
-              <div className="flex gap-2">
-                <input
-                  type="text"
-                  value={licenseKey}
-                  onChange={(e) => setLicenseKey(e.target.value)}
-                  placeholder="XXXX-YYYY-ZZZZ"
-                  className="bg-black/40 border border-white/10 rounded-lg px-3 py-2 text-xs text-white w-full outline-none focus:border-emerald-500 font-mono uppercase"
-                />
-                <button
-                  onClick={handleRedeem}
-                  disabled={isRedeeming}
-                  className="bg-emerald-500 hover:bg-emerald-400 text-black px-3 py-2 rounded-lg font-bold text-xs transition-colors disabled:opacity-50 min-w-[70px]"
-                >
-                  {isRedeeming ? '...' : 'Canjear'}
-                </button>
-              </div>
-            </div>
-
-            {/* JOIN TEAM OPTION */}
-            <div className="bg-slate-800/50 p-4 rounded-xl border border-white/10 w-full mb-4 text-left">
-              <p className="text-[10px] text-cyan-400 uppercase font-bold mb-2 flex items-center gap-1">
-                <Users size={12} /> Tengo un Código de Equipo
-              </p>
-              <div className="flex gap-2">
-                <input
-                  type="text"
-                  placeholder="Ingresar Código"
-                  className="bg-black/40 border border-white/10 rounded-lg px-3 py-2 text-xs text-white w-full outline-none focus:border-cyan-500"
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') actions.joinTeam((e.target as HTMLInputElement).value);
-                  }}
-                />
-                <button
-                  onClick={(e) => {
-                    const input = e.currentTarget.previousElementSibling as HTMLInputElement;
-                    actions.joinTeam(input.value);
-                  }}
-                  className="bg-cyan-500 hover:bg-cyan-400 text-black px-3 py-2 rounded-lg font-bold text-xs transition-colors min-w-[70px]"
-                >
-                  Unirse
-                </button>
-              </div>
-            </div>
-
-            {/* STRIPE CHECKOUT SECTION */}
-            <div className="bg-gradient-to-br from-purple-900/20 to-cyan-900/20 p-4 rounded-xl border border-purple-500/20 w-full mb-6">
-              <p className="text-[10px] text-purple-400 uppercase font-bold mb-3 flex items-center gap-1">
-                <CreditCard size={12} /> Obtener Nueva Licencia
-              </p>
-              {stripeError && (
-                <div className="bg-red-500/10 border border-red-500/20 rounded-lg p-2 mb-3">
-                  <p className="text-xs text-red-400">{stripeError?.message}</p>
-                </div>
-              )}
-              {pendingPlan && (
-                <div className="bg-cyan-500/10 border border-cyan-500/20 rounded-lg p-2 mb-3">
-                  <p className="text-xs text-cyan-400">
-                    Plan seleccionado: <strong>{pendingPlan === 'core' ? 'Core Annual' : pendingPlan === 'partner' ? 'Partner Estándar' : 'Corporativo PRO'}</strong>
-                  </p>
-                </div>
-              )}
-              <div className="grid grid-cols-1 gap-2">
-                <button
-                  onClick={() => handleStripeCheckout('core')}
-                  disabled={stripeLoading}
-                  className={`py-2.5 rounded-lg text-xs font-bold flex items-center justify-center gap-2 transition-all
-                    ${pendingPlan === 'core'
-                      ? 'bg-gradient-to-r from-cyan-500 to-purple-500 text-white shadow-[0_0_15px_rgba(6,182,212,0.3)]'
-                      : 'bg-white/10 hover:bg-white/20 text-white border border-white/10'}`}
-                >
-                  {stripeLoading ? <Loader2 size={14} className="animate-spin" /> : <ShoppingCart size={14} />}
-                  Core Annual - $97/año
-                </button>
-                <button
-                  onClick={() => handleStripeCheckout('partner')}
-                  disabled={stripeLoading}
-                  className={`py-2.5 rounded-lg text-xs font-bold flex items-center justify-center gap-2 transition-all
-                    ${pendingPlan === 'partner'
-                      ? 'bg-gradient-to-r from-cyan-500 to-purple-500 text-white shadow-[0_0_15px_rgba(6,182,212,0.3)]'
-                      : 'bg-white/10 hover:bg-white/20 text-white border border-white/10'}`}
-                >
-                  {stripeLoading ? <Loader2 size={14} className="animate-spin" /> : <ShoppingCart size={14} />}
-                  Partner Estándar - $199/año
-                </button>
-                <button
-                  onClick={() => handleStripeCheckout('corporate')}
-                  disabled={stripeLoading}
-                  className={`py-2.5 rounded-lg text-xs font-bold flex items-center justify-center gap-2 transition-all
-                    ${pendingPlan === 'corporate'
-                      ? 'bg-gradient-to-r from-purple-600 to-purple-500 text-white shadow-[0_0_15px_rgba(168,85,247,0.3)]'
-                      : 'bg-white/10 hover:bg-white/20 text-white border border-white/10'}`}
-                >
-                  {stripeLoading ? <Loader2 size={14} className="animate-spin" /> : <Crown size={14} />}
-                  Corporativo PRO - $499/año
-                </button>
-              </div>
-              <p className="text-[9px] text-slate-500 text-center mt-2">
-                Pago seguro con tarjeta vía Stripe
-              </p>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3 w-full">
-              <button
-                onClick={() => window.location.reload()}
-                className="py-3 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-white font-bold text-xs flex items-center justify-center gap-2 transition-all"
-              >
-                <RefreshCw size={14} /> Verificar Pago
-              </button>
-              <a
-                href="mailto:support@livesync.pro?subject=Activación de Cuenta"
-                className="py-3 rounded-xl bg-cyan-500/10 hover:bg-cyan-500/20 border border-cyan-500/20 text-cyan-400 font-bold text-xs flex items-center justify-center gap-2 transition-all"
-              >
-                <Mail size={14} /> Contactar Soporte
-              </a>
-            </div>
-
-            <button onClick={handleLogout} className="mt-6 text-xs text-slate-500 hover:text-red-400 flex items-center gap-2 transition-colors">
-              <LogOut size={12} /> Cerrar Sesión
-            </button>
-
-            {/* ESTADO DE CUENTA */}
-            <div className="mt-8 pt-4 border-t border-white/5 w-full text-[9px] text-slate-600 font-mono text-center">
-              Estado: {currentUser?.subscription_status} | Rol: {currentUser?.role}{currentUser?.team_name ? ` | Equipo: ${currentUser.team_name}` : ''}
-              {hasError && (
-                <div className="text-red-900 mt-1 font-bold">
-                  Err: {hasError}
-                </div>
-              )}
-            </div>
+      <div className="min-h-screen flex items-center justify-center bg-slate-950 p-6">
+        <div className="w-full max-w-sm bg-slate-900 border border-white/10 rounded-2xl p-8 text-center shadow-2xl">
+          <div className="w-14 h-14 bg-amber-500/10 rounded-full flex items-center justify-center mx-auto mb-4 border border-amber-500/20">
+            <AlertTriangle size={28} className="text-amber-400" />
           </div>
+          <h2 className="text-xl font-bold text-white mb-2">No se pudo verificar tu sesión</h2>
+          <p className="text-slate-400 text-sm mb-6">Revisa tu conexión e inténtalo de nuevo.</p>
+          <button
+            onClick={() => actions.refreshUser()}
+            className="w-full py-3 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-black font-bold text-sm flex items-center justify-center gap-2 mb-3"
+          >
+            <RefreshCw size={16} /> Reintentar
+          </button>
+          <button onClick={handleLogout} className="text-xs text-slate-500 hover:text-red-400 inline-flex items-center gap-2">
+            <LogOut size={12} /> Cerrar sesión
+          </button>
         </div>
       </div>
     );
@@ -470,6 +330,7 @@ ${JSON.stringify(result, null, 2)}
 
   // --- APP VIEW ---
   return (
+    <PlanProvider value={planValue}>
     <div className="min-h-screen pb-20 selection:bg-cyan-500/30 selection:text-white flex flex-col">
       <HelpModal
         isOpen={helpOpen}
@@ -480,6 +341,24 @@ ${JSON.stringify(result, null, 2)}
       <Suspense fallback={null}>
         {scientificRefOpen && <ScientificReferenceModal isOpen onClose={() => setScientificRefOpen(false)} />}
         {showDirectory && <DirectoryView onClose={() => setShowDirectory(false)} />}
+        {showPlans && (
+          <PlansView
+            currentUser={currentUser}
+            pendingPlan={pendingPlan}
+            onClose={() => setShowPlans(false)}
+            onLogout={() => { setShowPlans(false); handleLogout(); }}
+            onRedeemLicense={actions.redeemLicense}
+            onJoinTeam={actions.joinTeam}
+          />
+        )}
+        {upgradeReason && (
+          <UpgradeModal
+            reason={upgradeReason}
+            onClose={() => setUpgradeReason(null)}
+            onRedeemLicense={actions.redeemLicense}
+            onShowPlans={() => { setUpgradeReason(null); setShowPlans(true); }}
+          />
+        )}
       </Suspense>
 
       <AppHeader
@@ -594,7 +473,14 @@ ${JSON.stringify(result, null, 2)}
             <span>CONNECTED AS: <span className="text-white font-bold">{currentUser.email}</span></span>
           </div>
           <div className="flex items-center gap-4">
-            <span title="ID de usuario">UID: {currentUser.id.substring(0, 8)}...</span>
+            <button
+              onClick={() => setShowPlans(true)}
+              className={`uppercase font-bold tracking-wider hover:text-white ${isFree ? 'text-slate-300' : 'text-cyan-500'}`}
+              title="Planes y licencia"
+            >
+              Plan: {isFree ? 'Gratis' : plan === 'core' ? 'Pro' : plan === 'partner' ? 'Partner' : 'Corporativo'}
+            </button>
+            <span title="ID de usuario" className="hidden sm:inline">UID: {currentUser.id.substring(0, 8)}...</span>
             <span className="text-cyan-500 font-bold border-l border-white/10 pl-4 flex items-center gap-1">
               <Database size={10} /> CLOUD SYNC ACTIVE
             </span>
@@ -602,6 +488,7 @@ ${JSON.stringify(result, null, 2)}
         </footer>
       )}
     </div>
+    </PlanProvider>
   );
 };
 

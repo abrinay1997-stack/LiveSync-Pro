@@ -3,7 +3,7 @@
  * Reemplaza a supabase-js. La sesión viaja en una cookie HttpOnly que el
  * navegador envía sola; aquí nunca se manejan tokens ni secretos.
  */
-import type { UserProfile } from '../types';
+import type { LaunchPromo, UserProfile } from '../types';
 
 export class ApiError extends Error {
   constructor(
@@ -83,6 +83,10 @@ export interface AiStatus {
 
 export type PlanKey = 'core' | 'partner' | 'corporate';
 
+export interface PublicPromoResponse {
+  promo: LaunchPromo | null;
+}
+
 // ---------------------------------------------------------------------------
 // Endpoints
 // ---------------------------------------------------------------------------
@@ -118,6 +122,9 @@ export const api = {
 
   // IA
   aiStatus: () => request<AiStatus>('GET', '/ai/status'),
+
+  // Público (sin sesión): oferta de lanzamiento activa o null (docs/ESTRATEGIA_CRECIMIENTO.md §6).
+  publicPromo: () => request<PublicPromoResponse>('GET', '/public/promo').then((r) => r?.promo ?? null),
 };
 
 // ---------------------------------------------------------------------------
@@ -144,6 +151,8 @@ export interface ChatDone {
   model: string;
   stop_reason: string;
   cost_usd: number;
+  /** Plan Gratis: preguntas de bienvenida que quedan tras esta respuesta. */
+  trial_remaining?: number;
 }
 
 export async function streamAiChat(
