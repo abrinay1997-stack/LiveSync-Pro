@@ -677,6 +677,12 @@ export interface ArrayElement {
   verticalDispersion: number;       // Dispersión vertical nominal (grados)
   horizontalDispersion: number;     // Dispersión horizontal nominal (grados)
   nominalSPL: number;               // SPL nominal @ 1m (dB) - NUEVO
+  /** Altura de la cara de la caja h (m) para la directividad vertical (sinc de la línea). Por defecto 0.3 m. */
+  elementHeight?: number;
+  /** Frecuencia de control de patrón horizontal (Hz): por debajo la cobertura se ensancha ∝ 1/f (Keele 1975). */
+  horizontalControlHz?: number;
+  /** Agrupación física: 'pa-L', 'pa-R', 'pa-C', 'tower-<i>-<j>' (torre i, posición j). */
+  group?: string;
 }
 
 /**
@@ -721,8 +727,22 @@ export interface HeatmapData {
   minSPL: number;                             // SPL mínimo en el grid
   maxSPL: number;                             // SPL máximo en el grid
   avgSPL: number;                             // SPL promedio
-  coverage6dB: number;                        // Porcentaje del área con >targetSPL-6dB
+  coverage6dB: number;                        // Porcentaje del área con >targetSPL-6dB (o bandTargetSPL−6 en mapas por banda)
   gratingLobeLocations?: BeamformingPoint[];  // Ubicación de grating lobes detectados
+  /**
+   * 'band_leq': nivel LEQ por banda de 1/3 de octava (suma compleja en subfrecuencias,
+   * promedio en potencia, − factor de cresta − 10·log10 N_b; bandHeatmap.ts).
+   * Ausente o 'peak_single_frequency': suma coherente del pico de catálogo a una frecuencia.
+   */
+  levelType?: 'band_leq' | 'peak_single_frequency';
+  /** Objetivo por banda (dB) = targetSPL − 10·log10(spectrumBands); referencia de coverage6dB en mapas por banda. */
+  bandTargetSPL?: number;
+  /** Factor de cresta restado al SPL de pico de catálogo (dB). */
+  crestFactorDb?: number;
+  /** Bandas de 1/3 de octava del espectro rosa de referencia. */
+  spectrumBands?: number;
+  /** Subfrecuencias (Hz) promediadas en potencia dentro de la banda. */
+  subFrequencies?: number[];
 }
 
 /**

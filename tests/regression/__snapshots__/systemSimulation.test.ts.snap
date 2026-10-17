@@ -38,10 +38,10 @@ exports[`Regresión: proyecto de referencia (12×K2 estéreo + 12×KS28 + 2 torr
   },
   {
     "delayTime": 186.05,
-    "gainTrim": -7.6,
+    "gainTrim": -4,
     "id": "Delay 1",
     "slant": 60.3,
-    "splAtTarget": 134.3,
+    "splAtTarget": 127.6,
   },
 ]
 `;
@@ -49,39 +49,39 @@ exports[`Regresión: proyecto de referencia (12×K2 estéreo + 12×KS28 + 2 torr
 exports[`Regresión: proyecto de referencia (12×K2 estéreo + 12×KS28 + 2 torres Kara II @60m) > heatmaps de beamforming (estadísticas por frecuencia) 1`] = `
 [
   {
-    "avg": 126,
-    "coverage6dB": 99.4,
+    "avg": 105.5,
+    "coverage6dB": 100,
     "freq": 1000,
-    "max": 132.1,
-    "min": 62.8,
+    "max": 114.9,
+    "min": 92.1,
   },
   {
-    "avg": 117.1,
-    "coverage6dB": 95.2,
+    "avg": 102.7,
+    "coverage6dB": 99.6,
     "freq": 2000,
-    "max": 132.1,
-    "min": 76,
+    "max": 112.8,
+    "min": 84.1,
   },
   {
-    "avg": 119.7,
-    "coverage6dB": 93.5,
+    "avg": 99.1,
+    "coverage6dB": 100,
     "freq": 4000,
-    "max": 137.4,
-    "min": 76.5,
+    "max": 110.6,
+    "min": 85.2,
   },
   {
-    "avg": 117.9,
-    "coverage6dB": 83.4,
+    "avg": 94.7,
+    "coverage6dB": 92.9,
     "freq": 8000,
-    "max": 131.9,
-    "min": 78.5,
+    "max": 108.6,
+    "min": 79.7,
   },
   {
-    "avg": 111.2,
-    "coverage6dB": 64.2,
+    "avg": 90.7,
+    "coverage6dB": 31.4,
     "freq": 16000,
-    "max": 131.1,
-    "min": 67.7,
+    "max": 106.8,
+    "min": 67.5,
   },
 ]
 `;

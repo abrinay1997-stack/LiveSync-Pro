@@ -37,7 +37,7 @@ Hecho para manual y ciencia (§4.4); los demás sitios pueden sumarse igual.
 - Frontend: React 18 + TypeScript + Vite 5, Tailwind 3 compilado en el build (`tailwind.config.js`,
   `index.css`, + `tailwindcss-animate`), Three.js, Recharts, jsPDF. Cabeceras de seguridad de la SPA en
   `public/_headers`.
-- Tests: Vitest 1.6 + jsdom. La suite de física (`tests/`) debe pasar siempre (214+ tests).
+- Tests: Vitest 1.6 + jsdom. La suite de física (`tests/`) debe pasar siempre (310+ tests).
 - Node 22.
 
 ```bash
@@ -87,9 +87,12 @@ ganancia de suma coherente `10·log(2+2cosφ)`, RT60 con público/aire/Eyring co
 Corregidos el 17-oct: delay sub↔main con geometría real en FOH (`calculateSubMainAlignment`), trim de
 torres en el punto de referencia del delay con Δ de Haas (`calculateTowerGainTrim`), modelos de
 altavoz con ids estables y resolvedor único `findSpeakerModel` (constants.ts) con avisos explícitos.
-**Abiertos (HIGH/MEDIUM):** directividad por elemento (también afecta al trim de torres), heatmap por
-bandas con factor de cresta, área de viento por modelo y estática de la brida, armónicos en el neutro,
-y los MED/LOW del informe.
+Tercera tanda del 17-oct (correcciones 10–18): viento por modelo y estática de la brida, bobina 20·log,
+neutro con armónicos (Anexo E), salidas fabricadas eliminadas (sin `Math.random()`), unidades ft→m,
+geometría de cadena, directividad por elemento (`elementDirectivity.ts`), mapa por bandas con factor de
+cresta (`bandHeatmap.ts`) y mapa 3D con el nivel real (`systemLevelMap.ts`). Suite: 310 tests.
+**Abiertos:** suma de línea del `splEngine`, reflexión de suelo con Q esférico, ronda 3C (STI, modos,
+Cramer/viento, subgraves, Olson) y datos medidos GLL/CLF por modelo.
 Auditorías previas: `INFORME_AUDITORIA_CALCULOS.md`, `CORRECCIONES_APLICADAS.md`, `AUDITORIA_RECTIFICACION.md`.
 Algunos tests **fijan comportamiento erróneo**: al corregir la física, actualiza el test con el valor
 físicamente correcto y cita la referencia en el test.

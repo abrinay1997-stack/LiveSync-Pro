@@ -8,6 +8,9 @@ import { calculatePhysics, coherentSummationGainDb } from './helpers';
 import { calculateTowerDelayMs } from './delays';
 import { toMeters } from './units';
 import { buildSystemSources, systemLevelAtPoint, SplEnv } from './splEngine';
+import { findSpeakerModel } from '../../constants';
+import { buildArrayElements, GENERIC_PA_MODEL } from './arrayElements';
+import { elementsEnergyLevelAtPoint } from './coupling';
 
 // --- Temporal Drift Calculation (Time Alignment Stability) ---
 export const calculateTemporalDrift = (
@@ -320,6 +323,13 @@ export const HAAS_FUSION_WINDOW_MS = { min: 5, max: 30 } as const;
 export const TOWER_PRECEDENCE_LEVEL_OFFSET_DB = 3;
 
 /**
+ * Frecuencia representativa del trim de banda ancha (Hz): la misma banda de 2 kHz
+ * que usaba la suma 'program' de splEngine para la absorción del aire (centro de
+ * la zona de inteligibilidad, IEC 60268-16 pondera 1–4 kHz).
+ */
+export const TOWER_TRIM_REFERENCE_FREQUENCY_HZ = 2000;
+
+/**
  * Δ según el margen de precedencia configurado: +3 dB si la torre llega entre
  * 5 y 30 ms después del main; 0 dB (igual nivel, cruce espacial a nivel igual)
  * si llega sincronizada (< 5 ms) o fuera de la ventana de fusión (> 30 ms,
@@ -369,13 +379,22 @@ export interface TowerGainTrimResult {
  * - Punto de referencia: profundidad de calculateTowerDelayMs (torre + 30 % del
  *   tramo hasta el fondo, mínimo 3 m), a la altura de oído, en línea con la
  *   posición de la torre más cercana al eje (la torre cubre ese punto).
- * - Niveles con la suma del sistema (splEngine.sourceLevelAtPoint, modo
- *   'program': ganancia de array 10·log10 N, divergencia esférica 20·log10 r y
- *   absorción del aire ISO 9613-1 a 2 kHz): main = todos los hangs del PA;
- *   torre = todas las posiciones de ESTA torre con trim 0.
- * Límites: sin directividad vertical (la torre se trata como fuente puntual
- * aunque el punto quede por debajo de su eje) ni reflexión de suelo; trim de
- * banda ancha. Estimación de partida a verificar con medición.
+ * - Niveles = suma de ENERGÍA caja a caja (coupling.elementsEnergyLevelAtPoint)
+ *   con los MISMOS elementos del mapa (arrayElements.buildArrayElements): cada
+ *   caja en su posición de cadena, con su inclinación y la directividad del
+ *   elemento (elementDirectivity.ts: línea de altura h en vertical, cobertura
+ *   publicada en horizontal), 1/r y aire ISO 9613-1, a la frecuencia
+ *   representativa TOWER_TRIM_REFERENCE_FREQUENCY_HZ (2 kHz, la misma banda que
+ *   usaba el modo 'program'). Main = todas las cajas de todos los hangs; torre =
+ *   todas las cajas de todas las posiciones de ESTA torre con trim 0.
+ *   Antes (ronda 3A) cada agrupación era una fuente puntual con 10·log10 N, sin
+ *   directividad: el punto de referencia, 3.4 m por debajo y 6 m detrás de la
+ *   torre (~30° bajo su eje), contaba como si estuviera en eje y las cajas
+ *   inferiores del main (36° hacia abajo) sumaban en un punto a 66 m.
+ * Límites: la torre es una columna recta sin inclinación (no hay campo de sitio
+ * para torres; si se inclina hacia su zona, el trim recomendado baja); sin
+ * reflexión de suelo; trim de banda ancha evaluado a 2 kHz. Estimación de
+ * partida a verificar con medición.
  */
 export const calculateTowerGainTrim = (
   state: AppState,
@@ -395,18 +414,19 @@ export const calculateTowerGainTrim = (
     speedOfSound
   });
 
-  const sources = buildSystemSources(state, speedOfSound);
-  const mainSources = sources.filter(s => s.kind === 'pa');
-  const towerSources = sources
-    .filter(s => s.kind === 'tower' && s.id.startsWith(`tower-${towerIndex}-`))
-    .map(s => ({ ...s, gainDb: 0 }));
-  if (mainSources.length === 0 || towerSources.length === 0) return null;
+  const paModel = findSpeakerModel(state.paModel, { category: 'top' })?.model ?? GENERIC_PA_MODEL;
+  const elements = buildArrayElements(state, paModel, speedOfSound);
+  const mainElements = elements.filter(e => e.group?.startsWith('pa-'));
+  const towerElements = elements
+    .filter(e => e.group?.startsWith(`tower-${towerIndex}-`))
+    .map(e => ({ ...e, gain: 0 }));
+  if (mainElements.length === 0 || towerElements.length === 0) return null;
 
-  const nearestX = towerSources.reduce((best, s) => Math.abs(s.position.x) < Math.abs(best) ? s.position.x : best, towerSources[0].position.x);
+  const nearestX = towerElements.reduce((best, e) => Math.abs(e.position.x) < Math.abs(best) ? e.position.x : best, towerElements[0].position.x);
   const referencePoint: Point3D = { x: nearestX, y: referenceDepth, z: LISTENER_EAR_HEIGHT_M };
 
-  const mainLevelAtRefDb = systemLevelAtPoint(mainSources, referencePoint, env, 'program');
-  const towerLevelAtRefDb = systemLevelAtPoint(towerSources, referencePoint, env, 'program');
+  const mainLevelAtRefDb = elementsEnergyLevelAtPoint(mainElements, referencePoint, TOWER_TRIM_REFERENCE_FREQUENCY_HZ, env);
+  const towerLevelAtRefDb = elementsEnergyLevelAtPoint(towerElements, referencePoint, TOWER_TRIM_REFERENCE_FREQUENCY_HZ, env);
   const levelOffsetDb = towerLevelOffsetDb(state.precedenceMs || 0);
 
   return {

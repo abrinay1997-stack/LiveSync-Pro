@@ -91,4 +91,27 @@ Segunda tanda (2026-10-17, correcciones 7–9): el snapshot cambió con la 7 (de
 - **Delay sub↔main (7):** la alineación es exacta solo en el punto de referencia. Falta mostrar el residuo en otras posiciones (primeras filas y fondo) y modelar subs repartidos L/R bajo los hangs (hoy van en x = 0, como en `splEngine`).
 - **Trim de torres (8):** el punto del delay está a solo 3–6 m detrás de la torre y, sin directividad vertical (HIGH abierto), la torre se trata como puntual aunque el oyente quede por debajo de su eje. Por eso el trim es conservador. En el proyecto de referencia, la torre menos el main da +3.0 dB a 66 m, +0.6 dB a 70 m y −2.8 dB a 80 m. Cuando haya directividad hay que revisarlo, y valorar el trim por bandas. La etiqueta de la UI "Alt. Rel." de la torre dice "altura relativa al PA", pero el motor la trata como altura absoluta. Cifras de Haas pendientes de verificar en el texto original.
 - **Modelos (9):** los genéricos de respaldo siguen siendo distintos según el módulo (140/138/130 dB, 20–60 kg). Ahora se avisan, pero conviene unificarlos o bloquear el cálculo. Los tests antiguos (`subwooferEngine`, `towerDelay`, `stereoBeamforming`, `elementHeight`) aún buscan con `includes` en su preparación: funciona, pero conviene migrarlos a `findSpeakerModel`.
-- **Quedan abiertos del informe:** directividad del elemento, heatmap por bandas, área de viento y estática de la brida, y los MED y LOW de la tabla.
+- **Quedan abiertos del informe:** ver la tercera tanda abajo.
+
+## Correcciones aplicadas — tercera tanda (2026-10-17, rondas 3A y 3B)
+
+Dos agentes en paralelo; el detalle de cada corrección (antes/después, referencia, test, límites y
+pendientes) está en `RONDA3A_MECANICA_ELECTRICA.md` y `RONDA3B_DIRECTIVIDAD_HEATMAP.md`. Suite tras
+fusionar ambas: 217 → **310 tests** en verde; `tsc` y `npm run build` limpios.
+
+| # | Sev | Corrección | Antes → después (proyecto o caso de referencia) | Test |
+|---|---|---|---|---|
+| 10 | HIGH | Viento por modelo (EN 1991-1-4: F = c_f·½ρv²·A, c_f 1.80) con `dimensionsMm` de 11 modelos y aviso "ÁREA DE VIENTO ESTIMADA"; estática plana de la brida T = W/(2cosθ) + H/(2sinθ) con aviso de pata floja; `safetyFactor` aplicado (MBS ≥ T·SF) | 12 × K2 a 15 m/s: viento 35 → **146.7 kg**; pata 580 → **724 kg** | `windRigging.test.ts` (16) |
+| 11 | MED | Compresión térmica de bobina = 20·log10(R_hot/R_cold) (Small 1972; Button 1992) | 2 h: 1.8 → **3.6 dB** | `electrical.test.ts` |
+| 12 | MED | Neutro con armónicos triplen (IEC 60364-5-52 Anexo E, Tab. E.52.1), h3 medido o cota √(1−PF²) (IEEE 1459) | Neutro 17 → **86 A** (cota sin medida); feeder 125 A: 70 → 95 mm² | `harmonicNeutral.test.ts` (13) |
+| 13 | MED | Salidas fabricadas: fuera el `Math.random()` de zonas; rechazos de subs por factor de array (Kinsler §7, Olson §1.8); `autoOptimize` recalcula el heatmap; fila de outfills inventada eliminada; "mejora de STI por EQ" eliminada | CSA 2+1: 14 → 9.54 dB; end-fire 4 cajas λ/6: 12.04 dB | `fabricatedOutputs.test.ts` (16) |
+| 14 | MED | Pies → metros una sola vez a la entrada (`units.ts`, NIST SP 811) | Torre de 196.85 ft = torre de 60 m (antes colocada a 196.85 m) | `unitsNormalization.test.ts` (7) |
+| 15 | MED | Geometría de la cadena con pivote frontal y retroceso en profundidad (Ureda 2004) | Caja inferior: 0.539 m más baja y 0.952 m atrás (cifras del informe) | `arrayGeometry.test.ts` (5) |
+| 16 | HIGH | Directividad por elemento: línea de altura h en vertical con transición continua a la guía de onda; horizontal publicada de 24 modelos con ensanche de Keele bajo la frecuencia de control; aviso "DIRECTIVIDAD ESTIMADA". El trim de torres suma caja a caja con directividad | Caja 0.35 m a 1 kHz: 26.5° → **77.2°**; K2 horizontal 8 kHz 40° → 70°; trim −7.65 → **−3.97 dB**; nivel de torre en su punto 134.3 → **127.6 dB** | `elementDirectivity.test.ts` (15), `gainShading.test.ts` |
+| 17 | HIGH | Mapa por bandas de 1/3 de octava: suma compleja en 5 subfrecuencias, promedio en potencia, nivel de banda = pico − 12 dB de cresta − 10·log10(25) y objetivo por banda | 1 kHz: máx. 141.1 → **114.9 dB**; 16 kHz: cobertura 85.6 → 31.4 %. Salto entre celdas p95 13.5 → 3.8 dB. Cobertura a 1 kHz sigue ~100 % porque el sistema tiene ~15 dB de margen LEQ (coincide con `systemHeadroom`) | `bandHeatmap.test.ts` (10) |
+| 18 | MED | Mapa del visor 3D con el nivel real del sistema (sin pesos 70/115/126 dB inventados) y color = LEQ estimado − objetivo | A 30 m: PA 42 dB por debajo de las torres → PA 115.6 dB, torres 91.5 dB | `systemLevelMap.test.ts` (8) |
+
+**Siguen abiertos:** suma de línea del `splEngine` (MED), reflexión de suelo con Q esférico (MED) y la
+ronda 3C en curso (STI con campo directo y SNR, modos/Schroeder, Cramer y viento por trayecto, subgraves
+sin doble conteo y con contornos, aviso de Olson). Datos medidos (GLL/CLF) por modelo para sustituir las
+coberturas nominales; factor de cresta por modelo; trim de torres con inclinación; bridle sin UI.

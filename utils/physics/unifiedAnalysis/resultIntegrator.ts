@@ -202,8 +202,10 @@ function enrichMetrics(
 
   // Cobertura -6dB: más realista
   let coverage6dB: number;
-  if (hasBeamformingData && paCoverage6dB > 0 && paCoverage6dB < 100) {
-    // Usar dato real del beamforming
+  if (hasBeamformingData) {
+    // Usar dato real del beamforming (mapa por banda de 1/3 oct contra el objetivo
+    // por banda). 0 % y 100 % son resultados válidos: antes caían a la estimación
+    // geométrica de abajo (mín. 50 %, máx. 95 %) aunque el mapa existiera.
     coverage6dB = paCoverage6dB;
   } else {
     // Estimar basándose en geometría y física

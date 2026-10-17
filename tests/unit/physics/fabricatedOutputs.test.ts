@@ -195,10 +195,13 @@ describe('systemEngine: torres y outfills', () => {
         expect(r.logistics.totalBoxes - off.logistics.totalBoxes).toBe(REFERENCE_STATE.outFill.count * 2);
     });
 
-    it('SPL de la torre en su punto de referencia (134.3 dB a 66 m) y no a la distancia escenario→torre (124.5 dB)', () => {
+    // 127.6 dB: suma caja a caja con directividad por elemento (ronda 3B); como fuente puntual
+    // omni eran 134.3 dB. Lo que fija este test es el PUNTO: el de referencia del delay (66 m), no
+    // la distancia escenario→torre.
+    it('SPL de la torre en su punto de referencia (127.6 dB a 66 m) y no a la distancia escenario→torre (124.5 dB)', () => {
         const t = runSystemSimulation(REFERENCE_STATE as AppState).towers.find(x => x.id === 'Delay 1')!;
         expect(t.splAtTarget).toBeCloseTo(t.gainTrimReference!.towerLevelDb, 9);
-        expect(t.splAtTarget).toBeCloseTo(134.3, 1);
+        expect(t.splAtTarget).toBeCloseTo(127.6, 1);
         expect(t.gainTrimReference!.depthM).toBeCloseTo(66, 6);
     });
 });
