@@ -879,8 +879,19 @@ export const ResultsVisualizer: React.FC<Props> = ({ result, state, onOpenHelp }
                          )}
                         <div className="text-white font-bold text-lg">{result.subAlignmentDelay > 0 ? `${result.subAlignmentDelay.toFixed(2)} ms` : '0.00 ms'}</div>
                         <div className={`text-[10px] mt-1 leading-tight ${result.subAlignmentDelay > 0 ? 'text-orange-400/70' : 'text-slate-500'}`}>
-                        {result.subAlignmentDelay > 0 ? 'Delay necesario en Subs.' : 'Alineado físicamente.'}
+                        {result.subAlignmentDelay > 0
+                          ? 'Delay necesario en Subs.'
+                          : (result.subMainAlignment && result.subMainAlignment.mainDelayMs > 0
+                              ? `El main llega antes: retrasar el main ${result.subMainAlignment.mainDelayMs.toFixed(2)} ms.`
+                              : 'Alineado físicamente.')}
                         </div>
+                        {result.subMainAlignment && (
+                          <div className="text-[10px] mt-1 leading-tight text-slate-500">
+                            {`Referencia: ${result.subMainAlignment.referenceSource === 'foh' ? 'FOH' : '2/3 de la profundidad'} a ${result.subMainAlignment.referenceDistanceM.toFixed(1)} m (oído ${result.subMainAlignment.listenerHeightM} m). `}
+                            {`Sin delay: ${result.subMainAlignment.uncompensatedPhaseDeg.toFixed(0)}° en ${result.subMainAlignment.crossoverFreq} Hz → suma ${result.subMainAlignment.uncompensatedSummationDb.toFixed(1)} dB. `}
+                            {`Con delay: residuo ${result.subMainAlignment.residualPhaseDeg.toFixed(0)}° → ${result.subMainAlignment.residualSummationDb.toFixed(1)} dB (ideal +6.0 dB).`}
+                          </div>
+                        )}
                 </div>
             </div>
         </div>

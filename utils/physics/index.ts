@@ -3,7 +3,7 @@ import { LogisticsReport, AppState, AcousticAnalysis, SpeakerModel, DriftAnalysi
 
 // --- SUB-MODULE IMPORTS ---
 import { calculateRoomModes, calculateImageSourceReflections, analyzeWSTCriteria, calculateRefraction, calculateSTI, calculateRoomAcoustics, calculateOccupancyCorrection, calculateGroundEffect, analyzeArrayCoupling } from './acoustics';
-import { calculateComplexAlignment } from './alignment';
+import { calculateComplexAlignment, calculateSubMainAlignment, SUB_ACOUSTIC_CENTRE_HEIGHT_M } from './alignment';
 import { calculateElectricalDynamics, generateElectricalDistribution, inrushMultiplierForTopology, amplifierMainsPower } from './electrical';
 import { calculateRiggingVectors } from './rigging';
 import { calculateLineSourceDirectivity, getLayoutMultiplier, getZoneLabel, getElementHeight } from './helpers';
@@ -730,7 +730,7 @@ export const calculateAcousticAnalysis = (
     // anterior sumaba (targetDistance + subDistance), desplazando la llegada del
     // sub en el sentido opuesto al resto de módulos.
     const subHorizontal = Math.max(0, state.targetDistance - state.subDistance);
-    const subSlant = Math.sqrt(Math.pow(subHorizontal, 2) + Math.pow(0.5 - hr, 2));
+    const subSlant = Math.sqrt(Math.pow(subHorizontal, 2) + Math.pow(SUB_ACOUSTIC_CENTRE_HEIGHT_M - hr, 2));
 
     // Llegada de TODAS las torres (F3.8, antes solo towers[0]). Cada torre se
     // alinea para llegar ~precedenceMs después del PA en su zona; se separan 2ms
@@ -833,7 +833,11 @@ export const calculateAcousticAnalysis = (
         structuralWarnings.push(`ABSORCIÓN CRÍTICA: Multitud densa añade ${occupancyCorrection.crowdAbsorption['4000Hz'].toFixed(2)} dB/m @ 4kHz (${(occupancyCorrection.crowdAbsorption['4000Hz'] * state.targetDistance).toFixed(1)} dB a ${state.targetDistance}m).`);
     }
 
-    const phaseAlignment = calculateComplexAlignment(state.subDistance, state.crossoverFreq, speedOfSound, state.crossoverFilterType);
+    // Fase sub/main en fc con la diferencia de camino REAL en el oyente de
+    // referencia (FOH o 2/3 de la profundidad), no con el offset horizontal
+    // subDistance (auditoría física 2026-10, HIGH). Ver alignment.ts.
+    const subMain = calculateSubMainAlignment(state, speedOfSound);
+    const phaseAlignment = calculateComplexAlignment(subMain.mainPathM - subMain.subPathM, state.crossoverFreq, speedOfSound, state.crossoverFilterType);
 
     const wstAnalysis = analyzeWSTCriteria(state.paBoxCount, state.splayAngles, getElementHeight(paModelData), paModelData.driverSizeInches || 8);
     if (!wstAnalysis.isWSTCompliant) {

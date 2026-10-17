@@ -1,6 +1,10 @@
-import { AppState, DriftAnalysis, PhaseAlignmentResult } from '../../types';
-import { calculatePhysics, attenuationCoefficient } from '../physics';
+import { AppState, DriftAnalysis, PhaseAlignmentResult, SubMainAlignment } from '../../types';
+// Imports directos (no desde el índice '../physics'): el índice re-exporta este
+// módulo y la dependencia circular dejaba undefined los exports nuevos al
+// cargar alignment.ts antes que el índice.
+import { attenuationCoefficient } from './atmospheric';
 import { getFilterRelativePhaseDeg, getFilterGroupDelayMs, filterRequiresPolarityInversion } from './crossoverFilters';
+import { calculatePhysics, coherentSummationGainDb } from './helpers';
 
 // --- Temporal Drift Calculation (Time Alignment Stability) ---
 export const calculateTemporalDrift = (
@@ -55,7 +59,17 @@ export const calculateTemporalDrift = (
   return driftData;
 };
 
+/** Normaliza un ángulo en grados a [0, 360). */
+const normalizePhaseDeg = (deg: number): number => ((deg % 360) + 360) % 360;
+
 // --- EXPERT LEVEL: Complex Phase Alignment (Crossover) ---
+/**
+ * Fase y suma sub/main en fc para una DIFERENCIA DE CAMINO dada.
+ * @param subDistance diferencia de camino |P_main − L| − |P_sub − L| en metros
+ *   (positiva = el sub está más cerca del oyente y llega antes). Desde la
+ *   auditoría 2026-10 el motor la obtiene con calculateSubMainAlignment (geometría
+ *   real en un punto de referencia), ya no del offset horizontal `subDistance`.
+ */
 export const calculateComplexAlignment = (
   subDistance: number,
   crossoverFreq: number,
@@ -102,16 +116,18 @@ export const calculateComplexAlignment = (
   }
 
   // Include BOTH physical phase AND filter phase in coherent summation
-  // This is critical for accurate sub/main alignment predictions
-  const totalRelativePhase = (physicalPhaseDeg + filterPhaseDeg) % 360; 
-  
+  // This is critical for accurate sub/main alignment predictions.
+  // Normalizada a [0, 360): con diferencia de camino negativa (el main llega
+  // antes que el sub) el % de JS devolvía fases negativas.
+  const totalRelativePhase = normalizePhaseDeg(physicalPhaseDeg + filterPhaseDeg);
+
+  // G = 10·log10(2 + 2·cos φ) (dos fuentes iguales; Kinsler §1.10), fuente única
+  // en helpers.coherentSummationGainDb, con suelo de −40 dB en contrafase.
   const deltaRad = (totalRelativePhase * Math.PI) / 180;
-  let magnitude = Math.sqrt(2 + 2 * Math.cos(deltaRad));
-  let summationDB = 20 * Math.log10(magnitude);
-  
+  const summationDB = coherentSummationGainDb(Math.cos(deltaRad));
+
   const deltaRadInv = ((totalRelativePhase + 180) * Math.PI) / 180;
-  const magnitudeInv = Math.sqrt(2 + 2 * Math.cos(deltaRadInv));
-  const summationDBInv = 20 * Math.log10(magnitudeInv);
+  const summationDBInv = coherentSummationGainDb(Math.cos(deltaRadInv));
   
   const recommendInvert = summationDBInv > summationDB;
 
@@ -135,7 +151,9 @@ export const calculateComplexAlignment = (
   // Ambas ramas del filtro comparten group delay en fc; no hay nada que
   // compensar entre ellas. La polaridad recomendada acompaña a ESTE delay
   // (offset físico compensado → queda solo la fase del filtro).
-  const recommendedSubDelay = timeFlight;
+  // Un delay negativo no es realizable: si el main llega antes (diferencia de
+  // camino < 0) lo que se retrasa es el main (ver calculateSubMainAlignment).
+  const recommendedSubDelay = Math.max(0, timeFlight);
   const recommendedPolarity = filterRequiresPolarityInversion(filterType) ? 'inverted' : 'normal';
 
   return {
@@ -148,6 +166,132 @@ export const calculateComplexAlignment = (
       recommendedSubDelay: parseFloat(recommendedSubDelay.toFixed(2)),
       recommendedPolarity: recommendedPolarity as 'normal' | 'inverted'
   };
+};
+
+// ============================================================================
+// ALINEACIÓN SUB ↔ MAIN CON GEOMETRÍA REAL (auditoría física 2026-10, HIGH)
+// ============================================================================
+
+/**
+ * Altura de oído del oyente de referencia (m), público de pie. Misma
+ * convención que delays.ts (calculateTowerDelayMs) y que la suma del sistema.
+ */
+export const LISTENER_EAR_HEIGHT_M = 1.7;
+
+/**
+ * Altura del centro acústico de los subs apoyados en el suelo (m).
+ * Supuesto declarado: centro de una pila de dos cajas de ~0.55 m (KS28: 0.55 m
+ * de alto). Sensibilidad: con 0 m en lugar de 0.5 m, Δt cambia ~0.1 ms a 20 m
+ * (≈3° a 80 Hz), despreciable frente al efecto de la altura del main.
+ */
+export const SUB_ACOUSTIC_CENTRE_HEIGHT_M = 0.5;
+
+/** Fracción de la profundidad de audiencia usada como referencia si no hay FOH. */
+export const SUB_ALIGNMENT_DEPTH_FRACTION = 2 / 3;
+
+type Point3D = { x: number; y: number; z: number };
+
+export interface SubMainArrivalParams {
+  /** Centro acústico del main (m). Convención {x: ancho, y: profundidad, z: altura}. */
+  mainPosition: Point3D;
+  /** Centro acústico del sub (m). */
+  subPosition: Point3D;
+  /** Oyente de referencia (m). */
+  listener: Point3D;
+  /** Frecuencia de crossover (Hz). */
+  crossoverFreq: number;
+  /** Velocidad del sonido (m/s). */
+  speedOfSound: number;
+  /** Tipo de filtro (LR24, BW12, …) para la fase relativa LP−HP en fc. */
+  filterType: string;
+}
+
+/**
+ * Diferencia de llegada sub↔main en un oyente y su efecto en el crossover.
+ *
+ *   Δt = (|P_main − L| − |P_sub − L|) / c                         [s]
+ *   φ  = 360°·fc·Δt + φ_filtro(LP−HP, fc)                          [°]
+ *   G  = 10·log10(2 + 2·cos φ)  (dB respecto a una sola fuente)
+ *
+ * Ref.: retardo de propagación r/c de una onda esférica en campo libre (Kinsler
+ * et al., Fundamentals of Acoustics, 4ª ed., cap. 5) y suma coherente de dos
+ * fuentes de igual amplitud (ibid. §1.10). Fase del filtro: crossoverFilters.ts.
+ * Unidades: posiciones en m, c en m/s, Δt en ms, fc en Hz, φ en grados.
+ *
+ * Validez: amplitudes iguales en fc (diseño del crossover), campo libre sin
+ * reflexión de suelo ni directividad, una sola frecuencia (fc). La alineación es
+ * exacta solo en el punto de referencia; fuera de él el residuo crece con la
+ * diferencia de geometría (inevitable con fuentes no coincidentes).
+ */
+export const calculateSubMainArrivalAlignment = (p: SubMainArrivalParams): Omit<SubMainAlignment, 'referenceSource'> => {
+  const { mainPosition: m, subPosition: s, listener: l, crossoverFreq, speedOfSound, filterType } = p;
+  const mainPathM = Math.hypot(m.x - l.x, m.y - l.y, m.z - l.z);
+  const subPathM = Math.hypot(s.x - l.x, s.y - l.y, s.z - l.z);
+  const arrivalDifferenceMs = ((mainPathM - subPathM) / speedOfSound) * 1000;
+
+  const filterPhaseDeg = getFilterRelativePhaseDeg(filterType);
+  const fc = crossoverFreq > 0 ? crossoverFreq : 0;
+  // Sin compensar (ningún delay aplicado): vuelo + filtro, polaridad normal.
+  const uncompensatedPhaseDeg = normalizePhaseDeg(360 * fc * (arrivalDifferenceMs / 1000) + filterPhaseDeg);
+  const uncompensatedSummationDb = coherentSummationGainDb(Math.cos(uncompensatedPhaseDeg * Math.PI / 180));
+
+  // Compensado: se retrasa la fuente que llega antes en |Δt| → en el punto de
+  // referencia queda solo la fase del filtro (y la polaridad que la corrige).
+  const polarityInvert = filterRequiresPolarityInversion(filterType);
+  const residualPhaseDeg = normalizePhaseDeg(filterPhaseDeg + (polarityInvert ? 180 : 0));
+  const residualSummationDb = coherentSummationGainDb(Math.cos(residualPhaseDeg * Math.PI / 180));
+
+  return {
+    referenceDistanceM: l.y,
+    listenerHeightM: l.z,
+    mainPathM,
+    subPathM,
+    arrivalDifferenceMs,
+    subDelayMs: Math.max(0, arrivalDifferenceMs),
+    mainDelayMs: Math.max(0, -arrivalDifferenceMs),
+    crossoverFreq: fc,
+    filterPhaseDeg,
+    uncompensatedPhaseDeg,
+    uncompensatedSummationDb,
+    polarityInvert,
+    residualPhaseDeg,
+    residualSummationDb
+  };
+};
+
+/**
+ * Alineación sub↔main del proyecto en el oyente de referencia:
+ * - Referencia: posición de FOH (`fohDistance`) sobre el eje central; si no hay
+ *   FOH, 2/3 de la profundidad de audiencia (`targetDistance`).
+ * - Main: centro acústico a `paHeight` (altura del centro del array, misma
+ *   convención que delays.ts) en la línea de PA (y = 0); en estéreo de
+ *   proscenio el hang está en x = ±stageWidth/2 (el oyente central equidista de
+ *   ambos). Mono y layouts multizona: hang sobre el eje del oyente (x = 0).
+ * - Subs: apoyados en el suelo en x = 0, y = `subDistance` (positivo hacia el
+ *   público, convención F2.6), centro acústico a SUB_ACOUSTIC_CENTRE_HEIGHT_M.
+ * - Oyente a LISTENER_EAR_HEIGHT_M.
+ * Antes (systemEngine) el delay era subDistance/c: ignoraba la altura del PA y
+ * la posición del oyente (PA a 12 m, oyente a 20 m → 0 ms en vez de 7.2 ms).
+ */
+export const calculateSubMainAlignment = (state: AppState, speedOfSound: number): SubMainAlignment => {
+  const hasFoh = Number.isFinite(state.fohDistance) && state.fohDistance > 0;
+  const depth = Number.isFinite(state.targetDistance) && state.targetDistance > 0 ? state.targetDistance : 0;
+  const referenceDistanceM = hasFoh ? state.fohDistance : SUB_ALIGNMENT_DEPTH_FRACTION * depth;
+
+  const mainX = state.stageLayout === 'proscenium' && state.mainPASetup === 'stereo'
+    ? -(state.stageWidth || 0) / 2
+    : 0;
+
+  const r = calculateSubMainArrivalAlignment({
+    mainPosition: { x: mainX, y: 0, z: state.paHeight },
+    subPosition: { x: 0, y: state.subDistance || 0, z: SUB_ACOUSTIC_CENTRE_HEIGHT_M },
+    listener: { x: 0, y: referenceDistanceM, z: LISTENER_EAR_HEIGHT_M },
+    crossoverFreq: state.crossoverFreq,
+    speedOfSound,
+    filterType: state.crossoverFilterType
+  });
+
+  return { ...r, referenceSource: hasFoh ? 'foh' : 'two_thirds_depth' };
 };
 
 // --- Level Alignment (Gain Shading) ---

@@ -89,7 +89,12 @@ export const generateSystemReportPDF = async (state: AppState, activeProject: Pr
             ['Power Alley', `${acousticAnalysis.powerAlleySPL.toFixed(0)} dB`, 'Suma en eje central'],
             ['Rechazo Trasero', `${acousticAnalysis.subArrayStats?.rearRejectionDB || 0} dB`, 'Atenuación en escenario'],
             ['DSP Phase Shift', `${acousticAnalysis.phaseShiftAtXover}°`, `Filtro: ${state.crossoverFilterType}`],
-            ['Sub Time Align', result.subAlignmentDelay > 0 ? `${result.subAlignmentDelay.toFixed(2)} ms` : '0.00 ms', result.subAlignmentDelay > 0 ? 'Delay necesario' : 'Alineado físicamente'],
+            ['Sub Time Align', result.subAlignmentDelay > 0 ? `${result.subAlignmentDelay.toFixed(2)} ms` : '0.00 ms', result.subAlignmentDelay > 0 ? 'Delay necesario' : (result.subMainAlignment && result.subMainAlignment.mainDelayMs > 0 ? `Retrasar main ${result.subMainAlignment.mainDelayMs.toFixed(2)} ms` : 'Alineado físicamente')],
+            ...(result.subMainAlignment ? [[
+                'Ref. alineación',
+                `${result.subMainAlignment.referenceDistanceM.toFixed(1)} m (${result.subMainAlignment.referenceSource === 'foh' ? 'FOH' : '2/3 prof.'})`,
+                `Sin delay: ${result.subMainAlignment.uncompensatedPhaseDeg.toFixed(0)}° @ ${result.subMainAlignment.crossoverFreq} Hz, suma ${result.subMainAlignment.uncompensatedSummationDb.toFixed(1)} dB; con delay: ${result.subMainAlignment.residualSummationDb.toFixed(1)} dB`
+            ]] : []),
             ['Polaridad', result.subPolarityInvert ? 'INVERTIDA (Ø)' : 'NORMAL', result.subPolarityInvert ? 'Inversión requerida por fase' : '']
         ],
         theme: 'striped',

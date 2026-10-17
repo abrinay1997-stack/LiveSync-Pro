@@ -5,7 +5,7 @@ import { AppState, CalculationResult, SpeakerModel } from '../types';
 import { SPEAKER_MODELS } from '../constants';
 import {
   calculatePhysics,
-  calculateComplexAlignment,
+  calculateSubMainAlignment,
   calculateGainShading,
   calculateAtmosphericLoss,
   getLayoutMultiplier,
@@ -41,10 +41,14 @@ export const runSystemSimulation = (currentState: AppState): CalculationResult =
     rawBoxWeight += subWeight;
     totalBoxes += currentState.subBoxCount;
 
-    const physicalDelay = currentState.subDistance > 0 ? (currentState.subDistance / physics.speedOfSound) * 1000 : 0;
-    const subAlignmentDelay = physicalDelay;
-    
-    const subPolarityInvert = calculateComplexAlignment(currentState.subDistance, currentState.crossoverFreq, physics.speedOfSound, currentState.crossoverFilterType).polarityInvert;
+    // Alineación sub↔main con geometría real en el oyente de referencia (FOH o
+    // 2/3 de la profundidad): Δt = (|P_main − L| − |P_sub − L|)/c. Antes era
+    // subDistance/c, que ignoraba la altura del PA y la posición del oyente
+    // (auditoría física 2026-10, HIGH). La polaridad es la que acompaña a ESE
+    // delay (fase del filtro en fc), no la que convendría sin delay.
+    const subMainAlignment = calculateSubMainAlignment(currentState, physics.speedOfSound);
+    const subAlignmentDelay = subMainAlignment.subDelayMs;
+    const subPolarityInvert = subMainAlignment.polarityInvert;
 
     const mainMaxSPL = paModelData.spl + (20 * Math.log10(currentState.paBoxCount));
 
@@ -142,6 +146,7 @@ export const runSystemSimulation = (currentState: AppState): CalculationResult =
         localTemp: physics.localTemp, 
         subAlignmentDelay, 
         subPolarityInvert, 
+        subMainAlignment,
         towers: resultsTowers, 
         acousticAnalysis, 
         logistics, 

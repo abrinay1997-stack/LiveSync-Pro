@@ -183,13 +183,54 @@ export interface DriftAnalysis {
   }[];
 }
 
+/**
+ * Alineación sub↔main en un oyente de referencia con geometría real
+ * (utils/physics/alignment.ts → calculateSubMainAlignment).
+ */
+export interface SubMainAlignment {
+  /** Distancia horizontal del oyente de referencia a la línea de PA (m). */
+  referenceDistanceM: number;
+  /** 'foh' = posición de FOH; 'two_thirds_depth' = 2/3 de la profundidad de audiencia. */
+  referenceSource: 'foh' | 'two_thirds_depth';
+  /** Altura de oído usada (m). */
+  listenerHeightM: number;
+  /** |P_main − L| (m). */
+  mainPathM: number;
+  /** |P_sub − L| (m). */
+  subPathM: number;
+  /** Δt = (|P_main − L| − |P_sub − L|)/c en ms. > 0: el sub llega antes. */
+  arrivalDifferenceMs: number;
+  /** Delay a aplicar a los subs (ms, ≥ 0). */
+  subDelayMs: number;
+  /** Delay a aplicar al main (ms, ≥ 0) cuando el main llega antes. */
+  mainDelayMs: number;
+  /** Frecuencia de crossover evaluada (Hz). */
+  crossoverFreq: number;
+  /** Fase relativa LP−HP del filtro en fc (°). */
+  filterPhaseDeg: number;
+  /** Fase relativa en fc sin ningún delay aplicado, [0, 360) (°). */
+  uncompensatedPhaseDeg: number;
+  /** Suma en fc sin delay: 10·log10(2 + 2·cos φ) (dB respecto a una fuente). */
+  uncompensatedSummationDb: number;
+  /** Polaridad del sub recomendada junto con el delay. */
+  polarityInvert: boolean;
+  /** Fase residual en fc tras aplicar delay y polaridad recomendados (°). */
+  residualPhaseDeg: number;
+  /** Suma residual en fc tras compensar (dB respecto a una fuente). */
+  residualSummationDb: number;
+}
+
 export interface CalculationResult {
   soundSpeed: number;
   localTemp: number;
-  
+
+  /** Delay de los subs (ms) = subMainAlignment.subDelayMs. */
   subAlignmentDelay: number;
-  subPolarityInvert: boolean; // Legacy flag, kept for UI backward compatibility
-  
+  /** Polaridad del sub que acompaña a subAlignmentDelay (fase del filtro en fc). */
+  subPolarityInvert: boolean;
+  /** Detalle geométrico de la alineación sub↔main (opcional por compatibilidad). */
+  subMainAlignment?: SubMainAlignment;
+
   acousticAnalysis: AcousticAnalysis;
   logistics: LogisticsReport;
   driftAnalysis: DriftAnalysis | null;

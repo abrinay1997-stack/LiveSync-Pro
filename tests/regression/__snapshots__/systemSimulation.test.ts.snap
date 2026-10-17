@@ -3,10 +3,10 @@
 exports[`Regresión: proyecto de referencia (12×K2 estéreo + 12×KS28 + 2 torres Kara II @60m) > alineación de crossover sub/main 1`] = `
 {
   "filterGroupDelay": 6.25,
-  "phaseDelta": 0,
+  "phaseDelta": 55.1,
   "polarityInvert": false,
-  "recommendedSubDelay": 0,
-  "summationDB": 6,
+  "recommendedSubDelay": 1.91,
+  "summationDB": 5,
 }
 `;
 
@@ -110,7 +110,7 @@ exports[`Regresión: proyecto de referencia (12×K2 estéreo + 12×KS28 + 2 torr
   "predictedCoherence": 0.83,
   "soundSpeed": 343.51,
   "sti": 1,
-  "subAlignmentDelay": 0,
+  "subAlignmentDelay": 1.91,
   "systemHeadroom": 15.6,
   "verticalCoveragePenalty": 41.4,
 }
