@@ -117,7 +117,7 @@ export async function call(
   let body: string | undefined;
   if (opts.body !== undefined) {
     body = typeof opts.body === 'string' ? opts.body : JSON.stringify(opts.body);
-    headers['content-type'] = 'application/json';
+    headers['content-type'] ??= 'application/json';
   }
   const ctx = {
     waitUntil: (p: Promise<unknown>) => void t.waits.push(p),

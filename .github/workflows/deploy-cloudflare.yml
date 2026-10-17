@@ -4,6 +4,12 @@ name: Deploy Cloudflare
 # Producción: SOLO manual (Actions → Deploy Cloudflare → Run workflow → production) y solo desde
 # main, para no reemplazar la app actual hasta el corte planificado (docs/MIGRACION_CLOUDFLARE.md).
 # Recomendado: en GitHub → Settings → Environments → "production", exigir revisores y limitar a main.
+#
+# Dos jobs (auditoría de seguridad 2026-10-17, MEDIO 2):
+#   build  — sin secretos ni environment: instala, prueba y compila TODO (app, manual, ciencia,
+#            Worker) y publica dist/ como artifact. Aquí corre el código de terceros (npm ci).
+#   deploy — con secretos: checkout limpio, descarga dist/, `npm ci --ignore-scripts` en worker/
+#            y wrangler. Ningún paquete ejecuta scripts de instalación en el job que ve los secretos.
 on:
   push:
     branches: [main]
@@ -23,7 +29,52 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      # Plataforma unificada: manual y base científica (repos públicos) en los commits de platform.json.
+      - name: Versiones fijadas de la plataforma
+        id: platform
+        run: node -e 'for (const s of require("./platform.json").sites) console.log(`${s.route}_repo=${s.repo}\n${s.route}_commit=${s.commit}`)' >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ steps.platform.outputs.manual_repo }}
+          ref: ${{ steps.platform.outputs.manual_commit }}
+          path: satellites/manual
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ steps.platform.outputs.ciencia_repo }}
+          ref: ${{ steps.platform.outputs.ciencia_commit }}
+          path: satellites/ciencia
+          persist-credentials: false
+
+      - name: Tests y build de la plataforma
+        env:
+          MANUAL_DIR: satellites/manual
+          CIENCIA_DIR: satellites/ciencia
+        run: npm ci && npx tsc --noEmit && npx vitest run && npm run build && node scripts/build-platform.mjs --strict
+      - name: Tests del Worker
+        working-directory: worker
+        run: npm ci && npm run typecheck && npx vitest run
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist
+          retention-days: 3
+          if-no-files-found: error
+
   deploy:
+    needs: build
     runs-on: ubuntu-latest
     environment: ${{ github.event.inputs.target || 'staging' }}
     env:
@@ -54,38 +105,16 @@ jobs:
         with:
           node-version: 22
           cache: npm
-
-      # Plataforma unificada: manual y base científica (repos públicos) en los commits de platform.json.
-      - name: Versiones fijadas de la plataforma
-        if: env.SKIP != '1'
-        id: platform
-        run: node -e 'for (const s of require("./platform.json").sites) console.log(`${s.route}_repo=${s.repo}\n${s.route}_commit=${s.commit}`)' >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@v4
+          cache-dependency-path: worker/package-lock.json
+      - uses: actions/download-artifact@v4
         if: env.SKIP != '1'
         with:
-          repository: ${{ steps.platform.outputs.manual_repo }}
-          ref: ${{ steps.platform.outputs.manual_commit }}
-          path: satellites/manual
-          persist-credentials: false
-      - uses: actions/checkout@v4
-        if: env.SKIP != '1'
-        with:
-          repository: ${{ steps.platform.outputs.ciencia_repo }}
-          ref: ${{ steps.platform.outputs.ciencia_commit }}
-          path: satellites/ciencia
-          persist-credentials: false
-
-      # Instalación, tests y builds SIN credenciales en el entorno (los scripts de npm no ven el token).
-      - name: Tests y build de la plataforma
-        if: env.SKIP != '1'
-        env:
-          MANUAL_DIR: satellites/manual
-          CIENCIA_DIR: satellites/ciencia
-        run: npm ci && npx tsc --noEmit && npx vitest run && npm run build && node scripts/build-platform.mjs --strict
-      - name: Tests del Worker
+          name: dist
+          path: dist
+      - name: Dependencias del Worker (sin scripts de instalación)
         if: env.SKIP != '1'
         working-directory: worker
-        run: npm ci && npm run typecheck && npx vitest run
+        run: npm ci --ignore-scripts --no-audit --no-fund
 
       - name: Preparar D1 y secretos
         if: env.SKIP != '1'

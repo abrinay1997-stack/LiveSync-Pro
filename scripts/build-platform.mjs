@@ -30,7 +30,7 @@ function fail(msg) {
 }
 
 function run(cmd, cmdArgs, cwd, env = {}) {
-  const r = spawnSync(cmd, cmdArgs, { cwd, stdio: 'inherit', env: { ...process.env, ...env } });
+  const r = spawnSync(cmd, cmdArgs, { cwd, stdio: 'inherit', env: { ...SAFE_ENV, ...env } });
   if (r.status !== 0) fail(`${cmd} ${cmdArgs.join(' ')} falló en ${cwd} (código ${r.status ?? r.signal})`);
 }
 
@@ -40,6 +40,20 @@ function git(dir, gitArgs) {
 }
 
 const siteDir = (site) => resolve(ROOT, process.env[site.dirEnv] || site.defaultDir);
+
+for (const site of config.sites) {
+  if (!/^[a-z0-9-]+$/.test(site.route) || !/^[\w.-]+\/[\w.-]+$/.test(site.repo) || !/^[0-9a-f]{40}$/.test(site.commit)) {
+    fail(`platform.json: entrada inválida ${JSON.stringify(site)}`);
+  }
+}
+
+/**
+ * Entorno mínimo para el código de los repos satélite (npm, vite, tsc): sin tokens ni rutas de
+ * control del runner (GITHUB_ENV, GITHUB_PATH, GITHUB_OUTPUT...). Auditoría 2026-10-17, MEDIO 2.
+ */
+const SAFE_ENV = Object.fromEntries(
+  ['PATH', 'HOME', 'CI', 'TMPDIR', 'LANG', 'npm_config_cache', 'npm_config_registry'].filter((k) => process.env[k]).map((k) => [k, process.env[k]]),
+);
 
 if (args.has('--pin')) {
   for (const site of config.sites) {
@@ -64,6 +78,7 @@ for (const site of config.sites) {
   if (!existsSync(join(dir, 'package.json'))) fail(`${site.repo}: no encontrado en ${dir} (define ${site.dirEnv} o clónalo ahí).`);
 
   const head = git(dir, ['rev-parse', 'HEAD']);
+  if (strict && !head) fail(`${site.repo}: ${dir} no es un repo git; --strict no puede comprobar el commit fijado`);
   if (head && head !== site.commit) {
     const msg = `${site.repo}: el repo local está en ${head.slice(0, 7)} y platform.json fija ${site.commit.slice(0, 7)}`;
     if (strict) fail(msg);
@@ -72,7 +87,9 @@ for (const site of config.sites) {
 
   console.log(`\n▶ ${site.route}: ${site.repo} → dist/${site.route}/`);
   if (process.env.PLATFORM_FORCE_INSTALL === '1' || !existsSync(join(dir, 'node_modules'))) {
-    run(npm, ['ci', '--no-audit', '--no-fund'], dir);
+    // --ignore-scripts: ningún paquete de terceros ejecuta scripts de instalación (esbuild trae su
+    // binario como dependencia opcional y funciona sin postinstall).
+    run(npm, ['ci', '--no-audit', '--no-fund', '--ignore-scripts'], dir);
   }
   run(process.execPath, [join(dir, 'node_modules/typescript/bin/tsc'), '--noEmit'], dir);
   const outDir = join(dist, site.route);

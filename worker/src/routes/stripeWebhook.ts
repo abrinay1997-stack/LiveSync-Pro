@@ -3,6 +3,7 @@ import Stripe from 'stripe';
 import type { AppEnv, Env, UserRow } from '../env';
 import { invoiceSubscriptionId, periodEnd, stripeClient, tierForPrice } from '../lib/stripe';
 import { emails, sendEmail } from '../lib/email';
+import { readTextLimited } from '../lib/http';
 
 type Db = D1Database;
 
@@ -269,7 +270,8 @@ export const stripeWebhookRoutes = new Hono<AppEnv>().post('/', async (c) => {
   if (!secret) return c.json({ error: 'not configured' }, 503);
   const signature = c.req.header('stripe-signature');
   if (!signature) return c.json({ error: 'missing signature' }, 400);
-  const body = await c.req.text();
+  // Los eventos de Stripe pesan unos pocos KB; 512 KB deja margen sin permitir cuerpos enormes.
+  const body = await readTextLimited(c.req.raw, 512_000);
   const stripe = stripeClient(c.env);
 
   let event: Stripe.Event;

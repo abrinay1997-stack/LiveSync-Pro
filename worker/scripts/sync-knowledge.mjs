@@ -71,5 +71,13 @@ if (concepts) {
   }
 }
 
-writeFileSync(resolve(here, '../knowledge/corpus.json'), JSON.stringify(corpus) + '\n');
+// Enlaces seguros por construcción: páginas internas o https. Un esquema peligroso (javascript:,
+// data:) en un repo de contenido no debe llegar nunca a un href (auditoría 2026-10-17, BAJO 2).
+for (const d of corpus) {
+  if (d.url && !/^\/(manual|ciencia)\/#[\w%-]+$/.test(d.url)) throw new Error(`url interna inválida en ${d.id}: ${d.url}`);
+  if (d.source_url && new URL(d.source_url).protocol !== 'https:') throw new Error(`source_url no https en ${d.id}: ${d.source_url}`);
+}
+
+// Una entrada por línea: los diffs del corpus se pueden revisar.
+writeFileSync(resolve(here, '../knowledge/corpus.json'), `[\n${corpus.map((d) => JSON.stringify(d)).join(',\n')}\n]\n`);
 console.error(`corpus.json: ${corpus.length} documentos (manual: ${manual?.length ?? 0}, ciencia: ${concepts?.length ?? 0})`);

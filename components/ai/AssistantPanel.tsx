@@ -4,6 +4,17 @@ import type { AppState, CalculationResult } from '../../types';
 import { api, ApiError, streamAiChat, type AiStatus, type ChatSource, type ChatTurn } from '../../lib/api';
 import { buildProjectContext } from './projectContext';
 
+/** Solo enlaces https o las páginas internas de la plataforma: nunca javascript:, data:, etc. */
+function safeHref(u: string | null | undefined): string | null {
+  if (!u) return null;
+  if (/^\/(manual|ciencia)\/#[\w%-]+$/.test(u)) return u;
+  try {
+    return new URL(u).protocol === 'https:' ? u : null;
+  } catch {
+    return null;
+  }
+}
+
 interface AssistantPanelProps {
   projectName?: string;
   state: AppState;
@@ -236,18 +247,18 @@ export const AssistantPanel: React.FC<AssistantPanelProps> = ({ projectName, sta
                         {m.sources.map((src) => (
                           <li key={src.n}>
                             [{src.n}]{' '}
-                            {src.url ? (
-                              <a href={src.url} target="_blank" rel="noopener noreferrer" className="text-cyan-400 hover:underline">
+                            {safeHref(src.url) ? (
+                              <a href={safeHref(src.url)!} target="_blank" rel="noopener noreferrer" className="text-cyan-400 hover:underline">
                                 {src.title}
                               </a>
                             ) : (
                               <span className="text-slate-400">{src.title}</span>
                             )}
                             {src.citation ? ` — ${src.citation}` : ''}
-                            {src.source_url && (
+                            {safeHref(src.source_url) && (
                               <>
                                 {' · '}
-                                <a href={src.source_url} target="_blank" rel="noopener noreferrer" className="text-slate-400 hover:text-cyan-400 hover:underline">
+                                <a href={safeHref(src.source_url)!} target="_blank" rel="noopener noreferrer" className="text-slate-400 hover:text-cyan-400 hover:underline">
                                   fuente original
                                 </a>
                               </>

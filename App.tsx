@@ -8,6 +8,7 @@ import { AccessGate } from './components/AccessGate';
 import { LandingPage } from './components/LandingPage';
 import { useProjectManager } from './hooks/useProjectManager';
 import { AppHeader } from './components/app/AppHeader';
+import { ChunkErrorBoundary } from './components/ChunkErrorBoundary';
 import { MobileMenu } from './components/app/MobileMenu';
 import { CloudSyncIndicator } from './components/app/CloudSyncIndicator';
 
@@ -257,7 +258,10 @@ ${JSON.stringify(result, null, 2)}
       <>
         {showDirectory && (
           <Suspense fallback={null}>
-            <DirectoryView onClose={() => setShowDirectory(false)} />
+            <DirectoryView
+              onClose={() => setShowDirectory(false)}
+              onLoginRequired={() => { setShowDirectory(false); setViewMode('login'); }}
+            />
           </Suspense>
         )}
         <LandingPage
@@ -500,6 +504,7 @@ ${JSON.stringify(result, null, 2)}
       />
 
       <main className="flex-1 w-full max-w-7xl mx-auto md:px-6 z-10">
+        <ChunkErrorBoundary>
         <Suspense fallback={<ViewLoading />}>
         {!activeProjectId ? (
           <ProjectHub
@@ -569,6 +574,7 @@ ${JSON.stringify(result, null, 2)}
           </div>
         )}
         </Suspense>
+        </ChunkErrorBoundary>
       </main>
 
       {activeProjectId && currentUser?.has_access && (

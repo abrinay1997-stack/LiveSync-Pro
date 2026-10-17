@@ -108,3 +108,18 @@ revisores y limitar a `main`; usar claves de Stripe **de prueba** en staging.
   `onApprove` solo muestra un `alert`; ningún registro llega al servidor ni otorga acceso
   automáticamente. Decidir si se mantiene PayPal (y conectarlo con un webhook verificado, como
   Stripe) o si el Directorio pasa a Stripe.
+
+## Auditoría independiente de los cambios del 2026-10-17 (plataforma, CSP, bundle, jsPDF)
+
+Sin hallazgos CRÍTICOS ni ALTOS. Todos los demás, corregidos el mismo día:
+
+| # | Nivel | Hallazgo | Corrección |
+|---|---|---|---|
+| M1 | MEDIO | `/api/csp-report` (sin autenticación), `readJson` y el webhook de Stripe leían cuerpos troceados sin `Content-Length` enteros en memoria antes de medirlos (DoS del isolate) | `readTextLimited` (`worker/src/lib/http.ts`) corta el stream al superar el tope; webhook a 512 KB; tests con un stream de 8 MiB |
+| M2 | MEDIO | El código de los repos satélite (`npm ci`, vite) corría en el mismo job de despliegue que después veía todos los secretos | `deploy-cloudflare.yml` en dos jobs: `build` sin secretos (sube `dist/`) y `deploy` con checkout limpio y `npm ci --ignore-scripts`; `build-platform.mjs` con `--ignore-scripts` y entorno mínimo |
+| B1 | BAJO | Inundación/falsificación de logs en `/api/csp-report` | Solo tipos de informe CSP (415 si no), máx. 5 por petición, deduplicación por isolate (10 min) y ≤ 60 líneas/min. Los informes no son fiables: nunca justifican por sí solos ampliar la lista de dominios |
+| B2 | BAJO | `source_url` del corpus como `href` sin validar el esquema | `sync-knowledge.mjs` falla si no es `https:`; `safeHref` en `AssistantPanel`; corpus con una entrada por línea (diffs revisables) |
+| B3 | BAJO | CSP Report-Only amplia (comodines de PayPal, `img-src https:`) | PayPal eliminado (el Directorio cobra con Stripe): `script-src 'self'`, `frame-src 'none'`. `img-src https:` sigue por los logos de marcas de la landing enlazados desde terceros (pendiente: alojarlos) |
+| B4 | BAJO | `--strict` no comprobaba el commit sin `.git`; valores de `platform.json` sin validar | `--strict` falla sin repo git; `route`/`repo`/`commit` validados por regex |
+
+Además: `ChunkErrorBoundary` evita la pantalla en blanco si un chunk diferido falla tras un despliegue.

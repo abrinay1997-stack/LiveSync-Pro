@@ -52,6 +52,8 @@ export const useProjectManager = () => {
     const [syncMessage, setSyncMessage] = useState<string>('');
 
     const saveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    /** Último guardado que falló (p. ej. sin conexión): se reintenta al volver la red. */
+    const failedSaveRef = useRef<Project | null>(null);
     const isCheckingRef = useRef(false);
 
     const activeProject = projects.find(p => p.id === activeProjectId);
@@ -184,11 +186,13 @@ export const useProjectManager = () => {
                 team_id: project.team_id || null,
             });
             setProjects(prev => prev.map(p => (p.id === saved.id ? { ...p, user_id: saved.user_id, team_id: saved.team_id || undefined } : p)));
+            if (failedSaveRef.current?.id === project.id) failedSaveRef.current = null;
             setSyncStatus('saved');
             setSyncMessage('Guardado en Nube');
             setTimeout(() => setSyncMessage(''), 3000);
         } catch (error) {
             console.error('Cloud Save Error:', error);
+            failedSaveRef.current = project;
             setSyncStatus('error');
             setSyncMessage(errorMessage(error, 'Error al guardar'));
         }
@@ -254,6 +258,19 @@ export const useProjectManager = () => {
         setProjects(prev => [newProject, ...prev]);
         if (currentUser) saveProjectToCloud(newProject);
     };
+
+    // Sin conexión los cálculos siguen funcionando (corren en el navegador); al volver la red se
+    // sube automáticamente el último estado que no se pudo guardar.
+    useEffect(() => {
+        const onOnline = () => {
+            const pending = failedSaveRef.current;
+            if (!pending || !currentUser) return;
+            const latest = projects.find(p => p.id === pending.id) ?? pending;
+            void saveProjectToCloud(latest);
+        };
+        window.addEventListener('online', onOnline);
+        return () => window.removeEventListener('online', onOnline);
+    });
 
     const updateProjectData = (updates: Partial<AppState>) => {
         if (!activeProjectId) return;

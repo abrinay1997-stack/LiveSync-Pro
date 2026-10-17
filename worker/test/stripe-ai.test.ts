@@ -216,6 +216,7 @@ describe('base de conocimiento (BM25)', async () => {
       expect(d.url).toMatch(d.source === 'manual' ? /^\/manual\/#[\w-]+$/ : /^\/ciencia\/#[\w%-]+$/);
     }
     expect(corpus.some((d) => d.source === 'ciencia' && /^https:\/\//.test(d.source_url ?? ''))).toBe(true);
+    expect(corpus.every((d) => !d.source_url || d.source_url.startsWith('https://'))).toBe(true);
     const hit = searchKnowledge('absorción atmosférica humedad ISO 9613', 5).find((h) => h.source === 'ciencia' && h.source_url);
     if (hit) expect(knowledgeBlock([hit])).toContain(hit.source_url!);
   });

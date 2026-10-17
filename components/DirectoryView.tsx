@@ -1,17 +1,31 @@
 
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo } from 'react';
 import { X, Search, Mail, Phone, MapPin, Filter, Briefcase, Wrench, ChevronRight, Store, CheckCircle2, Star, ShieldCheck, Zap, Users, Globe, MessageCircle, Check } from 'lucide-react';
 import { PROVIDERS_DB } from '../constants';
 import { BusinessModel, Specialty } from '../types';
+import { useStripe } from '../hooks/useStripe';
+import type { PlanKey } from '../lib/api';
 
 interface DirectoryViewProps {
   onClose: () => void;
+  /** Visitante sin sesión que quiere contratar un plan Partner: llevarlo al inicio de sesión. */
+  onLoginRequired?: () => void;
 }
 
 const BUSINESS_MODELS: BusinessModel[] = ['Venta', 'Alquiler', 'Producción', 'Servicio Integral'];
 const SPECIALTIES: Specialty[] = ['Main PA', 'Infraestructura', 'Red y Seguridad', 'Rigging', 'Electricidad', 'Dante/AVB', 'Sub Array', 'FOH', 'Line Array'];
 
-export const DirectoryView: React.FC<DirectoryViewProps> = ({ onClose }) => {
+export const DirectoryView: React.FC<DirectoryViewProps> = ({ onClose, onLoginRequired }) => {
+  // Los planes Partner se cobran con Stripe Checkout (como el resto de planes); el servidor
+  // identifica al usuario por su sesión y otorga el acceso desde el webhook firmado.
+  const { createCheckout, loading: checkoutLoading, error: checkoutError } = useStripe();
+  const [pendingPlan, setPendingPlan] = useState<PlanKey | null>(null);
+  const needsLogin = checkoutError?.code === 'UNAUTHENTICATED' || checkoutError?.code === 'UNAUTHORIZED';
+  const subscribe = async (plan: PlanKey) => {
+    setPendingPlan(plan);
+    await createCheckout(plan);
+    setPendingPlan(null);
+  };
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedModels, setSelectedModels] = useState<BusinessModel[]>([]);
   const [selectedSpecialties, setSelectedSpecialties] = useState<Specialty[]>([]);
@@ -54,55 +68,6 @@ export const DirectoryView: React.FC<DirectoryViewProps> = ({ onClose }) => {
     }
   };
 
-  // Safe PayPal Loading
-  useEffect(() => {
-    if (showPricing) {
-        const scriptId = 'paypal-sdk-script';
-        
-        const loadScript = () => {
-            const existing = document.getElementById(scriptId);
-            if (!existing) {
-                const script = document.createElement('script');
-                script.id = scriptId;
-                script.src = "https://www.paypal.com/sdk/js?client-id=AcIjfVo6DT8GJ5m1KR2yD_GUrrWdNR5oIkWHgBcY1Id1e6b16vy2hgbClB4nu_NMKUPoYxUsOYOmyRw_&vault=true&intent=subscription";
-                script.setAttribute('data-sdk-integration-source', 'button-factory');
-                script.async = true;
-                script.onload = renderButtons;
-                document.body.appendChild(script);
-            } else {
-                renderButtons();
-            }
-        };
-
-        const renderButtons = () => {
-            setTimeout(() => {
-                const containerStd = document.getElementById('paypal-button-container-P-1T596709PG339233ENETWSOY');
-                const containerCorp = document.getElementById('paypal-button-container-P-40M74619EP649391VNETWU5Q');
-                
-                if ((window as any).paypal) {
-                    if (containerStd) {
-                        containerStd.innerHTML = '';
-                        (window as any).paypal.Buttons({
-                            style: { shape: 'pill', color: 'gold', layout: 'vertical', label: 'subscribe' },
-                            createSubscription: (data: any, actions: any) => actions.subscription.create({ plan_id: 'P-1T596709PG339233ENETWSOY' }),
-                            onApprove: (data: any) => alert('Suscripción Estándar Exitosa: ' + data.subscriptionID)
-                        }).render('#paypal-button-container-P-1T596709PG339233ENETWSOY').catch(console.warn);
-                    }
-                    if (containerCorp) {
-                        containerCorp.innerHTML = '';
-                        (window as any).paypal.Buttons({
-                            style: { shape: 'rect', color: 'gold', layout: 'vertical', label: 'subscribe' },
-                            createSubscription: (data: any, actions: any) => actions.subscription.create({ plan_id: 'P-40M74619EP649391VNETWU5Q' }),
-                            onApprove: (data: any) => alert('Suscripción Corporativa Exitosa: ' + data.subscriptionID)
-                        }).render('#paypal-button-container-P-40M74619EP649391VNETWU5Q').catch(console.warn);
-                    }
-                }
-            }, 300);
-        };
-
-        loadScript();
-    }
-  }, [showPricing]);
 
   // ... (Keep existing JSX for the UI components)
   return (
@@ -255,7 +220,13 @@ export const DirectoryView: React.FC<DirectoryViewProps> = ({ onClose }) => {
                                           <li className="flex items-center gap-2 text-xs text-slate-300"><CheckCircle2 size={14} className="text-slate-500"/> Búsqueda por Ciudad</li>
                                           <li className="flex items-center gap-2 text-xs font-bold text-emerald-400"><Zap size={14} /> BONUS: 1 Licencia Pro</li>
                                       </ul>
-                                      <div id="paypal-button-container-P-1T596709PG339233ENETWSOY" className="mt-auto w-full min-h-[50px]"></div>
+                                      <button
+                                          onClick={() => subscribe('partner')}
+                                          disabled={checkoutLoading}
+                                          className="mt-auto w-full py-3 rounded-xl text-xs font-bold uppercase tracking-widest transition-all disabled:opacity-60 bg-white/10 text-white hover:bg-white/20 border border-white/10"
+                                      >
+                                          {checkoutLoading && pendingPlan === 'partner' ? 'Redirigiendo…' : 'Suscribirme'}
+                                      </button>
                                   </div>
                                   <div className="bg-slate-900/80 border border-cyan-500/30 rounded-2xl p-5 md:p-6 flex flex-col relative shadow-[0_0_30px_rgba(6,182,212,0.1)] transform md:-translate-y-2 mt-4 md:mt-0">
                                       <div className="absolute top-0 right-0 bg-cyan-500 text-black text-[9px] font-bold px-2 py-1 rounded-bl-lg rounded-tr-lg uppercase">Recomendado</div>
@@ -265,9 +236,24 @@ export const DirectoryView: React.FC<DirectoryViewProps> = ({ onClose }) => {
                                           <li className="flex items-center gap-2 text-xs text-slate-300"><ShieldCheck size={14} className="text-cyan-500"/> Perfil Verificado & Logo</li>
                                           <li className="flex items-center gap-2 text-xs font-bold text-emerald-400"><Zap size={14} /> BONUS: 5 Licencias Pro</li>
                                       </ul>
-                                      <div id="paypal-button-container-P-40M74619EP649391VNETWU5Q" className="mt-auto w-full min-h-[50px]"></div>
+                                      <button
+                                          onClick={() => subscribe('corporate')}
+                                          disabled={checkoutLoading}
+                                          className="mt-auto w-full py-3 rounded-xl text-xs font-bold uppercase tracking-widest transition-all disabled:opacity-60 bg-cyan-500 text-black hover:bg-cyan-400"
+                                      >
+                                          {checkoutLoading && pendingPlan === 'corporate' ? 'Redirigiendo…' : 'Suscribirme'}
+                                      </button>
                                   </div>
                               </div>
+                              {checkoutError && (
+                                  <div className="mt-4 text-xs text-center text-red-300 bg-red-500/10 border border-red-500/20 rounded-xl px-4 py-3" role="alert">
+                                      {needsLogin ? 'Inicia sesión con Google para contratar un plan Partner.' : checkoutError.message}
+                                      {needsLogin && onLoginRequired && (
+                                          <button onClick={onLoginRequired} className="ml-2 font-bold text-white underline">Iniciar sesión</button>
+                                      )}
+                                  </div>
+                              )}
+                              <p className="mt-4 text-[10px] text-center text-slate-500">Pago seguro con Stripe. Cancela cuando quieras desde la gestión de tu suscripción.</p>
                           </div>
                       </div>
                   </div>

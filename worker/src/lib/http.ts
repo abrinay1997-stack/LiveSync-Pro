@@ -33,12 +33,46 @@ export function errorResponse(err: unknown, c: Context): Response {
   return c.json({ error: { code: 'INTERNAL', message: 'Error interno del servidor' } }, 500);
 }
 
+const payloadTooLarge = () => new ApiError(413, 'PAYLOAD_TOO_LARGE', 'El contenido excede el tamaño permitido');
+
+/**
+ * Lee el cuerpo como texto con un tope REAL de bytes: corta el stream en cuanto lo supera, también
+ * cuando llega troceado o sin Content-Length (HTTP/2-3). `c.req.text()` cargaría el cuerpo entero en
+ * memoria antes de poder medirlo (auditoría de seguridad 2026-10-17, MEDIO 1).
+ */
+export async function readTextLimited(req: Request, maxBytes: number): Promise<string> {
+  const declared = req.headers.get('content-length');
+  if (declared !== null) {
+    const n = Number(declared);
+    if (!Number.isInteger(n) || n < 0) throw badRequest('INVALID_LENGTH', 'Content-Length inválido');
+    if (n > maxBytes) throw payloadTooLarge();
+  }
+  if (!req.body) return '';
+  const reader = req.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > maxBytes) {
+      await reader.cancel().catch(() => {});
+      throw payloadTooLarge();
+    }
+    chunks.push(value);
+  }
+  const buf = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    buf.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return new TextDecoder().decode(buf);
+}
+
 /** Lee y parsea JSON del body con límite de tamaño. */
 export async function readJson<T = unknown>(c: Context, maxBytes = 2_000_000): Promise<T> {
-  const len = Number(c.req.header('content-length') ?? '0');
-  if (len > maxBytes) throw new ApiError(413, 'PAYLOAD_TOO_LARGE', 'El contenido excede el tamaño permitido');
-  const text = await c.req.text();
-  if (text.length > maxBytes) throw new ApiError(413, 'PAYLOAD_TOO_LARGE', 'El contenido excede el tamaño permitido');
+  const text = await readTextLimited(c.req.raw, maxBytes);
   try {
     return JSON.parse(text) as T;
   } catch {
