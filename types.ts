@@ -425,7 +425,21 @@ export interface AppState {
   distanceUnit: 'm' | 'ft';
   tempAtAltitude: boolean;
   windSpeed: number;
+  /**
+   * Dirección HACIA la que sopla el viento, relativa al escenario (°): horario en
+   * planta desde el eje escenario→público. 0 = hacia el público, 90 = hacia +x
+   * (derecha mirando desde el escenario), 180 = hacia el escenario. Ver
+   * atmospheric.ts (windVectorStage). En interior el viento no se aplica.
+   */
   windDirection: number;
+  /**
+   * Azimut geográfico del escenario (°, horario desde el norte): rumbo hacia el
+   * que apunta el PA (del escenario al público). Convierte el rumbo meteorológico
+   * de la API de clima a `windDirection`. Por defecto 0 (PA hacia el norte, supuesto).
+   */
+  stageAzimuthDeg?: number;
+  /** Rumbo meteorológico DESDE el que sopla el viento (°, norte = 0), si vino de la API. */
+  windFromBearingDeg?: number;
   venueType: 'outdoor' | 'indoor' | 'semi-outdoor';
   stageLayout: StageLayout; 
   groundType: 'grass' | 'concrete' | 'crowd' | 'sand' | 'wood' | 'carpet';

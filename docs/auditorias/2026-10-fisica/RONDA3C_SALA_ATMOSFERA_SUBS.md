@@ -8,6 +8,7 @@ Scripts reproducibles en `scripts/ronda3c_*.ts` (`npx tsx docs/auditorias/2026-1
 |---|---|---|---|
 | 1 | STI solo de campo difuso, sin β, SNR fijo 20 dB | T = 2 s en r = Dc: 0.43 → 0.592; referencia 1.00 → 0.72 (§1) | `sti.test.ts` (+12) |
 | 2 | Índices de modos ≤ 4, sin frecuencia de Schroeder | 30×20×10 m: 124 → 5566 modos ≤ 200 Hz; análisis y aviso de cruce solo bajo f_S (§2) | `roomModes.test.ts` (6) |
+| 3 | c += w·cos(dir) en todos los trayectos; humedad corta; rumbo de la API sin convertir | 35 °C/80 %: 352.38 → 354.48 m/s (Cramer); viento por trayecto, nulo en interior; azimut del escenario (§3) | `soundSpeedWind.test.ts` (16) |
 
 ---
 
@@ -118,3 +119,62 @@ Comprobación independiente: `scripts/ronda3c_modes_ref.py` (bucle triple en Pyt
 - f_S usa T de 125 Hz; con T muy largo (sala de hormigón vacía, 31.6 s, un valor ya señalado como
   irreal en los pendientes de RT60) f_S sube hasta 145 Hz.
 - El aviso de cruce solo mira modos axiales; los tangenciales (−3 dB) no se avisan.
+
+---
+
+## 3. Velocidad del sonido de Cramer y viento por trayecto
+
+**Referencias.** O. Cramer, JASA 93(5):2510–2516 (1993), ec. (15) y Tabla III; fracción molar de
+vapor con p_sv y factor de realce de Davis, *Metrologia* 29 (1992) (Giacomo 1982). Celeridad efectiva
+c_eff = c + v·û: Ostashev & Wilson, *Acoustics in Moving Inhomogeneous Media*, 2ª ed. (2015);
+Salomons, *Computational Atmospheric Acoustics* (2001).
+
+**Qué cambió.**
+- `atmospheric.ts`: `speedOfSoundCramer(t, HR, p, xCO2 = 400 ppm)`, `waterVapourMoleFraction`,
+  `windVectorStage` / `stageWindVector` (vector de viento en ejes del escenario, nulo en interior),
+  `effectiveSoundSpeed` y `travelTimeMs` (c + v·û por trayecto), `meteorologicalToStageWindDirection`
+  (θ = rumbo_desde + 180° − azimut del escenario) y `DEFAULT_STAGE_AZIMUTH_DEG = 0` (supuesto: PA
+  hacia el norte).
+- `helpers.calculatePhysics(..., venueType)`: `speedOfSound` = Cramer en aire en reposo (con la
+  presión por altitud) y `wind` = vector por trayecto. Ya no se suma w·cos(dir) a la c global.
+- El viento se aplica por trayecto en: delays de torre (`delays.calculateTowerDelayMs`, parámetro
+  `wind`; lo pasan `systemEngine` y `splEngine.buildSystemSources`), alineación sub↔main
+  (`calculateSubMainArrivalAlignment`) y drift térmico (`calculateTemporalDrift`, mismo viento en
+  prueba y show).
+- `AppState.stageAzimuthDeg` (nuevo, opcional) y `AppState.windFromBearingDeg` (rumbo de la API).
+  "Detectar Clima" guarda el rumbo meteorológico y escribe `windDirection` ya convertido; cambiar el
+  azimut lo recalcula; editar la dirección a mano descarta el rumbo de la API. El selector de 4
+  valores pasa a un campo numérico (la API da cualquier ángulo) con la convención explicada.
+- Convención documentada: `windDirection` = dirección HACIA la que sopla, horario en planta desde
+  el eje escenario→público (0° a favor, 90° hacia +x, 180° en contra). Es la que ya usaban la flecha
+  del visor 3D y los avisos de viento de `index.ts`.
+
+**Antes → después.**
+
+| Caso | Antes | Después |
+|---|---|---|
+| c a 35 °C / 80 % HR | 352.38 m/s | **354.48 m/s** (−2.11 m/s → 1.69 ms cada 100 m) |
+| c a 20 °C / 50 % HR (proyecto de referencia) | 343.51 m/s | 343.99 m/s |
+| c a 0 °C, seco, 314 ppm (control) | 331.32 m/s | 331.45 m/s (a0 = 331.5024 más los términos de presión y CO2) |
+| Trayecto perpendicular al viento (8 m/s) | ±8 m/s según `cos(dir)` | sin corrección |
+| Torre a 60 m (PA 6 m, torre 8 m, ref. 72 m), 5 m/s en contra | se restaban 5 m/s a todo | +2.59 ms (PA→ref +3.11 ms, torre→ref +0.52 ms con û de cada trayecto) |
+| Interior con 12 m/s de viento | delays cambiaban | delays idénticos a viento 0 |
+| API: viento del norte, escenario mirando al norte | `windDirection` = 0° (a favor, signo opuesto) | 180° (en contra) |
+
+Snapshot de regresión (solo por c = 343.99 m/s): delay de torre 186.05 → 185.82 ms; fase sub/main
+55.1° → 55.0°; `hfCouplingGain` 12.1 → 12.0 dB; penalización de Olson 41.4 → 40.1 dB; estadísticas de
+los heatmaps de una sola frecuencia (mín./máx. de nulos, ±0.5 % de cobertura), que son sensibles a
+la longitud de onda (hallazgo HIGH del heatmap por bandas, ya tratado en otra ronda).
+Comprobación independiente: `scripts/ronda3c_cramer_ref.py`.
+
+**Límites y pendientes.**
+- Cramer declara validez en 0–30 °C; a 35 °C se extrapola (el término dominante es el de vapor, bien
+  condicionado; error esperado muy inferior a la diferencia corregida de 2.1 m/s).
+- Viento uniforme: sin perfil vertical (la refracción por gradiente de viento o temperatura sigue en
+  el módulo de refracción, fila LOW del informe).
+- **Pendiente para los dueños de `coupling.ts` / `index.ts` ~307:** los delays de torre del
+  beamforming (`buildArrayElements`) llaman a `calculateTowerDelayMs` sin `wind`, así que con viento
+  usan aire en calma mientras la tabla de delays lo incluye. Basta pasar `wind: stageWindVector(state)`.
+  `advancedAnalysis.ts:305` igual. Con viento 0 (proyecto de referencia) coinciden.
+- El front fill de `systemEngine` (3 m) sigue sin viento (efecto < 0.05 ms).
+- Semi-exterior (carpa) aplica el viento completo: sin datos de apantallamiento.

@@ -2,7 +2,7 @@ import { AppState, DriftAnalysis, PhaseAlignmentResult, SubMainAlignment } from 
 // Imports directos (no desde el índice '../physics'): el índice re-exporta este
 // módulo y la dependencia circular dejaba undefined los exports nuevos al
 // cargar alignment.ts antes que el índice.
-import { attenuationCoefficient } from './atmospheric';
+import { attenuationCoefficient, effectiveSoundSpeed, stageWindVector, travelTimeMs, WindVector } from './atmospheric';
 import { getFilterRelativePhaseDeg, getFilterGroupDelayMs, filterRequiresPolarityInversion } from './crossoverFilters';
 import { calculatePhysics, coherentSummationGainDb } from './helpers';
 import { calculateTowerDelayMs } from './delays';
@@ -18,7 +18,10 @@ export const calculateTemporalDrift = (
 
   const altM = state.altitudeUnit === 'ft' ? state.altitude * 0.3048 : state.altitude;
   // Uses calculatePhysics from parent to simulate showtime conditions
-  const showPhysics = calculatePhysics(state.showtimeTemperature, state.humidity, altM, state.windSpeed, state.windDirection);
+  const showPhysics = calculatePhysics(state.showtimeTemperature, state.humidity, altM, state.windSpeed, state.windDirection, state.venueType);
+  // Viento por trayecto (c_eff = c + v·û, nulo en interior), el mismo en prueba y
+  // show: el drift que se informa es el térmico.
+  const wind = stageWindVector(state);
 
   const refDist = 100;
   const lossCheck = attenuationCoefficient(currentPhysics.pressure, currentPhysics.tempK, state.humidity, 12000) * refDist;
@@ -42,8 +45,11 @@ export const calculateTemporalDrift = (
     const heightM = t.height || 0;
     const slantDistM = Math.sqrt(Math.pow(horizontalDistM, 2) + Math.pow(heightM, 2));
 
-    const timeCheck = (slantDistM / currentPhysics.speedOfSound) * 1000;
-    const timeShow = (slantDistM / showPhysics.speedOfSound) * 1000;
+    // Trayecto desde la línea de escenario (0, 0, 0) a la torre (0, d, h).
+    const origin = { x: 0, y: 0, z: 0 };
+    const towerPos = { x: 0, y: horizontalDistM, z: heightM };
+    const timeCheck = slantDistM > 0 ? travelTimeMs(currentPhysics.speedOfSound, wind, origin, towerPos) : 0;
+    const timeShow = slantDistM > 0 ? travelTimeMs(showPhysics.speedOfSound, wind, origin, towerPos) : 0;
     const drift = timeShow - timeCheck; 
     
     if (Math.abs(drift) > maxDrift) maxDrift = Math.abs(drift);
@@ -206,6 +212,8 @@ export interface SubMainArrivalParams {
   speedOfSound: number;
   /** Tipo de filtro (LR24, BW12, …) para la fase relativa LP−HP en fc. */
   filterType: string;
+  /** Viento en ejes del escenario (m/s); c_eff = c + v·û por trayecto. Opcional. */
+  wind?: WindVector;
 }
 
 /**
@@ -226,10 +234,12 @@ export interface SubMainArrivalParams {
  * diferencia de geometría (inevitable con fuentes no coincidentes).
  */
 export const calculateSubMainArrivalAlignment = (p: SubMainArrivalParams): Omit<SubMainAlignment, 'referenceSource'> => {
-  const { mainPosition: m, subPosition: s, listener: l, crossoverFreq, speedOfSound, filterType } = p;
+  const { mainPosition: m, subPosition: s, listener: l, crossoverFreq, speedOfSound, filterType, wind } = p;
   const mainPathM = Math.hypot(m.x - l.x, m.y - l.y, m.z - l.z);
   const subPathM = Math.hypot(s.x - l.x, s.y - l.y, s.z - l.z);
-  const arrivalDifferenceMs = ((mainPathM - subPathM) / speedOfSound) * 1000;
+  // Δt con la celeridad efectiva de cada trayecto (sin viento: (r_m − r_s)/c).
+  const arrivalDifferenceMs = (mainPathM / effectiveSoundSpeed(speedOfSound, wind, m, l)
+    - subPathM / effectiveSoundSpeed(speedOfSound, wind, s, l)) * 1000;
 
   const filterPhaseDeg = getFilterRelativePhaseDeg(filterType);
   const fc = crossoverFreq > 0 ? crossoverFreq : 0;
@@ -290,7 +300,8 @@ export const calculateSubMainAlignment = (state: AppState, speedOfSound: number)
     listener: { x: 0, y: referenceDistanceM, z: LISTENER_EAR_HEIGHT_M },
     crossoverFreq: state.crossoverFreq,
     speedOfSound,
-    filterType: state.crossoverFilterType
+    filterType: state.crossoverFilterType,
+    wind: stageWindVector(state)
   });
 
   return { ...r, referenceSource: hasFoh ? 'foh' : 'two_thirds_depth' };

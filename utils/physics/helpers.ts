@@ -1,6 +1,6 @@
+import { speedOfSoundCramer, windVectorStage } from './atmospheric';
+
 const KELVIN_C = 273.15;
-const GAMMA = 1.4;
-const R_GAS = 287.05;
 
 // --- MATH HELPERS ---
 
@@ -118,30 +118,38 @@ export const getZoneLabel = (layout: string, index: number): string => {
 
 // --- Basic Physics ---
 
+/**
+ * Condiciones físicas del aire en sitio.
+ *
+ * - `speedOfSound`: velocidad del sonido en aire EN REPOSO, Cramer (1993) con
+ *   humedad, presión (altitud) y CO2 (atmospheric.speedOfSoundCramer). Antes:
+ *   √(γRT)·(1 + 0.0016·HR·T/293.15) + w·cos(dir), es decir, humedad ~4× corta y
+ *   el viento sumado a TODOS los trayectos (también en interior).
+ * - `wind`: vector de viento en ejes del escenario (m/s), nulo en interior. Se
+ *   aplica por trayecto con atmospheric.effectiveSoundSpeed / travelTimeMs
+ *   (c_eff = c + v·û): delays de torres, alineación sub↔main y drift.
+ * La temperatura es la medida EN SITIO (no se resta gradiente por altitud).
+ */
 export const calculatePhysics = (
   tempC: number,
   humidity: number,
   altitudeM: number,
-  windSpeed: number,
-  windDir: number
+  windSpeed: number = 0,
+  windDir: number = 0,
+  venueType: 'indoor' | 'outdoor' | 'semi-outdoor' = 'outdoor'
 ) => {
-  // CRITICAL FIX: We do NOT subtract Lapse Rate anymore.
-  // We assume the engineer is measuring temperature AT the venue (On Site).
   const tempK = tempC + KELVIN_C;
-  
-  // Speed of Sound (c) depends primarily on Temperature.
-  let c = Math.sqrt(GAMMA * R_GAS * tempK);
-  c *= 1 + 0.0016 * (humidity / 100) * (tempK / 293.15);
-  
-  // Calculate Barometric Pressure based on Altitude (International Barometric Formula)
+
+  // Presión barométrica por altitud (fórmula barométrica internacional, kPa)
   const pressureKPa = 101.325 * Math.pow(1 - 2.25577e-5 * altitudeM, 5.25588);
 
-  // Wind vector component
-  const effectiveSpeed = c + (windSpeed * Math.cos(windDir * Math.PI / 180));
-  
+  // Cramer (1993) — aire en reposo
+  const c = speedOfSoundCramer(tempC, humidity, pressureKPa * 1000);
+
   return {
-    speedOfSound: effectiveSpeed,
-    localTemp: tempC, 
+    speedOfSound: c,
+    wind: windVectorStage(windSpeed, windDir, venueType),
+    localTemp: tempC,
     tempK,
     pressure: pressureKPa
   };
