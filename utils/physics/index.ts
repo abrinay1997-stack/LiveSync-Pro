@@ -334,14 +334,19 @@ export const calculateAcousticAnalysis = (
 ): AcousticAnalysis => {
 
     // === CALCULATE OFF-AXIS ANGLE FIRST (needed for frequency-dependent coupling) ===
-    // Ángulo vertical del oyente respecto al eje del array
+    // Ángulo del oyente BAJO la horizontal de la caja superior (θ > 0 = abajo),
+    // la convención de calculateFrequencyDependentCoupling (ronda 4).
     const dy = state.paHeight - 1.7; // Diferencia de altura PA - oído humano (1.7m)
     const offAxisAngleRad = Math.atan(dy / state.targetDistance);
     const offAxisAngleDeg = offAxisAngleRad * (180 / Math.PI);
 
-    // === FREQUENCY-DEPENDENT COUPLING (NEW - Fase 3) ===
-    // Reemplaza la suma energética simple por suma vectorial compleja
-    // LF Coupling @ 1kHz (bajas frecuencias tienen coherencia casi perfecta)
+    // === FREQUENCY-DEPENDENT COUPLING (ronda 4) ===
+    // Ganancia de campo lejano hacia el oyente (dB re una caja en su eje), banda de
+    // 1/3 de octava promediada en potencia, cadena de computeLineArrayChain y
+    // directividad del elemento (elementDirectivity.ts) con la cobertura vertical
+    // del modelo. Antes: cajas omnidireccionales en las bisagras.
+    const couplingOptions = { nominalVerticalDeg: paModelData.verticalDispersion || 10 };
+    // LF Coupling @ 1kHz
     const lfCouplingGain = totalPABoxes > 1
         ? calculateFrequencyDependentCoupling(
             totalPABoxes,
@@ -349,11 +354,12 @@ export const calculateAcousticAnalysis = (
             getElementHeight(paModelData),
             offAxisAngleDeg,
             1000, // 1kHz para LF
-            speedOfSound
+            speedOfSound,
+            couplingOptions
           )
         : 0;
 
-    // HF Coupling @ 8kHz (altas frecuencias sufren más interferencia)
+    // HF Coupling @ 8kHz
     const hfCouplingGain = totalPABoxes > 1
         ? calculateFrequencyDependentCoupling(
             totalPABoxes,
@@ -361,7 +367,8 @@ export const calculateAcousticAnalysis = (
             getElementHeight(paModelData),
             offAxisAngleDeg,
             8000, // 8kHz para HF
-            speedOfSound
+            speedOfSound,
+            couplingOptions
           )
         : 0;
 
@@ -387,7 +394,8 @@ export const calculateAcousticAnalysis = (
         getElementHeight(paModelData),
         offAxisAngleDeg,
         1000,
-        speedOfSound
+        speedOfSound,
+        couplingOptions
     );
 
     const hfCouplingEfficiency = calculateCouplingEfficiency(
@@ -396,7 +404,8 @@ export const calculateAcousticAnalysis = (
         getElementHeight(paModelData),
         offAxisAngleDeg,
         8000,
-        speedOfSound
+        speedOfSound,
+        couplingOptions
     );
 
     // Power Alley Logic

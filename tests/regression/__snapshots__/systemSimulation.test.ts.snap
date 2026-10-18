@@ -102,11 +102,11 @@ exports[`Regresión: proyecto de referencia (12×K2 estéreo + 12×KS28 + 2 torr
 exports[`Regresión: proyecto de referencia (12×K2 estéreo + 12×KS28 + 2 torres Kara II @60m) > números acústicos clave 1`] = `
 {
   "estimatedCapacity": 250,
-  "hfCouplingGain": 12,
-  "lfCouplingGain": 14.4,
+  "hfCouplingGain": 5.9,
+  "lfCouplingGain": 14.6,
   "maxSubSPL": 166.6,
-  "maxTheoreticalSPL": 161.4,
-  "powerAlleySPL": 164.4,
+  "maxTheoreticalSPL": 161.6,
+  "powerAlleySPL": 164.6,
   "predictedCoherence": 0.83,
   "soundSpeed": 343.99,
   "sti": 0.72,

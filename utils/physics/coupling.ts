@@ -18,10 +18,15 @@
  */
 
 import { SpeakerModel } from '../../types';
-import { elementDirectivityDb, FALLBACK_HORIZONTAL_CONTROL_HZ } from './elementDirectivity';
+import { elementDirectivityDb, ElementDirectivityParams, FALLBACK_HORIZONTAL_CONTROL_HZ, FALLBACK_HORIZONTAL_DEG } from './elementDirectivity';
+import { computeLineArrayChain } from './arrayGeometry';
+import { thirdOctaveSubFrequencies, DEFAULT_SUBFREQUENCIES_PER_BAND } from './thirdOctave';
 
 /** Altura de caja por defecto (m) cuando el elemento no la trae: la de helpers.getElementHeight sin tipo. */
 const DEFAULT_ELEMENT_HEIGHT_M = 0.3;
+
+/** Cobertura vertical nominal por defecto (°): la del modelo genérico del motor (arrayElements.GENERIC_PA_MODEL). */
+const GENERIC_NOMINAL_VERTICAL_DEG = 10;
 
 // ============================================================================
 // A2: CROWD ATTENUATION MODEL (Schultz 1972 / ISO 9613-2)
@@ -173,19 +178,65 @@ export const calculateFrequencyDependentDirectivity = (
         speedOfSound: options.speedOfSound ?? 343
     });
 
+/** Opciones de calculateFrequencyDependentCoupling. */
+export interface FrequencyCouplingOptions {
+    /**
+     * Cobertura vertical nominal de la guía de onda de la caja (°, catálogo
+     * `verticalDispersion`). Por defecto 10°, la del modelo genérico del motor.
+     */
+    nominalVerticalDeg?: number;
+    /** Subfrecuencias por banda de 1/3 de octava (por defecto 5). */
+    subFrequencies?: number;
+}
+
 /**
- * Calcula el coupling gain dependiente de frecuencia para un line array.
+ * Ganancia de acoplamiento de un line array en CAMPO LEJANO hacia el oyente
+ * (dB re una caja en su propio eje), promediada en potencia en la banda de 1/3
+ * de octava centrada en `frequency`:
  *
- * A bajas frecuencias (λ >> espaciado): Suma energética pura (20*log10(N))
- * A altas frecuencias (λ < espaciado): Suma vectorial con interferencia
+ *   G(θ, f_c) = 10·log10( (1/n)·Σ_j |Σ_i D_i(θ_off,i, f_c)·e^{j·k_j·(û·C_i)}|² )
  *
- * @param boxCount - Número de cajas en el array
- * @param splayAngles - String de ángulos separados por coma (ej: "2,3,4,2")
- * @param elementHeight - Altura de cada elemento en metros (ej: 0.3m)
- * @param observerAngleDeg - Ángulo vertical del oyente respecto al eje del array (grados)
- * @param frequency - Frecuencia de análisis en Hz
- * @param speedOfSound - Velocidad del sonido en m/s
- * @returns Coupling gain en dB (puede ser negativo si hay cancelación)
+ *   C_i      centro de la cara frontal de la caja i: cadena con pivote frontal
+ *            (arrayGeometry.computeLineArrayChain; Ureda, JAES 52(5), 2004).
+ *   û        dirección hacia el oyente en el plano (y, z): (cos θ, −sin θ).
+ *            θ > 0 = oyente POR DEBAJO de la horizontal de la caja superior
+ *            (convención de index.ts: θ = atan((paHeight − 1.7)/d)).
+ *   θ_off,i  ángulo del oyente respecto al eje de la caja i = −θ + θ_i, con θ_i
+ *            la inclinación acumulada (splay positivo = hacia abajo), la misma
+ *            convención que coupling.calculateAngles.
+ *   D_i      directividad vertical del elemento (elementDirectivity.ts: línea de
+ *            altura h con transición a la guía de onda; Olson 1957; Urban, Heil &
+ *            Bauman, JAES 51(10), 2003), evaluada en f_c (envolvente de banda).
+ *   k_j      2π·f_j/c en las n subfrecuencias de la banda (thirdOctave.ts).
+ *
+ * Con N cajas en fase y en eje, G = 20·log10(N) (techo coherente); G ≤ 20·log10 N
+ * siempre, porque |D_i| ≤ 1.
+ *
+ * Auditoría 2026-10, ronda 4 (signo de θ señalado por la ronda 3C). La versión
+ * anterior usaba û = (cos θ, +sin θ) (θ > 0 hacia ARRIBA) con la J curvada hacia
+ * el público (y += h·sin a). Son dos inversiones que se compensan exactamente con
+ * fuentes omnidireccionales (φ_antiguo = −φ_real, |Σe^{−jφ}| = |Σe^{jφ}|;
+ * Δ < 1e-13 dB, script ronda4_theta_sign.ts), así que el signo NO estaba invertido
+ * en módulo. Se sustituye igualmente porque (1) usaba las bisagras y no los
+ * centros de cara, (2) no tenía directividad de elemento (cajas omnidireccionales:
+ * a 8 kHz todas sumaban con el mismo peso aunque apuntasen 30° lejos del oyente),
+ * (3) promediaba |AF| (amplitud) y no |AF|² (potencia) en 3 frecuencias y (4) a
+ * λ > 4h devolvía 20·log10 N sin calcular (heurística).
+ *
+ * Unidades: grados, m, Hz, m/s → dB. Validez: campo lejano del ARRAY (r ≫ L²f/2c;
+ * para 12 × 0.35 m a 8 kHz, ≫ 200 m): describe el patrón, no el nivel en un punto
+ * cercano (para eso, la suma por bandas de splEngine/bandHeatmap). Plano vertical
+ * del eje (sin la componente horizontal del elemento); cajas idénticas sin
+ * respuesta en frecuencia ni filtros; sin site angle distinto de splays[0].
+ *
+ * @param boxCount         número de cajas N
+ * @param splayAngles      ángulos separados por coma ("1,1,2,…"); splays[0] = sitio (bumper→caja 1)
+ * @param elementHeight    altura de la cara frontal h (m)
+ * @param observerAngleDeg ángulo del oyente BAJO la horizontal de la caja superior (°; > 0 abajo)
+ * @param frequency        centro de la banda de 1/3 de octava (Hz)
+ * @param speedOfSound     velocidad del sonido (m/s)
+ * @param options          cobertura vertical nominal de la caja y subfrecuencias por banda
+ * @returns G en dB re una caja en su eje (≤ 20·log10 N; suelo −60 dB)
  */
 export const calculateFrequencyDependentCoupling = (
     boxCount: number,
@@ -193,58 +244,48 @@ export const calculateFrequencyDependentCoupling = (
     elementHeight: number,
     observerAngleDeg: number,
     frequency: number,
-    speedOfSound: number = 343
+    speedOfSound: number = 343,
+    options: FrequencyCouplingOptions = {}
 ): number => {
-    // 1. Calcular longitud de onda
-    const wavelength = speedOfSound / frequency;
-
-    // 2. Si λ >> espaciado: coupling perfecto (coherencia total)
-    // Criterio: λ > 4 × altura_elemento
-    if (wavelength > 4 * elementHeight) {
-        // Suma energética pura (todas las fuentes en fase)
-        return 20 * Math.log10(boxCount);
-    }
-
-    // 3. Factor de array de una línea CURVADA por el splay real (F4.4).
-    // Antes se usaba el sinc de una línea RECTA (ignorando splayAngles, que se
-    // aceptaba y nunca se usaba) con nulos profundos que hacían el "SPL máximo"
-    // inestable (±decenas de dB con 0.5° de cambio). Ahora:
-    //  - se colocan las N cajas con su ángulo de splay acumulado (J-shape),
-    //  - se suma la contribución compleja de cada caja en el ángulo del oyente,
-    //  - se promedia en 1/3 de octava para eliminar los nulos numéricos.
+    const n = Math.max(0, Math.floor(boxCount));
+    if (n === 0 || !(frequency > 0)) return -60;
     const angles = splayAngles
-        ? splayAngles.split(',').map(s => parseFloat(s.trim())).filter(n => !isNaN(n))
+        ? splayAngles.split(',').map(s => parseFloat(s.trim())).filter(v => !isNaN(v))
         : [];
+    const chain = computeLineArrayChain(n, angles, elementHeight);
+    const rad = Math.PI / 180;
+    const uy = Math.cos(observerAngleDeg * rad);
+    const uz = -Math.sin(observerAngleDeg * rad);
 
-    // Posiciones de las cajas a lo largo del array curvado
-    const positions: { z: number; y: number }[] = [];
-    let z = 0, y = 0, cumAngle = 0;
-    for (let i = 0; i < boxCount; i++) {
-        positions.push({ z, y });
-        cumAngle += angles[i] || 0;
-        const a = (cumAngle * Math.PI) / 180;
-        z -= elementHeight * Math.cos(a); // apilado hacia abajo
-        y += elementHeight * Math.sin(a); // curvatura hacia adelante
+    // Directividad de cada caja en f_c (envolvente de banda) y proyección û·C_i (m).
+    const dirParams: ElementDirectivityParams = {
+        nominalVerticalDeg: options.nominalVerticalDeg ?? GENERIC_NOMINAL_VERTICAL_DEG,
+        nominalHorizontalDeg: FALLBACK_HORIZONTAL_DEG, // irrelevante en el plano vertical (az = 0)
+        elementHeight,
+        speedOfSound
+    };
+    const amp: number[] = [];
+    const proj: number[] = [];
+    for (let i = 0; i < n; i++) {
+        const offAxis = -observerAngleDeg + chain.tilts[i];
+        amp.push(Math.pow(10, elementDirectivityDb(0, offAxis, frequency, dirParams) / 20));
+        proj.push(uy * chain.centres[i].y + uz * chain.centres[i].z);
     }
 
-    const observerRad = (observerAngleDeg * Math.PI) / 180;
-    // Promediado en 1/3 de octava (±1/6 de octava) para suavizar nulos
-    const subFreqs = [frequency / Math.pow(2, 1 / 6), frequency, frequency * Math.pow(2, 1 / 6)];
-    let afSum = 0;
+    const subFreqs = thirdOctaveSubFrequencies(frequency, options.subFrequencies ?? DEFAULT_SUBFREQUENCIES_PER_BAND);
+    let p2 = 0;
     for (const f of subFreqs) {
         const k = (2 * Math.PI * f) / speedOfSound;
         let re = 0, im = 0;
-        for (const p of positions) {
-            const phase = k * (p.z * Math.sin(observerRad) + p.y * Math.cos(observerRad));
-            re += Math.cos(phase);
-            im += Math.sin(phase);
+        for (let i = 0; i < n; i++) {
+            const ph = k * proj[i];
+            re += amp[i] * Math.cos(ph);
+            im += amp[i] * Math.sin(ph);
         }
-        afSum += Math.sqrt(re * re + im * im); // |factor de array|, on-axis recto = N
+        p2 += re * re + im * im;
     }
-    const arrayFactor = afSum / subFreqs.length;
-
-    // Coupling = ganancia del factor de array (on-axis coherente = 20·log10(N))
-    return 20 * Math.log10(Math.max(arrayFactor, 0.001));
+    p2 /= subFreqs.length;
+    return 10 * Math.log10(Math.max(p2, 1e-6));
 };
 
 /**
@@ -258,7 +299,8 @@ export const calculateCouplingCurve = (
     splayAngles: string,
     elementHeight: number,
     observerAngleDeg: number,
-    speedOfSound: number = 343
+    speedOfSound: number = 343,
+    options: FrequencyCouplingOptions = {}
 ): Array<{ freq: number; coupling: number }> => {
     // Frecuencias de análisis (octavas desde 125Hz hasta 16kHz)
     const frequencies = [125, 250, 500, 1000, 2000, 4000, 8000, 16000];
@@ -271,7 +313,8 @@ export const calculateCouplingCurve = (
             elementHeight,
             observerAngleDeg,
             freq,
-            speedOfSound
+            speedOfSound,
+            options
         )
     }));
 };
@@ -363,7 +406,8 @@ export const calculateCouplingEfficiency = (
     elementHeight: number,
     observerAngleDeg: number,
     frequency: number,
-    speedOfSound: number = 343
+    speedOfSound: number = 343,
+    options: FrequencyCouplingOptions = {}
 ): number => {
     const theoreticalCoupling = 20 * Math.log10(boxCount);
     const actualCoupling = calculateFrequencyDependentCoupling(
@@ -372,7 +416,8 @@ export const calculateCouplingEfficiency = (
         elementHeight,
         observerAngleDeg,
         frequency,
-        speedOfSound
+        speedOfSound,
+        options
     );
 
     // Eficiencia = (Coupling real / Coupling teórico) × 100%
