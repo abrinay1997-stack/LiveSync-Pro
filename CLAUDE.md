@@ -37,7 +37,7 @@ Hecho para manual y ciencia (§4.4); los demás sitios pueden sumarse igual.
 - Frontend: React 18 + TypeScript + Vite 5, Tailwind 3 compilado en el build (`tailwind.config.js`,
   `index.css`, + `tailwindcss-animate`), Three.js, Recharts, jsPDF. Cabeceras de seguridad de la SPA en
   `public/_headers`.
-- Tests: Vitest 1.6 + jsdom. La suite de física (`tests/`) debe pasar siempre (364+ tests).
+- Tests: Vitest 1.6 + jsdom. La suite de física (`tests/`) debe pasar siempre (443+ tests).
 - Node 22.
 
 ```bash
@@ -101,9 +101,15 @@ cresta (`bandHeatmap.ts`) y mapa 3D con el nivel real (`systemLevelMap.ts`). Sui
 Ronda 3C del 18-oct (correcciones 19–23): STI IEC 60268-16 ed. 4 con campo directo y ruido de fondo,
 modos sin truncar con Schroeder, Cramer + viento por trayecto con azimut del escenario, subgraves con
 fuentes imagen (SBIR) y cobertura HF del arreglo curvo. Suite: 364 tests.
-**Abiertos:** suma de línea del `splEngine`, reflexión de suelo con Q esférico, signo de θ en
-`calculateFrequencyDependentCoupling`, tablas del STI contra la norma, `splReferenceSpace` por modelo y
-datos medidos GLL/CLF por modelo (lista completa al final del INFORME).
+Ronda 4 del 18-oct (correcciones 24–28): coupling lf/hf con la cadena real (el signo de θ no alteraba el
+resultado: dos inversiones compensadas), suma de línea del `splEngine` caja a caja por bandas de 1/3 oct
+(`thirdOctave.ts`), reflexión de suelo con Q esférico Chien–Soroka + Delany–Bazley (`groundReflection.ts`,
+desactivada por defecto), métricas del panel de análisis en una sola base (LAeq ponderado A sobre el área
+del mapa) y Q de Molloy. Suite: 443 tests.
+**Abiertos:** resistividades Nord2000 por cotejar, objetivo del mapa por bandas sin ponderar A, mapa 3D y
+trim de torres a 2 kHz (no por bandas), subs del `splEngine` sin cardioide, rendimiento (análisis ~350 ms),
+tablas del STI contra la norma, `splReferenceSpace` por modelo y datos medidos GLL/CLF por modelo (lista
+completa al final del INFORME).
 Auditorías previas: `INFORME_AUDITORIA_CALCULOS.md`, `CORRECCIONES_APLICADAS.md`, `AUDITORIA_RECTIFICACION.md`.
 Algunos tests **fijan comportamiento erróneo**: al corregir la física, actualiza el test con el valor
 físicamente correcto y cita la referencia en el test.

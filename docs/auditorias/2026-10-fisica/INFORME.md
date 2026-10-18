@@ -132,3 +132,34 @@ señalado por la ronda 3C), cotejar las tablas del STI con el texto oficial de l
 con inclinación; bridle sin UI. Revisar también las "Métricas SPL del sistema integrado" del panel de
 análisis unificado (SPL mín./máx./cobertura): parecen seguir en nivel de pico y no en LEQ por banda como el
 mapa, así que pueden no coincidir con él.
+
+### Ronda 4 (2026-10-18) — detalle en `RONDA4_LINEA_SUELO_COHERENCIA.md`
+
+Scripts reproducibles en `scripts/ronda4_*` (TS y referencias independientes en Python/scipy). Suite:
+406 → **443 tests** en verde; `tsc` y `npm run build` limpios.
+
+| # | Sev | Corrección | Antes → después (proyecto o caso de referencia) | Test |
+|---|---|---|---|---|
+| 24 | MED | `calculateFrequencyDependentCoupling`: el signo de θ **no** alteraba el resultado (dos inversiones compensadas, diferencia < 1e-13 dB), pero el modelo usaba bisagras en vez de centros de cara, cajas omni, promedio de \|AF\| en vez de \|AF\|² y el atajo 20·log N con λ > 4h. Ahora: cadena real (`computeLineArrayChain`), directividad por elemento y 5 subfrecuencias en potencia (`thirdOctave.ts`) | lfCouplingGain 14.36 → **14.60 dB**; hfCouplingGain 12.01 → **5.86 dB** (Python: 14.6007 / 5.8632) | `frequencyCoupling.test.ts` (+3) |
+| 25 | MED | `splEngine`: suma compleja caja a caja por bandas de 1/3 oct (25 bandas en rango completo, 6 en subs) con directividad y aire ISO 9613-1 por subfrecuencia; energía entre agrupaciones (fuera las fuentes omni con 10/20·log N) | Error frente a la suma exacta de 12 cajas: +9–10 / −10.8 dB → **< 0.005 dB** (20 casos, 250 Hz–8 kHz, 5–80 m); 12 subs a 30 m 126.24 → **136.02 dB**; una torre suena 12.3 dB más hacia su zona que hacia el escenario (antes 0) | `splLineSum.test.ts` (6) |
+| 26 | MED | Reflexión de suelo con fuente imagen y Q de onda esférica (Chien–Soroka), impedancia Delany–Bazley por clase Nord2000, Faddeeva por Humlíček (error rel. máx. 3.9e-5 frente a `scipy.special.wofz`); suelo rígido en fase; z = altura. Desactivada por defecto (el mapa no cambia) | Primer nulo en hormigón a 5/8/10 m: −26.0 → **−11.00 / −14.78 / −17.21 dB**; hierba −3.1 → **−10.26 / −13.00 / −14.29 dB** | `groundReflection.test.ts` (18), `groundEffect.test.ts` |
+| 27 | MED | Panel "Análisis del Sistema PA": las cinco métricas (mín./máx./prom./cobertura/headroom) en una sola base — LAeq estimado por bandas, ponderación A (IEC 61672-1), −12 dB de cresta, sobre el área del mapa (25×25); `levelBasis` lo declara. Subs y fills ponderados A en el mapa 3D | mín./máx./prom. 131.4/147.0/138.3 dB → **109.7/125.2/116.2 dB(A)**; cobertura responde al objetivo (50.2 % con 120 dB(A)); systemHeadroom 15.6 → **12.0 dB** (LAeq) | `panelMetricsCoherence.test.ts` (6), `dashboardSystemSum.test.ts` |
+| 28 | LOW | Q por Molloy (Q = 180°/asin(sin(θ/2)·sin(φ/2))) con la cobertura horizontal publicada del modelo | 90°×50°: 8.0 → **10.35**; sala de referencia: Q 8.70 → 13.90, Dc 11.46 → 14.49 m, STI 0.465 → 0.476 | `molloyQ.test.ts` (4) |
+
+Snapshot del proyecto de referencia: lfCouplingGain 14.4 → 14.6, hfCouplingGain 12.0 → 5.9,
+maxTheoreticalSPL 161.4 → 161.6, powerAlleySPL 164.4 → 164.6, systemHeadroom 15.6 → 12.0. Sin cambios:
+STI 0.72, delays, trim −4.0 dB y mapas por bandas.
+
+**Siguen abiertos tras la ronda 4:**
+- Cotejar las resistividades de las clases Nord2000 (A 12.5 … H 200 000 kPa·s/m²) con el informe original
+  (confirmados por Embleton et al. 1983: hierba 150–300, asfalto maduro 30 000). Arena, madera, moqueta y
+  público son estimaciones declaradas; rango de banda de los subs (31.5–100 Hz) supuesto.
+- El mapa por bandas usa el objetivo por banda en ponderación plana: con 120 dB(A) su cobertura a 1 kHz
+  (91.3 %) no coincide con la del panel (50.2 %); está rotulado, falta ponderar A también el objetivo del mapa.
+- Mapa 3D y trim de torres siguen sumando en energía a 2 kHz (no por bandas); subs del `splEngine` como línea
+  omni (sin cardioide/end-fire); sin interferencia L/R ni sub/main en el cruce.
+- Reformular el aviso "EFICIENCIA HF BAJA" (compara con 20·log N; en un J-array a 8 kHz es normal).
+- Rendimiento: textura 3D ~150 → ~440 ms y análisis unificado ~145 → ~350 ms; valorar un Web Worker.
+- Del listado anterior: tablas del STI contra el texto de la IEC 60268-16, `splReferenceSpace` por modelo,
+  paredes cerca de los subs en la UI, datos medidos GLL/CLF, factor de cresta por modelo, trim de torres con
+  inclinación y bridle sin UI.
