@@ -2,13 +2,19 @@ import { Hono } from 'hono';
 import type { AppEnv, UserRow } from '../env';
 import { requireUser } from '../lib/session';
 import { accessFor, FREE_PROJECT_LIMIT } from '../lib/entitlements';
-import { badRequest, forbidden, isRecord, isUuid, notFound, readJson } from '../lib/http';
+import { badRequest, forbidden, isRecord, isUuid, notFound, readJson, conflict } from '../lib/http';
 import { enforceRateLimit } from '../lib/rateLimit';
 
 /** Un proyecto real ocupa ~2 KB; 256 KB deja margen amplio sin permitir abuso de almacenamiento. */
 const MAX_PROJECT_BYTES = 256_000;
 /** Cuota de proyectos propios por usuario (auditoría 2026-10-16, MEDIO 8: agotamiento de D1). */
 const MAX_PROJECTS_PER_USER = 500;
+/**
+ * Plan Gratis: 64 KB por proyecto (uno real ocupa unos pocos KB). Evita que cuentas gratuitas llenen
+ * D1 (auditoría 2026-10-18, BAJO 3). Un proyecto que ya era más grande puede seguir guardándose hasta
+ * su tamaño actual: no se quita nada a nadie.
+ */
+const FREE_MAX_PROJECT_BYTES = 64_000;
 const MAX_NAME = 200;
 
 interface ProjectRow {
@@ -100,6 +106,9 @@ export const projectRoutes = new Hono<AppEnv>()
     const baseVersion = typeof body.base_version === 'number' ? body.base_version : null;
 
     const existing = await c.env.DB.prepare('SELECT * FROM projects WHERE id = ?').bind(id).first<ProjectRow>();
+    if (!access.hasAccess && data.length > Math.max(FREE_MAX_PROJECT_BYTES, existing?.data.length ?? 0)) {
+      throw badRequest('PAYLOAD_TOO_LARGE', 'Proyecto demasiado grande para el plan Gratis (máx. 64 KB)');
+    }
     if (!access.hasAccess) {
       if (existing && existing.user_id !== user.id) {
         if (canEdit(user, existing)) throw forbidden('PLAN_REQUIRED', 'Editar proyectos del equipo requiere un plan de pago');
@@ -115,11 +124,16 @@ export const projectRoutes = new Hono<AppEnv>()
       const limit = access.hasAccess ? MAX_PROJECTS_PER_USER : FREE_PROJECT_LIMIT;
       const inserted = await c.env.DB.prepare(
         `INSERT INTO projects (id, user_id, team_id, name, data)
-         SELECT ?, ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM projects WHERE user_id = ?) < ?`,
+         SELECT ?, ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM projects WHERE user_id = ?) < ?
+         ON CONFLICT(id) DO NOTHING`,
       )
         .bind(id, user.id, teamId, name, data, user.id, limit)
         .run();
       if (!inserted.meta.changes) {
+        // Otra petición creó ese id a la vez (p. ej. autoguardado duplicado): el cliente reintenta.
+        if (await c.env.DB.prepare('SELECT 1 FROM projects WHERE id = ?').bind(id).first()) {
+          throw conflict('CONCURRENT_CREATE', 'El proyecto se estaba creando en paralelo; vuelve a guardar');
+        }
         if (!access.hasAccess) {
           throw forbidden('FREE_PROJECT_LIMIT', `El plan Gratis incluye ${FREE_PROJECT_LIMIT} proyectos en la nube. Pásate a Pro para crear proyectos ilimitados.`);
         }

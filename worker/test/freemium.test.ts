@@ -1,5 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterEach, vi } from 'vitest';
 import { call, createTeam, createUser, isoDaysFromNow, joinTeamDirect, sessionCookie, setup, teardown, type TestCtx } from './helpers';
+import { maxCostMicroUsd } from '../src/ai/pricing';
+import { streamChat } from '../src/ai/providers';
 import { AI_TRIAL_QUESTIONS, FREE_PROJECT_LIMIT } from '../src/lib/entitlements';
 import { FREE_MODELS } from '../src/ai/providers';
 
@@ -31,8 +34,13 @@ function fakeAi(onCall?: () => void) {
   } as unknown as Ai;
 }
 
-async function ask(env: TestCtx['env'], cookie: string) {
-  const res = await call({ ...t, env }, 'POST', '/api/ai/chat', { cookie, body: { provider: 'meta', messages: [{ role: 'user', content: '¿Qué delay pongo?' }] } });
+let ipSeq = 0;
+async function ask(env: TestCtx['env'], cookie: string, body?: unknown, ip = `198.51.100.${++ipSeq % 250}`) {
+  const res = await call({ ...t, env }, 'POST', '/api/ai/chat', {
+    cookie,
+    headers: { 'cf-connecting-ip': ip },
+    body: body ?? { provider: 'meta', messages: [{ role: 'user', content: '¿Qué delay pongo?' }] },
+  });
   const text = res.headers.get('content-type')?.includes('event-stream') ? await res.text() : '';
   await Promise.all(t.waits);
   return { res, text };
@@ -195,5 +203,118 @@ describe('oferta de lanzamiento (GET /api/public/promo)', () => {
     const ok = await get({ LAUNCH_PROMO_CODE: 'fundadores', LAUNCH_PROMO_PERCENT: '30', LAUNCH_PROMO_ENDS: isoDaysFromNow(10) });
     expect(ok.promo).toMatchObject({ code: 'FUNDADORES', percent: 30 });
     expect((await get({ LAUNCH_PROMO_CODE: 'FUNDADORES', LAUNCH_PROMO_PERCENT: '30', LAUNCH_PROMO_ENDS: isoDaysFromNow(-1) })).promo).toBeNull();
+  });
+});
+
+describe('auditoría del freemium (2026-10-18): coste acotado y conteo robusto', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('MEDIO 1: conversaciones del plan Gratis acotadas (mensajes, caracteres)', async () => {
+    const env = { ...t.env, AI: fakeAi() };
+    const u = await createUser(t);
+    const cookie = await sessionCookie(t, u);
+    const many = Array.from({ length: 9 }, (_, i) => ({ role: i % 2 ? 'assistant' : 'user', content: 'x' }));
+    expect((await ask(env, cookie, { provider: 'meta', messages: many })).res.status).toBe(400);
+    expect((await ask(env, cookie, { provider: 'meta', messages: [{ role: 'user', content: 'a'.repeat(12_001) }] })).res.status).toBe(400);
+  });
+
+  it('MEDIO 1: la reserva es una cota superior (bytes UTF-8) con tope por pregunta → texto CJK largo rechazado sin llamar al proveedor', async () => {
+    // 11.500 caracteres CJK = 34.500 bytes: con Sonnet a 2.5 USD/M (escritura de caché) la cota supera 0.10 USD.
+    const env = { ...t.env, ANTHROPIC_API_KEY: 'sk-test-no-se-usa' };
+    const u = await createUser(t);
+    const { res } = await ask(env, await sessionCookie(t, u), { provider: 'anthropic', messages: [{ role: 'user', content: '音'.repeat(11_500) }] });
+    expect(res.status).toBe(400);
+    expect((await res.json<any>()).error.code).toBe('AI_QUESTION_TOO_LONG');
+    expect(maxCostMicroUsd('claude-sonnet-5-5', 34_500, 2000)).toBeGreaterThan(100_000);
+  });
+
+  it('MEDIO 1: con peticiones simultáneas el gasto real nunca supera el tope global', async () => {
+    const users = await Promise.all(Array.from({ length: 6 }, () => createUser(t)));
+    const cookies = await Promise.all(users.map((u) => sessionCookie(t, u)));
+    // Tope para ~2 reservas de Llama (salida 2.000 tokens a 0.85 USD/M ≈ 1.700 µUSD + entrada).
+    const env = { ...t.env, AI: fakeAi(), AI_FREE_DAILY_USD: '0.006' };
+    await t.env.DB.prepare(`DELETE FROM ai_usage WHERE plan = 'free'`).run();
+    const results = await Promise.all(cookies.map((c) => ask(env, c)));
+    const ok = results.filter((r) => r.res.status === 200).length;
+    expect(ok).toBeGreaterThan(0);
+    const spent = await t.env.DB.prepare(`SELECT COALESCE(SUM(cost_micro_usd), 0) AS s FROM ai_usage WHERE plan = 'free'`).first<{ s: number }>();
+    expect(spent!.s).toBeLessThanOrEqual(6_000);
+  });
+
+  it('BAJO 2: AI_FREE_DAILY_USD="0" apaga la IA gratuita sin llamar al proveedor', async () => {
+    let calls = 0;
+    const env = { ...t.env, AI: fakeAi(() => calls++), AI_FREE_DAILY_USD: '0' };
+    const u = await createUser(t);
+    const { res } = await ask(env, await sessionCookie(t, u));
+    expect(res.status).toBe(429);
+    expect((await res.json<any>()).error.code).toBe('AI_FREE_CAPACITY');
+    expect(calls).toBe(0);
+  });
+
+  it('BAJO 1a: al primer texto entregado la pregunta ya cuenta (aunque el isolate muera antes de conciliar)', async () => {
+    const enc = new TextEncoder();
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const ai = {
+      run: async () =>
+        new ReadableStream({
+          async start(c) {
+            c.enqueue(enc.encode('data: {"response":"Primer fragmento"}\n\n'));
+            await gate;
+            c.enqueue(enc.encode('data: {"usage":{"prompt_tokens":10,"completion_tokens":5}}\n\ndata: [DONE]\n\n'));
+            c.close();
+          },
+        }),
+    } as unknown as Ai;
+    const u = await createUser(t);
+    const pending = ask({ ...t.env, AI: ai }, await sessionCookie(t, u));
+    let row: { output_tokens: number; pending: number } | null = null;
+    for (let i = 0; i < 50; i++) {
+      row = await t.env.DB.prepare('SELECT output_tokens, pending FROM ai_usage WHERE user_id = ?').bind(u.id).first<any>();
+      if (row && row.output_tokens > 0) break;
+      await new Promise((r) => setTimeout(r, 20));
+    }
+    expect(row).toMatchObject({ pending: 1 });
+    expect(row!.output_tokens).toBeGreaterThan(0); // ya consumida mientras sigue en curso
+    release();
+    await pending;
+  });
+
+  it('BAJO 1b: OpenAI sin chunk de usage → se aproxima el uso (la pregunta y el coste no quedan en 0)', async () => {
+    const enc = new TextEncoder();
+    vi.stubGlobal('fetch', async () =>
+      new Response(
+        new ReadableStream({
+          start(c) {
+            c.enqueue(enc.encode('data: {"choices":[{"delta":{"content":"Delay de 58 ms en la torre."}}]}\n\n'));
+            c.close();
+          },
+        }),
+        { status: 200 },
+      ),
+    );
+    const r = await streamChat({ ...t.env, OPENAI_API_KEY: 'sk-test' }, 'openai', [{ role: 'user', content: 'hola' }], () => {}, { model: 'gpt-5', maxTokens: 100 });
+    expect(r.usage.outputTokens).toBeGreaterThan(0);
+    expect(r.usage.inputTokens).toBeGreaterThan(0);
+  });
+
+  it('BAJO 3: proyectos del plan Gratis hasta 64 KB; uno anterior más grande se puede seguir guardando', async () => {
+    const u = await createUser(t);
+    const cookie = await sessionCookie(t, u);
+    const big = { blob: 'x'.repeat(70_000) };
+    expect((await call(t, 'PUT', `/api/projects/${newId()}`, { cookie, body: { name: 'grande', data: big } })).status).toBe(400);
+    const legacy = newId();
+    await t.env.DB.prepare('INSERT INTO projects (id, user_id, name, data) VALUES (?, ?, ?, ?)').bind(legacy, u.id, 'heredado', JSON.stringify({ blob: 'y'.repeat(100_000) })).run();
+    expect((await call(t, 'PUT', `/api/projects/${legacy}`, { cookie, body: { name: 'heredado', data: { blob: 'z'.repeat(99_000) } } })).status).toBe(200);
+  });
+
+  it('creación simultánea del mismo id → un 200 y el resto 409 (antes 500)', async () => {
+    const u = await createUser(t);
+    const cookie = await sessionCookie(t, u);
+    const id = newId();
+    const res = await Promise.all(Array.from({ length: 4 }, () => call(t, 'PUT', `/api/projects/${id}`, { cookie, body: { name: 'dup', data: {} } })));
+    const codes = res.map((r) => r.status).sort();
+    expect(codes.filter((c) => c === 200).length).toBeGreaterThanOrEqual(1);
+    expect(codes.every((c) => c === 200 || c === 409)).toBe(true);
   });
 });

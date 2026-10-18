@@ -350,7 +350,11 @@ export const useProjectManager = (options: ProjectManagerOptions = {}) => {
                 await api.saveProject(p.id, payload);
                 successCount++;
             } catch (err) {
-                if (err instanceof ApiError && (err.status === 404 || err.status === 403) && err.code !== 'LICENSE_REQUIRED' && err.code !== 'FREE_PROJECT_LIMIT') {
+                // Solo se recupera como copia propia lo que de verdad ya no es accesible (404 o equipo
+                // ajeno). Un bloqueo de plan (PLAN_REQUIRED, FREE_PROJECT_LIMIT) no debe duplicar
+                // proyectos del equipo ni gastar el cupo Gratis (auditoría 2026-10-18).
+                const planBlock = err instanceof ApiError && ['LICENSE_REQUIRED', 'FREE_PROJECT_LIMIT', 'PLAN_REQUIRED'].includes(err.code);
+                if (err instanceof ApiError && (err.status === 404 || err.status === 403) && !planBlock) {
                     try {
                         const newId = crypto.randomUUID();
                         await api.saveProject(newId, { ...payload, name: `${p.name} (Recuperado)`, team_id: null });

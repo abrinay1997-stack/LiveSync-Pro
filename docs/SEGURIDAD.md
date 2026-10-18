@@ -123,3 +123,19 @@ Sin hallazgos CRÍTICOS ni ALTOS. Todos los demás, corregidos el mismo día:
 | B4 | BAJO | `--strict` no comprobaba el commit sin `.git`; valores de `platform.json` sin validar | `--strict` falla sin repo git; `route`/`repo`/`commit` validados por regex |
 
 Además: `ChunkErrorBoundary` evita la pantalla en blanco si un chunk diferido falla tras un despliegue.
+
+## Auditoría independiente del freemium (2026-10-18)
+
+Sin hallazgos CRÍTICOS ni ALTOS (escalada de plan, modelos caros, coste sin reserva, promo y cliente:
+sin hallazgos). Todo lo demás, corregido el mismo día con tests en `worker/test/freemium.test.ts`:
+
+| # | Nivel | Hallazgo | Corrección |
+|---|---|---|---|
+| M1 | MEDIO | La reserva de la IA gratuita se estimaba por caracteres/3 con los límites del plan de pago: unas pocas cuentas (texto CJK o conversaciones largas) agotaban el cupo diario de todos y, en paralelo, podían rebasar `AI_FREE_DAILY_USD` | Límites propios del plan Gratis (8 mensajes, 12.000 caracteres, contexto 15.000, conocimiento 1.000 por fragmento); reserva con **cota superior** (bytes UTF-8 + margen de formato, al precio de entrada más caro: `maxCostMicroUsd`); tope de 0.10 USD por pregunta (`AI_QUESTION_TOO_LONG`); 10 preguntas gratuitas por IP y día; sin fallback de modelo en Gratis |
+| B1 | BAJO | Una pregunta podía no contarse si el isolate moría antes de conciliar, o si OpenAI no enviaba `usage` | Al primer texto entregado se marca `output_tokens ≥ 1`; la conciliación usa el máximo entre lo informado y lo entregado; OpenAI aproxima el uso si falta |
+| B2 | BAJO | `AI_FREE_DAILY_USD="0"` no apagaba la IA gratuita (caía a 5 USD) | "0" la apaga; un valor inválido cierra en 0 y se registra |
+| B3 | BAJO | Cuentas gratuitas podían ocupar 768 KB cada una en D1 | 64 KB por proyecto en Gratis (los proyectos anteriores más grandes se pueden seguir guardando hasta su tamaño) |
+
+Además: creación simultánea del mismo id → 409 `CONCURRENT_CREATE` (antes 500), y la sincronización
+manual ya no "recupera como copia" un proyecto bloqueado por plan (`PLAN_REQUIRED`), que duplicaba
+proyectos del equipo y gastaba el cupo Gratis.

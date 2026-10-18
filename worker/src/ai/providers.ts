@@ -43,6 +43,11 @@ export const FREE_MAX_OUTPUT_TOKENS = 2000;
 export interface ChatOptions {
   model: string;
   maxTokens: number;
+  /**
+   * Fallback de servidor de Anthropic ante rechazos (puede servir otro modelo). Se desactiva en el plan
+   * Gratis: la reserva se calcula con el precio del modelo pedido.
+   */
+  allowFallback?: boolean;
 }
 
 export function availableProviders(env: Env): ProviderId[] {
@@ -60,11 +65,11 @@ export function availableProviders(env: Env): ProviderId[] {
 async function streamAnthropic(env: Env, messages: ChatMessage[], onText: (t: string) => void, opts: ChatOptions): Promise<ProviderResult> {
   const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY });
   const model = opts.model;
+  const fallback = opts.allowFallback === false ? {} : { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' as const };
   const stream = client.beta.messages.stream({
     model,
     max_tokens: opts.maxTokens,
-    betas: ['server-side-fallback-2026-07-01'],
-    fallbacks: 'default',
+    ...fallback,
     output_config: { effort: 'medium' },
     system: [{ type: 'text', text: SYSTEM_PROMPT, cache_control: { type: 'ephemeral' } }],
     messages,
@@ -143,6 +148,7 @@ async function streamOpenAI(env: Env, messages: ChatMessage[], onText: (t: strin
   }
   let usage: Usage = { inputTokens: 0, outputTokens: 0 };
   let stopReason = 'unknown';
+  let outText = '';
   for await (const data of sseData(res.body)) {
     let chunk: any;
     try {
@@ -151,7 +157,10 @@ async function streamOpenAI(env: Env, messages: ChatMessage[], onText: (t: strin
       continue;
     }
     const delta = chunk.choices?.[0]?.delta?.content;
-    if (typeof delta === 'string' && delta) onText(delta);
+    if (typeof delta === 'string' && delta) {
+      outText += delta;
+      onText(delta);
+    }
     if (chunk.choices?.[0]?.finish_reason) stopReason = chunk.choices[0].finish_reason;
     if (chunk.usage) {
       const cached = chunk.usage.prompt_tokens_details?.cached_tokens ?? 0;
@@ -161,6 +170,14 @@ async function streamOpenAI(env: Env, messages: ChatMessage[], onText: (t: strin
         cacheReadTokens: cached,
       };
     }
+  }
+  // Sin chunk de `usage` (p. ej. stream cortado): se aproxima, igual que en Workers AI, para que el
+  // costo y el consumo de la pregunta no queden en 0 habiendo entregado texto (auditoría 2026-10-18).
+  if (usage.outputTokens === 0 && outText) {
+    usage = {
+      inputTokens: usage.inputTokens || approxTokens([SYSTEM_PROMPT, ...messages.map((m) => m.content)].join('\n')),
+      outputTokens: approxTokens(outText),
+    };
   }
   return { provider: 'openai', model, usage, stopReason };
 }

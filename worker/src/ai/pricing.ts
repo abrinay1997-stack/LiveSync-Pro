@@ -39,3 +39,14 @@ export function costMicroUsd(model: string, u: Usage): number {
     1_000_000;
   return Math.ceil(usd * 1_000_000);
 }
+
+/**
+ * Cota SUPERIOR del costo (micro-USD) de una llamada: los tokens de entrada se acotan por los bytes
+ * UTF-8 del texto (un token ocupa al menos un byte) y se cobran al precio unitario más caro de la
+ * entrada (normal, escritura o lectura de caché). Sirve para reservar sin poder quedarse corto.
+ */
+export function maxCostMicroUsd(model: string, inputTokensUpper: number, outputTokens: number): number {
+  const p = PRICES[model] ?? FALLBACK_PRICE;
+  const inPrice = Math.max(p.input, p.cacheWrite ?? 0, p.cacheRead ?? 0);
+  return Math.ceil(((inputTokensUpper * inPrice + outputTokens * p.output) / 1_000_000) * 1_000_000);
+}

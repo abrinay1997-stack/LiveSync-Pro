@@ -3,7 +3,7 @@ import type { AppEnv } from '../env';
 import { requireUser } from '../lib/session';
 import { accessFor, AI_QUESTIONS_USED_SQL, AI_TRIAL_QUESTIONS, planFor } from '../lib/entitlements';
 import { badRequest, forbidden, isRecord, readJson, ApiError } from '../lib/http';
-import { enforceRateLimit } from '../lib/rateLimit';
+import { clientIp, enforceRateLimit } from '../lib/rateLimit';
 import {
   availableProviders,
   FREE_MAX_OUTPUT_TOKENS,
@@ -14,13 +14,20 @@ import {
   type ChatMessage,
   type ProviderId,
 } from '../ai/providers';
-import { costMicroUsd } from '../ai/pricing';
+import { costMicroUsd, maxCostMicroUsd } from '../ai/pricing';
 import { projectContextBlock, SYSTEM_PROMPT } from '../ai/systemPrompt';
 import { knowledgeBlock, searchKnowledge } from '../ai/knowledge';
 
 const MAX_MESSAGES = 40;
 const MAX_TOTAL_CHARS = 120_000;
 const MAX_CONTEXT_CHARS = 40_000;
+/**
+ * Plan Gratis (auditoría 2026-10-18, MEDIO 1): conversaciones cortas, reserva con cota superior real
+ * (bytes UTF-8) y tope por pregunta, para que unas pocas cuentas no agoten el cupo de todos.
+ */
+const FREE_LIMITS = { maxMessages: 8, maxTotalChars: 12_000, maxContextChars: 15_000, knowledgeCharsPerDoc: 1_000 };
+const FREE_MAX_RESERVE_MICRO = 100_000; // 0.10 USD por pregunta como máximo
+const FREE_AI_PER_IP_PER_DAY = 10;
 /** Peticiones de IA simultáneas por usuario (las reservas pendientes de más de 5 min se ignoran). */
 const MAX_CONCURRENT = 2;
 const PENDING_TTL_MS = 5 * 60_000;
@@ -101,12 +108,31 @@ function budgetMicro(envBudget: string | undefined, fallbackUsd = 0.5): number {
   return Math.round((Number.isFinite(usd) && usd > 0 ? usd : fallbackUsd) * 1_000_000);
 }
 
+/**
+ * Tope global diario del plan Gratis. Sin definir → 5 USD. "0" apaga la IA gratuita (palanca ante un
+ * abuso); un valor inválido cierra en 0 y se registra (auditoría 2026-10-18, BAJO 2).
+ */
+function freeBudgetMicro(raw: string | undefined): number {
+  if (raw === undefined || raw.trim() === '') return 5_000_000;
+  const usd = Number(raw);
+  if (!Number.isFinite(usd) || usd < 0) {
+    console.warn('[ai] AI_FREE_DAILY_USD inválido; IA gratuita desactivada');
+    return 0;
+  }
+  return Math.round(usd * 1_000_000);
+}
+
+const utf8Bytes = (s: string) => new TextEncoder().encode(s).length;
+
 /** Valida y normaliza la conversación del cliente. */
-export function parseConversation(body: unknown): { provider?: ProviderId; messages: ChatMessage[]; context: unknown } {
+export function parseConversation(
+  body: unknown,
+  limits: { maxMessages: number; maxTotalChars: number } = { maxMessages: MAX_MESSAGES, maxTotalChars: MAX_TOTAL_CHARS },
+): { provider?: ProviderId; messages: ChatMessage[]; context: unknown } {
   if (!isRecord(body)) throw badRequest('VALIDATION', 'Cuerpo inválido');
   const raw = body.messages;
-  if (!Array.isArray(raw) || raw.length === 0 || raw.length > MAX_MESSAGES) {
-    throw badRequest('VALIDATION', `La conversación debe tener entre 1 y ${MAX_MESSAGES} mensajes`);
+  if (!Array.isArray(raw) || raw.length === 0 || raw.length > limits.maxMessages) {
+    throw badRequest('VALIDATION', `La conversación debe tener entre 1 y ${limits.maxMessages} mensajes`);
   }
   let total = 0;
   const messages: ChatMessage[] = raw.map((m) => {
@@ -116,7 +142,7 @@ export function parseConversation(body: unknown): { provider?: ProviderId; messa
     total += m.content.length;
     return { role: m.role, content: m.content };
   });
-  if (total > MAX_TOTAL_CHARS) throw badRequest('CONVERSATION_TOO_LONG', 'La conversación es demasiado larga; inicia una nueva');
+  if (total > limits.maxTotalChars) throw badRequest('CONVERSATION_TOO_LONG', 'La conversación es demasiado larga; inicia una nueva');
   if (messages[0].role !== 'user' || messages[messages.length - 1].role !== 'user') {
     throw badRequest('VALIDATION', 'La conversación debe empezar y terminar con un mensaje del usuario');
   }
@@ -162,11 +188,16 @@ export const aiRoutes = new Hono<AppEnv>()
     if (isFree && (await aiQuestionsUsed(c.env.DB, user.id)) >= AI_TRIAL_QUESTIONS) {
       throw forbidden('AI_TRIAL_USED', 'Ya usaste tus preguntas de bienvenida al Ingeniero IA. Pásate a Pro para seguir preguntando.');
     }
+    const freeBudget = isFree ? freeBudgetMicro(c.env.AI_FREE_DAILY_USD) : 0;
+    if (isFree && freeBudget === 0) {
+      throw new ApiError(429, 'AI_FREE_CAPACITY', 'Las preguntas gratuitas no están disponibles en este momento. Pásate a Pro para usar el Ingeniero IA.');
+    }
     await enforceRateLimit(c.env.DB, `ai:${user.id}`, 30, 600);
+    if (isFree) await enforceRateLimit(c.env.DB, `ai-free-ip:${clientIp(c.req.raw)}`, FREE_AI_PER_IP_PER_DAY, 86_400);
 
-    const { provider: requested, messages, context } = parseConversation(await readJson(c, 300_000));
+    const { provider: requested, messages, context } = parseConversation(await readJson(c, 300_000), isFree ? FREE_LIMITS : undefined);
     const ctxBlock = projectContextBlock(context);
-    if (ctxBlock && ctxBlock.length > MAX_CONTEXT_CHARS) {
+    if (ctxBlock && ctxBlock.length > (isFree ? FREE_LIMITS.maxContextChars : MAX_CONTEXT_CHARS)) {
       throw badRequest('CONTEXT_TOO_LARGE', 'El contexto del proyecto es demasiado grande');
     }
     const providers = availableProviders(c.env);
@@ -178,7 +209,7 @@ export const aiRoutes = new Hono<AppEnv>()
     const userTurns = messages.filter((m) => m.role === 'user');
     const query = userTurns.slice(-2).map((m) => m.content).join('\n');
     const hits = searchKnowledge(query, 5);
-    const kBlock = knowledgeBlock(hits);
+    const kBlock = knowledgeBlock(hits, isFree ? FREE_LIMITS.knowledgeCharsPerDoc : undefined);
 
     // Contexto y conocimiento se anteponen al último mensaje del usuario (no al system prompt → cache estable).
     const prefix = [ctxBlock, kBlock].filter(Boolean).join('\n\n');
@@ -192,10 +223,18 @@ export const aiRoutes = new Hono<AppEnv>()
     const maxTokens = isFree ? FREE_MAX_OUTPUT_TOKENS : MAX_OUTPUT_TOKENS[provider];
     const inputChars = SYSTEM_PROMPT.length + messages.reduce((n, m) => n + m.content.length, 0);
     const estInputTokens = tokensFromChars(inputChars);
-    const reserveMicro = costMicroUsd(model, { inputTokens: estInputTokens, outputTokens: maxTokens });
+    // Gratis: cota superior real (tokens ≤ bytes UTF-8, al precio de entrada más caro), así el tope
+    // global no se puede rebasar. Pro: estimación por caracteres (el presupuesto es por usuario).
+    // + margen por el formato de la API (roles, envoltorio del system prompt): 512 + 32 por mensaje.
+    const reserveMicro = isFree
+      ? maxCostMicroUsd(model, utf8Bytes(SYSTEM_PROMPT) + messages.reduce((n, m) => n + utf8Bytes(m.content) + 32, 512), maxTokens)
+      : costMicroUsd(model, { inputTokens: estInputTokens, outputTokens: maxTokens });
+    if (isFree && reserveMicro > FREE_MAX_RESERVE_MICRO) {
+      throw badRequest('AI_QUESTION_TOO_LONG', 'La pregunta o el contexto son demasiado largos para el plan Gratis. Acórtala o pásate a Pro.');
+    }
     let reservationId: number | null;
     if (isFree) {
-      reservationId = await reserveFreeTrial(c.env.DB, user.id, provider, model, reserveMicro, budgetMicro(c.env.AI_FREE_DAILY_USD, 5));
+      reservationId = await reserveFreeTrial(c.env.DB, user.id, provider, model, reserveMicro, freeBudget);
       if (reservationId === null) {
         if ((await aiQuestionsUsed(c.env.DB, user.id)) >= AI_TRIAL_QUESTIONS) {
           throw forbidden('AI_TRIAL_USED', 'Ya usaste tus preguntas de bienvenida al Ingeniero IA. Pásate a Pro para seguir preguntando.');
@@ -233,6 +272,9 @@ export const aiRoutes = new Hono<AppEnv>()
     const run = (async () => {
       let outChars = 0;
       let finalized = false;
+      // Al primer texto entregado la pregunta queda consumida aunque el isolate muera antes de
+      // conciliar (output_tokens > 0 es lo que cuenta en AI_QUESTIONS_USED_SQL; auditoría 2026-10-18).
+      let delivered: Promise<unknown> | null = null;
       try {
         if (hits.length) {
           await send({
@@ -253,10 +295,17 @@ export const aiRoutes = new Hono<AppEnv>()
           messages,
           (t) => {
             outChars += t.length;
+            delivered ??= c.env.DB.prepare('UPDATE ai_usage SET output_tokens = MAX(output_tokens, 1) WHERE id = ?')
+              .bind(reservationId)
+              .run()
+              .catch((err) => console.error('[ai] delivered mark failed', err));
             void send({ type: 'delta', text: t });
           },
-          { model, maxTokens },
+          { model, maxTokens, allowFallback: !isFree },
         );
+        await delivered;
+        // Si el proveedor no informa la salida, se usa la estimación por lo entregado.
+        result.usage.outputTokens = Math.max(result.usage.outputTokens, outChars > 0 ? tokensFromChars(outChars) : 0);
         const cost = costMicroUsd(result.model, result.usage);
         await finalize({
           provider: result.provider,

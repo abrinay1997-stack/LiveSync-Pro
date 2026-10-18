@@ -53,7 +53,7 @@ Backend Cloudflare (carpeta `worker/`, paquete npm independiente):
 ```bash
 cd worker && npm ci
 npm run typecheck      # typecheck del Worker (src con tipos Workers + tests/scripts con tipos Node)
-npx vitest run         # tests de API contra D1 local (Miniflare/workerd), 98+ incluidos los de seguridad
+npx vitest run         # tests de API contra D1 local (Miniflare/workerd), 106+ incluidos los de seguridad
 node scripts/sync-knowledge.mjs   # regenera knowledge/corpus.json desde los repos Manual y Dataset
 # Local completo (API + SPA + D1 local, sin Workers AI): requiere `npm run build` en la raíz
 npx wrangler d1 migrations apply livesync-pro --local --env dev
@@ -140,7 +140,8 @@ OpenAI/Workers AI antes de producción).
 nube (`FREE_PROJECT_LIMIT`, inserción atómica; los proyectos que ya existían se conservan y se editan),
 mapa por bandas solo a 1 kHz, PDF con pie y **3 preguntas de bienvenida** al Ingeniero IA de por vida
 (Sonnet 5.5, ≤ 2.000 tokens, reserva atómica con tope global diario `AI_FREE_DAILY_USD`, filas
-`ai_usage.plan = 'free'`, migración 0004). **Pro** (Core 97 USD/año) desbloquea exportación DXF y PDF sin
+`ai_usage.plan = 'free'`, migración 0004; conversación corta, reserva con cota superior en bytes, tope de
+0.10 USD por pregunta y 10 por IP/día; `AI_FREE_DAILY_USD="0"` la apaga). **Pro** (Core 97 USD/año) desbloquea exportación DXF y PDF sin
 marca, nube ilimitada, todas las bandas e IA completa (salida máx. 4.000 tokens). El servidor publica
 `plan` y `features` en `/api/auth/me` (`lib/entitlements.ts: planFor, featuresFor`); `has_access`
 sigue siendo "plan de pago vigente". Oferta "Fundadores": código promocional de Stripe +
