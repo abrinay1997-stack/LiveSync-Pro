@@ -30,20 +30,28 @@ const buildDashboard = async (state: AppState) => {
 
 describe('Dashboard: el nivel del sistema contempla todas las fuentes', () => {
 
-    it('CRITERIO: quitar los subs BAJA el avgSPL del dashboard', async () => {
+    it('CRITERIO: quitar los subs BAJA el LAeq del dashboard a plena potencia', async () => {
+        // Ronda 4B (MED-1): avgSPL es el LAeq EN OPERACIÓN (sistema ajustado al objetivo en el punto
+        // objetivo), que se renormaliza al quitar fuentes; la suma de todas las fuentes se comprueba
+        // en la capacidad (estadísticas a plena potencia, levelBasis.fullPower).
         const withSubs = await buildDashboard(REFERENCE_STATE);
         const noSubs = await buildDashboard({ ...REFERENCE_STATE, subBoxCount: 0 });
-        expect(withSubs.metrics.avgSPL).toBeGreaterThan(noSubs.metrics.avgSPL);
+        expect(withSubs.metrics.levelBasis!.fullPower!.avg).toBeGreaterThan(noSubs.metrics.levelBasis!.fullPower!.avg);
+        expect(withSubs.metrics.levelBasis!.operation!.capacityAtTargetDbA).toBeGreaterThan(noSubs.metrics.levelBasis!.operation!.capacityAtTargetDbA);
     });
 
     it('el avgSPL es un número físico realista (no un proxy fijo)', async () => {
         const r = await buildDashboard(REFERENCE_STATE);
         // Ronda 4, corrección 4: el panel ya no muestra el nivel de PICO plano (131.4 / 147.0 /
         // 138.3 dB) sino el LAeq estimado (ponderación A, −12 dB de cresta) sobre el área del mapa,
-        // el dominio del objetivo (105 dB(A) LEQ). Sistema grande: LAeq medio plausible 100–130 dB(A).
+        // el dominio del objetivo (105 dB(A) LEQ). Ronda 4B: en operación (ajustado al objetivo en el
+        // punto objetivo), así que el promedio queda cerca del objetivo: 104.2 dB(A) con 105 dB(A).
         expect(r.metrics.levelBasis?.quantity).toBe('LAeq');
         expect(r.metrics.avgSPL).toBeGreaterThan(100);
-        expect(r.metrics.avgSPL).toBeLessThan(130);
+        expect(r.metrics.avgSPL).toBeLessThan(110);
+        // A plena potencia (capacidad): LAeq medio plausible 100–130 dB(A) para este sistema grande.
+        expect(r.metrics.levelBasis!.fullPower!.avg).toBeGreaterThan(100);
+        expect(r.metrics.levelBasis!.fullPower!.avg).toBeLessThan(130);
     });
 
     it('subwooferAnalysis del dashboard es REAL (no null con subs, refleja el conteo)', async () => {

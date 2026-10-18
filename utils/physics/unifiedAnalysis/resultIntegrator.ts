@@ -11,8 +11,7 @@ import type { UnifiedAnalysisResult, UnifiedMetrics, UnifiedWarning, UnifiedReco
 import type { SubwooferAnalysisResult } from '../subwoofer/types';
 import { calculateSubwooferAnalysis } from '../subwoofer';
 import { findSpeakerModel } from '../../../constants';
-import { buildSystemSources, systemStats, buildCoverageAreaGrid, coverageAreaExtents, DEFAULT_CREST_FACTOR_DB } from '../splEngine';
-import { calculateOccupancyCorrection } from '../acoustics';
+import { computeSystemLevelMetrics, SYSTEM_METRICS_GRID_POINTS_PER_SIDE } from '../systemLevelMetrics';
 
 /**
  * Ejecuta el motor REAL de subwoofers usando el AppState.
@@ -140,8 +139,8 @@ export function enrichAnalysisWithExistingData(
  *
  * Las métricas SPL (mín./máx./prom./cobertura) son el LAeq estimado de splEngine
  * (PA + subs + torres + fills, suma por bandas ponderada A − cresta) sobre el área
- * del mapa por bandas (ronda 4). `beamforming` ya no aporta la cobertura; se
- * conserva en la firma por compatibilidad.
+ * del mapa por bandas (ronda 4), en operación al objetivo (ronda 4B, MED-1).
+ * `beamforming` ya no aporta la cobertura; se conserva en la firma por compatibilidad.
  */
 function enrichMetrics(
   metrics: UnifiedMetrics,
@@ -153,38 +152,26 @@ function enrichMetrics(
   const acoustic = calcResult.acousticAnalysis;
 
   // --- NIVEL DEL SISTEMA (splEngine): suma REAL de TODAS las fuentes ---
-  // Ronda 4 de la auditoría física (2026-10), corrección 4: las métricas del panel
-  // ("Métricas SPL del sistema integrado") estaban en NIVEL DE PICO PLANO (Z) de
-  // programa sobre una malla de 3 m hasta la distancia objetivo, mientras la cobertura
-  // salía del mapa por bandas (LEQ de banda contra objetivo por banda) sobre otra área:
-  // mín./máx./prom. 131.4 / 147.0 / 138.3 dB con 100 % de cobertura en el proyecto de
-  // referencia, números de dominios distintos. Ahora las cinco métricas comparten base:
+  // Ronda 4 de la auditoría física (2026-10), corrección 4: las cinco métricas comparten base
+  // (antes: pico plano en una malla de 3 m + cobertura del mapa de 1 kHz sobre otra área):
   //  - nivel = LAeq estimado: suma por bandas de 1/3 oct de splEngine (caja a caja, con
-  //    directividad) ponderada A (IEC 61672-1) menos el factor de cresta (12 dB), el
-  //    mismo dominio que el objetivo del proyecto (LEQ en dB(A));
-  //  - área = la del mapa por bandas (splEngine.coverageAreaExtents), malla de 25 × 25;
-  //  - cobertura = % de puntos con LAeq ≥ objetivo − 6 dB.
-  const occ = calculateOccupancyCorrection(
-    state.temperature, state.humidity, state.venueOccupancy || 0, state.venueType, 0
-  );
-  const splEnv = {
-    temperature: occ.correctedTemperature,
-    humidity: occ.correctedHumidity,
-    altitude: state.altitude,
-    speedOfSound: calcResult.soundSpeed
-  };
-  const crestFactorDb = DEFAULT_CREST_FACTOR_DB;
-  const systemSources = buildSystemSources(state, calcResult.soundSpeed);
-  const coverageGrid = buildCoverageAreaGrid(state, COVERAGE_GRID_POINTS_PER_SIDE);
-  const sysStats = systemStats(systemSources, coverageGrid, splEnv, state.targetSPL, 'program', {
-    weighting: 'A',
-    offsetDb: -crestFactorDb
+  //    directividad) ponderada A (IEC 61672-1) menos el factor de cresta (12 dB);
+  //  - área = la del mapa por bandas (splEngine.coverageAreaExtents), malla de 25 × 25.
+  // Ronda 4B (MED-1): las métricas se dan EN OPERACIÓN, con el sistema ajustado para dar el
+  // objetivo en el punto objetivo (drive = min(0, objetivo − L_obj)); antes la cobertura se
+  // medía a plena potencia (capacidad): 100 % en el proyecto de referencia para cualquier
+  // objetivo ≤ 115.7 dB(A), cuando en operación a 105 dB(A) es 93.6 %. La capacidad
+  // (headroom y estadísticas a plena potencia) va aparte en levelBasis.
+  // Fuente única: systemLevelMetrics.computeSystemLevelMetrics (también la usa el PDF).
+  const lm = computeSystemLevelMetrics(state, calcResult.soundSpeed, {
+    gridPointsPerSide: SYSTEM_METRICS_GRID_POINTS_PER_SIDE
   });
+  const crestFactorDb = lm.crestFactorDb;
 
-  const avgSPL = sysStats.avg;
-  const minSPL = sysStats.min;
-  const maxSPL = sysStats.max;
-  const area = coverageAreaExtents(state);
+  const avgSPL = lm.operating.avg;
+  const minSPL = lm.operating.min;
+  const maxSPL = lm.operating.max;
+  const area = lm.area;
 
   // Uniformidad SPL: basada en variación real del sistema completo
   const variation = maxSPL - minSPL;
@@ -203,9 +190,9 @@ function enrichMetrics(
     splUniformity = Math.max(30, 100 - variation * 3); // Pobre
   }
 
-  // Cobertura −6 dB del MISMO cálculo (antes: mapa de 1 kHz por banda o, sin mapa, una
-  // estimación geométrica acotada entre 50 % y 95 %).
-  const coverage6dB = sysStats.sampleCount > 0 ? sysStats.coverage6dB : 0;
+  // Cobertura −6 dB del MISMO cálculo y EN OPERACIÓN (antes: a plena potencia; y antes de la
+  // ronda 4, el mapa de 1 kHz por banda o una estimación geométrica acotada entre 50 % y 95 %).
+  const coverage6dB = lm.sampleCount > 0 ? lm.operating.coverage6dB : 0;
 
   // Coherencia
   const avgCoherence = acoustic.predictedCoherence || 0.8;
@@ -278,15 +265,19 @@ function enrichMetrics(
       weighting: 'A',
       crestFactorDb,
       targetLeqDbA: state.targetSPL,
-      sampleCount: sysStats.sampleCount,
-      area: { depthMinM: area.depthMin, depthMaxM: area.depthMax, widthM: area.halfWidth * 2 },
-      description: `LAeq estimado: suma por bandas de 1/3 oct (caja a caja, con directividad) ponderada A menos ${crestFactorDb} dB de cresta, PA + subs + torres + fills, sobre el área del mapa (${area.depthMin}–${area.depthMax.toFixed(0)} m × ${(area.halfWidth * 2).toFixed(0)} m, ${sysStats.sampleCount} puntos a 1.7 m)`
+      sampleCount: lm.sampleCount,
+      area,
+      operation: {
+        offsetDb: lm.operatingOffsetDb,
+        capacityAtTargetDbA: lm.capacityAtTargetDbA,
+        headroomDb: lm.headroomDb,
+        targetPoint: lm.targetPoint
+      },
+      fullPower: lm.fullPower,
+      description: `LAeq estimado EN OPERACIÓN: suma por bandas de 1/3 oct (caja a caja, con directividad) ponderada A menos ${crestFactorDb} dB de cresta, PA + subs + torres + fills, sobre el área del mapa (${area.depthMinM}–${area.depthMaxM.toFixed(0)} m × ${area.widthM.toFixed(0)} m, ${lm.sampleCount} puntos a 1.7 m), con el sistema ${lm.operatingOffsetDb < 0 ? `atenuado ${(-lm.operatingOffsetDb).toFixed(1)} dB para dar ${state.targetSPL} dB(A) en el punto objetivo (${state.targetDistance} m)` : `a plena potencia (no alcanza ${state.targetSPL} dB(A) en el punto objetivo)`}. Capacidad en el punto objetivo: ${lm.capacityAtTargetDbA.toFixed(1)} dB(A) (headroom ${lm.headroomDb >= 0 ? '+' : ''}${lm.headroomDb.toFixed(1)} dB).`
     }
   };
 }
-
-/** Puntos por lado de la malla de las métricas SPL (área del mapa por bandas). */
-const COVERAGE_GRID_POINTS_PER_SIDE = 25;
 
 /**
  * Enriquece warnings con datos de la tabla de alineación

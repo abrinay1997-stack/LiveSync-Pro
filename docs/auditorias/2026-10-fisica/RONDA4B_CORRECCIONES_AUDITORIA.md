@@ -1,0 +1,62 @@
+# Ronda 4B (2026-10-18): correcciones de la auditoría independiente de la ronda 4
+
+Base: auditoría independiente de la ronda 4 (`RONDA4_LINEA_SUELO_COHERENCIA.md`, correcciones 24–28),
+con los scripts del auditor que reproducen cada hallazgo. Rama de partida `a79a11f`. Cada corrección va en
+su propio commit, con la referencia en el código, un test numérico y, si cambia el proyecto de referencia
+(`tests/fixtures/referenceProject.ts`: 12 × K2 estéreo a 6 m, splays 1,1,2,2,3,3,4,4,5,5,6, 12 × KS28 omni,
+2 torres de 8 × Kara II a 60 m, objetivo 105 dB(A) LEQ a 30 m), la actualización del snapshot de regresión.
+
+| # | Hallazgo | Antes → después | Test |
+|---|---|---|---|
+| MED-1 | "Cobertura −6 dB" del panel medida a plena potencia (capacidad) | Cobertura 100 % → **93.6 %** en operación a 105 dB(A); mín./máx./prom. 109.7/125.2/116.2 → **97.7/113.2/104.2 dB(A)** en operación; capacidad aparte (117.0 dB(A), headroom +12.0 dB) | `panelMetricsCoherence.test.ts` (3 actualizados), `dashboardSystemSum.test.ts` (2 actualizados) |
+
+---
+
+## MED-1 — Cobertura del panel en operación, no a plena potencia
+
+**Hallazgo.** `resultIntegrator.ts` contaba como cubiertos los puntos cuyo LAeq A PLENA POTENCIA
+alcanzaba objetivo − 6 dB. Eso mide capacidad (si el sistema puede llegar), no la uniformidad con la
+que el público lo oye cuando se opera al objetivo: en el proyecto de referencia daba 100 % para cualquier
+objetivo ≤ 115.7 dB(A). `panelMetricsCoherence.test.ts` fijaba ese 100 % como si fuera físico.
+
+**Corrección (nuevo `utils/physics/systemLevelMetrics.ts`, fuente única del panel y del PDF).**
+
+    L_cap(p) = LAeq a plena potencia (splEngine, 'program', 'A', − 12 dB de cresta)
+    L_obj    = L_cap(0, targetDistance, 1.7 m)
+    drive    = min(0, objetivo − L_obj)          (trim global; 0 si el sistema no llega)
+    L_op(p)  = L_cap(p) + drive
+    cobertura = % de puntos con L_op ≥ objetivo − 6 dB;  headroom = L_obj − objetivo
+
+Convención de operación de un sistema de refuerzo: el nivel se fija en la posición de referencia y la
+cobertura se juzga por la variación respecto a ella (McCarthy, *Sound Systems: Design and Optimization*,
+3.ª ed., 2016). Mín./máx./prom. del panel pasan a la misma base (en operación); la capacidad se entrega
+aparte (`levelBasis.operation`: drive, capacidad en el punto objetivo y headroom, que coincide con
+`acousticAnalysis.systemHeadroom`; `levelBasis.fullPower`: estadísticas a plena potencia). El panel
+añade la tarjeta "Headroom" y explica el trim aplicado.
+
+**Antes → después (proyecto de referencia, malla 25 × 25 del área del mapa).**
+
+| Objetivo | Cobertura antes (plena potencia) | Cobertura después (operación) | Mín. / máx. / prom. en operación | Drive |
+|---|---|---|---|---|
+| 95 dB(A) | 100 % | **93.6 %** | 87.7 / 103.2 / 94.2 dB(A) | −22.0 dB |
+| 105 dB(A) | 100 % | **93.6 %** | 97.7 / 113.2 / 104.2 dB(A) | −12.0 dB |
+| 115 dB(A) | 100 % | **93.6 %** | 107.7 / 123.2 / 114.2 dB(A) | −2.0 dB |
+| 120 dB(A) | 50.2 % | 50.2 % (sin headroom: plena potencia) | 109.7 / 125.2 / 116.2 dB(A) | 0 |
+
+Capacidad en el punto objetivo: 117.02 dB(A) LAeq (headroom +12.02 dB = `systemHeadroom`). Variación
+15.5 dB (no cambia con el trim). El 93.6 % coincide con el script del auditor (`map_vs_panel.ts`,
+"operando al objetivo 93.6 %").
+
+Malla: 13 × 13 da 92.9 % y 41 × 41 da 94.5 % (mín./máx./prom. dentro de 0.25 dB); se mantiene 25 × 25
+(~250 ms) porque la reducción a 13 × 13 cambia la cobertura en ±1–2 puntos y el análisis pasa a un Web
+Worker (trabajo paralelo de rendimiento).
+
+**Tests.** `panelMetricsCoherence.test.ts`: recálculo exacto en operación (drive incluido); proyecto de
+referencia 97.73 / 113.23 / 104.18 dB(A) y 93.6 % (antes fijaba 109.7 / 125.2 / 116.2 y 100 %, con la
+razón escrita en el test); cobertura independiente del objetivo con headroom (95/105/115 → 93.6 %) y
+50.24 % a plena potencia con 120 dB(A). `dashboardSystemSum.test.ts`: el criterio "quitar los subs baja el
+nivel" se comprueba en la capacidad (el nivel en operación se renormaliza al objetivo).
+
+**Límites.** El drive es un trim global único (todas las agrupaciones juntas): no modela el reparto de
+ganancias entre PA, torres y fills ni limitadores por agrupación. El punto objetivo está en el eje
+(x = 0); en estéreo es el centro entre hangs.

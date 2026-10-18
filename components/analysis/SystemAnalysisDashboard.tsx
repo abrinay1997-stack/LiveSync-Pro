@@ -184,10 +184,13 @@ export const SystemAnalysisDashboard: React.FC<SystemAnalysisDashboardProps> = (
                 ? <>Estimación · LAeq (ponderación A, −{result.metrics.levelBasis.crestFactorDb} dB de cresta) de PA + Subwoofers + Torres + Fills,
                     suma por bandas de 1/3 oct sobre el área del mapa ({result.metrics.levelBasis.area.depthMinM}–{result.metrics.levelBasis.area.depthMaxM.toFixed(0)} m
                     × {result.metrics.levelBasis.area.widthM.toFixed(0)} m, {result.metrics.levelBasis.sampleCount} puntos a 1.7 m).
-                    Mismo dominio que el objetivo ({result.metrics.levelBasis.targetLeqDbA} dB(A) LEQ).</>
+                    Mismo dominio que el objetivo ({result.metrics.levelBasis.targetLeqDbA} dB(A) LEQ).
+                    {result.metrics.levelBasis.operation && (result.metrics.levelBasis.operation.offsetDb < 0
+                      ? <> En operación: sistema atenuado {(-result.metrics.levelBasis.operation.offsetDb).toFixed(1)} dB para dar el objetivo en el punto objetivo ({result.metrics.levelBasis.operation.targetPoint.y.toFixed(0)} m); la capacidad se indica en Headroom.</>
+                      : <> El sistema no alcanza el objetivo en el punto objetivo: valores a plena potencia.</>)}</>
                 : <>Valores calculados considerando PA Principal + Subwoofers + Fills</>}
             </p>
-            <div className="grid grid-cols-2 md:grid-cols-5 gap-3 mb-6">
+            <div className="grid grid-cols-2 md:grid-cols-6 gap-3 mb-6">
               <MetricCard
                 label={result.metrics.levelBasis ? 'LAeq Mínimo' : 'SPL Mínimo'}
                 value={result.metrics.minSPL}
@@ -216,7 +219,7 @@ export const SystemAnalysisDashboard: React.FC<SystemAnalysisDashboardProps> = (
                 unit="%"
                 icon={<Target size={14} />}
                 colorClass={result.metrics.coverage6dB >= 85 ? 'text-emerald-400' : result.metrics.coverage6dB >= 70 ? 'text-yellow-400' : 'text-orange-400'}
-                subtext={result.metrics.levelBasis ? `LAeq ≥ ${(result.metrics.levelBasis.targetLeqDbA - 6).toFixed(0)} dB(A)` : undefined}
+                subtext={result.metrics.levelBasis ? `LAeq ≥ ${(result.metrics.levelBasis.targetLeqDbA - 6).toFixed(0)} dB(A) en operación` : undefined}
               />
               <MetricCard
                 label="Variación"
@@ -226,6 +229,16 @@ export const SystemAnalysisDashboard: React.FC<SystemAnalysisDashboardProps> = (
                 colorClass={(result.metrics.maxSPL - result.metrics.minSPL) <= 6 ? 'text-emerald-400' : (result.metrics.maxSPL - result.metrics.minSPL) <= 10 ? 'text-yellow-400' : 'text-orange-400'}
                 subtext={(result.metrics.maxSPL - result.metrics.minSPL) <= 6 ? 'Excelente' : (result.metrics.maxSPL - result.metrics.minSPL) <= 10 ? 'Aceptable' : 'Revisar'}
               />
+              {result.metrics.levelBasis?.operation && (
+                <MetricCard
+                  label="Headroom"
+                  value={result.metrics.levelBasis.operation.headroomDb}
+                  unit="dB"
+                  icon={<Zap size={14} />}
+                  colorClass={result.metrics.levelBasis.operation.headroomDb >= 6 ? 'text-emerald-400' : result.metrics.levelBasis.operation.headroomDb >= 0 ? 'text-yellow-400' : 'text-red-400'}
+                  subtext={`Capacidad ${result.metrics.levelBasis.operation.capacityAtTargetDbA.toFixed(1)} dB(A) LAeq en el punto objetivo`}
+                />
+              )}
             </div>
 
             <h3 className="text-[10px] uppercase tracking-widest text-slate-500 font-bold mb-3">

@@ -246,7 +246,9 @@ export interface UnifiedMetrics {
 
   /**
    * Base de avgSPL/minSPL/maxSPL/coverage6dB cuando las calcula resultIntegrator (ronda 4):
-   * LAeq estimado (ponderación A, menos el factor de cresta) sobre el área del mapa.
+   * LAeq estimado (ponderación A, menos el factor de cresta) sobre el área del mapa, EN
+   * OPERACIÓN (ronda 4B, MED-1: sistema ajustado para dar el objetivo en el punto objetivo;
+   * systemLevelMetrics.computeSystemLevelMetrics). La capacidad va en `operation`/`fullPower`.
    */
   levelBasis?: {
     quantity: 'LAeq';
@@ -255,6 +257,18 @@ export interface UnifiedMetrics {
     targetLeqDbA: number;
     sampleCount: number;
     area: { depthMinM: number; depthMaxM: number; widthM: number };
+    /** Ajuste de operación: drive = min(0, objetivo − L_obj) y capacidad en el punto objetivo. */
+    operation?: {
+      /** Trim global aplicado (dB, ≤ 0). */
+      offsetDb: number;
+      /** LAeq a plena potencia en el punto objetivo (dB(A)). */
+      capacityAtTargetDbA: number;
+      /** Capacidad − objetivo (dB) = acousticAnalysis.systemHeadroom. */
+      headroomDb: number;
+      targetPoint: { x: number; y: number; z: number };
+    };
+    /** Estadísticas a plena potencia (capacidad) sobre la misma malla. */
+    fullPower?: { min: number; max: number; avg: number; coverage6dB: number };
     description: string;
   };
 }
