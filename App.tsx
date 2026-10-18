@@ -248,7 +248,8 @@ ${JSON.stringify(result, null, 2)}
     setGeneratingPdf(true);
     try {
       const { generateSystemReportPDF } = await import('./utils/pdfGenerator');
-      await generateSystemReportPDF(state, activeProject, result);
+      // Plan Gratis: pie "Calculado con LiveSync Pro" en cada página (docs/ESTRATEGIA_CRECIMIENTO.md §5).
+      await generateSystemReportPDF(state, activeProject, result, { watermark: !features.export_clean_pdf });
     } catch (error) {
       console.error('PDF generation failed:', error);
     }
@@ -257,6 +258,10 @@ ${JSON.stringify(result, null, 2)}
 
   const handleDownloadDXF = async () => {
     if (!result) return;
+    if (!features.export_cad) {
+      requireUpgrade('export_cad');
+      return;
+    }
     const { generateSystemDXF } = await import('./utils/dxfGenerator');
     generateSystemDXF(state, activeProject?.name || 'Project');
   };
@@ -454,6 +459,9 @@ ${JSON.stringify(result, null, 2)}
                 onDownloadDXF={handleDownloadDXF}
                 onBackToInput={() => setView('input')}
                 onOpenHelp={openHelp}
+                cleanPdf={features.export_clean_pdf}
+                canExportCad={features.export_cad}
+                onRequireUpgrade={requireUpgrade}
               />
             )}
           </div>
