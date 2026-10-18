@@ -200,7 +200,7 @@ export const generateSystemReportPDF = async (state: AppState, activeProject: Pr
             ['Criterio WST (Heil)', acousticAnalysis.wstAnalysis.maxCouplingFreq.toFixed(0) + ' Hz', acousticAnalysis.wstAnalysis.isWSTCompliant ? 'OK (Acoplamiento coherente)' : 'FALLO (Splay excesivo)'],
             ['Grating Lobes', acousticAnalysis.wstAnalysis.gratingLobeFreq.toFixed(0) + ' Hz', 'Inicio de lóbulos espurios verticales'],
             ['Refracción Atmosférica', acousticAnalysis.refraction.gradientType, acousticAnalysis.refraction.effectDescription],
-            ['Penalización Olson', acousticAnalysis.verticalCoveragePenalty.toFixed(1) + ' dB', acousticAnalysis.offAxisColoration ? 'CRÍTICO: FOH fuera del eje vertical' : 'OK: Cobertura HF aceptable']
+            ['Cobertura vertical HF (8 kHz)', acousticAnalysis.verticalCoveragePenalty.toFixed(1) + ' dB', acousticAnalysis.offAxisColoration ? 'CRÍTICO: ninguna caja apunta al objetivo (revisar splays)' : 'OK: una caja cubre el objetivo (estimación, cota superior)']
         ],
         theme: 'grid',
         headStyles: { fillColor: [79, 70, 229] } // Indigo

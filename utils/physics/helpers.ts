@@ -58,6 +58,92 @@ export const calculateLineSourceDirectivity = (
     return attenuation;
 };
 
+// --- Cobertura vertical HF de un arreglo CURVO (J) ---
+//
+// Auditoría física 2026-10 (MED, index.ts:845-853): el aviso "Pérdida HF" usaba
+// el sinc de Olson de una línea RECTA de longitud N·h a 8 kHz con el ángulo del
+// oyente respecto al eje horizontal. En un arreglo curvo eso no vale: el
+// proyecto de referencia (12 × K2 con 36° de splay) daba 41.4 dB de "pérdida" a
+// todos los oyentes entre 15 y 35 m, cuando están dentro del abanico de cajas.
+//
+// Modelo: en un arreglo curvo cada caja cubre su propio sector angular (Ureda,
+// "Analysis of loudspeaker line arrays", JAES 52(5), 2004; Heil & Urban, "Sound
+// fields radiated by multiple sound sources arrays", AES Conv. 92, 1992, criterio
+// WST de elemento isofásico). Cada caja es una línea isofásica de altura h, cuya
+// directividad vertical es la de una fuente lineal (Olson, Acoustical Engineering, 1957):
+//   R(Δ) = sinc((π·h/λ)·sin Δ)
+// con Δ el ángulo entre el eje de la caja y la dirección caja→oyente. La caja
+// i apunta a a_i = Σ_{j<i} splay_j (caja superior horizontal, misma convención
+// que coupling.ts) y su centro sale de la cadena acumulada
+// p_i = Σ_{j<i} h·(sin a_j, −cos a_j) + (h/2)·(sin a_i, −cos a_i)  [(y, z), m].
+// Penalización = pérdida de la caja MEJOR apuntada al oyente, promediada en
+// energía en 1/3 de octava (f·2^(±1/6)) para no depender de un nulo puntual.
+// Es una COTA SUPERIOR de la pérdida (las cajas vecinas solo añaden energía) y
+// sustituye al sinc de línea recta. Validez: oyente en campo lejano de cada caja
+// (h²f/2c ≈ 1.4 m para 0.35 m a 8 kHz); sin site angle (no existe en AppState).
+
+export interface CurvedArrayHfInput {
+    boxCount: number;
+    /** Ángulos entre cajas (°), positivos hacia abajo. */
+    splayAnglesDeg: number[];
+    /** Altura de la caja (m). */
+    elementHeight: number;
+    /** Altura del centro del arreglo (m). */
+    arrayCenterHeight: number;
+    /** Oyente: distancia horizontal (m) y altura del oído (m). */
+    listenerDistance: number;
+    listenerHeight: number;
+    /** Frecuencia de análisis (Hz). */
+    frequency: number;
+    speedOfSound: number;
+}
+
+export interface CurvedArrayHfResult {
+    /** Pérdida HF (dB) de la caja mejor apuntada (cota superior). */
+    penaltyDb: number;
+    /** Índice de la caja mejor apuntada (0 = superior). */
+    bestBoxIndex: number;
+    /** Ángulo (°) entre el eje de esa caja y la dirección caja→oyente (+ = oyente por debajo). */
+    offAimDeg: number;
+    /** Ángulo de depresión (°) del oyente visto desde el centro del arreglo. */
+    listenerDepressionDeg: number;
+}
+
+export const curvedArrayHfPenalty = (p: CurvedArrayHfInput): CurvedArrayHfResult => {
+    const n = Math.max(1, Math.floor(p.boxCount));
+    const h = p.elementHeight;
+    // Cadena acumulada desde el punto de cuelgue superior (y = 0, z = 0).
+    const boxes: { y: number; z: number; aim: number }[] = [];
+    let hy = 0, hz = 0, aim = 0;
+    for (let i = 0; i < n; i++) {
+        if (i > 0) aim += p.splayAnglesDeg[i - 1] || 0;
+        const a = (aim * Math.PI) / 180;
+        boxes.push({ y: hy + (h / 2) * Math.sin(a), z: hz - (h / 2) * Math.cos(a), aim });
+        hy += h * Math.sin(a);
+        hz -= h * Math.cos(a);
+    }
+    // Centro del arreglo a arrayCenterHeight.
+    const meanZ = boxes.reduce((s, b) => s + b.z, 0) / n;
+    const shift = p.arrayCenterHeight - meanZ;
+    for (const b of boxes) b.z += shift;
+
+    const subFreqs = [p.frequency / Math.pow(2, 1 / 6), p.frequency, p.frequency * Math.pow(2, 1 / 6)];
+    let best = { penaltyDb: Infinity, bestBoxIndex: 0, offAimDeg: 0 };
+    boxes.forEach((b, i) => {
+        const depression = (Math.atan2(b.z - p.listenerHeight, p.listenerDistance - b.y) * 180) / Math.PI;
+        const offAim = depression - b.aim;
+        const s = Math.sin((offAim * Math.PI) / 180);
+        const meanSq = subFreqs.reduce((acc, f) => {
+            const x = (Math.PI * h * f / p.speedOfSound) * s;
+            return acc + sinc(x) ** 2;
+        }, 0) / subFreqs.length;
+        const loss = Math.min(40, -10 * Math.log10(Math.max(meanSq, 1e-4)));
+        if (loss < best.penaltyDb) best = { penaltyDb: loss, bestBoxIndex: i, offAimDeg: offAim };
+    });
+    const listenerDepressionDeg = (Math.atan2(p.arrayCenterHeight - p.listenerHeight, p.listenerDistance) * 180) / Math.PI;
+    return { ...best, listenerDepressionDeg };
+};
+
 // --- EXPERT DIFFRACTION: Maekawa ---
 export const calculateDiffractionLoss = (
     pathDirect: number,

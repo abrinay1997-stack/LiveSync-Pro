@@ -6,7 +6,7 @@ import { analyzeRoomModes, RoomModeAnalysis, calculateImageSourceReflections, an
 import { calculateComplexAlignment, calculateSubMainAlignment, SUB_ACOUSTIC_CENTRE_HEIGHT_M } from './alignment';
 import { calculateElectricalDynamics, generateElectricalDistribution, inrushMultiplierForTopology, amplifierMainsPower } from './electrical';
 import { calculateRiggingVectors } from './rigging';
-import { calculateLineSourceDirectivity, getLayoutMultiplier, getZoneLabel, getElementHeight } from './helpers';
+import { curvedArrayHfPenalty, getLayoutMultiplier, getZoneLabel, getElementHeight } from './helpers';
 import { attenuationCoefficient, calculateAtmosphericLoss } from './atmospheric';
 import { generateRoomEQCorrection } from './roomEQ';
 import { getFilterTotalRotationDeg } from './crossoverFilters';
@@ -876,14 +876,28 @@ export const calculateAcousticAnalysis = (
 
     const refraction = calculateRefraction(state.temperature, state.showtimeTemperature, state.targetDistance);
 
-    // --- Harry Olson Line Directivity Penalty ---
-    // (offAxisAngleDeg ya calculado al inicio de la función)
-    const length = state.paBoxCount * (getElementHeight(paModelData));
-    const verticalCoveragePenalty = calculateLineSourceDirectivity(length, 8000, offAxisAngleDeg, speedOfSound);
+    // --- Cobertura vertical HF del arreglo CURVO (8 kHz) ---
+    // Antes: sinc de Olson de una línea RECTA de N·h con el ángulo respecto a la
+    // horizontal → falso "41 dB de pérdida HF" en el J-array de referencia en
+    // todo el rango 15–35 m (auditoría 2026-10, MED). Ahora: pérdida de la caja
+    // mejor apuntada al oyente con la directividad de Olson de UNA caja (línea
+    // isofásica de altura h) y la geometría de cadena (helpers.curvedArrayHfPenalty).
+    const splayList = (state.splayAngles || '').split(',').map(s => parseFloat(s.trim())).filter(n => !isNaN(n));
+    const hfCoverage = curvedArrayHfPenalty({
+        boxCount: state.paBoxCount,
+        splayAnglesDeg: splayList,
+        elementHeight: getElementHeight(paModelData),
+        arrayCenterHeight: state.paHeight,
+        listenerDistance: state.targetDistance,
+        listenerHeight: hr,
+        frequency: 8000,
+        speedOfSound
+    });
+    const verticalCoveragePenalty = hfCoverage.penaltyDb;
     const offAxisColoration = verticalCoveragePenalty > 6;
 
     if (offAxisColoration) {
-        structuralWarnings.push(`ALERTA DE COBERTURA: El punto objetivo está fuera del eje vertical (${offAxisAngleDeg.toFixed(1)}°). Pérdida HF: ${verticalCoveragePenalty.toFixed(1)}dB.`);
+        structuralWarnings.push(`ALERTA DE COBERTURA: Ninguna caja del arreglo apunta al punto objetivo (depresión ${hfCoverage.listenerDepressionDeg.toFixed(1)}°; la caja ${hfCoverage.bestBoxIndex + 1} queda a ${hfCoverage.offAimDeg.toFixed(1)}° de su eje). Pérdida HF estimada @ 8 kHz: ${verticalCoveragePenalty.toFixed(1)} dB (cota superior). Revise los splays.`);
     }
 
     // --- ROOM EQ CORRECTION (Indoor Only) ---

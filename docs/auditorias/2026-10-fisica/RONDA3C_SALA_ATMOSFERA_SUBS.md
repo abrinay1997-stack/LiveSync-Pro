@@ -10,6 +10,7 @@ Scripts reproducibles en `scripts/ronda3c_*.ts` (`npx tsx docs/auditorias/2026-1
 | 2 | Índices de modos ≤ 4, sin frecuencia de Schroeder | 30×20×10 m: 124 → 5566 modos ≤ 200 Hz; análisis y aviso de cruce solo bajo f_S (§2) | `roomModes.test.ts` (6) |
 | 3 | c += w·cos(dir) en todos los trayectos; humedad corta; rumbo de la API sin convertir | 35 °C/80 %: 352.38 → 354.48 m/s (Cramer); viento por trayecto, nulo en interior; azimut del escenario (§3) | `soundSpeedWind.test.ts` (16) |
 | 4 | Acoplamiento mutuo extra (+3.5 dB), pared a < λ/4 = +6 dB, +6 dB de suelo sobre datos de semiespacio | pared trasera 1.07 m a 80 Hz: +10.0 → −39.2 dB (nulo SBIR); 12 subs omni: −6.57 dB (§4) | `subwooferBoundaries.test.ts` (13) |
+| 5 | Sinc de Olson de línea recta aplicado a un J-array (falso "41 dB HF loss") | referencia 40.1 (41.4 antes de Cramer) → 0.1 dB, sin aviso de 15 a 35 m (§5) | `curvedArrayHf.test.ts` (7) |
 
 ---
 
@@ -235,3 +236,45 @@ misma disposición del motor.
   sin efecto en la presión (ya no se usa ese campo) y sin llamadas en el motor.
 - `index.ts` (maxSubSPL = SPL + 20·log N) no usa este módulo; su relación con el espacio de
   referencia queda fuera de esta corrección.
+
+---
+
+## 5. Aviso de cobertura HF: arreglo curvo en lugar de línea recta
+
+**Referencias.** Directividad de una fuente lineal isofásica, R = sinc((π·h/λ)·sin Δ) (Olson,
+*Acoustical Engineering*, 1957); cobertura de arreglos curvos por sectores de caja (Ureda, "Analysis
+of loudspeaker line arrays", JAES 52(5), 2004); elemento isofásico de los criterios WST (Heil &
+Urban, AES 92nd Conv., 1992).
+
+**Qué cambió.**
+- `helpers.curvedArrayHfPenalty`: cajas en la cadena acumulada (centro de la caja i en
+  Σ_{j<i} h·(sin a_j, −cos a_j) + (h/2)·(sin a_i, −cos a_i), con a_i = Σ_{j<i} splay_j y la caja
+  superior horizontal, la convención de `coupling.ts`), centro del arreglo a `paHeight`. Para cada
+  caja, Δ = ángulo entre su eje y la dirección caja→oyente; pérdida = −10·log10 de la media de
+  sinc²((π·h·f/c)·sin Δ) en 1/3 de octava (f·2^(±1/6)). Se informa la de la caja mejor apuntada
+  (cota superior: las vecinas suman).
+- `index.ts` (~852): `verticalCoveragePenalty` y el aviso "ALERTA DE COBERTURA" salen de esa
+  función (antes `calculateLineSourceDirectivity(N·h, 8 kHz, ángulo respecto a la horizontal)`). El
+  aviso nombra la caja mejor apuntada y su ángulo y pide revisar los splays. La UI, el PDF y la ayuda
+  (`RES_OLSON`) describen el modelo como estimación.
+- `calculateLineSourceDirectivity` se conserva (fórmula correcta para una línea recta).
+
+**Antes → después.**
+
+| Caso | Antes | Después |
+|---|---|---|
+| Proyecto de referencia (12 × K2, splays 1…6°, oyente a 30 m) | 41.4 dB (40.1 con la c de Cramer) + aviso | **0.1 dB**, sin aviso |
+| Objetivos a 15 / 20 / 25 / 35 m | 55.4 / 36.4 / 34.6 / 44.4 dB, aviso en todos | 0.85 / 0.03 / 0.37 / 0.90 dB, sin aviso |
+| Arreglo recto (splays 0) a 30 m | — | caja 12 a 4.53° de su eje → 6.98 dB, aviso |
+| Una caja de 0.35 m con el oyente a 5° de su eje | — | > 6 dB (fuera del haz −6 dB de una caja a 8 kHz) |
+
+Snapshot de regresión: `verticalCoveragePenalty` 40.1 → 0.1. Script: `scripts/ronda3c_olson.ts`.
+
+**Límites y pendientes.**
+- Sin site angle (no existe en `AppState`): la caja superior se supone horizontal, como en
+  `coupling.ts`. Si se añade el ángulo de bumper, sumarlo a todas las a_i.
+- Directividad de la caja modelada como línea isofásica ideal (Olson); cuando el motor de
+  directividad por elemento (`elementDirectivity.ts`, otra ronda) esté integrado, conviene usar el
+  mismo modelo aquí y, mejor aún, el nivel por bandas del mapa en el punto objetivo en lugar de una
+  cota por caja.
+- Análisis en el plano vertical del eje (sin el desplazamiento lateral del hang en estéreo).

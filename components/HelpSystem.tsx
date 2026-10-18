@@ -188,9 +188,9 @@ export const HELP_DB: Record<HelpTopicKey, HelpContent> = {
       proTip: "Si tiene Grating Lobes por debajo de 8kHz, cierre los ángulos entre cajas o añada 'downfills' dedicados en lugar de abrir el main array."
   },
   RES_OLSON: {
-      title: "Directividad Lineal (Harry Olson)",
-      basic: "Los Line Arrays son muy direccionales en vertical. Si tu mesa de mezcla (FOH) está muy arriba o muy abajo del centro del arreglo, escucharás menos agudos que el resto del público.",
-      advanced: "Basado en la fórmula clásica de Olson para fuentes lineales finitas: R(α) = sin(x)/x. Calcula la atenuación fuera del eje (Off-Axis Penalty). Una pérdida de >6dB en HF indica que el FOH no es representativo de la audiencia principal y requerirá corrección mental o micros de medición.",
+      title: "Cobertura Vertical HF (arreglo curvo)",
+      basic: "En un line array curvo cada caja cubre su propio sector vertical. Si ninguna caja apunta al punto objetivo, ese punto recibe menos agudos que el resto del público.",
+      advanced: "Para cada caja se calcula el ángulo entre su eje (splay acumulado, caja superior horizontal) y la dirección caja→oyente, y su atenuación con la directividad de una línea isofásica de altura h (Olson: R = sin(x)/x, x = (π·h/λ)·sin Δ), promediada en 1/3 de octava a 8 kHz. Se informa la pérdida de la caja mejor apuntada: es una estimación y una cota superior (las cajas vecinas suman). >6 dB indica que ninguna caja apunta al objetivo. Antes se aplicaba el sinc de una línea recta de N·h, que no vale para un arreglo curvo (Ureda, JAES 2004).",
   },
   RES_THERMAL: {
       title: "Dinámica Térmica (Power Compression)",

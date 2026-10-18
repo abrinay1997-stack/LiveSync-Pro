@@ -256,7 +256,7 @@ export const ResultsVisualizer: React.FC<Props> = ({ result, state, onOpenHelp }
                   <div className="bg-black/30 p-4 rounded-xl border border-white/5 group relative">
                       <div className="flex justify-between items-center mb-2">
                           <div className="flex items-center gap-2">
-                              <span className="text-[10px] uppercase text-slate-500 font-bold">Penalización Off-Axis (Modelo Harry Olson)</span>
+                              <span className="text-[10px] uppercase text-slate-500 font-bold">Cobertura Vertical HF (arreglo curvo)</span>
                               <div className="opacity-0 group-hover:opacity-100 transition-opacity">
                                   <HelpTrigger topic="RES_OLSON" onOpen={onOpenHelp} className="w-4 h-4"/>
                               </div>
@@ -269,7 +269,7 @@ export const ResultsVisualizer: React.FC<Props> = ({ result, state, onOpenHelp }
                           <div className={`h-full ${acousticAnalysis.offAxisColoration ? 'bg-red-500' : 'bg-emerald-500'}`} style={{ width: `${Math.min(100, (acousticAnalysis.verticalCoveragePenalty / 12) * 100)}%` }}></div>
                       </div>
                       <p className="text-[10px] text-slate-500 mt-2 italic">
-                          Pérdida de HF por estar fuera del eje vertical del arreglo. Si es &gt;6dB, el FOH está mal ubicado.
+                          Estimación: pérdida a 8 kHz de la caja mejor apuntada al punto objetivo (directividad de una caja, Olson; geometría del arreglo curvo). Cota superior: las cajas vecinas suman. Si es &gt;6dB ninguna caja apunta al objetivo: revise los splays.
                       </p>
                   </div>
 
