@@ -58,10 +58,11 @@ const COPY: Record<UpgradeReason, { icon: React.ReactNode; title: string; body: 
   },
 };
 
-const ROWS: { key: RowKey; label: string; free: React.ReactNode; pro: React.ReactNode }[] = [
+const ROWS: { key: RowKey; label: string; detail?: string; free: React.ReactNode; pro: React.ReactNode }[] = [
   {
     key: 'engine',
-    label: 'Motor físico completo (alineación, delays, subs, torres, acústica, atmósfera, eléctrica, rigging, 3D)',
+    label: 'Motor físico completo',
+    detail: 'alineación, delays, subs, torres, acústica, atmósfera, eléctrica, rigging, 3D',
     free: true,
     pro: true,
   },
@@ -69,9 +70,11 @@ const ROWS: { key: RowKey; label: string; free: React.ReactNode; pro: React.Reac
   { key: 'bands', label: 'Mapa de cobertura por bandas', free: 'Banda de 1 kHz', pro: 'Todas las bandas' },
   { key: 'pdf', label: 'Informe PDF', free: 'Con pie «Calculado con LiveSync Pro»', pro: 'Profesional, sin marca' },
   { key: 'cad', label: 'Exportación CAD (DXF)', free: false, pro: true },
-  { key: 'ai', label: 'Ingeniero IA (contexto del proyecto y fuentes citadas)', free: `${FREE_AI_TRIAL} preguntas de bienvenida`, pro: 'Completo, con presupuesto diario' },
+  { key: 'ai', label: 'Ingeniero IA', detail: 'contexto del proyecto y fuentes citadas', free: `${FREE_AI_TRIAL} preguntas de bienvenida`, pro: 'Completo, con presupuesto diario' },
   { key: 'docs', label: 'Manual y base científica', free: true, pro: true },
 ];
+
+const GRID = 'grid grid-cols-[minmax(0,1fr)_5.25rem_6.25rem] sm:grid-cols-[minmax(0,1fr)_8rem_9rem]';
 
 function Cell({ value, pro }: { value: React.ReactNode; pro?: boolean }) {
   if (value === true) return <Check size={16} className={pro ? 'text-cyan-400 mx-auto' : 'text-slate-400 mx-auto'} aria-label="Incluido" />;
@@ -147,8 +150,8 @@ export const UpgradeModal: React.FC<UpgradeModalProps> = ({ reason, onClose, onR
             </div>
 
             {/* Gratis frente a Pro (§3) */}
-            <div className="rounded-2xl border border-white/10 overflow-hidden text-xs mb-6">
-              <div className="grid grid-cols-[1fr_6.5rem_7.5rem] sm:grid-cols-[1fr_8rem_9rem] bg-white/5 font-bold uppercase tracking-wider text-[10px]">
+            <div className="rounded-2xl border border-white/10 overflow-hidden text-[11px] sm:text-xs mb-6">
+              <div className={`${GRID} bg-white/5 font-bold uppercase tracking-wider text-[10px]`}>
                 <div className="px-3 py-2 text-slate-500">Función</div>
                 <div className="px-2 py-2 text-center text-slate-400">Gratis</div>
                 <div className="px-2 py-2 text-center text-cyan-400 bg-cyan-500/10">Pro</div>
@@ -158,11 +161,12 @@ export const UpgradeModal: React.FC<UpgradeModalProps> = ({ reason, onClose, onR
                 return (
                   <div
                     key={r.key}
-                    className={`grid grid-cols-[1fr_6.5rem_7.5rem] sm:grid-cols-[1fr_8rem_9rem] items-center border-t border-white/5 ${
-                      highlight ? 'bg-cyan-500/10' : ''
-                    }`}
+                    className={`${GRID} items-center border-t border-white/5 ${highlight ? 'bg-cyan-500/10' : ''}`}
                   >
-                    <div className={`px-3 py-2 leading-snug ${highlight ? 'text-white font-semibold' : 'text-slate-300'}`}>{r.label}</div>
+                    <div className={`px-3 py-2 leading-snug ${highlight ? 'text-white font-semibold' : 'text-slate-300'}`}>
+                      {r.label}
+                      {r.detail && <span className="hidden sm:block text-[10px] font-normal text-slate-500">{r.detail}</span>}
+                    </div>
                     <div className="px-2 py-2 text-center leading-snug"><Cell value={r.free} /></div>
                     <div className="px-2 py-2 text-center leading-snug bg-cyan-500/5"><Cell value={r.pro} pro /></div>
                   </div>

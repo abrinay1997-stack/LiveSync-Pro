@@ -499,7 +499,7 @@ ${JSON.stringify(result, null, 2)}
           <div className="flex items-center gap-4">
             <button
               onClick={() => setShowPlans(true)}
-              className={`uppercase font-bold tracking-wider hover:text-white ${isFree ? 'text-slate-300' : 'text-cyan-500'}`}
+              className={`uppercase font-bold tracking-wider whitespace-nowrap hover:text-white ${isFree ? 'text-slate-300' : 'text-cyan-500'}`}
               title="Planes y licencia"
             >
               Plan: {isFree ? 'Gratis' : plan === 'core' ? 'Pro' : plan === 'partner' ? 'Partner' : 'Corporativo'}

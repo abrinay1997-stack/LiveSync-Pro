@@ -71,7 +71,7 @@ export const PlansView: React.FC<PlansViewProps> = ({ currentUser, pendingPlan, 
     <div className="fixed inset-0 z-[140] bg-black/85 backdrop-blur-md overflow-y-auto" role="dialog" aria-modal="true" aria-labelledby="plans-title">
       <div className="flex min-h-full items-center justify-center p-4">
         <div className="relative w-full max-w-md bg-slate-900 border border-white/10 rounded-2xl p-6 md:p-8 shadow-2xl animate-in zoom-in-95 duration-200">
-          <button onClick={onClose} className="absolute top-4 right-4 p-2 rounded-full text-slate-500 hover:text-white hover:bg-white/10" aria-label="Volver a la app">
+          <button onClick={onClose} className="absolute top-4 right-4 p-2 rounded-full text-slate-500 hover:text-white hover:bg-white/10" aria-label="Cerrar">
             <X size={20} />
           </button>
 

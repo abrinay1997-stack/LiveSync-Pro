@@ -303,6 +303,7 @@ export const ProjectHub: React.FC<ProjectHubProps> = ({
                 onClick={startCreating}
                 className="bg-cyan-500 hover:bg-cyan-400 text-black font-bold px-6 py-3 rounded-xl flex items-center gap-2 transition-all shadow-lg shadow-cyan-500/20 hover:shadow-cyan-500/40"
                 title={atProjectLimit ? `Límite de ${projectLimit} proyectos del plan Gratis` : 'Nuevo proyecto'}
+                aria-label="Nuevo Proyecto"
              >
                 {atProjectLimit ? <Lock size={18} /> : <Plus size={18} />} <span className="hidden md:inline">Nuevo Proyecto</span>
              </button>

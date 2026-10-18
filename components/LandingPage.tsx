@@ -617,19 +617,19 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLoginClick, onOpenDi
             )}
 
             <nav className={`fixed top-0 left-0 right-0 z-50 transition-all duration-500 ${scrolled ? 'py-3' : 'py-8'}`}>
-                <div className="max-w-6xl mx-auto px-4">
-                    <div className={`relative rounded-full px-6 h-16 flex items-center justify-between transition-all duration-500 ${scrolled ? 'bg-[#050505]/80 backdrop-blur-xl border border-white/15 shadow-[0_10px_30px_-10px_rgba(0,0,0,0.5)]' : 'bg-transparent border border-transparent'}`}>
+                <div className="max-w-7xl mx-auto px-4">
+                    <div className={`relative rounded-full px-6 h-16 flex items-center justify-between gap-4 transition-all duration-500 ${scrolled ? 'bg-[#050505]/80 backdrop-blur-xl border border-white/15 shadow-[0_10px_30px_-10px_rgba(0,0,0,0.5)]' : 'bg-transparent border border-transparent'}`}>
                         <div className="flex items-center gap-3">
                             <img src={LOGO_URL} onError={onLogoError} alt="LiveSync PRO Logo" className="h-8 w-auto object-contain brightness-125 drop-shadow-[0_0_10px_rgba(6,182,212,0.5)]" />
-                            <span className="text-lg font-bold text-white tracking-tight hidden sm:block">LiveSync <span className="text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 to-purple-400 font-extrabold ml-1">PRO</span></span>
+                            <span className="text-lg font-bold text-white tracking-tight hidden sm:block whitespace-nowrap">LiveSync <span className="text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 to-purple-400 font-extrabold ml-1">PRO</span></span>
                         </div>
-                        <div className="hidden md:flex items-center gap-6 text-sm font-medium text-slate-300">
+                        <div className="hidden md:flex items-center gap-4 xl:gap-6 text-sm font-medium text-slate-300 whitespace-nowrap">
                             <button onClick={() => scrollTo('features')} className="hover:text-white transition-colors duration-300">Prestaciones</button>
-                            <button onClick={() => scrollTo('comparison')} className="hover:text-white transition-colors duration-300">Arquitectura</button>
-                            <button onClick={() => scrollTo('testimonials')} className="hover:text-white transition-colors duration-300">Marcas</button>
+                            <button onClick={() => scrollTo('comparison')} className="hidden xl:block hover:text-white transition-colors duration-300">Arquitectura</button>
+                            <button onClick={() => scrollTo('testimonials')} className="hidden xl:block hover:text-white transition-colors duration-300">Marcas</button>
                             
-                            <a href={MANUAL_URL} className="hover:text-white transition-colors duration-300">Manual</a>
-                            <a href={SCIENCE_URL} className="hover:text-white transition-colors duration-300">Ciencia</a>
+                            <a href={MANUAL_URL} className="hidden lg:block hover:text-white transition-colors duration-300">Manual</a>
+                            <a href={SCIENCE_URL} className="hidden lg:block hover:text-white transition-colors duration-300">Ciencia</a>
 
                             {onOpenDirectory && (
                                 <button onClick={onOpenDirectory} className="flex items-center gap-2 text-slate-300 hover:text-white transition-colors hover:bg-white/5 px-3 py-1 rounded-full">
@@ -644,7 +644,6 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLoginClick, onOpenDi
                             </button>
 
                             <div className="h-4 w-px bg-white/10"></div>
-                            <button onClick={() => scrollTo('pricing')} className="hover:text-white transition-colors duration-300">Precios</button>
                             <button onClick={onLoginClick} className="flex items-center gap-2 text-slate-300 hover:text-white transition-colors"><User size={16} /><span>Log In</span></button>
                             <button onClick={startFree} className="bg-white text-[#050505] px-6 py-2.5 rounded-full font-bold border border-transparent hover:bg-cyan-400 hover:shadow-[0_0_20px_rgba(6,182,212,0.4)] transition-all duration-300 flex items-center gap-2 group">Empieza gratis<ChevronRight size={14} className="text-[#050505] group-hover:translate-x-0.5 transition-transform"/></button>
                         </div>
