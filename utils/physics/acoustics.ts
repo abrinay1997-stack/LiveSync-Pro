@@ -1,4 +1,5 @@
-import { MATERIAL_ABSORPTION, MATERIAL_ABSORPTION_BY_FREQ, EQ_BANDS } from '../../constants';
+import { MATERIAL_ABSORPTION, MATERIAL_ABSORPTION_BY_FREQ, EQ_BANDS, findSpeakerModel } from '../../constants';
+import { resolveHorizontalDirectivity } from './elementDirectivity';
 import { groundPathGeometry, groundExcessAttenuationDb, resolveGroundImpedance, sphericalReflectionCoefficient, cabs } from './groundReflection';
 import { attenuationCoefficient } from './atmospheric';
 import { toMeters } from './units';
@@ -721,6 +722,23 @@ export const calculateRT60ByBand = (input: RoomRT60Input): Record<number, number
 export const midFrequencyRT60 = (rt60ByBand: Record<number, number>): number =>
     (rt60ByBand[500] + rt60ByBand[1000]) / 2;
 
+/**
+ * Factor de directividad Q de una fuente con coberturas −6 dB θ (horizontal) y φ (vertical),
+ * fórmula de Molloy (C. T. Molloy, "Calculation of the directivity index for various types
+ * of radiators", JASA 20(4):387–405, 1948; citada en Davis & Patronis, "Sound System
+ * Engineering", 3.ª ed., 2006):
+ *     Q = 180° / arcsin( sin(θ/2) · sin(φ/2) )        (arcsin en grados)
+ * Supone radiación uniforme dentro de las coberturas y nula fuera (fuente de bocina
+ * idealizada). Validez: 0 < θ, φ ≤ 180° (se recortan a ese rango; con 180° × 180° da Q = 2,
+ * semiespacio). Ejemplo de control: 90° × 50° → 10.35 (36000/(H·V) daba 8.0).
+ */
+export const molloyDirectivityFactor = (horizontalDeg: number, verticalDeg: number): number => {
+    const clamp = (a: number) => Math.min(180, Math.max(1e-3, a));
+    const rad = Math.PI / 180;
+    const x = Math.sin((clamp(horizontalDeg) / 2) * rad) * Math.sin((clamp(verticalDeg) / 2) * rad);
+    return 180 / (Math.asin(x) / rad);
+};
+
 export const calculateRoomAcoustics = (state: AppState, boxCount: number = 8, splayAngles: string = "") => {
     if (state.venueType !== 'indoor' || !state.roomDimensions) {
         return { rt60: 0, criticalDistance: 0, rt60ByBand: undefined, directivityQ: undefined, volume: undefined };
@@ -753,21 +771,29 @@ export const calculateRoomAcoustics = (state: AppState, boxCount: number = 8, sp
         rt60 = midFrequencyRT60(rt60ByBand);
     }
     
-    // Calculate Directivity Q Dynamically
-    const horizontalDispersion = 90; // Typical line array
-    
+    // Factor de directividad Q de la fuente equivalente (auditoría física 2026-10, LOW
+    // acoustics.ts:297; ronda 4). Antes: Q = 36000/(H·V) (área de la esfera en grados² sobre
+    // un rectángulo de cobertura), que subestima Q en coberturas estrechas (90° × 50°: 8.0
+    // frente a 10.35), con H = 90° fijo para cualquier modelo. Ahora: Molloy con la cobertura
+    // horizontal PUBLICADA del modelo del PA (elementDirectivity.resolveHorizontalDirectivity;
+    // 90° de respaldo, la mediana de la tabla) y la vertical = guía de la caja (catálogo) +
+    // Σ splays (cobertura del arreglo curvo).
+    const paModel = findSpeakerModel(state.paModel, { category: 'top' })?.model;
+    const horizontalDispersion = resolveHorizontalDirectivity(paModel).deg;
+    const elementVertical = paModel?.verticalDispersion || 10;
+
     // Estimate total vertical coverage
-    let verticalDispersion = 10; // Default
+    let verticalDispersion = elementVertical;
     if (splayAngles) {
         const angles = splayAngles.split(',').map(s => parseFloat(s.trim())).filter(n => !isNaN(n));
         const totalSplay = angles.reduce((a, b) => a + b, 0);
         verticalDispersion += totalSplay;
     } else {
-        // Estimate linear if splay not set
+        // Sin splays: estimación lineal heredada (1.5° por caja), sin fuente; se conserva
         verticalDispersion = boxCount * 1.5;
     }
-    
-    const Q = 36000 / (horizontalDispersion * verticalDispersion); // Approx Sphere area / Coverage area
+
+    const Q = molloyDirectivityFactor(horizontalDispersion, verticalDispersion);
 
     // Critical Distance (Dc)
     const criticalDistance = 0.057 * Math.sqrt(volume / rt60) * Math.sqrt(Q);

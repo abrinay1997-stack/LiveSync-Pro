@@ -12,6 +12,7 @@ snapshot de regresión. Scripts reproducibles en `scripts/ronda4_*` (`npx tsx �
 | 2 | MED suma de línea de `splEngine` (fuentes omni, esférica desde 1 m, ±10·log/20·log N) | Suma compleja caja a caja por bandas: error frente a la suma exacta de 12 cajas de +9–10 dB / −10.8 dB → **< 0.005 dB**; 12 subs a 30 m 126.24 → **136.02 dB**; torre detrás/delante 0 → **12.3 dB** | `splLineSum.test.ts` (6), 2 actualizados |
 | 3 | MED reflexión de suelo (nulo = 20·log10(1 − R), +π, `y` como altura) | Q de onda esférica (Chien–Soroka + Delany–Bazley, clases Nord2000): hormigón a 5/8/10 m −26.0 → **−11.0 / −14.8 / −17.2 dB**; hierba −3.1 → **−10.3 / −13.0 / −14.3 dB**; sin inversión de fase; z como altura | `groundReflection.test.ts` (18), `groundEffect.test.ts` (5 actualizados) |
 | 4 | Coherencia de las "Métricas SPL del sistema integrado" (pico plano + cobertura del mapa de 1 kHz, áreas distintas) | Una sola base: LAeq estimado (suma por bandas ponderada A − 12 dB) sobre el área del mapa. Referencia: 131.4 / 147.0 / 138.3 dB → **109.7 / 125.2 / 116.2 dB(A)**, cobertura 100 % (responde al objetivo: 50.2 % con 120 dB(A)); `systemHeadroom` 15.6 → **12.0 dB** (LAeq) | `panelMetricsCoherence.test.ts` (6), 3 actualizados |
+| 5 | LOW Q = 36000/(H·V) con H = 90° fijo (STI, Dc) | Molloy con la cobertura horizontal publicada: 90° × 50° 8.0 → **10.35**; sala de referencia Q 8.70 → **13.90**, Dc 11.46 → **14.49 m**, STI 0.46 → **0.48** | `molloyQ.test.ts` (4) |
 
 ---
 
@@ -310,3 +311,62 @@ la suma por bandas + el motor de subgraves); antes ~145 ms con 130 puntos.
 - La suma entre agrupaciones es de energía (sin interferencia L/R ni sub/main en el cruce).
 - Sin ponderación C (útil para subgraves) ni límites de exposición; el factor de cresta es fijo.
 - El mapa 3D suma PA y torres en energía a 2 kHz (no por bandas): su LEQ es comparable pero no idéntico.
+
+---
+
+## 5. Factor de directividad Q por Molloy (LOW, `acoustics.ts:297`)
+
+**Antes.** `calculateRoomAcoustics`: Q = 36000/(H·V), el área de la esfera en grados² (≈ 41 253 deg²
+redondeada a 36 000) dividida por un rectángulo de cobertura, con H = 90° fijo para cualquier modelo y
+V = 10° + Σ splays. Para 90° × 50° da 8.0 (el informe: 10.35 con Molloy). Q entra en la distancia crítica
+Dc = 0.057·√(Q·V/T) y en el término de campo directo del STI (q = Q·A/(16πr²), ronda 3C).
+
+**Después.** `molloyDirectivityFactor(θ, φ) = 180°/arcsin(sin(θ/2)·sin(φ/2))` (C. T. Molloy, JASA
+20(4):387–405, 1948; Davis & Patronis, *Sound System Engineering*, 3.ª ed., 2006), con θ = cobertura
+horizontal PUBLICADA del modelo del PA (`resolveHorizontalDirectivity`; 90° de respaldo, la mediana de la
+tabla) y φ = guía vertical de la caja (catálogo) + Σ splays. Validez: radiación uniforme dentro de las
+coberturas −6 dB y nula fuera (bocina idealizada); ángulos recortados a (0°, 180°], con 180° × 180° → Q = 2.
+
+**Antes → después.**
+
+| Caso | 36000/(H·V) | Molloy |
+|---|---|---|
+| 90° × 50° (control del informe) | 8.000 | **10.352** |
+| 90° × 40° | 10.000 | 12.861 |
+| 120° × 60° | 5.000 | 7.015 |
+| 180° × 180° (semiespacio) | 1.111 | 2.000 (exacto) |
+| Sala de referencia (30×20×10 m, 100 % de ocupación, K2 70° × 46°) | Q 8.70 (con H = 90°), Dc 11.46 m | **Q 13.90, Dc 14.49 m** |
+| STI de esa sala (motor completo) | 0.465 (0.46 en la ronda 3C) | **0.476** (0.48 redondeado) |
+
+El proyecto de referencia es exterior (el STI usa campo libre, sin Q): el snapshot no cambia.
+Script: `scripts/ronda4_molloy.ts`.
+
+**Tests.** `molloyQ.test.ts` (4, nuevo): 90° × 50° = 10.35 frente a 8.0; semiespacio Q = 2 exacto y
+recorte de ángulos; simetría y monotonía; sala de referencia Q = 13.90 y Dc = 14.49 m (Kuttruff, ec. 5.40).
+
+**Límites y pendientes.** Fuente única equivalente: el PA real es un arreglo curvo cuyo Q depende de la
+frecuencia (la cobertura vertical no es Σ splays + guía en LF); lo correcto es el índice de directividad
+por bandas integrado desde la directividad de la cadena. Sin splays se conserva la estimación heredada de
+1.5° por caja (sin fuente). Torres y fills no entran en el STI.
+
+---
+
+## Resumen de la ronda 4 y pendientes
+
+Suite: 406 → **443 tests** en verde; `tsc` y `npm run build` limpios en cada commit. Snapshot de
+regresión: `lfCouplingGain` 14.4 → 14.6, `hfCouplingGain` 12.0 → 5.9, `maxTheoreticalSPL` 161.4 → 161.6,
+`powerAlleySPL` 164.4 → 164.6 (corrección 1); `systemHeadroom` 15.6 → 21.9 (corrección 2) → 12.0 dB
+(corrección 4). El resto (STI 0.72, delays, trim −4.0 dB, mapas por bandas) no cambia.
+
+Pendientes que deja esta ronda:
+- Mapa por bandas: objetivo por banda en dB(A) (target − 10·log10 Σ 10^(A_b/10)) para que su cobertura
+  coincida con la del panel; reflexión de suelo opcional con σ bajo el público (estimación).
+- Mapa 3D y trim de torres con la suma por bandas de `splEngine` (hoy, energía a 2 kHz); coste ×10.
+- Subgraves en `splEngine` con la disposición y el modo reales (cardioide, end-fire) del motor de
+  subgraves; interferencia sub/main y L/R en el cruce.
+- Rangos de banda del ensayo y factor de cresta por modelo (hoja de datos); `splReferenceSpace` por modelo.
+- Aviso "EFICIENCIA HF BAJA" reformulado contra el patrón de diseño del J-array (no contra 20·log10 N).
+- Verificar las clases de impedancia de Nord2000 con el informe DELTA (sin acceso desde el entorno) y
+  añadir modelo de capa rígida para moqueta; σ de arena y público siguen siendo estimaciones.
+- Q por bandas desde la directividad integrada de la cadena (índice de directividad) en lugar de Molloy
+  con coberturas nominales.
