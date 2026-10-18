@@ -129,4 +129,6 @@ STI por Molloy (LOW), verificar el signo de θ en `calculateFrequencyDependentCo
 señalado por la ronda 3C), cotejar las tablas del STI con el texto oficial de la IEC 60268-16, rellenar
 `splReferenceSpace` por modelo y permitir indicar paredes cerca de los subs en la UI. Datos medidos
 (GLL/CLF) por modelo para sustituir las coberturas nominales; factor de cresta por modelo; trim de torres
-con inclinación; bridle sin UI.
+con inclinación; bridle sin UI. Revisar también las "Métricas SPL del sistema integrado" del panel de
+análisis unificado (SPL mín./máx./cobertura): parecen seguir en nivel de pico y no en LEQ por banda como el
+mapa, así que pueden no coincidir con él.

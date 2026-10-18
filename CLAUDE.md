@@ -236,8 +236,12 @@ En curso / siguiente:
 - [x] Bundle dividido: entrada 2.07 MB → 327 kB (la landing ya no descarga Three.js, Recharts,
       jsPDF ni el motor); vistas con `React.lazy`, motor/PDF/DXF con `import()` (App.tsx,
       ResultsView.tsx). Verificado: hub → cálculo → 3D → PDF/DXF sin errores.
-- [x] Freemium — servidor: plan Gratis/Pro, límites atómicos, IA de bienvenida con tope global y oferta
-      de lanzamiento (§4.5). Interfaz (paywalls, pie del PDF, landing con plan Gratis): en curso.
+- [x] Freemium completo (§4.5): servidor (plan Gratis/Pro, límites atómicos, IA de bienvenida con tope
+      global, oferta de lanzamiento) e interfaz (`lib/plan.ts`, `components/billing/*`: UpgradeModal,
+      PlansView, PromoBanner, PlanContext; pie del PDF en `utils/pdfWatermark.ts`; bandas con candado;
+      landing con plan Gratis). Verificado de punta a punta en workerd + Chromium con un usuario Gratis.
+- [ ] Manual: describir el plan Gratis y los paywalls (Manual-LiveSync-PRO, `data/part1.ts` §2.2) y re-fijar
+      `platform.json`.
 - [ ] 👤 Dueño: crear en Stripe el cupón 30 % `forever` y el código FUNDADORES (100 canjes, 60 días) y
       fijar `LAUNCH_PROMO_*` en el Worker; revisar la estrategia y los precios.
 - [x] jsPDF 2.5 → 4.2.1 + jspdf-autotable 5 (`npm audit --omit=dev`: 0 vulnerabilidades; había
