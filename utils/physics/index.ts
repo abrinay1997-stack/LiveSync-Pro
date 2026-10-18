@@ -436,8 +436,9 @@ export const calculateAcousticAnalysis = (
     // --- SUMA DEL SISTEMA (splEngine): PA + subs + torres + fills juntos ---
     const systemSources = buildSystemSources(state, speedOfSound);
     const targetPoint = { x: 0, y: state.targetDistance, z: 1.7 };
-    // 'program' = suma de energía con ganancia realista (+3 dB/dup): es el
-    // PICO que el sistema entrega en el punto (usa el SPL pico de datasheet).
+    // 'program' = suma compleja caja a caja por bandas de 1/3 oct dentro de cada
+    // agrupación y de energía entre agrupaciones (splEngine, ronda 4): es el PICO
+    // que el sistema entrega en el punto (usa el SPL pico de datasheet).
     const systemProgramAtTarget = systemLevelAtPoint(systemSources, targetPoint, splEnv, 'program');
 
     // HEADROOM (LEQ, D1): el LEQ sostenible = pico entregado − factor de cresta.

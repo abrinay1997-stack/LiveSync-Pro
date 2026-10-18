@@ -9,6 +9,7 @@ snapshot de regresión. Scripts reproducibles en `scripts/ronda4_*` (`npx tsx �
 | # | Hallazgo | Antes → después | Test |
 |---|---|---|---|
 | 1 | Signo de θ en `calculateFrequencyDependentCoupling` (ronda 3C) | No estaba invertido en módulo (dos inversiones compensadas, Δ < 1e-13 dB). Unificado con `computeLineArrayChain` + `elementDirectivity`: lf 14.36 → **14.60 dB**, hf 12.01 → **5.86 dB** | `frequencyCoupling.test.ts` (+3, 2 actualizados) |
+| 2 | MED suma de línea de `splEngine` (fuentes omni, esférica desde 1 m, ±10·log/20·log N) | Suma compleja caja a caja por bandas: error frente a la suma exacta de 12 cajas de +9–10 dB / −10.8 dB → **< 0.005 dB**; 12 subs a 30 m 126.24 → **136.02 dB**; torre detrás/delante 0 → **12.3 dB** | `splLineSum.test.ts` (6), 2 actualizados |
 
 ---
 
@@ -83,3 +84,74 @@ Snapshot de regresión: `lfCouplingGain` 14.4 → 14.6, `hfCouplingGain` 12.0 �
   (33 %, ahora 16 %); conviene reformularlo contra el patrón de diseño, no contra N.
 - Plano vertical del eje, cajas idénticas sin respuesta en frecuencia propia ni filtros, sin site
   angle distinto de `splays[0]`.
+
+---
+
+## 2. Suma de línea de `splEngine` por bandas con directividad (MED, `splEngine.ts:194-209`)
+
+**Antes.** Cada agrupación (hang del PA, subs, posición de torre, fills) era UNA fuente puntual
+omnidireccional con divergencia esférica desde 1 m: 'peak' = L_1m + 20·log10 N y 'program' =
+L_1m + 10·log10 N (también para los subs), con el aire a 2 kHz para todo el espectro. La fila MED del
+informe midió, frente a la suma exacta de 12 cajas: 'peak' +9–10 dB dentro de L²f/2c, 'program'
+−10.8 dB en campo lejano de LF, y torres que contaban igual delante que detrás de sí mismas.
+
+**Después (`splEngine.ts`).** Cada agrupación lleva sus cajas (`SystemSource.elements`: posición,
+inclinación y directividad) y las bandas entre las que reparte su energía (`bandCentresHz`):
+
+  |p_b|² = (1/5)·Σ_j |Σ_i D_i(f_b)·e^{−j·k_j·r_i}·e^{−a_j·r_i}/r_i|²,  L = L_1m + G + 10·log10((1/N_b)·Σ_b |p_b|²)
+
+- PA y torres: cadena de `computeLineArrayChain` (la misma de `arrayElements`; torres en columna
+  recta) y directividad de `elementDirectivity.ts` con la cobertura horizontal publicada del modelo.
+- Subs: N cajas omnidireccionales en línea a 1.5 m (la separación del motor de subgraves), apoyadas
+  en el suelo con su dato de semiespacio; +6.02 dB si el catálogo declara campo libre
+  (`resolveSplReferenceSpace`, ronda 3C).
+- Fills: front fill en línea con su `spacing`; outfills en columna.
+- Bandas: 25 de 63 Hz a 16 kHz en cajas de rango completo (igual que `bandHeatmap`) y 6 de 31.5 a
+  100 Hz en subs (**supuesto declarado**: la hoja de datos no está en el catálogo). 5 subfrecuencias
+  por banda (`thirdOctave.ts`) y aire ISO 9613-1 en cada una.
+- El término de público de las torres es el mismo de `calculateElementContribution`/`bandHeatmap`.
+- 'peak' pasa a ser el techo coherente con la misma geometría (amplitudes en fase), una cota superior.
+- Entre agrupaciones la suma sigue siendo de energía.
+- `arrayGainCoherent`/`arrayGainProgram` se conservan como límites de forma cerrada.
+
+Referencias: Ureda, "Analysis of Loudspeaker Line Arrays", JAES 52(5), 2004 (frente cilíndrico en la
+zona de Fresnel y transición a campo lejano en L²f/2c); Urban, Heil & Bauman, JAES 51(10), 2003;
+IEC 61260-1:2014 (bandas); ISO 9613-1:1993 (aire).
+
+**Antes → después.**
+
+| Caso | Antes | Después |
+|---|---|---|
+| Línea de 12 omni (h 0.35 m), mediatriz, 4 kHz a 10 m / 8 kHz a 20 m (dB re 1 caja a 1 m) | 'peak' +1.58 / −4.44 (error +10.5 / +10.5 dB) | −9.169 / −16.949, idéntico a la suma exacta (Python) a < 0.005 dB |
+| Misma línea, 250 Hz a 80 m | 'program' −27.27 (error −10.8 dB) | −16.590 (exacta) |
+| 12 KS28 a (0, 30, 1.7) m | 126.24 dB | **136.02 dB** (coherente en LF) |
+| Torre de 8 Kara II: 10 m detrás (su zona) − 10 m delante | 0 dB | **12.3 dB** (lóbulo horizontal de la caja) |
+| Un hang de 12 K2 en (0, 30, 1.7) m | 127.7 dB | 132.7 dB (J coherente en las bandas graves) |
+| Sistema en el punto objetivo (pico de programa, plano) | 132.6 dB | 138.9 dB |
+| `systemHeadroom` (LEQ plano − objetivo) | 15.6 dB | 21.9 dB (dominan los subs coherentes en ponderación Z; ver corrección 4) |
+| Panel "Métricas SPL del sistema integrado" (mín./máx./prom.) | 131.4 / 147.0 / 138.3 dB | 133.9 / 149.9 / 141.8 dB (siguen en pico plano; corrección 4) |
+| Mapa 3D, sistema en (0, 30) m (LEQ) | 117.8 dB | 124.6 dB (subs 124.0 + PA 115.6 + torres 91.5) |
+
+Scripts: `scripts/ronda4_line_sum.ts` (motor) y `scripts/ronda4_line_sum_ref.py` (suma exacta
+independiente con ISO 9613-1 propia; reproduce también las cifras del informe con 11 puntos a
+≤ 0.2 dB).
+
+**Tests.** `splLineSum.test.ts` (6, nuevo): coincidencia con la suma exacta en 20 casos (250 Hz–8 kHz,
+5–80 m, ±0.005 dB); el error del modelo anterior (8.5–10.5 dB); 12 subs a 30 m = 136.02 dB (+9.78 dB
+sobre el modelo anterior); una caja en eje = L_1m − 20·log10 r − aire; torre detrás/delante 12.3 dB;
+'peak' ≥ 'program'. Actualizados: `systemLevelMap.test.ts` (sistema a 30 m 117.8 → 124.6 dB, con el
+desglose), `dashboardSystemSum.test.ts` (cota de 140 → 150 dB: el promedio de pico plano sube a
+141.8 dB por los subs coherentes). Snapshot: `systemHeadroom` 15.6 → 21.9.
+
+**Rendimiento.** `runSystemSimulation` del proyecto de referencia: 309 ms (mediana de 7, domina el
+mapa por bandas). Textura del visor 3D (128 × 128): ~150 → 407 ms, por la suma coherente de los
+12 subs en 6 bandas × 5 subfrecuencias en 16 384 puntos.
+
+**Límites y pendientes.**
+- Suma de energía entre agrupaciones: no hay interferencia L/R ni sub/main (el cruce no se modela).
+- Espectro rosa ideal y rangos de banda supuestos (subs 31.5–100 Hz); sin respuesta propia de la
+  caja ni filtros; los hangs multizona miran todos a +y y los fills no tienen ángulo.
+- Subs en línea recta a 1.5 m y omnidireccionales: el modo cardioide/end-fire del motor de subgraves
+  todavía no se refleja aquí.
+- El mapa 3D sigue sumando PA y torres en energía a 2 kHz (`systemLevelMap.ts`); el trim de torres
+  también. Pasarlos a la suma por bandas los haría coherentes con este motor (pendiente, coste ×10).

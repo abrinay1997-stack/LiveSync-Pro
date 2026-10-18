@@ -77,7 +77,11 @@ describe('Proyecto de referencia', () => {
         const p = { x: 0, y: 30, z: 1.7 };
         expect(paOnly(p) - CREST).toBeCloseTo(115.6, 1);
         expect(towersOnly(p) - CREST).toBeCloseTo(91.5, 1);
-        expect(createSystemLevelEvaluator(REFERENCE_STATE, env)(p) - CREST).toBeCloseTo(117.8, 1);
+        // Sistema: 117.8 → 124.6 dB desde la ronda 4. Los subs (splEngine) ya no son una fuente
+        // puntual con +10·log10 N sino la suma coherente por bandas de los 12 KS28: 136.02 dB de pico
+        // (124.02 LEQ) a 30 m, verificado con scripts/ronda4_line_sum_ref.py. Energía con el PA y las
+        // torres: 10·log10(10^12.402 + 10^11.56 + 10^9.15) = 124.6 dB.
+        expect(createSystemLevelEvaluator(REFERENCE_STATE, env)(p) - CREST).toBeCloseTo(124.6, 1);
     });
 
     it('detrás del escenario (PA mono, 30 m) el nivel cae 20.1 dB ≈ el lóbulo horizontal del K2 a 180°: −20·log10(70/720) = 20.2 dB', () => {

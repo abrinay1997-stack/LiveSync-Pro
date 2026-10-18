@@ -1,16 +1,55 @@
 /**
- * SPL ENGINE — LA ÚNICA SUMA DEL SISTEMA (Fase 2 del plan de corrección)
+ * SPL ENGINE — LA ÚNICA SUMA DEL SISTEMA (Fase 2 del plan de corrección; suma por
+ * bandas desde la ronda 4 de la auditoría física 2026-10)
  *
  * Resuelve los hallazgos §7 (ruteo de sumas) y C3/C4 de la auditoría:
  * antes ningún número principal sumaba PA + subs + torres + fills juntos, se
  * promediaba en dB aritmético, y convivían dos convenciones de ganancia de
  * array. Este módulo centraliza:
  *
- *  1. Ganancia de array única (F2.2): coherente (+6 dB/dup, techo teórico) y
- *     de programa (+3 dB/dup, suma de energía real broadband).
- *  2. Suma de energía de TODAS las fuentes en un punto (nunca media de dB).
+ *  1. Nivel de cada agrupación (hang del PA, subs, posición de torre, fills) por
+ *     SUMA COMPLEJA CAJA A CAJA EN BANDAS DE 1/3 DE OCTAVA (ronda 4, ver abajo).
+ *  2. Suma de energía de TODAS las agrupaciones en un punto (nunca media de dB).
  *  3. Estadísticas espaciales con promedio ENERGÉTICO (no aritmético de dB).
  *  4. Distinción pico vs LEQ vía factor de cresta (D1: default 12 dB).
+ *
+ * RONDA 4 (auditoría 2026-10, MED splEngine.ts:194-209). Antes cada agrupación era
+ * UNA fuente puntual omnidireccional con divergencia esférica desde 1 m y ganancia
+ * +20·log10 N ('peak') o +10·log10 N ('program', también para los subs). Frente a la
+ * suma exacta de 12 cajas: 'peak' sobreestimaba +9–10 dB dentro de la zona de
+ * Fresnel L²f/2c (frente cilíndrico; Ureda, JAES 52(5), 2004; Urban, Heil & Bauman,
+ * JAES 51(10), 2003), 'program' infraestimaba −10.8 dB en campo lejano de baja
+ * frecuencia (subs: suma coherente) y las torres contaban entero DELANTE de sí
+ * mismas (sin directividad). Ahora, para cada agrupación con cajas i y cada banda b
+ * de 1/3 de octava (IEC 61260-1, centros exactos en base 2):
+ *
+ *   |p_b|² = (1/n)·Σ_j |Σ_i D_i(f_b)·e^{−j·k_j·r_i}·e^{−a_j·r_i}/r_i|²    (n = 5 subfrecuencias, thirdOctave.ts)
+ *   L      = L_1m + G + 10·log10( (1/N_b)·Σ_b |p_b|² )                     ('program')
+ *
+ *   L_1m  SPL de PICO de catálogo de UNA caja a 1 m (ruido rosa).
+ *   G     trim de la agrupación (dB) y, en subgraves con dato de campo libre, +6.02 dB
+ *         del suelo (resolveSplReferenceSpace, ronda 3C).
+ *   D_i   directividad del elemento (elementDirectivity.ts) con su inclinación (cadena
+ *         de arrayGeometry.computeLineArrayChain para el PA); null = omni (subs).
+ *   a_j   absorción del aire ISO 9613-1 en amplitud (Np/m) a cada subfrecuencia.
+ *   N_b   bandas entre las que el ruido rosa del ensayo reparte su energía a partes
+ *         iguales: 25 bandas de 63 Hz a 16 kHz en cajas de rango completo (como
+ *         bandHeatmap.HEATMAP_SPECTRUM_BANDS) y 6 de 31.5 a 100 Hz en subgraves
+ *         (SUPUESTO declarado: banda de trabajo típica de un subgrave; la hoja de
+ *         datos no la publica en el catálogo).
+ *
+ * Con una caja en eje y sin aire se reduce a L_1m − 20·log10 r. Con N cajas
+ * coherentes en campo lejano tiende a L_1m + 20·log10 N − 20·log10 r; dentro de la
+ * zona de Fresnel de una línea, a la ley cilíndrica. 'peak' = techo coherente (todas
+ * las cajas en fase, Σ|p_i|): cota superior, no predicción.
+ * Entre agrupaciones la suma es de ENERGÍA (programas decorrelacionados en banda
+ * ancha; no se modela la interferencia L/R ni sub/main).
+ *
+ * Límites: espectro rosa ideal y factor de cresta fijo; sin respuesta en frecuencia
+ * propia de cada caja ni filtros de DSP (subs y cajas de rango completo reparten su
+ * energía en sus bandas supuestas, sin cruce); los hangs multizona miran todos
+ * hacia +y; los fills sin ángulo; sin reflexión de suelo para las cajas elevadas
+ * (los subs, apoyados en el suelo, usan su dato de semiespacio).
  *
  * Convención de ejes (unificada, F1.7a): {x: ancho, y: profundidad (0 = línea
  * de escenario, + hacia público), z: altura}.
@@ -20,18 +59,29 @@ import { AppState, SpeakerModel } from '../../types';
 import { findSpeakerModel } from '../../constants';
 import { toMeters } from './units';
 import { attenuationCoefficient, stageWindVector } from './atmospheric';
-import { getLayoutMultiplier } from './helpers';
+import { getLayoutMultiplier, getElementHeight } from './helpers';
 import { calculateTowerDelayMs } from './delays';
+import { computeLineArrayChain } from './arrayGeometry';
+import { elementDirectivityDb, ElementDirectivityParams, resolveHorizontalDirectivity } from './elementDirectivity';
+import { thirdOctaveBandCentres, thirdOctaveSubFrequencies, DEFAULT_SUBFREQUENCIES_PER_BAND } from './thirdOctave';
+import { calculateCrowdAttenuation } from './coupling';
+import { resolveSplReferenceSpace, HALF_SPACE_GAIN_DB } from './subwoofer/subwooferPhysics';
 
 // ============================================================================
-// GANANCIA DE ARRAY — FUENTE ÚNICA (F2.2)
+// GANANCIA DE ARRAY — LÍMITES DE FORMA CERRADA (F2.2)
 // ============================================================================
 
-/** Techo coherente: N cajas en fase perfecta en eje → +6 dB por duplicación. */
+/**
+ * Techo coherente: N cajas en fase perfecta en eje → +6 dB por duplicación.
+ * Es el límite de campo lejano de la suma por bandas; ya no se usa para predecir niveles.
+ */
 export const arrayGainCoherent = (boxCount: number): number =>
     boxCount > 0 ? 20 * Math.log10(boxCount) : 0;
 
-/** Suma de energía (broadband, fuentes no correlacionadas) → +3 dB por duplicación. */
+/**
+ * Suma de energía (fuentes no correlacionadas) → +3 dB por duplicación.
+ * Límite de fuentes decorrelacionadas; ya no se usa para predecir niveles.
+ */
 export const arrayGainProgram = (boxCount: number): number =>
     boxCount > 0 ? 10 * Math.log10(boxCount) : 0;
 
@@ -43,23 +93,52 @@ export const arrayGainProgram = (boxCount: number): number =>
 export const DEFAULT_CREST_FACTOR_DB = 12;
 
 // ============================================================================
+// BANDAS DEL ESPECTRO DE ENSAYO (ronda 4)
+// ============================================================================
+
+/** Rango nominal del ruido rosa de ensayo de una caja de rango completo (Hz): 25 bandas de 1/3 oct. */
+export const TOP_SPECTRUM_RANGE_HZ: readonly [number, number] = [63, 16000];
+/**
+ * Rango nominal supuesto del ruido rosa de ensayo de un subgrave (Hz): 6 bandas de
+ * 1/3 oct de 31.5 a 100 Hz (SUPUESTO declarado; sustituir por el de cada hoja de datos).
+ */
+export const SUB_SPECTRUM_RANGE_HZ: readonly [number, number] = [31.5, 100];
+/** Separación entre subgraves en línea (m): la del motor de subgraves (subwoofer/index.ts). */
+export const SUB_LINE_SPACING_M = 1.5;
+
+// ============================================================================
 // FUENTES DEL SISTEMA
 // ============================================================================
 
 export type SystemSourceKind = 'pa' | 'sub' | 'tower' | 'frontfill' | 'outfill';
 
+/** Una caja de una agrupación. */
+export interface SystemSourceElement {
+    /** Centro acústico (m). */
+    position: { x: number; y: number; z: number };
+    /** Inclinación del eje bajo la horizontal (°, splay acumulado; + hacia abajo). El eje mira a +y. */
+    tiltDeg: number;
+    /** Directividad del elemento (elementDirectivity.ts); null = omnidireccional. */
+    directivity: ElementDirectivityParams | null;
+}
+
 export interface SystemSource {
     id: string;
     kind: SystemSourceKind;
+    /** Posición de referencia de la agrupación (m): la caja superior o el centro de la línea. */
     position: { x: number; y: number; z: number };
     /** SPL @1m de UNA caja (de datasheet, pico). */
     nominalSPL: number;
-    /** Cajas acopladas en esta agrupación (para la ganancia de array). */
+    /** Cajas acopladas en esta agrupación (= elements.length). */
     boxCount: number;
     /** Delay electrónico aplicado (ms). */
     delayMs: number;
-    /** Trim de ganancia (dB). */
+    /** Trim de ganancia (dB), incluido el +6.02 dB de suelo de un subgrave con dato de campo libre. */
     gainDb: number;
+    /** Cajas de la agrupación (posición, inclinación y directividad). */
+    elements: SystemSourceElement[];
+    /** Centros exactos (Hz) de las bandas de 1/3 oct entre las que el SPL de catálogo reparte su energía. */
+    bandCentresHz: number[];
 }
 
 export interface SplEnv {
@@ -67,7 +146,7 @@ export interface SplEnv {
     humidity: number;    // % HR
     altitude: number;    // m
     speedOfSound: number;
-    /** Banda representativa para la pérdida de aire broadband (Hz). */
+    /** Obsoleto desde la ronda 4: el aire se evalúa en cada subfrecuencia de cada banda. */
     airRefFreq?: number;
 }
 
@@ -78,52 +157,93 @@ const findModel = (name: string, fallbackSPL: number): SpeakerModel => {
     return m || ({ name: 'Unknown', category: 'top', type: 'point_source_single', spl: fallbackSPL, weight: 40, verticalDispersion: 10 } as SpeakerModel);
 };
 
+/** Parámetros de directividad de una caja de rango completo (los mismos que arrayElements.buildArrayElements). */
+const topDirectivity = (model: SpeakerModel, speedOfSound: number): ElementDirectivityParams => {
+    const h = resolveHorizontalDirectivity(model);
+    return {
+        nominalVerticalDeg: model.verticalDispersion || 10,
+        nominalHorizontalDeg: h.deg,
+        elementHeight: getElementHeight(model),
+        horizontalControlHz: h.controlHz,
+        speedOfSound
+    };
+};
+
+const TOP_BANDS = thirdOctaveBandCentres(TOP_SPECTRUM_RANGE_HZ[0], TOP_SPECTRUM_RANGE_HZ[1]);
+const SUB_BANDS = thirdOctaveBandCentres(SUB_SPECTRUM_RANGE_HZ[0], SUB_SPECTRUM_RANGE_HZ[1]);
+
+/** Hang de line array: cadena con pivote frontal (arrayGeometry), caja superior en (x, y, topZ). */
+const makeLineArray = (
+    id: string, kind: SystemSourceKind, x: number, topZ: number, model: SpeakerModel,
+    boxCount: number, splays: number[], speedOfSound: number, y = 0, gainDb = 0, delayMs = 0
+): SystemSource => {
+    const dir = topDirectivity(model, speedOfSound);
+    const chain = computeLineArrayChain(boxCount, splays, dir.elementHeight, { y, z: topZ });
+    return {
+        id, kind, position: { x, y, z: topZ }, nominalSPL: model.spl, boxCount, delayMs, gainDb,
+        elements: chain.centres.map((c, i) => ({ position: { x, y: c.y, z: c.z }, tiltDeg: chain.tilts[i], directivity: dir })),
+        bandCentresHz: TOP_BANDS
+    };
+};
+
 /**
  * Construye TODAS las fuentes del sistema desde el AppState:
  * PA (L/R, mono o multi-zona), subs, torres (× posiciones) y fills.
- * Cada agrupación es UNA fuente con su nivel acoplado; la suma entre
- * agrupaciones es energética (no están correlacionadas broadband).
+ * Cada agrupación lleva sus cajas (suma compleja por bandas dentro de ella);
+ * la suma entre agrupaciones es energética.
  */
 export const buildSystemSources = (state: AppState, speedOfSound: number): SystemSource[] => {
     const sources: SystemSource[] = [];
     const paModel = findModel(state.paModel, 140);
     const paZ = state.paHeight;
     const halfW = state.stageWidth / 2;
+    const splays = (state.splayAngles || '').split(',').map(v => parseFloat(v.trim())).filter(v => !isNaN(v));
 
-    // --- PA MAIN ---
+    // --- PA MAIN (cadena real de cada hang, como arrayElements.buildArrayElements) ---
     if (state.paBoxCount > 0) {
         if (state.stageLayout === 'proscenium') {
             if (state.mainPASetup === 'stereo') {
-                sources.push(makePA('pa-L', -halfW, paZ, paModel, state.paBoxCount));
-                sources.push(makePA('pa-R', halfW, paZ, paModel, state.paBoxCount));
+                sources.push(makeLineArray('pa-L', 'pa', -halfW, paZ, paModel, state.paBoxCount, splays, speedOfSound));
+                sources.push(makeLineArray('pa-R', 'pa', halfW, paZ, paModel, state.paBoxCount, splays, speedOfSound));
             } else {
-                sources.push(makePA('pa-C', 0, paZ, paModel, state.paBoxCount));
+                sources.push(makeLineArray('pa-C', 'pa', 0, paZ, paModel, state.paBoxCount, splays, speedOfSound));
             }
         } else {
-            // Multi-zona: N arrays repartidos (aprox. simétrica alrededor del centro)
+            // Multi-zona: N arrays repartidos (aprox. simétrica alrededor del centro), todos hacia +y
             const n = getLayoutMultiplier(state.stageLayout);
             for (let i = 0; i < n; i++) {
                 const x = n === 1 ? 0 : (i - (n - 1) / 2) * (state.stageWidth || 12);
-                sources.push(makePA(`pa-z${i}`, x, paZ, paModel, state.paBoxCount));
+                sources.push(makeLineArray(`pa-z${i}`, 'pa', x, paZ, paModel, state.paBoxCount, splays, speedOfSound));
             }
         }
     }
 
-    // --- SUBS (una agrupación acoplada, en el suelo, al frente del escenario) ---
+    // --- SUBS: línea en el suelo al frente del escenario, omnidireccionales ---
     if (state.subBoxCount > 0) {
         const subModel = findModel(state.subModel, 135);
+        // Dato de semiespacio (supuesto por defecto en subgraves) = fuente sobre el suelo
+        // rígido con su imagen coincidente; si el dato es de campo libre, el suelo suma 6.02 dB.
+        const groundGain = resolveSplReferenceSpace({ ...subModel, category: 'sub' }) === 'full-space' ? HALF_SPACE_GAIN_DB : 0;
+        const y = state.subDistance || 0;
+        const n = state.subBoxCount;
         sources.push({
             id: 'subs',
             kind: 'sub',
-            position: { x: 0, y: state.subDistance || 0, z: 0 },
+            position: { x: 0, y, z: 0 },
             nominalSPL: subModel.spl,
-            boxCount: state.subBoxCount,
+            boxCount: n,
             delayMs: 0,
-            gainDb: 0
+            gainDb: groundGain,
+            elements: Array.from({ length: n }, (_, i) => ({
+                position: { x: (i - (n - 1) / 2) * SUB_LINE_SPACING_M, y, z: 0 },
+                tiltDeg: 0,
+                directivity: null
+            })),
+            bandCentresHz: SUB_BANDS
         });
     }
 
-    // --- TORRES DE DELAY (una fuente por posición física) ---
+    // --- TORRES DE DELAY (una fuente por posición física: columna recta) ---
     (state.towers || []).forEach((t, ti) => {
         const towerModel = findModel(t.model, 138);
         const distM = toMeters(t.distance, t.distanceUnit);
@@ -139,62 +259,152 @@ export const buildSystemSources = (state: AppState, speedOfSound: number): Syste
         });
         for (let i = 0; i < t.count; i++) {
             const x = t.count === 1 ? 0 : (i - (t.count - 1) / 2) * (t.width || 16);
-            sources.push({
-                id: `tower-${ti}-${i}`,
-                kind: 'tower',
-                position: { x, y: distM, z: t.height || 0 },
-                nominalSPL: towerModel.spl,
-                boxCount: t.boxCount,
-                delayMs,
-                gainDb: t.level || 0
-            });
+            // Columna recta sin inclinación, caja superior a t.height (igual que arrayElements)
+            sources.push(makeLineArray(`tower-${ti}-${i}`, 'tower', x, t.height || 0, towerModel, t.boxCount,
+                new Array(t.boxCount).fill(0), speedOfSound, distM, t.level || 0, delayMs));
         }
     });
 
-    // --- FRONT FILL ---
+    // --- FRONT FILL: cajas en línea al borde del escenario ---
     if (state.frontFill?.enabled && state.frontFill.count > 0) {
         const ffModel = findModel(state.frontFill.model, 130);
+        const n = state.frontFill.count;
+        const spacing = state.frontFill.spacing || 2;
+        const dir = topDirectivity(ffModel, speedOfSound);
         sources.push({
             id: 'frontfill',
             kind: 'frontfill',
             position: { x: 0, y: 1, z: 0.5 },
             nominalSPL: ffModel.spl,
-            boxCount: state.frontFill.count,
+            boxCount: n,
             delayMs: 0,
-            gainDb: 0
+            gainDb: 0,
+            elements: Array.from({ length: n }, (_, i) => ({
+                position: { x: (i - (n - 1) / 2) * spacing, y: 1, z: 0.5 },
+                tiltDeg: 0,
+                directivity: dir
+            })),
+            bandCentresHz: TOP_BANDS
         });
     }
 
-    // --- OUT FILL (L/R) ---
+    // --- OUT FILL (L/R): columnas rectas ---
     if (state.outFill?.enabled && state.outFill.count > 0) {
         const ofModel = findModel(state.outFill.model, 138);
         const xOff = halfW + 2;
-        sources.push(makeFill('outfill-L', -xOff, paZ * 0.8, ofModel, state.outFill.count));
-        sources.push(makeFill('outfill-R', xOff, paZ * 0.8, ofModel, state.outFill.count));
+        const n = state.outFill.count;
+        sources.push(makeLineArray('outfill-L', 'outfill', -xOff, paZ * 0.8, ofModel, n, new Array(n).fill(0), speedOfSound));
+        sources.push(makeLineArray('outfill-R', 'outfill', xOff, paZ * 0.8, ofModel, n, new Array(n).fill(0), speedOfSound));
     }
 
     return sources;
 };
 
-const makePA = (id: string, x: number, z: number, model: SpeakerModel, boxCount: number): SystemSource => ({
-    id, kind: 'pa', position: { x, y: 0, z }, nominalSPL: model.spl, boxCount, delayMs: 0, gainDb: 0
-});
-
-const makeFill = (id: string, x: number, z: number, model: SpeakerModel, count: number): SystemSource => ({
-    id, kind: 'outfill', position: { x, y: 0, z }, nominalSPL: model.spl, boxCount: count, delayMs: 0, gainDb: 0
-});
-
 // ============================================================================
 // NIVEL EN UN PUNTO Y ESTADÍSTICAS
 // ============================================================================
 
-const dist3D = (a: { x: number; y: number; z: number }, b: { x: number; y: number; z: number }): number =>
-    Math.sqrt((a.x - b.x) ** 2 + (a.y - b.y) ** 2 + (a.z - b.z) ** 2);
+/** Datos por banda de una agrupación para un entorno (k y aire por subfrecuencia). */
+interface PreparedBands {
+    envKey: string;
+    /** k_j (rad/m) por banda y subfrecuencia. */
+    k: number[][];
+    /** Absorción del aire en amplitud (Np/m) por banda y subfrecuencia. */
+    airNp: number[][];
+}
+
+const preparedCache = new WeakMap<SystemSource, PreparedBands>();
+
+const prepareBands = (source: SystemSource, env: SplEnv): PreparedBands => {
+    const envKey = `${env.temperature}|${env.humidity}|${env.altitude}|${env.speedOfSound}|${source.bandCentresHz.length}`;
+    const cached = preparedCache.get(source);
+    if (cached && cached.envKey === envKey) return cached;
+    const tempK = env.temperature + 273.15;
+    // Presión por altitud: la misma fórmula que la versión anterior de splEngine.
+    const pKPa = 101.325 * Math.pow(1 - 2.25577e-5 * env.altitude, 5.25588);
+    const k: number[][] = [];
+    const airNp: number[][] = [];
+    for (const fc of source.bandCentresHz) {
+        const fs = thirdOctaveSubFrequencies(fc, DEFAULT_SUBFREQUENCIES_PER_BAND);
+        k.push(fs.map(f => (2 * Math.PI * f) / env.speedOfSound));
+        // ISO 9613-1: α en dB/m → amplitud 10^(−α·r/20) = exp(−α·ln10/20·r)
+        airNp.push(fs.map(f => attenuationCoefficient(pKPa, tempK, env.humidity, f) * Math.LN10 / 20));
+    }
+    const prep = { envKey, k, airNp };
+    preparedCache.set(source, prep);
+    return prep;
+};
 
 /**
- * Nivel de UNA fuente en un punto (dB @ punto): nivel acoplado − distancia − aire.
- * mode 'peak'    → ganancia de array coherente (techo).
- * mode 'program' → ganancia de energía (nivel de programa broadband).
+ * |p_b|² relativa (una caja en eje a 1 m = 1) de una agrupación en cada una de sus
+ * bandas, promediada en potencia sobre las subfrecuencias de la banda.
+ * mode 'program' → suma COMPLEJA de las cajas (interferencia real dentro de la agrupación).
+ * mode 'peak'    → techo coherente: amplitudes sumadas en fase (cota superior).
+ */
+export const sourceBandPowerAtPoint = (
+    source: SystemSource,
+    point: { x: number; y: number; z: number },
+    env: SplEnv,
+    mode: 'peak' | 'program' = 'program'
+): number[] => {
+    const prep = prepareBands(source, env);
+    const nB = source.bandCentresHz.length;
+    const els = source.elements;
+    const nE = els.length;
+    const out: number[] = new Array(nB).fill(0);
+    if (nE === 0) return out;
+    // Geometría por elemento (independiente de la banda)
+    const r = new Float64Array(nE), az = new Float64Array(nE), el = new Float64Array(nE), horiz = new Float64Array(nE);
+    for (let i = 0; i < nE; i++) {
+        const e = els[i];
+        const dx = point.x - e.position.x, dy = point.y - e.position.y, dz = point.z - e.position.z;
+        horiz[i] = Math.sqrt(dx * dx + dy * dy);
+        r[i] = Math.max(Math.sqrt(horiz[i] * horiz[i] + dz * dz), 0.1);
+        // Misma convención que coupling.calculateAngles: θ_off = elevación + inclinación
+        az[i] = Math.atan2(dx, dy) * (180 / Math.PI);
+        el[i] = Math.atan2(dz, horiz[i]) * (180 / Math.PI) + e.tiltDeg;
+    }
+    // Término de público de las torres: el mismo (conservador, 50 %) que
+    // calculateElementContribution y bandHeatmap, para que la suma coincida con el mapa.
+    const crowd = source.kind === 'tower' && point.z < 2.0;
+    const amp = new Float64Array(nE);
+    for (let b = 0; b < nB; b++) {
+        const fc = source.bandCentresHz[b];
+        const kb = prep.k[b], ab = prep.airNp[b];
+        const nS = kb.length;
+        for (let i = 0; i < nE; i++) {
+            const d = els[i].directivity;
+            let a = d ? Math.pow(10, elementDirectivityDb(az[i], el[i], fc, d) / 20) : 1;
+            if (crowd && els[i].position.z < 5 && horiz[i] > 10) {
+                a *= Math.pow(10, -(calculateCrowdAttenuation(horiz[i] - 10, fc, 2.0) * 0.5) / 20);
+            }
+            amp[i] = a / r[i];
+        }
+        let p2 = 0;
+        for (let j = 0; j < nS; j++) {
+            let re = 0, im = 0;
+            for (let i = 0; i < nE; i++) {
+                const a = amp[i] * Math.exp(-ab[j] * r[i]);
+                if (mode === 'peak') {
+                    re += a;
+                } else {
+                    const ph = kb[j] * r[i];
+                    re += a * Math.cos(ph);
+                    im -= a * Math.sin(ph);
+                }
+            }
+            p2 += re * re + im * im;
+        }
+        out[b] = p2 / nS;
+    }
+    return out;
+};
+
+/**
+ * Nivel de UNA agrupación en un punto (dB SPL referido al pico de catálogo):
+ * L_1m + G + 10·log10((1/N_b)·Σ_b |p_b|²) con la suma por bandas de sourceBandPowerAtPoint.
+ * mode 'program' → suma compleja caja a caja (predicción).
+ * mode 'peak'    → techo coherente (cota superior).
  */
 export const sourceLevelAtPoint = (
     source: SystemSource,
@@ -202,15 +412,10 @@ export const sourceLevelAtPoint = (
     env: SplEnv,
     mode: 'peak' | 'program'
 ): number => {
-    const gain = mode === 'peak' ? arrayGainCoherent(source.boxCount) : arrayGainProgram(source.boxCount);
-    const d = Math.max(dist3D(source.position, point), 1);
-    const distanceLoss = 20 * Math.log10(d);
-
-    const tempK = env.temperature + 273.15;
-    const pressureKPa = 101.325 * Math.pow(1 - 2.25577e-5 * env.altitude, 5.25588);
-    const airLoss = attenuationCoefficient(pressureKPa, tempK, env.humidity, env.airRefFreq || 2000) * d;
-
-    return source.nominalSPL + gain + source.gainDb - distanceLoss - airLoss;
+    const bands = sourceBandPowerAtPoint(source, point, env, mode);
+    if (bands.length === 0) return -Infinity;
+    const mean = bands.reduce((s, v) => s + v, 0) / bands.length;
+    return source.nominalSPL + source.gainDb + 10 * Math.log10(Math.max(mean, 1e-30));
 };
 
 /**
