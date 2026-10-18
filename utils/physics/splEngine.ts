@@ -63,7 +63,7 @@ import { getLayoutMultiplier, getElementHeight } from './helpers';
 import { calculateTowerDelayMs } from './delays';
 import { computeLineArrayChain } from './arrayGeometry';
 import { elementDirectivityDb, ElementDirectivityParams, resolveHorizontalDirectivity } from './elementDirectivity';
-import { thirdOctaveBandCentres, thirdOctaveSubFrequencies, DEFAULT_SUBFREQUENCIES_PER_BAND } from './thirdOctave';
+import { thirdOctaveBandCentres, thirdOctaveSubFrequencies, DEFAULT_SUBFREQUENCIES_PER_BAND, aWeightingDb } from './thirdOctave';
 import { calculateCrowdAttenuation } from './coupling';
 import { resolveSplReferenceSpace, HALF_SPACE_GAIN_DB } from './subwoofer/subwooferPhysics';
 
@@ -401,8 +401,28 @@ export const sourceBandPowerAtPoint = (
 };
 
 /**
+ * Ponderación frecuencial de un nivel de banda ancha: 'Z' = plana (sin ponderar),
+ * 'A' = IEC 61672-1:2013 (thirdOctave.aWeightingDb), aplicada banda a banda en su centro.
+ * El objetivo del proyecto (`targetSPL`) es un LEQ ponderado A (etiqueta de la UI), así que
+ * todo lo que se compara con él debe calcularse con 'A' (ronda 4, corrección 4).
+ */
+export type FrequencyWeighting = 'Z' | 'A';
+
+const weightCache = new Map<number, number>();
+const bandWeightLinear = (fc: number, weighting: FrequencyWeighting): number => {
+    if (weighting === 'Z') return 1;
+    let w = weightCache.get(fc);
+    if (w === undefined) {
+        w = Math.pow(10, aWeightingDb(fc) / 10);
+        weightCache.set(fc, w);
+    }
+    return w;
+};
+
+/**
  * Nivel de UNA agrupación en un punto (dB SPL referido al pico de catálogo):
- * L_1m + G + 10·log10((1/N_b)·Σ_b |p_b|²) con la suma por bandas de sourceBandPowerAtPoint.
+ * L_1m + G + 10·log10((1/N_b)·Σ_b W_b·|p_b|²) con la suma por bandas de sourceBandPowerAtPoint
+ * y W_b = 10^(A(f_b)/10) si weighting = 'A' (1 si 'Z').
  * mode 'program' → suma compleja caja a caja (predicción).
  * mode 'peak'    → techo coherente (cota superior).
  */
@@ -410,11 +430,14 @@ export const sourceLevelAtPoint = (
     source: SystemSource,
     point: { x: number; y: number; z: number },
     env: SplEnv,
-    mode: 'peak' | 'program'
+    mode: 'peak' | 'program',
+    weighting: FrequencyWeighting = 'Z'
 ): number => {
     const bands = sourceBandPowerAtPoint(source, point, env, mode);
     if (bands.length === 0) return -Infinity;
-    const mean = bands.reduce((s, v) => s + v, 0) / bands.length;
+    let sum = 0;
+    for (let b = 0; b < bands.length; b++) sum += bands[b] * bandWeightLinear(source.bandCentresHz[b], weighting);
+    const mean = sum / bands.length;
     return source.nominalSPL + source.gainDb + 10 * Math.log10(Math.max(mean, 1e-30));
 };
 
@@ -426,12 +449,13 @@ export const systemLevelAtPoint = (
     sources: SystemSource[],
     point: { x: number; y: number; z: number },
     env: SplEnv,
-    mode: 'peak' | 'program' = 'program'
+    mode: 'peak' | 'program' = 'program',
+    weighting: FrequencyWeighting = 'Z'
 ): number => {
     if (sources.length === 0) return -Infinity;
     let power = 0;
     for (const s of sources) {
-        power += Math.pow(10, sourceLevelAtPoint(s, point, env, mode) / 10);
+        power += Math.pow(10, sourceLevelAtPoint(s, point, env, mode, weighting) / 10);
     }
     return 10 * Math.log10(power);
 };
@@ -456,12 +480,16 @@ export const systemStats = (
     points: Array<{ x: number; y: number; z: number }>,
     env: SplEnv,
     targetSPL: number,
-    mode: 'peak' | 'program' = 'program'
+    mode: 'peak' | 'program' = 'program',
+    options: { weighting?: FrequencyWeighting; offsetDb?: number } = {}
 ): SystemStats => {
     if (points.length === 0) return { min: -Infinity, max: -Infinity, avg: -Infinity, coverage6dB: 0, sampleCount: 0 };
+    const weighting = options.weighting ?? 'Z';
+    // offsetDb permite pasar de pico a LEQ (−factor de cresta) antes de comparar con el objetivo.
+    const offset = options.offsetDb ?? 0;
     let min = Infinity, max = -Infinity, power = 0, covered = 0;
     for (const p of points) {
-        const l = systemLevelAtPoint(sources, p, env, mode);
+        const l = systemLevelAtPoint(sources, p, env, mode, weighting) + offset;
         min = Math.min(min, l);
         max = Math.max(max, l);
         power += Math.pow(10, l / 10);
@@ -474,6 +502,37 @@ export const systemStats = (
         coverage6dB: (covered / points.length) * 100,
         sampleCount: points.length
     };
+};
+
+/**
+ * Área de cobertura del mapa por bandas (la de calculateBeamformingAnalysis): profundidad de
+ * 5 m a 1.5·max(objetivo, FOH); ancho max(3·escenario, 40 m), o el diámetro completo en
+ * arena 360°. Fuente única para el mapa y para las métricas del análisis unificado.
+ */
+export const coverageAreaExtents = (
+    state: Pick<AppState, 'targetDistance' | 'fohDistance' | 'stageLayout' | 'stageWidth'>
+): { depthMin: number; depthMax: number; halfWidth: number } => {
+    const depthMax = Math.max(state.targetDistance, state.fohDistance) * 1.5;
+    const width = state.stageLayout === 'arena_360' ? depthMax * 2 : Math.max(state.stageWidth * 3, 40);
+    return { depthMin: 5, depthMax, halfWidth: width / 2 };
+};
+
+/** Malla n × n sobre el área del mapa (coverageAreaExtents) a la altura de oído (m). */
+export const buildCoverageAreaGrid = (
+    state: Pick<AppState, 'targetDistance' | 'fohDistance' | 'stageLayout' | 'stageWidth'>,
+    n = 25,
+    listenerHeight = 1.7
+): Array<{ x: number; y: number; z: number }> => {
+    const { depthMin, depthMax, halfWidth } = coverageAreaExtents(state);
+    const m = Math.max(2, Math.floor(n));
+    const pts: Array<{ x: number; y: number; z: number }> = [];
+    for (let iy = 0; iy < m; iy++) {
+        const y = depthMin + (iy * (depthMax - depthMin)) / (m - 1);
+        for (let ix = 0; ix < m; ix++) {
+            pts.push({ x: -halfWidth + (ix * 2 * halfWidth) / (m - 1), y, z: listenerHeight });
+        }
+    }
+    return pts;
 };
 
 /**

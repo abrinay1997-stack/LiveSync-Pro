@@ -40,3 +40,18 @@ export const thirdOctaveBandCentres = (fLoNominal: number, fHiNominal: number): 
     }
     return out;
 };
+
+/**
+ * Ponderación A (dB) a la frecuencia f, forma analítica de IEC 61672-1:2013, Anexo E (ec. E.6):
+ *   A(f) = 20·log10[ f₄²·f⁴ / ((f² + f₁²)·√(f² + f₂²)·√(f² + f₃²)·(f² + f₄²)) ] − A₁₀₀₀
+ *   f₁ = 20.598997 Hz, f₂ = 107.65265 Hz, f₃ = 737.86223 Hz, f₄ = 12194.217 Hz, A₁₀₀₀ = −2.000 dB.
+ * Valores de control (Tabla 3 de la norma, centros nominales): 63 Hz −26.2, 100 Hz −19.1,
+ * 1 kHz 0.0, 10 kHz −2.5 dB.
+ */
+export const aWeightingDb = (f: number): number => {
+    const f1 = 20.598997, f2 = 107.65265, f3 = 737.86223, f4 = 12194.217;
+    const f2sq = f * f;
+    const ra = (f4 * f4 * f2sq * f2sq) /
+        ((f2sq + f1 * f1) * Math.sqrt((f2sq + f2 * f2) * (f2sq + f3 * f3)) * (f2sq + f4 * f4));
+    return 20 * Math.log10(ra) + 2.0;
+};

@@ -13,7 +13,7 @@ import { getFilterTotalRotationDeg } from './crossoverFilters';
 import { toMeters } from './units';
 import { calculateCSAConfiguration, calculateEndFireDelays, bandAxialRejectionDb, PointSourceDrive } from './subwoofer/arrayModes';
 import { calculateTowerDelayMs } from './delays';
-import { buildSystemSources, systemLevelAtPoint, systemHeadroomLeq, DEFAULT_CREST_FACTOR_DB } from './splEngine';
+import { buildSystemSources, systemLevelAtPoint, systemHeadroomLeq, DEFAULT_CREST_FACTOR_DB, coverageAreaExtents } from './splEngine';
 import { calculateFrequencyDependentCoupling, analyzeGratingLobes, calculateCouplingEfficiency, generateBeamformingGrid } from './coupling';
 import { buildArrayElements, collectDirectivityWarnings } from './arrayElements';
 import { calculateBandHeatmaps } from './bandHeatmap';
@@ -258,21 +258,16 @@ export const calculateBeamformingAnalysis = (
     // Directividad horizontal sin dato publicado → se avisa que el mapa es una estimación.
     warnings.push(...collectDirectivityWarnings(state, paModelData));
 
-    // 2. Definir grid de análisis
-    const maxDistance = Math.max(state.targetDistance, state.fohDistance) * 1.5;
-
-    // Calcular ancho del venue apropiado (no solo stageWidth)
-    // - Arena 360°: Coverage circular completo
-    // - Otros venues: Mínimo 40m para festivales/estadios grandes
-    const venueWidth = state.stageLayout === 'arena_360'
-        ? maxDistance * 2  // Coverage circular completo
-        : Math.max(state.stageWidth * 3, 40);  // Mínimo 40m o 3x stageWidth
+    // 2. Definir grid de análisis: área única (splEngine.coverageAreaExtents), la misma
+    // que usan las métricas del análisis unificado. Profundidad 5 m → 1.5·max(objetivo, FOH);
+    // ancho max(3·escenario, 40 m) o el diámetro completo en arena 360°.
+    const area = coverageAreaExtents(state);
 
     const grid = generateBeamformingGrid(
-        5,              // zMin: 5m desde el escenario
-        maxDistance,    // zMax: 1.5x distancia FOH
-        -venueWidth / 2,  // xMin: ancho del venue (no solo stage)
-        venueWidth / 2,   // xMax
+        area.depthMin,    // zMin: 5m desde el escenario
+        area.depthMax,    // zMax: 1.5x distancia FOH
+        -area.halfWidth,  // xMin: ancho del venue (no solo stage)
+        area.halfWidth,   // xMax
         0,              // yMin: nivel del suelo
         state.paHeight * 1.5,   // yMax: 1.5x altura del PA
         config.gridResolution || 'medium'
@@ -439,7 +434,11 @@ export const calculateAcousticAnalysis = (
     // 'program' = suma compleja caja a caja por bandas de 1/3 oct dentro de cada
     // agrupación y de energía entre agrupaciones (splEngine, ronda 4): es el PICO
     // que el sistema entrega en el punto (usa el SPL pico de datasheet).
-    const systemProgramAtTarget = systemLevelAtPoint(systemSources, targetPoint, splEnv, 'program');
+    // Ponderación A (IEC 61672-1) banda a banda: el objetivo del proyecto es un LEQ
+    // ponderado A ("SPL Objetivo (dB A-Weighted)" en Configuración) y el STI usa la voz en
+    // dB(A). Antes se comparaba el nivel PLANO (Z) con el objetivo A (ronda 4, corrección 4):
+    // con la suma coherente de los subs, el headroom lo fijaban los subgraves.
+    const systemProgramAtTarget = systemLevelAtPoint(systemSources, targetPoint, splEnv, 'program', 'A');
 
     // HEADROOM (LEQ, D1): el LEQ sostenible = pico entregado − factor de cresta.
     // Headroom = LEQ sostenible − objetivo LEQ. Conservador (usa 'program', no
@@ -563,7 +562,7 @@ export const calculateAcousticAnalysis = (
     }
 
     if (state.paBoxCount > 16) structuralWarnings.push(`Warning: Longitud de arreglo (${state.paBoxCount} cajas) extrema. Verifique rigging.`);
-    if (systemHeadroom < 0) structuralWarnings.push(`ALERTA HEADROOM: El sistema no alcanza ${state.targetSPL}dB LEQ (headroom ${systemHeadroom.toFixed(1)}dB con cresta ${crestFactor}dB).`);
+    if (systemHeadroom < 0) structuralWarnings.push(`ALERTA HEADROOM: El sistema no alcanza ${state.targetSPL} dB(A) LEQ en el punto objetivo (headroom LAeq ${systemHeadroom.toFixed(1)}dB con cresta ${crestFactor}dB).`);
 
     if (state.stageLayout === 'arena_360' || state.stageLayout === 'circular') {
         structuralWarnings.push("ALERTA ACÚSTICA: 'Power Flower' central. Exceso masivo de graves (+12dB) en el centro.");

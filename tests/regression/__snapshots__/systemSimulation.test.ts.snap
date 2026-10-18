@@ -111,7 +111,7 @@ exports[`Regresión: proyecto de referencia (12×K2 estéreo + 12×KS28 + 2 torr
   "soundSpeed": 343.99,
   "sti": 0.72,
   "subAlignmentDelay": 1.91,
-  "systemHeadroom": 21.9,
+  "systemHeadroom": 12,
   "verticalCoveragePenalty": 0.1,
 }
 `;

@@ -11,6 +11,7 @@ snapshot de regresión. Scripts reproducibles en `scripts/ronda4_*` (`npx tsx �
 | 1 | Signo de θ en `calculateFrequencyDependentCoupling` (ronda 3C) | No estaba invertido en módulo (dos inversiones compensadas, Δ < 1e-13 dB). Unificado con `computeLineArrayChain` + `elementDirectivity`: lf 14.36 → **14.60 dB**, hf 12.01 → **5.86 dB** | `frequencyCoupling.test.ts` (+3, 2 actualizados) |
 | 2 | MED suma de línea de `splEngine` (fuentes omni, esférica desde 1 m, ±10·log/20·log N) | Suma compleja caja a caja por bandas: error frente a la suma exacta de 12 cajas de +9–10 dB / −10.8 dB → **< 0.005 dB**; 12 subs a 30 m 126.24 → **136.02 dB**; torre detrás/delante 0 → **12.3 dB** | `splLineSum.test.ts` (6), 2 actualizados |
 | 3 | MED reflexión de suelo (nulo = 20·log10(1 − R), +π, `y` como altura) | Q de onda esférica (Chien–Soroka + Delany–Bazley, clases Nord2000): hormigón a 5/8/10 m −26.0 → **−11.0 / −14.8 / −17.2 dB**; hierba −3.1 → **−10.3 / −13.0 / −14.3 dB**; sin inversión de fase; z como altura | `groundReflection.test.ts` (18), `groundEffect.test.ts` (5 actualizados) |
+| 4 | Coherencia de las "Métricas SPL del sistema integrado" (pico plano + cobertura del mapa de 1 kHz, áreas distintas) | Una sola base: LAeq estimado (suma por bandas ponderada A − 12 dB) sobre el área del mapa. Referencia: 131.4 / 147.0 / 138.3 dB → **109.7 / 125.2 / 116.2 dB(A)**, cobertura 100 % (responde al objetivo: 50.2 % con 120 dB(A)); `systemHeadroom` 15.6 → **12.0 dB** (LAeq) | `panelMetricsCoherence.test.ts` (6), 3 actualizados |
 
 ---
 
@@ -234,3 +235,78 @@ altura. `groundEffect.test.ts`: los casos que fijaban R = 0.95 / 0.20 pasan a lo
   elevadas: activarla requiere decidir qué σ usar bajo el público (estimación) y cuesta ×2.
 - Clases de Nord2000 tomadas de la documentación del modelo (Plovsing 2006) sin acceso al texto desde
   el entorno: verificar los valores y descripciones de clase con el informe DELTA.
+
+---
+
+## 4. Coherencia del panel "Análisis del Sistema PA" (métricas SPL del sistema integrado)
+
+**De dónde salían (antes).** `unifiedAnalysis/resultIntegrator.ts` (`enrichMetrics`), que alimenta
+`components/analysis/SystemAnalysisDashboard.tsx`:
+- SPL mín./máx./prom. = `splEngine.systemStats(..., 'program')`: nivel de **pico de programa plano (Z)**
+  referido al SPL máximo de catálogo, sin restar el factor de cresta, sobre `buildAudienceGrid`
+  (malla de 3 m de 3 m a la distancia objetivo, ±max(1.5·escenario, 15) m).
+- Cobertura −6 dB = `beamforming.heatmaps[0].coverage6dB`: el mapa de **1 kHz por banda** (LEQ de banda
+  con cresta contra el objetivo por banda, target − 10·log10 25), sobre **otra área** (5 m → 1.5·max(objetivo,
+  FOH), ±20 m).
+- Variación = máx. − mín. del pico plano.
+
+Cinco números de tres dominios distintos frente a un objetivo que la UI declara como "SPL Objetivo
+(dB A-Weighted) … LEQ". Proyecto de referencia (fixture de los tests): 131.4 / 147.0 / 138.3 dB y 100 %
+(el caso real citado, 132.9 / 147.1 / 139.9 dB, es el mismo patrón con otro estado del proyecto).
+Tras la corrección 2 (subs coherentes) el pico plano subió a 133.9 / 149.9 / 141.8 dB.
+
+**Después.** Las cinco métricas salen del mismo cálculo:
+- Nivel = **LAeq estimado**: `systemLevelAtPoint(..., 'program', 'A') − 12 dB`. Suma por bandas de 1/3 oct
+  de `splEngine` (corrección 2: caja a caja, directividad, aire) con **ponderación A** de IEC 61672-1:2013
+  (Anexo E, ec. E.6; nuevo `thirdOctave.aWeightingDb`) aplicada banda a banda y el factor de cresta del
+  motor (`DEFAULT_CREST_FACTOR_DB`, el mismo del mapa).
+- Área = la del mapa por bandas: nueva `splEngine.coverageAreaExtents` (fuente única; `index.ts` la usa
+  para la rejilla del mapa), malla de 25 × 25 = 625 puntos a 1.7 m (`buildCoverageAreaGrid`).
+- Cobertura = % de puntos con LAeq ≥ objetivo − 6 dB; la uniformidad y la variación, de los mismos niveles.
+- `UnifiedMetrics.levelBasis` describe la base (magnitud, ponderación, cresta, área, puntos). El panel
+  rotula "LAeq Mínimo/Máximo/Promedio" en dB(A), indica "Estimación · LAeq (ponderación A, −12 dB de
+  cresta) … sobre el área del mapa" y la cobertura "LAeq ≥ objetivo − 6 dB(A)".
+
+Por la misma razón de dominio:
+- `systemHeadroom` y el LEQ entregado en el punto objetivo (`index.ts`, que también fija la voz del STI en
+  dB(A)) pasan a ponderación A. El PDF y el aviso "ALERTA HEADROOM" dicen "dB(A) LEQ".
+- El mapa del visor 3D (`systemLevelMap.ts`) pondera A los subs y fills, que compara con el objetivo en
+  dB(A); sin ponderar, los subs coherentes pintaban todo el mapa por encima del objetivo.
+
+**Antes → después (proyecto de referencia).**
+
+| Magnitud | Antes (cc99275) | Tras la corrección 2 | Después |
+|---|---|---|---|
+| Panel: mín. / máx. / prom. | 131.4 / 147.0 / 138.3 dB (pico plano, 3–30 m) | 133.9 / 149.9 / 141.8 dB | **109.7 / 125.2 / 116.2 dB(A)** LAeq (5–60 m × 40 m) |
+| Panel: cobertura −6 dB (objetivo 105) | 100 % (mapa de 1 kHz) | 100 % | **100 %** (mínimo 109.7 ≥ 99 dB(A)) |
+| Panel: cobertura con objetivo 115 / 120 dB(A) | 99.7 / 91.3 % (mapa de 1 kHz) | — | 100 / **50.2 %** |
+| Panel: variación | 15.6 dB | 16.0 dB | 15.5 dB |
+| `systemHeadroom` (snapshot) | 15.6 dB | 21.9 dB (plano, dominan los subs) | **12.0 dB** (LAeq) |
+| Mapa 3D, sistema en (0, 30) m | 117.8 dB | 124.6 dB | 115.7 dB (subs 98.6 dB(A) LAeq) |
+| STI (snapshot) | 0.72 | 0.72 | 0.72 (la voz sigue limitada por el objetivo, 105 dB(A)) |
+
+El margen medio del panel sobre el objetivo (116.2 − 105 = 11.2 dB) es coherente con el del mapa de
+1 kHz (105.5 − 91.0 = 14.5 dB) más la ponderación A de un espectro rosa en 63 Hz–16 kHz
+(10·log10 de la media de 10^(A_b/10) = −2.10 dB) y la caída de las bandas altas.
+
+**Tests.** `panelMetricsCoherence.test.ts` (6, nuevo): ponderación A en los valores de control de la
+Tabla 3 de IEC 61672-1 (63 Hz −26.2, 1 kHz 0.0, 10 kHz −2.5 dB); las cinco métricas se recalculan exactamente
+desde `splEngine` con la misma malla; cifras del proyecto de referencia (109.7 / 125.2 / 116.2 dB(A),
+100 %); la cobertura responde al objetivo (120 dB(A) → 50.2 %) sin cambiar los niveles; el área coincide
+con la rejilla del mapa (5–60 m, ±20 m); subs a 30 m 110.63 dB(A) frente a 136.02 dB planos (referencia
+Python con ponderación A propia, `scripts/ronda4_line_sum_ref.py`). Actualizados: `dashboardSystemSum`
+(el promedio pasa a LAeq: 100–130 dB(A) y `levelBasis`), `systemLevelMap` (sistema a 30 m 124.6 →
+115.7 dB y la comprobación del evaluador con 'A'). Snapshot: `systemHeadroom` 21.9 → 12.0.
+
+**Rendimiento.** `enrichAnalysisWithExistingData` del proyecto de referencia: ~350 ms (625 puntos con
+la suma por bandas + el motor de subgraves); antes ~145 ms con 130 puntos.
+
+**Límites y pendientes.**
+- El mapa por bandas sigue usando el objetivo por banda target − 10·log10 25 (espectro rosa PLANO); con
+  el objetivo en dB(A), lo coherente sería target − 10·log10 Σ_b 10^(A_b/10) (≈ +2.1 dB por banda). Por
+  eso, al subir el objetivo, la cobertura del mapa de 1 kHz (91.3 % a 120 dB(A)) y la del panel (50.2 %)
+  dejan de coincidir: miden cosas distintas (una banda frente a la banda ancha ponderada), ahora
+  rotuladas.
+- La suma entre agrupaciones es de energía (sin interferencia L/R ni sub/main en el cruce).
+- Sin ponderación C (útil para subgraves) ni límites de exposición; el factor de cresta es fijo.
+- El mapa 3D suma PA y torres en energía a 2 kHz (no por bandas): su LEQ es comparable pero no idéntico.

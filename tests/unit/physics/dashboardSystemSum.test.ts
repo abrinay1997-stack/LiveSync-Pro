@@ -38,12 +38,12 @@ describe('Dashboard: el nivel del sistema contempla todas las fuentes', () => {
 
     it('el avgSPL es un número físico realista (no un proxy fijo)', async () => {
         const r = await buildDashboard(REFERENCE_STATE);
-        // Sistema grande, malla de 3 a 30 m: nivel de PICO de programa plano (Z) plausible.
-        // Ronda 4 (splEngine por bandas): los 12 KS28 suman de forma coherente en LF
-        // (+20·log10 N en campo lejano, no +10·log10 N), así que el promedio energético sobre
-        // la malla sube de 138.3 a 141.8 dB y el techo anterior de 140 dB deja de valer.
+        // Ronda 4, corrección 4: el panel ya no muestra el nivel de PICO plano (131.4 / 147.0 /
+        // 138.3 dB) sino el LAeq estimado (ponderación A, −12 dB de cresta) sobre el área del mapa,
+        // el dominio del objetivo (105 dB(A) LEQ). Sistema grande: LAeq medio plausible 100–130 dB(A).
+        expect(r.metrics.levelBasis?.quantity).toBe('LAeq');
         expect(r.metrics.avgSPL).toBeGreaterThan(100);
-        expect(r.metrics.avgSPL).toBeLessThan(150);
+        expect(r.metrics.avgSPL).toBeLessThan(130);
     });
 
     it('subwooferAnalysis del dashboard es REAL (no null con subs, refleja el conteo)', async () => {

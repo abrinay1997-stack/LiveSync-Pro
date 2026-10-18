@@ -81,3 +81,33 @@ lv = subs_level()
 old = 145 + 10 * math.log10(12) - 20 * math.log10(math.hypot(30, 1.7))
 print(f"   suma por bandas exacta {lv:.3f} dB pico (LEQ {lv - 12:.3f}); antes 'program' {old:.2f} dB")
 print(f"   1 sub a 30 m (control): {subs_level(n=1):.3f} dB (= 145 - 20log10(30.05) = {145 - 20 * math.log10(math.hypot(30, 1.7)):.3f} sin aire)")
+
+
+# 3) Ponderación A (IEC 61672-1:2013, ec. E.6) aplicada banda a banda (ronda 4, corrección 4)
+def a_weight_db(f):
+    f1, f2, f3, f4 = 20.598997, 107.65265, 737.86223, 12194.217
+    ra = (f4 ** 2 * f ** 4) / ((f ** 2 + f1 ** 2) * math.sqrt((f ** 2 + f2 ** 2) * (f ** 2 + f3 ** 2)) * (f ** 2 + f4 ** 2))
+    return 20 * math.log10(ra) + 2.0
+
+
+def subs_level_a(c=343.99, spl=145.0, n=12, spacing=1.5, obs=(0.0, 30.0, 1.7)):
+    xs = [(i - (n - 1) / 2) * spacing for i in range(n)]
+    bands = [1000 * 2 ** (m / 3) for m in range(-15, -9)]
+    tot = 0.0
+    for fc in bands:
+        p2 = 0.0
+        for f in sub_freqs(fc):
+            k = 2 * math.pi * f / c
+            a_np = iso9613_alpha_db_per_m(f) * math.log(10) / 20
+            s = 0j
+            for x in xs:
+                r = math.sqrt((obs[0] - x) ** 2 + obs[1] ** 2 + obs[2] ** 2)
+                s += cmath.exp(-1j * k * r) * math.exp(-a_np * r) / r
+            p2 += abs(s) ** 2
+        tot += p2 / 5 * 10 ** (a_weight_db(fc) / 10)
+    return spl + 10 * math.log10(tot / len(bands))
+
+
+la = subs_level_a()
+print(f"\n3) Mismos 12 subs ponderados A: {la:.3f} dB(A) de pico (LAeq {la - 12:.3f})")
+print("   A(1 kHz) =", round(a_weight_db(1000), 3), " A(63 Hz) =", round(a_weight_db(63), 2), " A(62.5 Hz) =", round(a_weight_db(62.5), 2))

@@ -71,7 +71,7 @@ export const generateSystemReportPDF = async (state: AppState, activeProject: Pr
         ['Layout', state.stageLayout.toUpperCase()],
         ['Altura PA', `${state.paHeight}m`],
         ['Splay Angles', state.splayAngles || '0° (Linear)'],
-        ['Target SPL', `${state.targetSPL}dB (Headroom: ${acousticAnalysis.systemHeadroom.toFixed(1)}dB)`]
+        ['Target SPL', `${state.targetSPL} dB(A) LEQ (Headroom LAeq: ${acousticAnalysis.systemHeadroom.toFixed(1)} dB)`]
     ];
 
     if (state.frontFill?.enabled) sysOverview.push(['Frontfills', `${state.frontFill.count}x ${state.frontFill.model} (Sp: ${state.frontFill.spacing}m)`]);

@@ -179,30 +179,36 @@ export const SystemAnalysisDashboard: React.FC<SystemAnalysisDashboardProps> = (
             <h3 className="text-[10px] uppercase tracking-widest text-slate-500 font-bold mb-3">
               Métricas SPL del Sistema Integrado
             </h3>
-            <p className="text-[10px] text-slate-600 mb-3">
-              Valores calculados considerando PA Principal + Subwoofers + Fills
+            <p className="text-[10px] text-slate-600 mb-3" title={result.metrics.levelBasis?.description}>
+              {result.metrics.levelBasis
+                ? <>Estimación · LAeq (ponderación A, −{result.metrics.levelBasis.crestFactorDb} dB de cresta) de PA + Subwoofers + Torres + Fills,
+                    suma por bandas de 1/3 oct sobre el área del mapa ({result.metrics.levelBasis.area.depthMinM}–{result.metrics.levelBasis.area.depthMaxM.toFixed(0)} m
+                    × {result.metrics.levelBasis.area.widthM.toFixed(0)} m, {result.metrics.levelBasis.sampleCount} puntos a 1.7 m).
+                    Mismo dominio que el objetivo ({result.metrics.levelBasis.targetLeqDbA} dB(A) LEQ).</>
+                : <>Valores calculados considerando PA Principal + Subwoofers + Fills</>}
             </p>
             <div className="grid grid-cols-2 md:grid-cols-5 gap-3 mb-6">
               <MetricCard
-                label="SPL Mínimo"
+                label={result.metrics.levelBasis ? 'LAeq Mínimo' : 'SPL Mínimo'}
                 value={result.metrics.minSPL}
-                unit="dB"
+                unit={result.metrics.levelBasis ? 'dB(A)' : 'dB'}
                 icon={<Volume2 size={14} />}
                 colorClass="text-blue-400"
               />
               <MetricCard
-                label="SPL Máximo"
+                label={result.metrics.levelBasis ? 'LAeq Máximo' : 'SPL Máximo'}
                 value={result.metrics.maxSPL}
-                unit="dB"
+                unit={result.metrics.levelBasis ? 'dB(A)' : 'dB'}
                 icon={<Volume2 size={14} />}
                 colorClass="text-red-400"
               />
               <MetricCard
-                label="SPL Promedio"
+                label={result.metrics.levelBasis ? 'LAeq Promedio' : 'SPL Promedio'}
                 value={result.metrics.avgSPL}
-                unit="dB"
+                unit={result.metrics.levelBasis ? 'dB(A)' : 'dB'}
                 icon={<Volume2 size={14} />}
                 colorClass="text-cyan-400"
+                subtext={result.metrics.levelBasis ? 'Promedio energético' : undefined}
               />
               <MetricCard
                 label="Cobertura -6dB"
@@ -210,6 +216,7 @@ export const SystemAnalysisDashboard: React.FC<SystemAnalysisDashboardProps> = (
                 unit="%"
                 icon={<Target size={14} />}
                 colorClass={result.metrics.coverage6dB >= 85 ? 'text-emerald-400' : result.metrics.coverage6dB >= 70 ? 'text-yellow-400' : 'text-orange-400'}
+                subtext={result.metrics.levelBasis ? `LAeq ≥ ${(result.metrics.levelBasis.targetLeqDbA - 6).toFixed(0)} dB(A)` : undefined}
               />
               <MetricCard
                 label="Variación"

@@ -243,6 +243,20 @@ export interface UnifiedMetrics {
   // === Score Global ===
   /** Score unificado (0-100) */
   overallScore: number;
+
+  /**
+   * Base de avgSPL/minSPL/maxSPL/coverage6dB cuando las calcula resultIntegrator (ronda 4):
+   * LAeq estimado (ponderación A, menos el factor de cresta) sobre el área del mapa.
+   */
+  levelBasis?: {
+    quantity: 'LAeq';
+    weighting: 'A';
+    crestFactorDb: number;
+    targetLeqDbA: number;
+    sampleCount: number;
+    area: { depthMinM: number; depthMaxM: number; widthM: number };
+    description: string;
+  };
 }
 
 // ============================================================================
