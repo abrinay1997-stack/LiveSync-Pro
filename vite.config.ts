@@ -12,6 +12,8 @@ export default defineConfig(() => {
         },
       },
       plugins: [react()],
+      // Web Worker del motor (workers/physics.worker.ts) como módulo ES: admite import() dentro del worker.
+      worker: { format: 'es' as const },
       // Las claves de IA viven solo en el Worker (secretos de Cloudflare); nunca en el bundle.
       // En desarrollo, /api se redirige al Worker local (`cd worker && npx wrangler dev`).
       resolve: {

@@ -132,10 +132,16 @@ export const Visualizer3D: React.FC<Props> = ({ state }) => {
       const existingHeatmap = scene.getObjectByName('heatmap_plane');
       if (existingHeatmap) scene.remove(existingHeatmap);
 
+      let cancelled = false;
       if (showHeatmap) {
           setLoadingHeatmap(true);
-          // Async generation to avoid blocking UI
+          // La malla se calcula en el Web Worker del motor (utils/physicsClient.ts): la vista no se congela.
           generateHeatmapTexture(state).then(dataUrl => {
+              // Si el estado cambió mientras se calculaba, este resultado ya no corresponde.
+              if (cancelled || !dataUrl) {
+                  if (!cancelled) setLoadingHeatmap(false);
+                  return;
+              }
               const textureLoader = new THREE.TextureLoader();
               textureLoader.load(dataUrl, (texture) => {
                   texture.minFilter = THREE.LinearFilter;
@@ -157,11 +163,21 @@ export const Visualizer3D: React.FC<Props> = ({ state }) => {
                   plane.rotation.x = -Math.PI / 2;
                   plane.position.y = 0.3; // Raise slightly above grid (y=0) to prevent fighting
                   plane.name = 'heatmap_plane';
+                  if (cancelled) return;
+                  scene.getObjectByName('heatmap_plane')?.removeFromParent();
                   scene.add(plane);
                   setLoadingHeatmap(false);
               });
+          }).catch(error => {
+              console.error('Heatmap failed:', error);
+              if (!cancelled) setLoadingHeatmap(false);
           });
+      } else {
+          setLoadingHeatmap(false);
       }
+      return () => {
+          cancelled = true;
+      };
   }, [showHeatmap, state]);
 
   useEffect(() => {

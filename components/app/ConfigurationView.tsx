@@ -32,6 +32,8 @@ interface ConfigurationViewProps {
   onRemoveTower: (index: number) => void;
   onUpdateTower: (index: number, updates: Partial<DelayTower>) => void;
   onCalculate: () => void;
+  /** Cálculo en curso (Web Worker del motor): deshabilita el botón. */
+  calculating?: boolean;
 }
 
 export const ConfigurationView: React.FC<ConfigurationViewProps> = ({
@@ -57,6 +59,7 @@ export const ConfigurationView: React.FC<ConfigurationViewProps> = ({
   onRemoveTower,
   onUpdateTower,
   onCalculate,
+  calculating = false,
 }) => {
   // Aliases for convenience
   const actions = { updateProjectData: onUpdateState };
@@ -584,11 +587,13 @@ export const ConfigurationView: React.FC<ConfigurationViewProps> = ({
         <div className="absolute inset-0 bg-slate-950/80 backdrop-blur-xl rounded-2xl -z-10 md:hidden border border-white/10"></div>
         <button
           onClick={calculate}
-          className="group relative bg-cyan-500 hover:bg-cyan-400 text-slate-950 text-base md:text-lg font-bold py-4 px-8 md:py-5 md:px-20 rounded-2xl transition-all shadow-[0_0_40px_rgba(6,182,212,0.3)] hover:shadow-[0_0_80px_rgba(6,182,212,0.5)] transform hover:-translate-y-1 flex items-center justify-center gap-3 md:gap-4 overflow-hidden w-full md:w-auto mx-auto border-t border-white/20"
+          disabled={calculating}
+          aria-busy={calculating}
+          className="group relative bg-cyan-500 hover:bg-cyan-400 disabled:opacity-70 disabled:cursor-wait text-slate-950 text-base md:text-lg font-bold py-4 px-8 md:py-5 md:px-20 rounded-2xl transition-all shadow-[0_0_40px_rgba(6,182,212,0.3)] hover:shadow-[0_0_80px_rgba(6,182,212,0.5)] transform hover:-translate-y-1 flex items-center justify-center gap-3 md:gap-4 overflow-hidden w-full md:w-auto mx-auto border-t border-white/20"
         >
           <div className="absolute inset-0 bg-white/30 translate-y-full group-hover:translate-y-0 transition-transform duration-500 skew-y-12"></div>
-          <Calculator className="relative z-10 w-[22px] h-[22px] md:w-[26px] md:h-[26px]" />
-          <span className="relative z-10 tracking-wide">CALCULAR SISTEMA</span>
+          <Calculator className={`relative z-10 w-[22px] h-[22px] md:w-[26px] md:h-[26px] ${calculating ? 'animate-pulse' : ''}`} />
+          <span className="relative z-10 tracking-wide">{calculating ? 'CALCULANDO…' : 'CALCULAR SISTEMA'}</span>
         </button>
       </div>
     </div>

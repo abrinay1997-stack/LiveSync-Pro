@@ -791,6 +791,9 @@ export interface BeamformingPointResult {
     phase: number;
     distance: number;
   }[];
+  /** Coherencia de fase |Σ e^{jφ}|/N de los contribuidores, precalculada al enviar el resultado a la
+   *  interfaz (utils/physicsTasks.ts: compactForTransfer vacía entonces `contributors`). */
+  phaseCoherence?: number;
 }
 
 /**

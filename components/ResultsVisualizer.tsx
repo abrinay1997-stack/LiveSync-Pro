@@ -1,5 +1,5 @@
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { CalculationResult, AppState } from '../types';
 import { toMeters } from '../utils/physics/units';
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, AreaChart, Area, ReferenceLine } from 'recharts';
@@ -8,14 +8,8 @@ import { HelpTrigger, HelpTopicKey } from './HelpSystem';
 import { SubPolarPlot } from './SubPolarPlot';
 import { BeamformingVisualizer } from './beamforming';
 import { SystemAnalysisDashboard } from './analysis';
-import {
-  analyzePA,
-  appStateToSources,
-  appStateToVenue,
-  appStateToOptions,
-  enrichAnalysisWithExistingData,
-  UnifiedAnalysisResult
-} from '../utils/physics/unifiedAnalysis';
+import type { UnifiedAnalysisResult } from '../utils/physics/unifiedAnalysis';
+import { runUnifiedAnalysis } from '../utils/physicsClient';
 
 interface Props {
   result: CalculationResult | null;
@@ -43,52 +37,28 @@ export const ResultsVisualizer: React.FC<Props> = ({ result, state, onOpenHelp }
   const [unifiedAnalysisResult, setUnifiedAnalysisResult] = useState<UnifiedAnalysisResult | null>(null);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
 
-  // Run unified analysis when component mounts or result/state changes
-  useEffect(() => {
+  // Análisis unificado (~0.4 s) en el Web Worker del motor: la vista se pinta y sigue respondiendo.
+  // `runId` descarta resultados de un cálculo anterior si result/state cambian entretanto.
+  const runIdRef = useRef(0);
+  const runAnalysis = useCallback(async () => {
     if (!result) return;
-
-    const runAnalysis = async () => {
-      setIsAnalyzing(true);
-      try {
-        const sources = appStateToSources(state);
-        const venue = appStateToVenue(state);
-        const options = appStateToOptions(state);
-
-        // Run base analysis
-        const baseResult = await analyzePA(sources, venue, [], options);
-
-        // Enrich with existing calculation data (beamforming, alignment table, etc.)
-        const enrichedResult = enrichAnalysisWithExistingData(baseResult, result, state);
-
-        setUnifiedAnalysisResult(enrichedResult);
-      } catch (error) {
-        console.error('Unified analysis failed:', error);
-        setUnifiedAnalysisResult(null);
-      }
-      setIsAnalyzing(false);
-    };
-
-    runAnalysis();
-  }, [result, state]);
-
-  const handleReanalyze = async () => {
-    if (!result) return;
-
+    const runId = ++runIdRef.current;
     setIsAnalyzing(true);
     try {
-      const sources = appStateToSources(state);
-      const venue = appStateToVenue(state);
-      const options = appStateToOptions(state);
-
-      const baseResult = await analyzePA(sources, venue, [], options);
-      const enrichedResult = enrichAnalysisWithExistingData(baseResult, result, state);
-
-      setUnifiedAnalysisResult(enrichedResult);
+      const enrichedResult = await runUnifiedAnalysis(state, result);
+      if (runId === runIdRef.current) setUnifiedAnalysisResult(enrichedResult);
     } catch (error) {
       console.error('Unified analysis failed:', error);
+      if (runId === runIdRef.current) setUnifiedAnalysisResult(null);
     }
-    setIsAnalyzing(false);
-  };
+    if (runId === runIdRef.current) setIsAnalyzing(false);
+  }, [result, state]);
+
+  useEffect(() => {
+    runAnalysis();
+  }, [runAnalysis]);
+
+  const handleReanalyze = runAnalysis;
 
   if (!result) return null;
 

@@ -1,6 +1,6 @@
 import { AppState } from '../types';
-import { normalizeStateUnits } from './physics/units';
-import { computeSystemLeqGrid, leqCoverageColor } from './physics/systemLevelMap';
+import { leqCoverageColor } from './physics/systemLevelMap';
+import { computeLeqGrid } from './physicsClient';
 
 /**
  * Textura del mapa de cobertura del visor 3D (plano de 120 × 120 m a la altura de
@@ -20,36 +20,30 @@ import { computeSystemLeqGrid, leqCoverageColor } from './physics/systemLevelMap
  * motor; el plano del visor se gira −90° en X, así que la fila 0 queda en z = −60 m),
  * y la columna px a x (ancho).
  */
-export const generateHeatmapTexture = (inputState: AppState): Promise<string> => {
-    // Torres en ft → m una sola vez a la entrada (antes `t.distance` se usaba tal cual).
-    const state = normalizeStateUnits(inputState);
-    return new Promise((resolve) => {
-        const canvas = document.createElement('canvas');
-        const RES = 128;
-        canvas.width = RES;
-        canvas.height = RES;
-        const ctx = canvas.getContext('2d');
+export const generateHeatmapTexture = async (state: AppState): Promise<string> => {
+    const RES = 128;
+    const WORLD_SIZE = 120; // m, igual que la PlaneGeometry del visor
+    // La malla (cientos de ms) se calcula en el Web Worker del motor; aquí solo se pinta.
+    // Las torres en ft → m se normalizan dentro de la tarea (physicsTasks.ts).
+    const grid = await computeLeqGrid(state, RES, WORLD_SIZE);
 
-        if (!ctx) {
-            resolve('');
-            return;
-        }
+    const canvas = document.createElement('canvas');
+    canvas.width = RES;
+    canvas.height = RES;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return '';
 
-        const WORLD_SIZE = 120; // m, igual que la PlaneGeometry del visor
-        const grid = computeSystemLeqGrid(state, RES, WORLD_SIZE);
+    const imgData = ctx.createImageData(RES, RES);
+    const data = imgData.data;
+    for (let i = 0; i < RES * RES; i++) {
+        const [r, g, b, a] = leqCoverageColor(grid.leq[i], grid.targetLeq);
+        const index = i * 4;
+        data[index] = r;
+        data[index + 1] = g;
+        data[index + 2] = b;
+        data[index + 3] = a;
+    }
 
-        const imgData = ctx.createImageData(RES, RES);
-        const data = imgData.data;
-        for (let i = 0; i < RES * RES; i++) {
-            const [r, g, b, a] = leqCoverageColor(grid.leq[i], grid.targetLeq);
-            const index = i * 4;
-            data[index] = r;
-            data[index + 1] = g;
-            data[index + 2] = b;
-            data[index + 3] = a;
-        }
-
-        ctx.putImageData(imgData, 0, 0);
-        resolve(canvas.toDataURL());
-    });
+    ctx.putImageData(imgData, 0, 0);
+    return canvas.toDataURL();
 };

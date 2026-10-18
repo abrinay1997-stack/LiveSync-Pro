@@ -66,6 +66,7 @@ const App: React.FC = () => {
   const [show3D, setShow3D] = useState(false);
   const [copied, setCopied] = useState(false);
   const [generatingPdf, setGeneratingPdf] = useState(false);
+  const [calculating, setCalculating] = useState(false);
   const [showDirectory, setShowDirectory] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
@@ -221,13 +222,23 @@ const App: React.FC = () => {
     actions.updateProjectData({ towers: newTowers });
   };
 
+  // La simulación (~0.3 s) corre en el Web Worker del motor (utils/physicsClient.ts).
   const calculate = useCallback(async () => {
-    const { runSystemSimulation } = await import('./utils/systemEngine');
-    const result = runSystemSimulation(state);
-    setResult(result);
-    setView('results');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  }, [state]);
+    if (calculating) return;
+    setCalculating(true);
+    try {
+      const { simulateSystem } = await import('./utils/physicsClient');
+      const result = await simulateSystem(state);
+      setResult(result);
+      setView('results');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } catch (error) {
+      console.error('System simulation failed:', error);
+      alert('No se pudo calcular el sistema. Revisa los datos e inténtalo de nuevo.');
+    } finally {
+      setCalculating(false);
+    }
+  }, [state, calculating]);
 
   const handleCopyReport = async () => {
     if (!result) return;
@@ -447,6 +458,7 @@ ${JSON.stringify(result, null, 2)}
                 onRemoveTower={removeTower}
                 onUpdateTower={updateTower}
                 onCalculate={calculate}
+                calculating={calculating}
               />
             )}
 

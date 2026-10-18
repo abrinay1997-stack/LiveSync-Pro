@@ -51,6 +51,12 @@ export const PhaseCoherenceMap: React.FC<PhaseCoherenceMapProps> = ({
         const pointIndex = iz * grid.yResolution + ix;
         const point = points[pointIndex];
 
+        // Precalculada en el motor al enviar el resultado (physicsTasks.ts: compactForTransfer).
+        if (point && typeof point.phaseCoherence === 'number') {
+          row.push(point.phaseCoherence);
+          continue;
+        }
+
         if (!point || !point.contributors || point.contributors.length === 0) {
           row.push(0.5); // Sin datos = coherencia media
           continue;

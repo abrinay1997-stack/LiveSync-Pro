@@ -79,7 +79,11 @@ configuración (`configured.database`, `login_google`, `ai_providers`, `payments
 ## 4. Arquitectura
 
 ### 4.1 Motor físico (`utils/physics/**`, `utils/systemEngine.ts`, `utils/heatmapEngine.ts`)
-Todo corre en el navegador. Entrada: `AppState` (`types.ts`). Salida: `CalculationResult`.
+Todo corre en el navegador, **fuera del hilo principal**: la simulación, el análisis unificado y la malla
+del mapa 3D se ejecutan en un Web Worker (`workers/physics.worker.ts`, tareas en `utils/physicsTasks.ts`,
+cliente con respaldo en el hilo principal en `utils/physicsClient.ts`). Al enviar el resultado, la lista de
+contribuidores por punto de los mapas de beamforming (~55 MB) se sustituye por `phaseCoherence`
+(`compactForTransfer`, ~2.8 MB). Entrada: `AppState` (`types.ts`). Salida: `CalculationResult`.
 Módulos: `atmospheric.ts` (ISO 9613-1, velocidad del sonido), `acoustics.ts` (RT60, modos, STI,
 reflexiones), `coupling.ts` (suma compleja de elementos, directividad, beamforming), `splEngine.ts`,
 `alignment.ts`/`delays.ts`/`timeAlignment/` (delays, precedencia), `subwoofer/` (arreglos cardioide,
