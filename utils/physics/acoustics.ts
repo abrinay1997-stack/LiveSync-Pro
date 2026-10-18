@@ -1,4 +1,5 @@
-import { MATERIAL_ABSORPTION, MATERIAL_ABSORPTION_BY_FREQ, EQ_BANDS, GROUND_REFLECTIVITY } from '../../constants';
+import { MATERIAL_ABSORPTION, MATERIAL_ABSORPTION_BY_FREQ, EQ_BANDS } from '../../constants';
+import { groundPathGeometry, groundExcessAttenuationDb, resolveGroundImpedance, sphericalReflectionCoefficient, cabs } from './groundReflection';
 import { attenuationCoefficient } from './atmospheric';
 import { toMeters } from './units';
 import { AppState, RoomMode, ImageSourceReflection, WSTAnalysis, RefractionAnalysis, ArrayCouplingResult } from '../../types';
@@ -774,44 +775,94 @@ export const calculateRoomAcoustics = (state: AppState, boxCount: number = 8, sp
     return { rt60, criticalDistance, rt60ByBand, directivityQ: Q, volume };
 };
 
-// --- Improved Ground Effect (Comb Filtering) ---
-// Modelo de fuente imagen: el suelo refleja con coeficiente R (reflectividad,
-// sin inversión de fase para suelo duro). El peine resultante tiene:
-// - Cancelaciones (nulls) en múltiplos IMPARES de f1 = c/(2·Δr): |1 − R|
-// - Refuerzos (peaks) en múltiplos PARES: (1 + R)
-// depthDb va con signo: negativo = null, positivo = peak.
+// --- Ground Effect (Comb Filtering) ---
+// Auditoría física 2026-10, MED acoustics.ts:311-343 (ronda 4). Antes: nulo =
+// 20·log10(1 − R) con un R real por tipo de suelo (hormigón 0.95 → −26 dB a
+// cualquier distancia) y pico 20·log10(1 + R), sin el cociente de distancias
+// r1/r2 ni la fase de la reflexión. Ahora: fuente imagen con coeficiente de
+// onda esférica Q (Chien–Soroka) e impedancia de Delany–Bazley por tipo de suelo
+// (groundReflection.ts):
+//     p/p_directo = 1 + Q(f)·(r1/r2)·e^{i·k·(r2 − r1)}
+// Los nulos y picos son los mínimos y máximos locales de |p/p_directo| en
+// 20 Hz–20 kHz (barrido de 1/48 de octava refinado por sección áurea), así que
+// incluyen el desplazamiento de frecuencia que introduce arg Q en suelos blandos.
+// depthDb va con signo: negativo = null, positivo = peak (contrato de roomEQ.ts).
+// Límites: fuente omnidireccional, suelo plano y homogéneo, sin turbulencia ni
+// refracción (que rellenan los nulos lejanos); público y moqueta son estimaciones.
+
+/** Barrido del efecto suelo: resolución inicial (puntos por octava) y rango (Hz). */
+const GROUND_SWEEP_POINTS_PER_OCTAVE = 48;
+const GROUND_SWEEP_RANGE_HZ: [number, number] = [20, 20000];
+/** Número máximo de extremos (nulos + picos) que se informan. */
+const GROUND_MAX_EXTREMA = 6;
+
 export const calculateGroundEffect = (
-    hs: number, // Source Height
+    hs: number, // Source Height (m)
     hr: number, // Receiver Height (typ 1.7m)
-    d: number,  // Distance
+    d: number,  // Horizontal distance (m)
     groundType: string,
     speedOfSound: number
 ) => {
-    const r1 = Math.sqrt(d*d + Math.pow(hs - hr, 2)); // Direct Path
-    const r2 = Math.sqrt(d*d + Math.pow(hs + hr, 2)); // Reflected Path
+    const { r1, r2 } = groundPathGeometry(hs, hr, d);
     const pathDiff = r2 - r1;
 
     if (pathDiff <= 0.01) return null; // Too far or same height
 
-    const firstNotchFreq = speedOfSound / (2 * pathDiff);
-    const R = GROUND_REFLECTIVITY[groundType] ?? 0.5;
+    const ground = resolveGroundImpedance(groundType);
+    const sigma = ground.flowResistivityKPa;
+    const ea = (f: number) => groundExcessAttenuationDb(hs, hr, d, f, sigma, speedOfSound);
 
-    const notches: { freq: number; depthDb: number; kind: 'null' | 'peak' }[] = [];
-    const nullDepthDb = Math.max(-30, 20 * Math.log10(Math.max(1 - R, 0.0316))); // cap −30 dB
-    const peakGainDb = 20 * Math.log10(1 + R);
-
-    // Primeros nulls (n impar) y peaks (n par) intercalados
-    for (let n = 1; n <= 6; n++) {
-        const freq = firstNotchFreq * n;
-        if (freq > 20000) break;
-        if (n % 2 === 1) {
-            notches.push({ freq, depthDb: nullDepthDb, kind: 'null' });
-        } else {
-            notches.push({ freq, depthDb: peakGainDb, kind: 'peak' });
-        }
+    // Barrido logarítmico
+    const [fLo, fHi] = GROUND_SWEEP_RANGE_HZ;
+    const nPts = Math.ceil(Math.log2(fHi / fLo) * GROUND_SWEEP_POINTS_PER_OCTAVE) + 1;
+    const freqs: number[] = [];
+    const vals: number[] = [];
+    for (let i = 0; i < nPts; i++) {
+        const f = fLo * Math.pow(2, i / GROUND_SWEEP_POINTS_PER_OCTAVE);
+        freqs.push(f);
+        vals.push(ea(f));
     }
 
-    return { notches, reflectionCoeff: R };
+    // Refinado de un extremo en [a, b] por sección áurea (mínimo de sign·EA)
+    const refine = (a: number, b: number, sign: 1 | -1): number => {
+        const g = (Math.sqrt(5) - 1) / 2;
+        let lo = a, hi = b;
+        for (let it = 0; it < 60; it++) {
+            const x1 = hi - g * (hi - lo), x2 = lo + g * (hi - lo);
+            if (sign * ea(x1) < sign * ea(x2)) hi = x2; else lo = x1;
+        }
+        return (lo + hi) / 2;
+    };
+
+    const notches: { freq: number; depthDb: number; kind: 'null' | 'peak' }[] = [];
+    for (let i = 1; i < nPts - 1 && notches.length < GROUND_MAX_EXTREMA; i++) {
+        const isMin = vals[i] < vals[i - 1] && vals[i] <= vals[i + 1];
+        const isMax = vals[i] > vals[i - 1] && vals[i] >= vals[i + 1];
+        if (!isMin && !isMax) continue;
+        // El primer extremo informado es el primer nulo (el peine empieza en f1 ≈ c/(2Δr))
+        if (notches.length === 0 && isMax) continue;
+        const f = refine(freqs[i - 1], freqs[i + 1], isMin ? 1 : -1);
+        notches.push({ freq: f, depthDb: ea(f), kind: isMin ? 'null' : 'peak' });
+    }
+
+    // |Q| en el primer nulo (informativo: 1 = suelo rígido)
+    const firstNull = notches.find(n => n.kind === 'null');
+    const g = groundPathGeometry(hs, hr, d);
+    const reflectionCoeff = firstNull
+        ? cabs(sphericalReflectionCoefficient(firstNull.freq, g.r2, g.cosTheta, sigma, speedOfSound))
+        : 1;
+
+    return {
+        notches,
+        reflectionCoeff,
+        ground: {
+            type: groundType,
+            flowResistivityKPa: sigma,
+            nord2000Class: ground.nord2000Class,
+            estimated: ground.estimated,
+            source: ground.source
+        }
+    };
 };
 
 // --- Array Fingerprint Analysis ---

@@ -10,6 +10,7 @@ snapshot de regresión. Scripts reproducibles en `scripts/ronda4_*` (`npx tsx �
 |---|---|---|---|
 | 1 | Signo de θ en `calculateFrequencyDependentCoupling` (ronda 3C) | No estaba invertido en módulo (dos inversiones compensadas, Δ < 1e-13 dB). Unificado con `computeLineArrayChain` + `elementDirectivity`: lf 14.36 → **14.60 dB**, hf 12.01 → **5.86 dB** | `frequencyCoupling.test.ts` (+3, 2 actualizados) |
 | 2 | MED suma de línea de `splEngine` (fuentes omni, esférica desde 1 m, ±10·log/20·log N) | Suma compleja caja a caja por bandas: error frente a la suma exacta de 12 cajas de +9–10 dB / −10.8 dB → **< 0.005 dB**; 12 subs a 30 m 126.24 → **136.02 dB**; torre detrás/delante 0 → **12.3 dB** | `splLineSum.test.ts` (6), 2 actualizados |
+| 3 | MED reflexión de suelo (nulo = 20·log10(1 − R), +π, `y` como altura) | Q de onda esférica (Chien–Soroka + Delany–Bazley, clases Nord2000): hormigón a 5/8/10 m −26.0 → **−11.0 / −14.8 / −17.2 dB**; hierba −3.1 → **−10.3 / −13.0 / −14.3 dB**; sin inversión de fase; z como altura | `groundReflection.test.ts` (18), `groundEffect.test.ts` (5 actualizados) |
 
 ---
 
@@ -155,3 +156,81 @@ mapa por bandas). Textura del visor 3D (128 × 128): ~150 → 407 ms, por la sum
   todavía no se refleja aquí.
 - El mapa 3D sigue sumando PA y torres en energía a 2 kHz (`systemLevelMap.ts`); el trim de torres
   también. Pasarlos a la suma por bandas los haría coherentes con este motor (pendiente, coste ×10).
+
+---
+
+## 3. Reflexión de suelo con coeficiente de onda esférica (MED, `acoustics.ts:311-343`; `coupling.ts:112-116, 652-663`)
+
+**Antes.**
+- `calculateGroundEffect`: nulo = 20·log10(1 − R) y pico = 20·log10(1 + R), con un R real por tipo de
+  suelo (`GROUND_REFLECTIVITY`: hormigón 0.95, hierba 0.30, público 0.20), sin el cociente de
+  distancias r1/r2 ni la fase de la reflexión. Hormigón: −26.0 dB a cualquier distancia.
+- `coupling.calculateGroundReflection`: R = (1 − absorción)·0.9 y una inversión de fase de +π "para
+  superficies duras", que no existe (un suelo rígido refleja con Q = +1): el peine quedaba desplazado
+  media longitud de onda (nulos donde hay refuerzos).
+- `calculateComplexPressureAtPoint` usaba `position.y` como altura y sacaba la distancia horizontal de
+  (x, z): restos de la convención de ejes anterior (el bug latente del eje). Una caja en y = 0 (el PA
+  en la línea de escenario) nunca reflejaba.
+
+**Después.** Nuevo módulo `groundReflection.ts` (convención e^{−iωt}):
+
+  p/p_directo = 1 + Q·(R1/R2)·e^{i·k·(R2 − R1)},  Q = R_p + (1 − R_p)·F(w)
+  R_p = (cos θ − β)/(cos θ + β), cos θ = (h_s + h_r)/R2, β = 1/Z
+  F(w) = 1 + i·√π·w·W(w), w = ½(1 + i)·√(k·R2)·(cos θ + β)
+  Z = 1 + 9.08·(f/σ)^−0.75 + i·11.9·(f/σ)^−0.73  (σ en kPa·s/m²)
+
+- Referencias: Chien & Soroka, JSV 43(1):9–20 (1975); Delany & Bazley, Appl. Acoust. 3:105–116 (1970);
+  Attenborough, Li & Horoshenkov, *Predicting Outdoor Sound* (2007), cap. 2 y 5.
+- Función de Faddeeva W(z) = e^{−z²}·erfc(−iz) con el algoritmo W4 de Humlíček (JQSRT 27(4), 1982) y
+  W(z) = 2e^{−z²} − W(−z) en el semiplano inferior; error relativo máximo 3.9e-5 frente a
+  `scipy.special.wofz` en una malla de 20 022 puntos (−30 ≤ x ≤ 30, −6 ≤ y ≤ 30, con |y| ≤ |x| si y < 0, la región que usa el modelo).
+- Suelos (`GROUND_FLOW_RESISTIVITY`, clases de impedancia de Nord2000: A 12.5 … H 200 000 kPa·s/m²):
+  hierba = D (200; Embleton, Piercy & Daigle 1983: 150–300), hormigón = H (200 000). **Estimaciones
+  declaradas** (`estimated: true`, aviso en la UI): arena = D (Kozeny–Carman para grano de 0.3 mm,
+  ≈ 204), madera = G (superficie dura no porosa), moqueta = G (soporte rígido, sin modelo de capa) y
+  público = A (no es un suelo poroso; clase más blanda para representar el bloqueo de la reflexión).
+- `calculateGroundEffect`: los nulos y picos son los extremos locales de |p/p_directo| en 20 Hz–20 kHz
+  (barrido de 1/48 de octava y sección áurea), así que incluyen el desplazamiento de arg Q en suelos
+  blandos. Devuelve también el suelo usado (`ground`: σ, clase, estimación, fuente) y `reflectionCoeff`
+  = |Q| en el primer nulo. El contrato con `roomEQ.ts` (null/peak, signo de `depthDb`) se mantiene.
+- `calculateGroundReflection`: |Q|·r1/r2 y fase k·Δr + arg Q (parámetro σ, `null` = rígido).
+- `calculateComplexPressureAtPoint`: con `includeGroundReflection`, cada caja se refleja por la fuente
+  imagen: su contribución evaluada en el receptor imagen (x, y, −z) —distancia R2, directividad del rayo
+  que baja al punto de reflexión, aire sobre R2— por Q. z es la altura. Sigue desactivado por defecto
+  (el mapa por bandas no cambia).
+- UI: la tarjeta "Efecto Suelo" indica el modelo, la clase de suelo y, si procede, "ESTIMACIÓN"; la
+  ayuda `RES_GROUND` explica r1/r2 y Q. `GROUND_REFLECTIVITY` queda marcado como obsoleto.
+
+**Antes → después (h_s = 6 m, h_r = 1.7 m, c = 343 m/s).**
+
+| Caso | Antes | Después |
+|---|---|---|
+| Hormigón, primer nulo a 5 / 8 / 10 m | −26.0 dB (siempre) | **−11.00 / −14.78 / −17.21 dB** (66.3 / 84.8 / 98.8 Hz) |
+| Hierba, primer nulo a 5 / 8 / 10 m | −3.1 dB | **−10.26 / −13.00 / −14.29 dB** (65.1 / 82.6 / 95.5 Hz, desplazado por arg Q) |
+| Hierba a 30 m: nulos 1.º / 2.º / 3.º | −3.1 dB cada uno | −11.34 / −5.89 / −4.55 dB (Q cae con la frecuencia) |
+| Hormigón a 30 m (h_s 10 m): 1.er pico | +5.80 dB (1 + R) | +5.87 dB (1 + |Q|·r1/r2) |
+| Público (estimación, h_s 10 m, 30 m): 1.er nulo | −1.9 dB | −5.14 dB |
+| Suelo rígido a f = c/Δr (kΔr = 2π) en el motor complejo | cancelación (+π) | refuerzo 20·log10(1 + r1/r2) |
+| Caja a 6 m en y = 0 con `includeGroundReflection` | sin reflexión (`position.y > 0.5` como altura) | peine de la fuente imagen, igual a la fórmula analítica (±0.05 dB a 63 Hz) |
+
+Scripts: `scripts/ronda4_ground_ref.py` (Python con `scipy.special.wofz`, referencia independiente) y
+`scripts/ronda4_ground.ts` (tabla del motor para los seis tipos de suelo).
+
+**Tests.** `groundReflection.test.ts` (18, nuevo): Faddeeva frente a scipy (4 puntos, error < 1e-4); Q
+frente a la referencia en 6 casos (5 decimales); Q = +1 exacto en suelo rígido; Delany–Bazley; tabla de
+suelos y estimaciones; primeros nulos de hormigón y hierba a 5/8/10 m; exceso de atenuación a 63 /
+250 / 1000 Hz sobre hierba a 30 m; refuerzo (no cancelación) a kΔr = 2π; motor complejo con z como
+altura. `groundEffect.test.ts`: los casos que fijaban R = 0.95 / 0.20 pasan a los valores del modelo
+(hormigón −29.26 dB a 30 m bajo 10 m; público −5.14 dB y < 6 dB; |Q| 0.999 / 0.851; pico
+20·log10(1 + r1/r2)). Snapshot sin cambios (el efecto suelo no está congelado).
+
+**Límites y pendientes.**
+- Fuente omnidireccional en `calculateGroundEffect` (el motor complejo sí usa la directividad del rayo
+  reflejado); suelo plano, homogéneo y de reacción local; sin rugosidad ni turbulencia, que rellenan
+  los nulos a distancia (Attenborough 2007, cap. 6), ni refracción.
+- Delany–Bazley fuera de su rango formal (0.01 < ρ₀f/σ < 1) en suelos duros; con σ efectivo es la
+  práctica habitual en exteriores. Moqueta sin modelo de capa rígida; público sin modelo propio.
+- El mapa por bandas (`bandHeatmap.ts`) y `splEngine` siguen sin reflexión de suelo para las cajas
+  elevadas: activarla requiere decidir qué σ usar bajo el público (estimación) y cuesta ×2.
+- Clases de Nord2000 tomadas de la documentación del modelo (Plovsing 2006) sin acceso al texto desde
+  el entorno: verificar los valores y descripciones de clase con el informe DELTA.
