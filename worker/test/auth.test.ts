@@ -225,3 +225,33 @@ describe('OAuth Google', () => {
     }
   });
 });
+
+describe('despliegue sin todas las claves (staging)', () => {
+  it('health informa qué servicios están configurados sin revelar valores', async () => {
+    const res = await call(t, 'GET', '/api/health');
+    const body = (await res.json()) as { ok: boolean; configured: Record<string, unknown> };
+    expect(body.ok).toBe(true);
+    expect(body.configured).toEqual({
+      database: true,
+      login_google: true,
+      ai_providers: [],
+      payments_stripe: false,
+      stripe_webhook: false,
+      email: false,
+    });
+    expect(JSON.stringify(body)).not.toContain(t.env.GOOGLE_CLIENT_SECRET);
+  });
+
+  it('sin credenciales de Google, el login vuelve a la app con un aviso (no a Google)', async () => {
+    const bare = await setup({ GOOGLE_CLIENT_ID: '', GOOGLE_CLIENT_SECRET: '' });
+    try {
+      const res = await call(bare, 'GET', '/api/auth/google/start');
+      expect(res.status).toBe(302);
+      expect(res.headers.get('location')).toBe('/?auth_error=login_not_configured');
+      const health = (await (await call(bare, 'GET', '/api/health')).json()) as { configured: { login_google: boolean } };
+      expect(health.configured.login_google).toBe(false);
+    } finally {
+      await teardown(bare);
+    }
+  });
+});

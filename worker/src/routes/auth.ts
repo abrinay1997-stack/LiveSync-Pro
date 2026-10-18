@@ -86,6 +86,9 @@ export async function upsertGoogleUser(db: D1Database, g: GoogleIdentity): Promi
 
 export const authRoutes = new Hono<AppEnv>()
   .get('/google/start', async (c) => {
+    // Sin credenciales de Google (p. ej. staging recién creado) se vuelve a la app con un aviso claro
+    // en lugar de mandar al usuario a una página de error de Google.
+    if (!c.env.GOOGLE_CLIENT_ID || !c.env.GOOGLE_CLIENT_SECRET) return c.redirect('/?auth_error=login_not_configured', 302);
     await enforceRateLimit(c.env.DB, `login:${clientIp(c.req.raw)}`, 30, 600);
     const verifier = randomToken(48);
     const st: OAuthState = {

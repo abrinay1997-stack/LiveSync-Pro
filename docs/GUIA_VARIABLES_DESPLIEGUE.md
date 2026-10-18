@@ -1,0 +1,256 @@
+# Guía paso a paso: las claves para desplegar LiveSync Pro en Cloudflare
+
+Para el dueño. No hace falta saber programar: solo copiar y pegar en los sitios correctos.
+Última revisión: 2026-10-18.
+
+---
+
+## Antes de empezar: cómo funciona (en 1 minuto)
+
+- **GitHub** es donde vive el código. Tiene una **caja fuerte** (*Secrets*) donde guardas las claves.
+- Cada vez que se suben cambios, GitHub **construye la app y la publica en Cloudflare** usando esas
+  claves, y le entrega al servidor el resto (Google, IA, Stripe). **No tienes que escribir nada en el
+  panel de Cloudflare a mano**: solo crear allí una llave de acceso (paso 1).
+- Primero publicamos una **versión de prueba (staging)** en una dirección propia del tipo
+  `https://livesync-pro-staging.TU-SUBDOMINIO.workers.dev`. **livesyncpro.com no se toca**: sigue
+  funcionando como hoy hasta el día del cambio (el "corte").
+- La versión de prueba empieza **con la base de datos vacía**: entrarás como un usuario nuevo del plan
+  Gratis. Tus usuarios y proyectos reales se copian más adelante, antes del corte.
+
+### Reglas de oro
+
+1. **Nunca me envíes una clave por el chat**, ni la pegues en documentos, capturas o correos.
+   Solo en la caja fuerte de GitHub. (Los ID de precios de Stripe y el *Account ID* no son secretos.)
+2. El **nombre** de cada secreto debe ser **exactamente** el de esta guía (mayúsculas y guiones bajos).
+3. Al pegar el valor, sin espacios ni saltos de línea al principio o al final.
+4. Si te equivocas, no pasa nada: en GitHub abre el secreto y pulsa *Update* para reemplazarlo.
+
+### Dónde se pegan los secretos en GitHub (lo usarás varias veces)
+
+1. Entra en <https://github.com/abrinay1997-stack/LiveSync-Pro>.
+2. Pestaña **Settings** (icono de engranaje, arriba a la derecha de la página del repo).
+3. Menú izquierdo: **Secrets and variables** → **Actions**.
+4. Pestaña **Secrets** → botón verde **New repository secret**.
+5. En **Name** escribe el nombre exacto; en **Secret** pega el valor; pulsa **Add secret**.
+
+Lo llamaremos "**la caja fuerte**".
+
+---
+
+## FASE 1 — Primeras vistas (30–45 minutos)
+
+Al terminar: la app completa en la dirección de prueba, con inicio de sesión con Google, proyectos en la
+nube, manual (`/manual/`), base científica (`/ciencia/`) y el Ingeniero IA. **Sin pagos** (el botón de
+pagar dirá que los pagos no están configurados; es lo esperado).
+
+### Paso 1 — Cloudflare (10 min)
+
+**1.1 Entra o crea la cuenta** en <https://dash.cloudflare.com> (plan **Free**).
+
+**1.2 Copia tu *Account ID*** (identificador de la cuenta; no es secreto):
+- Menú izquierdo → **Workers & Pages** (o *Compute* → *Workers & Pages*).
+- En la columna de la derecha aparece **Account ID** con un botón para copiar.
+  (También está en la dirección del navegador: `dash.cloudflare.com/ESTE-CODIGO-DE-32-CARACTERES/...`.)
+
+**1.3 Activa tu subdominio gratuito `workers.dev`**:
+- En esa misma página, a la derecha, busca **Subdomain** (`algo.workers.dev`).
+- Si dice **Set up** o te pide elegir uno, escribe un nombre (por ejemplo `livesyncpro`) y confirma.
+- **Anota ese nombre**: lo necesitas en el paso 3. Tu dirección de prueba será
+  `https://livesync-pro-staging.ESE-NOMBRE.workers.dev`.
+
+**1.4 Crea la llave de acceso (*API token*)** que usará GitHub para publicar:
+1. Arriba a la derecha, icono de persona → **My Profile** → **API Tokens** → **Create Token**.
+2. Busca la plantilla **Edit Cloudflare Workers** → **Use template**.
+3. En **Permissions**, pulsa **+ Add more** y añade una fila: **Account** · **D1** · **Edit**
+   (es la base de datos; la plantilla no la trae).
+4. **Account Resources**: *Include* → tu cuenta.
+   **Zone Resources**: *Include* → *All zones from an account* → tu cuenta.
+5. Deja vacíos *Client IP Address Filtering* y *TTL*.
+6. **Continue to summary** → **Create Token**.
+7. **Copia el token ahora**: Cloudflare solo lo muestra una vez (si lo pierdes, crea otro).
+
+### Paso 2 — Guarda las dos llaves en GitHub (3 min)
+
+En la caja fuerte crea:
+
+| Name (exacto) | Secret (valor) |
+|---|---|
+| `CLOUDFLARE_API_TOKEN` | el token del paso 1.4 |
+| `CLOUDFLARE_ACCOUNT_ID` | el Account ID del paso 1.2 |
+
+Con estas dos, el sistema ya se puede publicar. Si además quieres ver cómo va: pestaña **Actions** del
+repo → **Deploy Cloudflare**.
+
+### Paso 3 — Google: el botón "Entrar con Google" (10–15 min)
+
+1. Entra en <https://console.cloud.google.com> con la cuenta de Google con la que creaste el login de la
+   app. Arriba, en el selector de proyectos, elige el proyecto que ya usaba LiveSync Pro (si no lo
+   encuentras, crea uno nuevo llamado "LiveSync Pro").
+2. Menú ☰ → **APIs & Services** → **Credentials** (en la interfaz nueva: **Google Auth Platform** →
+   **Clients**).
+3. **Si ya existe** un *OAuth 2.0 Client ID* de tipo *Web application* (el que usaba la app actual; una de
+   sus direcciones contiene `supabase.co`): ábrelo y **reutilízalo**.
+   **Si no existe**: **+ Create credentials** → **OAuth client ID** → tipo **Web application** →
+   nombre "LiveSync Pro". Si te pide configurar antes la *pantalla de consentimiento*: nombre de la app
+   "LiveSync Pro", tu correo de soporte, público **External**, y publícala (**In production**); si queda
+   en *Testing*, solo podrán entrar las cuentas que añadas como usuarios de prueba.
+4. En **Authorized redirect URIs** pulsa **+ Add URI** y añade estas tres (cambia `TU-SUBDOMINIO` por el
+   del paso 1.3):
+   ```
+   https://livesync-pro-staging.TU-SUBDOMINIO.workers.dev/api/auth/google/callback
+   https://livesyncpro.com/api/auth/google/callback
+   https://www.livesyncpro.com/api/auth/google/callback
+   ```
+   ⚠️ **No borres la dirección que contiene `supabase.co`**: la app actual la sigue usando hasta el corte.
+5. **Save**. Copia el **Client ID** (termina en `.apps.googleusercontent.com`) y el **Client secret**
+   (empieza por `GOCSPX-`). Si reutilizas un cliente y Google ya no muestra el secreto, pulsa
+   **Add secret** para generar uno nuevo: el anterior sigue valiendo, así que la app actual no se cae.
+6. En la caja fuerte crea:
+
+| Name | Secret |
+|---|---|
+| `GOOGLE_CLIENT_ID` | el Client ID |
+| `GOOGLE_CLIENT_SECRET` | el Client secret |
+
+Los cambios en Google pueden tardar desde 5 minutos hasta unas horas en aplicarse.
+
+### Paso 4 — Anthropic: el Ingeniero IA (5 min)
+
+1. Entra en <https://console.anthropic.com> (Claude Platform) y crea la cuenta de la empresa.
+2. **Billing**: añade saldo (para empezar, 10–20 USD bastan) y en **Limits** pon un **límite de gasto
+   mensual**: es tu red de seguridad, además de los topes que ya tiene la app (0,50 USD/día por usuario
+   Pro y 5 USD/día para todo el plan Gratis).
+3. **API Keys** → **Create Key** → nombre `livesync-pro` → copia la clave (empieza por `sk-ant-`).
+4. En la caja fuerte: Name `ANTHROPIC_API_KEY`, Secret: la clave.
+
+Opcional:
+- **OpenAI** (segundo proveedor): <https://platform.openai.com> → *API keys* → *Create new secret key* →
+  secreto `OPENAI_API_KEY`. También con límite de gasto.
+- **Meta Llama** funciona sin clave: corre dentro de Cloudflare (Workers AI, con cuota gratuita diaria).
+
+### Paso 5 — Publicar y abrir la app
+
+1. Avísame con un "listo" y publico. O hazlo tú: pestaña **Actions** → **Deploy Cloudflare** → la última
+   ejecución → **Re-run all jobs**. (Las ejecuciones anteriores a tus claves salen como "omitidas";
+   es normal.)
+2. Espera a que salga el ✅ verde (unos 5–8 minutos). En el resumen de la ejecución verás
+   **Abrir: https://livesync-pro-staging.TU-SUBDOMINIO.workers.dev**.
+3. Abre esa dirección y añade `/api/health` al final para ver el **estado de los servicios**:
+
+```json
+"configured": {
+  "database": true,            ← la base de datos está lista
+  "login_google": true,        ← el paso 3 funcionó
+  "ai_providers": ["anthropic", "meta"],  ← proveedores de IA activos
+  "payments_stripe": false,    ← normal en la fase 1
+  "stripe_webhook": false,
+  "email": false               ← correo: opcional
+}
+```
+
+Nunca muestra las claves, solo si están puestas (`true`) o no (`false`).
+
+4. Entra con Google, crea un proyecto, calcula, abre el 3D, el PDF, el manual, la ciencia y pregúntale
+   al Ingeniero IA (como usuario Gratis tienes 3 preguntas de bienvenida). Anota lo que veas raro y me lo
+   cuentas.
+
+**Si algo falla**: dime qué paso y qué mensaje ves (una captura de la pantalla de la app sirve; nunca de
+una clave). En la pestaña **Actions**, una ejecución en rojo me dice exactamente qué falta.
+
+---
+
+## FASE 2 — Pagos de prueba con Stripe (20 min, cuando la fase 1 esté bien)
+
+Sirve para probar el flujo completo **sin dinero real**: pagas con una tarjeta de prueba y tu cuenta de
+staging pasa a Pro (así verás también las funciones de pago: DXF, PDF sin marca, todas las bandas, IA
+completa y equipos).
+
+Importante: las claves de **prueba** van solo a staging y las **reales** solo a producción. Para eso
+GitHub tiene "environments" (entornos), cada uno con su propia caja fuerte. El sistema además **se niega**
+a subir una clave real a staging o una de prueba a producción.
+
+1. **Crea los entornos en GitHub**: Settings → **Environments** → **New environment** → `staging`
+   (y otro `production`). En `staging` **no** pongas revisores obligatorios ni limites las ramas.
+2. **Stripe en modo de prueba**: en <https://dashboard.stripe.com> activa **Test mode** (interruptor
+   arriba a la derecha) o abre un **Sandbox**.
+3. **Crea los 3 productos de prueba** (*Product catalog* → *Add product*), con precio **recurrente
+   anual** en USD:
+   - LiveSync Pro Core — 97 USD/año
+   - Partner Estándar — 199 USD/año
+   - Corporativo PRO — 499 USD/año
+
+   De cada uno copia el **ID del precio** (empieza por `price_`; no es secreto).
+4. GitHub → Settings → Environments → **staging**:
+   - **Environment variables** → *Add variable*: `STRIPE_PRICE_CORE`, `STRIPE_PRICE_PARTNER`,
+     `STRIPE_PRICE_CORPORATE` con los tres `price_…` de prueba.
+     (Ponlos aquí, en el entorno `staging`, y **no** como variables del repositorio: así producción sigue
+     con los precios reales.)
+   - **Environment secrets** → *Add secret*: `STRIPE_SECRET_KEY` = la clave secreta de prueba
+     (Stripe → *Developers* → *API keys* → *Secret key*, empieza por `sk_test_`).
+5. **Webhook de prueba** (para que Stripe avise al servidor cuando alguien paga): Stripe (en modo de
+   prueba) → *Developers* → **Webhooks** → *Add endpoint*:
+   - URL: `https://livesync-pro-staging.TU-SUBDOMINIO.workers.dev/api/stripe/webhook`
+   - Eventos: `checkout.session.completed`, `invoice.paid`, `invoice.payment_failed`,
+     `customer.subscription.updated`, `customer.subscription.deleted`.
+   - Guarda y copia el **Signing secret** (empieza por `whsec_`) → secreto del entorno **staging**
+     llamado `STRIPE_WEBHOOK_SECRET`.
+6. (Opcional) *Settings* → *Billing* → **Customer portal** → actívalo en modo de prueba (es la página
+   donde el cliente gestiona o cancela su suscripción).
+7. Vuelve a publicar (paso 5 de la fase 1). En la app, pulsa "Mejorar a Pro" y paga con la tarjeta de
+   prueba `4242 4242 4242 4242`, cualquier fecha futura y cualquier CVC. Tu cuenta debe pasar a Pro.
+
+---
+
+## FASE 3 — Producción (el corte; lo hacemos juntos)
+
+Solo cuando staging esté verificado. Resumen (detalle en `docs/MIGRACION_CLOUDFLARE.md` y
+`docs/DNS_CLOUDFLARE.md`):
+
+1. **DNS de livesyncpro.com a Cloudflare** sin cambiar destinos (guía en `docs/DNS_CLOUDFLARE.md`).
+   Después, añade al token del paso 1.4 el permiso **Zone · DNS · Edit** para `livesyncpro.com`.
+2. **Plan Workers Paid (5 USD/mes)** en Cloudflare → *Workers & Pages* → *Plans*. Recomendado para
+   producción: el plan gratuito limita cada petición a 10 ms de CPU y el asistente o los picos de
+   tráfico pueden superarlo; el de pago incluye 10 millones de peticiones al mes.
+3. Entorno **production** en GitHub: secretos `STRIPE_SECRET_KEY` (clave **real**, `sk_live_`) y
+   `STRIPE_WEBHOOK_SECRET` del webhook **real** apuntando a `https://livesyncpro.com/api/stripe/webhook`
+   (mismos 5 eventos). Los precios reales ya están configurados.
+4. **Correo (opcional)**: <https://resend.com> → verificar el dominio `livesyncpro.com` (añade en
+   Cloudflare DNS los registros que indique Resend) → *API Keys* → secreto `RESEND_API_KEY`.
+5. **Oferta Fundadores (opcional)**: cupón 30 % `forever` y código `FUNDADORES` en Stripe
+   (`docs/ESTRATEGIA_CRECIMIENTO.md` §6); me avisas y la activo en la web.
+6. Copia de tus usuarios y proyectos reales a la base nueva, despliegue manual a producción
+   (Actions → Deploy Cloudflare → *Run workflow* → `production`, solo desde `main`) y cambio del dominio.
+   Netlify y Supabase quedan intactos 30 días como plan de vuelta atrás.
+
+---
+
+## Resumen: todo lo que va en GitHub
+
+| Nombre | Dónde se pone | Fase | ¿Obligatorio? | Para qué |
+|---|---|---|---|---|
+| `CLOUDFLARE_API_TOKEN` | Secreto del repositorio | 1 | Sí | Publicar en Cloudflare |
+| `CLOUDFLARE_ACCOUNT_ID` | Secreto del repositorio | 1 | Sí | Saber en qué cuenta publicar |
+| `GOOGLE_CLIENT_ID` | Secreto del repositorio | 1 | Sí (para entrar) | Entrar con Google |
+| `GOOGLE_CLIENT_SECRET` | Secreto del repositorio | 1 | Sí (para entrar) | Entrar con Google |
+| `ANTHROPIC_API_KEY` | Secreto del repositorio | 1 | Recomendado | Ingeniero IA (Claude) |
+| `OPENAI_API_KEY` | Secreto del repositorio | 1 | No | IA alternativa (GPT) |
+| `STRIPE_PRICE_CORE` / `_PARTNER` / `_CORPORATE` | **Variables** del entorno `staging` | 2 | Para pagos de prueba | Precios de prueba |
+| `STRIPE_SECRET_KEY` | Secreto del entorno (`staging`: prueba; `production`: real) | 2 / 3 | Para pagos | Cobrar |
+| `STRIPE_WEBHOOK_SECRET` | Secreto del entorno (igual que el anterior) | 2 / 3 | Para pagos | Activar Pro tras el pago |
+| `RESEND_API_KEY` | Secreto del repositorio | 3 | No | Correos automáticos |
+
+La firma de las sesiones (`SESSION_SECRET`) **se genera sola**: no tienes que crearla.
+
+<details>
+<summary>Para quien programe: qué hace el despliegue con todo esto</summary>
+
+`.github/workflows/deploy-cloudflare.yml` (push a `main` o a la rama de la migración → staging; producción
+solo manual desde `main`). Un job `check` comprueba los secretos de Cloudflare (sin ellos no compila
+nada). `build` (sin secretos) prueba y compila la plataforma; `deploy` (environment `staging` o
+`production`) ejecuta `worker/scripts/ensure-cloudflare.mjs`: crea la D1, genera `SESSION_SECRET`, sube
+los secretos presentes (descarta Stripe del modo equivocado) y calcula la URL del entorno (subdominio
+`workers.dev` de la cuenta vía API) → `wrangler deploy --var APP_ORIGIN:<url>` y, si existen, las
+variables `STRIPE_PRICE_*` del environment como `--var`. Al final consulta `/api/health` (booleanos de
+configuración, sin valores) y lo deja en el resumen de la ejecución. Los secretos de un environment
+tienen prioridad sobre los del repositorio con el mismo nombre.
+</details>

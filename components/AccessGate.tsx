@@ -16,6 +16,7 @@ export const AccessGate: React.FC<AccessGateProps> = ({ onBack, onPurchase }) =>
     cancelled: 'Cancelaste el inicio de sesión con Google.',
     oauth_email_unverified: 'Tu email de Google no está verificado.',
     account_conflict: 'Este email ya está vinculado a otra cuenta de Google.',
+    login_not_configured: 'El inicio de sesión con Google aún no está configurado en este servidor.',
   };
 
   useEffect(() => {

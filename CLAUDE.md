@@ -63,11 +63,18 @@ npx wrangler dev --env dev   # crear worker/.dev.vars con SESSION_SECRET, GOOGLE
 En desarrollo del frontend, `npm run dev` (Vite :3000) redirige `/api` a `wrangler dev` (:8787).
 
 CI/CD (`.github/workflows/`): `ci.yml` corre ambas suites en cada push/PR. `deploy-cloudflare.yml`
-despliega **staging** automáticamente en push a `main` y **producción solo manualmente**
-(workflow_dispatch). Necesita los secretos de GitHub `CLOUDFLARE_API_TOKEN` y
-`CLOUDFLARE_ACCOUNT_ID`; `worker/scripts/ensure-cloudflare.mjs` crea la D1 si falta, inyecta su id
-y sube los secretos del Worker presentes en GitHub (GOOGLE_*, STRIPE_*, RESEND_API_KEY,
-ANTHROPIC_API_KEY, OPENAI_API_KEY; SESSION_SECRET se genera solo).
+despliega **staging** automáticamente en push a `main` **o a la rama de la migración**
+(`claude/affectionate-faraday-gr7n50`; ignora cambios solo de docs/*.md) y **producción solo
+manualmente** (workflow_dispatch, solo desde `main`). Sin los secretos de repositorio
+`CLOUDFLARE_API_TOKEN` y `CLOUDFLARE_ACCOUNT_ID` el job `check` omite todo (no gasta minutos).
+`worker/scripts/ensure-cloudflare.mjs` crea la D1 si falta, inyecta su id, sube los secretos del Worker
+presentes en GitHub (GOOGLE_*, STRIPE_*, RESEND_API_KEY, ANTHROPIC_API_KEY, OPENAI_API_KEY;
+SESSION_SECRET se genera solo; descarta una clave de Stripe del modo equivocado) y calcula la URL del
+entorno (staging: `livesync-pro-staging.<subdominio de la cuenta>.workers.dev`) → `wrangler deploy
+--var APP_ORIGIN:…` (+ `STRIPE_PRICE_*` desde las *variables* del environment de GitHub, para los
+precios de prueba de staging). Al final consulta `/api/health`, que publica solo booleanos de
+configuración (`configured.database`, `login_google`, `ai_providers`, `payments_stripe`…).
+**Guía para el dueño** (no programador) de qué secreto va dónde: `docs/GUIA_VARIABLES_DESPLIEGUE.md`.
 
 ## 4. Arquitectura
 
@@ -196,7 +203,7 @@ redirige a `/manual/` (307 de Workers Assets, conserva el hash). Caché inmutabl
 
 ## 7. Estado actual y próximos pasos (actualizar en cada sesión)
 
-Última actualización: **2026-10-17**.
+Última actualización: **2026-10-18**.
 
 Hecho:
 - [x] Diagnóstico: Supabase estaba pausado (causa de la caída); restaurado. 3 repos leídos.
@@ -214,10 +221,9 @@ Hecho:
 
 En curso / siguiente:
 - [ ] Física: resto de HIGH/MEDIUM (§4.1 "Abiertos").
-- [ ] 👤 Dueño: crear API token de Cloudflare y guardarlo en GitHub (`CLOUDFLARE_API_TOKEN`,
-      `CLOUDFLARE_ACCOUNT_ID`), o reconectar el conector Cloudflare en claude.ai.
-- [ ] 👤 Dueño: Google OAuth redirect URI `https://livesyncpro.com/api/auth/google/callback`
-      (+ la de staging) y cargar `GOOGLE_CLIENT_ID/SECRET`; claves Stripe, Resend, Anthropic, OpenAI.
+- [ ] 👤 Dueño: seguir `docs/GUIA_VARIABLES_DESPLIEGUE.md` — fase 1 (token y Account ID de Cloudflare,
+      subdominio workers.dev, Google OAuth con las URIs de staging/apex/www, Anthropic) → primer staging;
+      fase 2 (Stripe en modo prueba por environment `staging`); fase 3 (producción, con el corte).
 - [ ] 👤 Dueño: decidir asientos del plan Corporativo — la landing dice "5 licencias incluidas" y el
       servidor (como el legado) permite 10 (`teams.max_members`).
 - [ ] Revisar a mano las licencias marcadas `REVISAR` por `supabase-to-d1.ts` antes del corte.

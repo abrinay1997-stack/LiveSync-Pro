@@ -12,6 +12,7 @@ import { stripeWebhookRoutes } from './routes/stripeWebhook';
 import { aiRoutes } from './routes/ai';
 import { cspReportRoutes } from './routes/cspReport';
 import { publicRoutes } from './routes/public';
+import { availableProviders } from './ai/providers';
 
 export const app = new Hono<AppEnv>();
 
@@ -27,7 +28,30 @@ api.use('*', async (c, next) => {
   if (!c.res.headers.get('Cache-Control')) c.header('Cache-Control', 'no-store');
 });
 
-api.get('/health', (c) => c.json({ ok: true, service: 'livesync-pro', time: new Date().toISOString() }));
+// Estado del despliegue para el dueño y los monitores: solo booleanos, nunca valores de secretos.
+api.get('/health', async (c) => {
+  const env = c.env;
+  let db = false;
+  try {
+    await env.DB.prepare('SELECT 1 FROM users LIMIT 0').run(); // falla si faltan las migraciones
+    db = true;
+  } catch {
+    db = false;
+  }
+  return c.json({
+    ok: db,
+    service: 'livesync-pro',
+    time: new Date().toISOString(),
+    configured: {
+      database: db,
+      login_google: Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET),
+      ai_providers: availableProviders(env),
+      payments_stripe: Boolean(env.STRIPE_SECRET_KEY),
+      stripe_webhook: Boolean(env.STRIPE_WEBHOOK_SECRET),
+      email: Boolean(env.RESEND_API_KEY),
+    },
+  });
+});
 
 // El webhook de Stripe va antes de sesión/CSRF: se autentica por firma, no por cookie.
 api.route('/stripe/webhook', stripeWebhookRoutes);

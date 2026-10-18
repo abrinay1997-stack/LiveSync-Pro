@@ -9,10 +9,13 @@
  * 4. Sube como secretos del Worker las claves presentes en el entorno del job
  *    (GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, STRIPE_*, RESEND_API_KEY, ANTHROPIC_API_KEY, OPENAI_API_KEY).
  *    Las ausentes se dejan como estén en Cloudflare (pueden cargarse desde el dashboard).
+ *    Una clave de Stripe del modo equivocado (live en staging, test en producción) NO se sube.
+ * 5. Calcula la URL pública del entorno (staging: subdominio workers.dev de la cuenta) y la deja
+ *    en APP_URL (GITHUB_ENV) para `wrangler deploy --var APP_ORIGIN:…` y la comprobación final.
  * Requiere CLOUDFLARE_API_TOKEN y CLOUDFLARE_ACCOUNT_ID en el entorno.
  */
 import { execFileSync } from 'node:child_process';
-import { readFileSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { appendFileSync, readFileSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
@@ -69,6 +72,17 @@ for (const key of [
 ]) {
   if (process.env[key]) secrets[key] = process.env[key];
 }
+// Staging nunca cobra de verdad y producción nunca usa el modo de prueba.
+const stripeKey = secrets.STRIPE_SECRET_KEY;
+const wrongMode = target === 'staging' ? /^(sk|rk)_live_/ : /^(sk|rk)_test_/;
+if (stripeKey && wrongMode.test(stripeKey)) {
+  console.log(
+    `::error::STRIPE_SECRET_KEY es de modo ${target === 'staging' ? 'LIVE' : 'TEST'} y el destino es ${target}: no se sube. ` +
+      'Pon la clave correcta como secreto del environment de GitHub (docs/GUIA_VARIABLES_DESPLIEGUE.md).',
+  );
+  delete secrets.STRIPE_SECRET_KEY;
+  delete secrets.STRIPE_WEBHOOK_SECRET;
+}
 if (Object.keys(secrets).length) {
   const dir = mkdtempSync(join(tmpdir(), 'lsp-secrets-'));
   const file = join(dir, 'secrets.json');
@@ -79,4 +93,30 @@ if (Object.keys(secrets).length) {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+}
+
+// 5) URL pública del entorno
+let appUrl = 'https://livesyncpro.com';
+if (target === 'staging') {
+  appUrl = '';
+  try {
+    const res = await fetch(`https://api.cloudflare.com/client/v4/accounts/${process.env.CLOUDFLARE_ACCOUNT_ID}/workers/subdomain`, {
+      headers: { Authorization: `Bearer ${process.env.CLOUDFLARE_API_TOKEN}` },
+    });
+    const body = await res.json();
+    const sub = body?.result?.subdomain;
+    if (res.ok && typeof sub === 'string' && /^[a-z0-9-]+$/i.test(sub)) appUrl = `https://livesync-pro-staging.${sub}.workers.dev`;
+  } catch {
+    /* sin red o sin permiso: se avisa abajo */
+  }
+  if (!appUrl) {
+    console.log(
+      '::warning::La cuenta no tiene subdominio workers.dev (o el token no puede leerlo). Actívalo en Cloudflare → ' +
+        'Workers & Pages (docs/GUIA_VARIABLES_DESPLIEGUE.md, paso 1.3).',
+    );
+  }
+}
+if (appUrl) {
+  console.log(`URL del entorno: ${appUrl}`);
+  if (process.env.GITHUB_ENV) appendFileSync(process.env.GITHUB_ENV, `APP_URL=${appUrl}\n`);
 }

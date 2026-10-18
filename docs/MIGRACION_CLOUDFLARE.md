@@ -39,6 +39,8 @@ pausen solas, con secretos centralizados, IA integrada y costo predecible.
 2. ✅ Esquema D1 (`worker/migrations/0001_init.sql`).
 3. ✅ Worker: auth, proyectos, equipos, licencias, billing, webhook, IA + 58 tests con D1 local.
 4. ✅ Frontend: `lib/api.ts` reemplaza a `supabase-js` (sin cambiar la UX). E2E verificado.
+> Pasos 5, 7 y 8 explicados para no programadores, con nombres exactos y fases: `docs/GUIA_VARIABLES_DESPLIEGUE.md`.
+
 5. 👤 **Dar acceso a Cloudflare** (una de dos):
    - Reconectar el conector *Cloudflare Developer Platform* en claude.ai → Settings → Connectors; o
    - Crear un API Token (plantilla "Edit Cloudflare Workers" + permisos D1 Edit y Zone DNS Edit)
@@ -49,7 +51,7 @@ pausen solas, con secretos centralizados, IA integrada y costo predecible.
 7. 👤 **Google OAuth**: en Google Cloud Console → Credentials, añadir redirect URI
    `https://livesyncpro.com/api/auth/google/callback` (y la de staging). Cargar
    `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` como secretos del Worker.
-8. 👤 Cargar secretos: `SESSION_SECRET` (aleatorio 32+ bytes), `STRIPE_SECRET_KEY`,
+8. 👤 Cargar secretos (como secretos de GitHub; el workflow los sube y genera `SESSION_SECRET`): `STRIPE_SECRET_KEY`,
    `STRIPE_WEBHOOK_SECRET`, `RESEND_API_KEY`, `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`.
 9. ✅ Herramienta lista: `worker/scripts/export-supabase.sql` → `worker/scripts/supabase-to-d1.ts`
    (validada contra la BD real: 16 usuarios, 6 equipos, 17 proyectos, 15 licencias, sin huérfanos

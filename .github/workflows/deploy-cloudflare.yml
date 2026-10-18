@@ -1,9 +1,11 @@
 name: Deploy Cloudflare
 
-# Staging: automático al hacer push a main.
+# Staging: automático al hacer push a main o a la rama de la migración (vista previa en
+#          https://livesync-pro-staging.<subdominio>.workers.dev; no toca livesyncpro.com ni Netlify).
 # Producción: SOLO manual (Actions → Deploy Cloudflare → Run workflow → production) y solo desde
 # main, para no reemplazar la app actual hasta el corte planificado (docs/MIGRACION_CLOUDFLARE.md).
 # Recomendado: en GitHub → Settings → Environments → "production", exigir revisores y limitar a main.
+# Qué secretos poner y dónde: docs/GUIA_VARIABLES_DESPLIEGUE.md.
 #
 # Dos jobs (auditoría de seguridad 2026-10-17, MEDIO 2):
 #   build  — sin secretos ni environment: instala, prueba y compila TODO (app, manual, ciencia,
@@ -12,7 +14,8 @@ name: Deploy Cloudflare
 #            y wrangler. Ningún paquete ejecuta scripts de instalación en el job que ve los secretos.
 on:
   push:
-    branches: [main]
+    branches: [main, claude/affectionate-faraday-gr7n50]
+    paths-ignore: ['docs/**', '**/*.md']
   workflow_dispatch:
     inputs:
       target:
@@ -29,7 +32,27 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Sin credenciales de Cloudflare no se compila nada (ahorra minutos de Actions en cada push).
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      ready: ${{ steps.creds.outputs.ready }}
+    steps:
+      - id: creds
+        env:
+          HAS_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN != '' }}
+          HAS_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID != '' }}
+        run: |
+          if [ "$HAS_TOKEN" = "true" ] && [ "$HAS_ACCOUNT" = "true" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::Faltan los secretos de repositorio CLOUDFLARE_API_TOKEN / CLOUDFLARE_ACCOUNT_ID. Despliegue omitido (docs/GUIA_VARIABLES_DESPLIEGUE.md)."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          fi
+
   build:
+    needs: check
+    if: needs.check.outputs.ready == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -86,38 +109,23 @@ jobs:
           echo "::error::El despliegue a producción solo se permite desde main (rama actual: $GITHUB_REF)."
           exit 1
 
-      - name: Verificar credenciales de Cloudflare
-        env:
-          HAS_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN != '' }}
-          HAS_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID != '' }}
-        run: |
-          if [ "$HAS_TOKEN" != "true" ] || [ "$HAS_ACCOUNT" != "true" ]; then
-            echo "::warning::Faltan los secretos CLOUDFLARE_API_TOKEN / CLOUDFLARE_ACCOUNT_ID en GitHub. Despliegue omitido."
-            echo "SKIP=1" >> "$GITHUB_ENV"
-          fi
-
       - uses: actions/checkout@v4
-        if: env.SKIP != '1'
         with:
           persist-credentials: false
       - uses: actions/setup-node@v4
-        if: env.SKIP != '1'
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: worker/package-lock.json
       - uses: actions/download-artifact@v4
-        if: env.SKIP != '1'
         with:
           name: dist
           path: dist
       - name: Dependencias del Worker (sin scripts de instalación)
-        if: env.SKIP != '1'
         working-directory: worker
         run: npm ci --ignore-scripts --no-audit --no-fund
 
       - name: Preparar D1 y secretos
-        if: env.SKIP != '1'
         working-directory: worker
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -132,7 +140,6 @@ jobs:
         run: node scripts/ensure-cloudflare.mjs "$TARGET"
 
       - name: Migraciones D1
-        if: env.SKIP != '1'
         working-directory: worker
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -144,21 +151,41 @@ jobs:
             npx wrangler d1 migrations apply livesync-pro-staging --remote --env staging
           fi
 
+      # Variables (no secretas) opcionales del environment de GitHub: IDs de precio de Stripe del
+      # modo que corresponda (staging usa los de prueba). APP_URL lo calcula ensure-cloudflare.mjs.
       - name: Desplegar Worker
-        if: env.SKIP != '1'
         working-directory: worker
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          PRICE_CORE: ${{ vars.STRIPE_PRICE_CORE }}
+          PRICE_PARTNER: ${{ vars.STRIPE_PRICE_PARTNER }}
+          PRICE_CORPORATE: ${{ vars.STRIPE_PRICE_CORPORATE }}
         run: |
-          if [ "$TARGET" = "production" ]; then
-            npx wrangler deploy
-          else
-            npx wrangler deploy --env staging
-          fi
+          args=()
+          if [ "$TARGET" = "staging" ]; then args+=(--env staging); fi
+          if [ -n "$APP_URL" ]; then args+=(--var "APP_ORIGIN:$APP_URL"); fi
+          for p in CORE PARTNER CORPORATE; do
+            v="PRICE_$p"
+            if [ -n "${!v}" ]; then
+              [[ "${!v}" =~ ^price_[A-Za-z0-9]+$ ]] || { echo "::error::STRIPE_PRICE_$p no parece un ID de precio (price_…)"; exit 1; }
+              args+=(--var "STRIPE_PRICE_$p:${!v}")
+            fi
+          done
+          npx wrangler deploy "${args[@]}"
 
-      - name: Resumen
-        if: env.SKIP != '1'
+      - name: Comprobar y resumir
         run: |
           echo "### Despliegue $TARGET completado" >> "$GITHUB_STEP_SUMMARY"
-          echo "Verifica \`/api/health\` en la URL del Worker (staging: *.workers.dev de livesync-pro-staging)." >> "$GITHUB_STEP_SUMMARY"
+          if [ -z "$APP_URL" ]; then exit 0; fi
+          echo "Abrir: $APP_URL — estado de los servicios: $APP_URL/api/health" >> "$GITHUB_STEP_SUMMARY"
+          # Un workers.dev recién creado puede tardar un par de minutos en responder.
+          for i in $(seq 1 18); do
+            if body=$(curl -fsS --max-time 10 "$APP_URL/api/health"); then
+              echo "$body"
+              { echo '```json'; echo "$body"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::warning::$APP_URL/api/health aún no responde; revisa en unos minutos."
