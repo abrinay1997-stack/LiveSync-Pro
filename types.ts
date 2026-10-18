@@ -10,7 +10,16 @@ export interface AcousticAnalysis {
   // depthDb con signo: negativo = cancelación (null), positivo = refuerzo (peak)
   groundEffect: {
     notches: { freq: number; depthDb: number; kind: 'null' | 'peak' }[];
+    /** |Q| (coeficiente de reflexión de onda esférica) en el primer nulo; 1 = suelo rígido. */
     reflectionCoeff: number;
+    /** Suelo usado (groundReflection.ts): resistividad efectiva, clase Nord2000 y si es estimación. */
+    ground?: {
+      type: string;
+      flowResistivityKPa: number | null;
+      nord2000Class: string;
+      estimated: boolean;
+      source: string;
+    };
   } | null;
 
   splayTotalCoverage: number;

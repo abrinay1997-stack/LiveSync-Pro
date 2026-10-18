@@ -49,6 +49,7 @@ import { attenuationCoefficient } from './atmospheric';
 import { calculateCrowdAttenuation } from './coupling';
 import { elementDirectivityDb, ElementDirectivityParams, FALLBACK_HORIZONTAL_CONTROL_HZ } from './elementDirectivity';
 import { DEFAULT_CREST_FACTOR_DB } from './splEngine';
+import { thirdOctaveSubFrequencies } from './thirdOctave';
 
 /** Subfrecuencias por banda de 1/3 de octava (mínimo exigido por la auditoría: 5). */
 export const HEATMAP_SUBFREQUENCIES_PER_BAND = 5;
@@ -80,11 +81,8 @@ export interface BandHeatmapOptions {
     crowdDensity?: number;
 }
 
-/** Subfrecuencias de la banda de 1/3 de octava centrada en fc: puntos medios de n tramos logarítmicos iguales. */
-export const thirdOctaveSubFrequencies = (fc: number, n: number = HEATMAP_SUBFREQUENCIES_PER_BAND): number[] => {
-    const m = Math.max(1, Math.floor(n));
-    return Array.from({ length: m }, (_, j) => fc * Math.pow(2, (j + 0.5) / (3 * m) - 1 / 6));
-};
+/** Subfrecuencias de la banda de 1/3 de octava centrada en fc (definición única en thirdOctave.ts). */
+export { thirdOctaveSubFrequencies };
 
 /** Objetivo por banda (dB) para un objetivo LEQ de banda ancha con espectro rosa en N_b bandas. */
 export const bandTargetFromBroadband = (targetLeq: number, spectrumBands: number = HEATMAP_SPECTRUM_BANDS): number =>

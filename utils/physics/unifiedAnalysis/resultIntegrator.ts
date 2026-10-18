@@ -11,7 +11,7 @@ import type { UnifiedAnalysisResult, UnifiedMetrics, UnifiedWarning, UnifiedReco
 import type { SubwooferAnalysisResult } from '../subwoofer/types';
 import { calculateSubwooferAnalysis } from '../subwoofer';
 import { findSpeakerModel } from '../../../constants';
-import { buildSystemSources, systemStats, buildAudienceGrid } from '../splEngine';
+import { buildSystemSources, systemStats, buildCoverageAreaGrid, coverageAreaExtents, DEFAULT_CREST_FACTOR_DB } from '../splEngine';
 import { calculateOccupancyCorrection } from '../acoustics';
 
 /**
@@ -136,11 +136,12 @@ export function enrichAnalysisWithExistingData(
 }
 
 /**
- * Enriquece métricas con datos reales del beamforming y sistema completo
+ * Enriquece métricas con datos reales del sistema completo.
  *
- * NOTA: El beamforming solo analiza el PA principal. Para métricas del sistema
- * completo (incluyendo subs, frontfills, outfills), hacemos suma científica
- * de presiones sonoras donde es posible.
+ * Las métricas SPL (mín./máx./prom./cobertura) son el LAeq estimado de splEngine
+ * (PA + subs + torres + fills, suma por bandas ponderada A − cresta) sobre el área
+ * del mapa por bandas (ronda 4). `beamforming` ya no aporta la cobertura; se
+ * conserva en la firma por compatibilidad.
  */
 function enrichMetrics(
   metrics: UnifiedMetrics,
@@ -152,9 +153,17 @@ function enrichMetrics(
   const acoustic = calcResult.acousticAnalysis;
 
   // --- NIVEL DEL SISTEMA (splEngine): suma REAL de TODAS las fuentes ---
-  // Reemplaza el proxy fabricado de subs (130 dB base × 0.3) y el nivel
-  // PA-solo del beamforming. avg/min/max se calculan sumando PA + subs +
-  // torres + fills en energía, con absorción ISO real y ocupación (C1).
+  // Ronda 4 de la auditoría física (2026-10), corrección 4: las métricas del panel
+  // ("Métricas SPL del sistema integrado") estaban en NIVEL DE PICO PLANO (Z) de
+  // programa sobre una malla de 3 m hasta la distancia objetivo, mientras la cobertura
+  // salía del mapa por bandas (LEQ de banda contra objetivo por banda) sobre otra área:
+  // mín./máx./prom. 131.4 / 147.0 / 138.3 dB con 100 % de cobertura en el proyecto de
+  // referencia, números de dominios distintos. Ahora las cinco métricas comparten base:
+  //  - nivel = LAeq estimado: suma por bandas de 1/3 oct de splEngine (caja a caja, con
+  //    directividad) ponderada A (IEC 61672-1) menos el factor de cresta (12 dB), el
+  //    mismo dominio que el objetivo del proyecto (LEQ en dB(A));
+  //  - área = la del mapa por bandas (splEngine.coverageAreaExtents), malla de 25 × 25;
+  //  - cobertura = % de puntos con LAeq ≥ objetivo − 6 dB.
   const occ = calculateOccupancyCorrection(
     state.temperature, state.humidity, state.venueOccupancy || 0, state.venueType, 0
   );
@@ -164,24 +173,18 @@ function enrichMetrics(
     altitude: state.altitude,
     speedOfSound: calcResult.soundSpeed
   };
+  const crestFactorDb = DEFAULT_CREST_FACTOR_DB;
   const systemSources = buildSystemSources(state, calcResult.soundSpeed);
-  const audienceGrid = buildAudienceGrid(state, 3);
-  const sysStats = systemStats(systemSources, audienceGrid, splEnv, state.targetSPL, 'program');
+  const coverageGrid = buildCoverageAreaGrid(state, COVERAGE_GRID_POINTS_PER_SIDE);
+  const sysStats = systemStats(systemSources, coverageGrid, splEnv, state.targetSPL, 'program', {
+    weighting: 'A',
+    offsetDb: -crestFactorDb
+  });
 
   const avgSPL = sysStats.avg;
   const minSPL = sysStats.min;
   const maxSPL = sysStats.max;
-
-  // Cobertura: se prefiere el beamforming (tiene la directividad real del PA,
-  // que es lo que crea los huecos de cobertura); splEngine modela cada array
-  // como fuente puntual y sobreestimaría la cobertura.
-  const hasValidBeamforming = beamforming &&
-    beamforming.enabled &&
-    beamforming.heatmaps &&
-    beamforming.heatmaps.length > 0 &&
-    beamforming.heatmaps[0].avgSPL > 0;
-  const hasBeamformingData = !!hasValidBeamforming;
-  const paCoverage6dB = hasValidBeamforming ? beamforming!.heatmaps[0].coverage6dB : 0;
+  const area = coverageAreaExtents(state);
 
   // Uniformidad SPL: basada en variación real del sistema completo
   const variation = maxSPL - minSPL;
@@ -200,33 +203,9 @@ function enrichMetrics(
     splUniformity = Math.max(30, 100 - variation * 3); // Pobre
   }
 
-  // Cobertura -6dB: más realista
-  let coverage6dB: number;
-  if (hasBeamformingData) {
-    // Usar dato real del beamforming (mapa por banda de 1/3 oct contra el objetivo
-    // por banda). 0 % y 100 % son resultados válidos: antes caían a la estimación
-    // geométrica de abajo (mín. 50 %, máx. 95 %) aunque el mapa existiera.
-    coverage6dB = paCoverage6dB;
-  } else {
-    // Estimar basándose en geometría y física
-    const throwDistance = acoustic.coverageDepth || state.targetDistance;
-    const targetDistance = state.targetDistance;
-
-    // Factores que afectan cobertura
-    const distanceRatio = Math.min(1, throwDistance / targetDistance);
-    const boxCount = state.paBoxCount || 1;
-    const arrayCoverage = Math.min(1, boxCount / 8); // Más cajas = mejor cobertura lateral
-
-    // Penalizaciones
-    const isOutdoor = state.venueType === 'outdoor';
-    const outdoorPenalty = isOutdoor ? 0.9 : 1.0; // -10% outdoor
-    const humidityPenalty = state.humidity > 70 ? 0.95 : 1.0; // Alta humedad
-
-    // Cálculo final
-    const baseCoverage = (distanceRatio * 0.6 + arrayCoverage * 0.4) * 100;
-    coverage6dB = Math.min(95, baseCoverage * outdoorPenalty * humidityPenalty);
-    coverage6dB = Math.max(50, coverage6dB); // Mínimo 50% si el sistema existe
-  }
+  // Cobertura −6 dB del MISMO cálculo (antes: mapa de 1 kHz por banda o, sin mapa, una
+  // estimación geométrica acotada entre 50 % y 95 %).
+  const coverage6dB = sysStats.sampleCount > 0 ? sysStats.coverage6dB : 0;
 
   // Coherencia
   const avgCoherence = acoustic.predictedCoherence || 0.8;
@@ -293,9 +272,21 @@ function enrichMetrics(
     correctTimingPercent,
     avgSubRearRejection,
     subUniformity,
-    overallScore
+    overallScore,
+    levelBasis: {
+      quantity: 'LAeq',
+      weighting: 'A',
+      crestFactorDb,
+      targetLeqDbA: state.targetSPL,
+      sampleCount: sysStats.sampleCount,
+      area: { depthMinM: area.depthMin, depthMaxM: area.depthMax, widthM: area.halfWidth * 2 },
+      description: `LAeq estimado: suma por bandas de 1/3 oct (caja a caja, con directividad) ponderada A menos ${crestFactorDb} dB de cresta, PA + subs + torres + fills, sobre el área del mapa (${area.depthMin}–${area.depthMax.toFixed(0)} m × ${(area.halfWidth * 2).toFixed(0)} m, ${sysStats.sampleCount} puntos a 1.7 m)`
+    }
   };
 }
+
+/** Puntos por lado de la malla de las métricas SPL (área del mapa por bandas). */
+const COVERAGE_GRID_POINTS_PER_SIDE = 25;
 
 /**
  * Enriquece warnings con datos de la tabla de alineación

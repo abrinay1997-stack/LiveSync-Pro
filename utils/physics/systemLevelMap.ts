@@ -16,8 +16,11 @@
  *    de público de coupling.calculateElementContribution, a la frecuencia
  *    representativa de 2 kHz (la del trim de torres y del modo 'program'). Es la
  *    misma suma que coupling.elementsEnergyLevelAtPoint, con α precalculado.
- *  - Subs y fills: splEngine.buildSystemSources + sourceLevelAtPoint('program')
- *    (fuentes agrupadas, 10·log10 N, como el resto de métricas del sistema).
+ *  - Subs y fills: splEngine.buildSystemSources + sourceLevelAtPoint('program', 'A'):
+ *    suma compleja caja a caja por bandas de 1/3 oct (ronda 4) con PONDERACIÓN A
+ *    (IEC 61672-1), porque el color compara con el objetivo del proyecto, un LEQ en
+ *    dB(A). Sin ponderar, los 12 subs coherentes (136 dB de pico plano a 30 m)
+ *    pintaban todo el mapa por encima del objetivo (ronda 4, corrección 4).
  *  - Nivel LEQ = nivel de programa (pico de catálogo) − factor de cresta
  *    (DEFAULT_CREST_FACTOR_DB = 12 dB), la misma conversión que
  *    calculateAcousticAnalysis usa para el LEQ entregado en el punto objetivo.
@@ -107,7 +110,7 @@ export const createSystemLevelEvaluator = (
             const rr = Math.max(r, 0.1);
             power += amp2[i] * Math.pow(10, db / 10) / (rr * rr);
         }
-        for (const s of others) power += Math.pow(10, sourceLevelAtPoint(s, p, env, 'program') / 10);
+        for (const s of others) power += Math.pow(10, sourceLevelAtPoint(s, p, env, 'program', 'A') / 10);
         return power > 0 ? 10 * Math.log10(power) : -Infinity;
     };
 };

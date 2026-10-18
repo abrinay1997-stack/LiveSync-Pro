@@ -815,7 +815,16 @@ export const ResultsVisualizer: React.FC<Props> = ({ result, state, onOpenHelp }
                             </div>
                         ))}
                     </div>
-                    <p className="text-[10px] text-slate-500 mt-3 text-center">Peine de interferencia con el suelo: cancelaciones (impares) y refuerzos (pares).</p>
+                    <p className="text-[10px] text-slate-500 mt-3 text-center">
+                        Peine de interferencia con el suelo en el punto objetivo: fuente imagen con coeficiente de onda esférica
+                        (Chien–Soroka, impedancia de Delany–Bazley)
+                        {acousticAnalysis.groundEffect.ground && (
+                            <> · suelo clase {acousticAnalysis.groundEffect.ground.nord2000Class} de Nord2000
+                            {acousticAnalysis.groundEffect.ground.flowResistivityKPa !== null && <> (σ = {acousticAnalysis.groundEffect.ground.flowResistivityKPa.toLocaleString('es-ES')} kPa·s/m²)</>}
+                            {acousticAnalysis.groundEffect.ground.estimated && <span className="text-amber-400"> · ESTIMACIÓN: {acousticAnalysis.groundEffect.ground.source}</span>}</>
+                        )}
+                        . Fuente omnidireccional, suelo plano, sin turbulencia (que rellena los nulos lejanos).
+                    </p>
                  </div>
              )}
 

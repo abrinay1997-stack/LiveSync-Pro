@@ -127,7 +127,7 @@ export const HELP_DB: Record<HelpTopicKey, HelpContent> = {
   RES_GROUND: {
     title: "Efecto Suelo (Ground Bounce)",
     basic: "El suelo rebota el sonido. A veces ese rebote choca con el sonido directo y cancela ciertas frecuencias, quitando 'cuerpo' a las voces o guitarras.",
-    advanced: "La interferencia entre el sonido directo y el reflejado en el suelo crea un filtro de peine (Comb Filter). La frecuencia de la primera cancelación (null) depende de la altura del PA y la distancia del oyente. F = c / (2 * delta_d). Superficies duras (concreto) reflejan más que blandas (público/césped).",
+    advanced: "La interferencia entre el sonido directo y el reflejado en el suelo crea un filtro de peine (Comb Filter): p/p_directo = 1 + Q·(r1/r2)·e^(ik·Δr). La primera cancelación está cerca de F = c / (2·Δr) y su profundidad depende de r1/r2 (cuanto más cerca del PA, menos profunda: −10 a −15 dB a menos de 10 m) y del coeficiente de reflexión de onda esférica Q (Chien–Soroka con la impedancia de Delany–Bazley del suelo, clases de Nord2000). Un suelo duro refleja en fase (Q ≈ +1, sin inversión); los blandos (césped) reducen y desplazan los nulos. Público y moqueta se modelan como estimación.",
   },
   RES_CABLE: {
     title: "Main Snake / Drive Lines",

@@ -13,7 +13,7 @@ import { getFilterTotalRotationDeg } from './crossoverFilters';
 import { toMeters } from './units';
 import { calculateCSAConfiguration, calculateEndFireDelays, bandAxialRejectionDb, PointSourceDrive } from './subwoofer/arrayModes';
 import { calculateTowerDelayMs } from './delays';
-import { buildSystemSources, systemLevelAtPoint, systemHeadroomLeq, DEFAULT_CREST_FACTOR_DB } from './splEngine';
+import { buildSystemSources, systemLevelAtPoint, systemHeadroomLeq, DEFAULT_CREST_FACTOR_DB, coverageAreaExtents } from './splEngine';
 import { calculateFrequencyDependentCoupling, analyzeGratingLobes, calculateCouplingEfficiency, generateBeamformingGrid } from './coupling';
 import { buildArrayElements, collectDirectivityWarnings } from './arrayElements';
 import { calculateBandHeatmaps } from './bandHeatmap';
@@ -258,21 +258,16 @@ export const calculateBeamformingAnalysis = (
     // Directividad horizontal sin dato publicado → se avisa que el mapa es una estimación.
     warnings.push(...collectDirectivityWarnings(state, paModelData));
 
-    // 2. Definir grid de análisis
-    const maxDistance = Math.max(state.targetDistance, state.fohDistance) * 1.5;
-
-    // Calcular ancho del venue apropiado (no solo stageWidth)
-    // - Arena 360°: Coverage circular completo
-    // - Otros venues: Mínimo 40m para festivales/estadios grandes
-    const venueWidth = state.stageLayout === 'arena_360'
-        ? maxDistance * 2  // Coverage circular completo
-        : Math.max(state.stageWidth * 3, 40);  // Mínimo 40m o 3x stageWidth
+    // 2. Definir grid de análisis: área única (splEngine.coverageAreaExtents), la misma
+    // que usan las métricas del análisis unificado. Profundidad 5 m → 1.5·max(objetivo, FOH);
+    // ancho max(3·escenario, 40 m) o el diámetro completo en arena 360°.
+    const area = coverageAreaExtents(state);
 
     const grid = generateBeamformingGrid(
-        5,              // zMin: 5m desde el escenario
-        maxDistance,    // zMax: 1.5x distancia FOH
-        -venueWidth / 2,  // xMin: ancho del venue (no solo stage)
-        venueWidth / 2,   // xMax
+        area.depthMin,    // zMin: 5m desde el escenario
+        area.depthMax,    // zMax: 1.5x distancia FOH
+        -area.halfWidth,  // xMin: ancho del venue (no solo stage)
+        area.halfWidth,   // xMax
         0,              // yMin: nivel del suelo
         state.paHeight * 1.5,   // yMax: 1.5x altura del PA
         config.gridResolution || 'medium'
@@ -334,14 +329,19 @@ export const calculateAcousticAnalysis = (
 ): AcousticAnalysis => {
 
     // === CALCULATE OFF-AXIS ANGLE FIRST (needed for frequency-dependent coupling) ===
-    // Ángulo vertical del oyente respecto al eje del array
+    // Ángulo del oyente BAJO la horizontal de la caja superior (θ > 0 = abajo),
+    // la convención de calculateFrequencyDependentCoupling (ronda 4).
     const dy = state.paHeight - 1.7; // Diferencia de altura PA - oído humano (1.7m)
     const offAxisAngleRad = Math.atan(dy / state.targetDistance);
     const offAxisAngleDeg = offAxisAngleRad * (180 / Math.PI);
 
-    // === FREQUENCY-DEPENDENT COUPLING (NEW - Fase 3) ===
-    // Reemplaza la suma energética simple por suma vectorial compleja
-    // LF Coupling @ 1kHz (bajas frecuencias tienen coherencia casi perfecta)
+    // === FREQUENCY-DEPENDENT COUPLING (ronda 4) ===
+    // Ganancia de campo lejano hacia el oyente (dB re una caja en su eje), banda de
+    // 1/3 de octava promediada en potencia, cadena de computeLineArrayChain y
+    // directividad del elemento (elementDirectivity.ts) con la cobertura vertical
+    // del modelo. Antes: cajas omnidireccionales en las bisagras.
+    const couplingOptions = { nominalVerticalDeg: paModelData.verticalDispersion || 10 };
+    // LF Coupling @ 1kHz
     const lfCouplingGain = totalPABoxes > 1
         ? calculateFrequencyDependentCoupling(
             totalPABoxes,
@@ -349,11 +349,12 @@ export const calculateAcousticAnalysis = (
             getElementHeight(paModelData),
             offAxisAngleDeg,
             1000, // 1kHz para LF
-            speedOfSound
+            speedOfSound,
+            couplingOptions
           )
         : 0;
 
-    // HF Coupling @ 8kHz (altas frecuencias sufren más interferencia)
+    // HF Coupling @ 8kHz
     const hfCouplingGain = totalPABoxes > 1
         ? calculateFrequencyDependentCoupling(
             totalPABoxes,
@@ -361,7 +362,8 @@ export const calculateAcousticAnalysis = (
             getElementHeight(paModelData),
             offAxisAngleDeg,
             8000, // 8kHz para HF
-            speedOfSound
+            speedOfSound,
+            couplingOptions
           )
         : 0;
 
@@ -387,7 +389,8 @@ export const calculateAcousticAnalysis = (
         getElementHeight(paModelData),
         offAxisAngleDeg,
         1000,
-        speedOfSound
+        speedOfSound,
+        couplingOptions
     );
 
     const hfCouplingEfficiency = calculateCouplingEfficiency(
@@ -396,7 +399,8 @@ export const calculateAcousticAnalysis = (
         getElementHeight(paModelData),
         offAxisAngleDeg,
         8000,
-        speedOfSound
+        speedOfSound,
+        couplingOptions
     );
 
     // Power Alley Logic
@@ -427,9 +431,14 @@ export const calculateAcousticAnalysis = (
     // --- SUMA DEL SISTEMA (splEngine): PA + subs + torres + fills juntos ---
     const systemSources = buildSystemSources(state, speedOfSound);
     const targetPoint = { x: 0, y: state.targetDistance, z: 1.7 };
-    // 'program' = suma de energía con ganancia realista (+3 dB/dup): es el
-    // PICO que el sistema entrega en el punto (usa el SPL pico de datasheet).
-    const systemProgramAtTarget = systemLevelAtPoint(systemSources, targetPoint, splEnv, 'program');
+    // 'program' = suma compleja caja a caja por bandas de 1/3 oct dentro de cada
+    // agrupación y de energía entre agrupaciones (splEngine, ronda 4): es el PICO
+    // que el sistema entrega en el punto (usa el SPL pico de datasheet).
+    // Ponderación A (IEC 61672-1) banda a banda: el objetivo del proyecto es un LEQ
+    // ponderado A ("SPL Objetivo (dB A-Weighted)" en Configuración) y el STI usa la voz en
+    // dB(A). Antes se comparaba el nivel PLANO (Z) con el objetivo A (ronda 4, corrección 4):
+    // con la suma coherente de los subs, el headroom lo fijaban los subgraves.
+    const systemProgramAtTarget = systemLevelAtPoint(systemSources, targetPoint, splEnv, 'program', 'A');
 
     // HEADROOM (LEQ, D1): el LEQ sostenible = pico entregado − factor de cresta.
     // Headroom = LEQ sostenible − objetivo LEQ. Conservador (usa 'program', no
@@ -553,7 +562,7 @@ export const calculateAcousticAnalysis = (
     }
 
     if (state.paBoxCount > 16) structuralWarnings.push(`Warning: Longitud de arreglo (${state.paBoxCount} cajas) extrema. Verifique rigging.`);
-    if (systemHeadroom < 0) structuralWarnings.push(`ALERTA HEADROOM: El sistema no alcanza ${state.targetSPL}dB LEQ (headroom ${systemHeadroom.toFixed(1)}dB con cresta ${crestFactor}dB).`);
+    if (systemHeadroom < 0) structuralWarnings.push(`ALERTA HEADROOM: El sistema no alcanza ${state.targetSPL} dB(A) LEQ en el punto objetivo (headroom LAeq ${systemHeadroom.toFixed(1)}dB con cresta ${crestFactor}dB).`);
 
     if (state.stageLayout === 'arena_360' || state.stageLayout === 'circular') {
         structuralWarnings.push("ALERTA ACÚSTICA: 'Power Flower' central. Exceso masivo de graves (+12dB) en el centro.");

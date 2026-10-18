@@ -506,6 +506,10 @@ export const SNAKE_LIMITS = {
   DIGITAL_FIBER_MAX_M: 2000 // Multi-mode / Single-mode typical
 };
 
+// OBSOLETO desde la ronda 4 de la auditoría física (2026-10): el efecto suelo usa el
+// coeficiente de onda esférica con la impedancia de Delany–Bazley por tipo de suelo
+// (utils/physics/groundReflection.ts, GROUND_FLOW_RESISTIVITY). Se conserva solo como
+// referencia histórica; ningún cálculo lo usa.
 // Coeficiente de REFLECTIVIDAD del suelo (magnitud de presión, incidencia rasante).
 // 1.0 = espejo perfecto, 0 = totalmente absorbente.
 // Nota: la tabla anterior se llamaba GROUND_ABSORPTION pero contenía estos
