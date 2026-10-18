@@ -75,6 +75,11 @@ export interface TeamInfo {
 }
 
 export interface AiStatus {
+  /** Plan efectivo y modo de IA (servidores con el contrato de planes). */
+  plan?: string;
+  ai?: 'full' | 'trial';
+  /** Plan Gratis: preguntas de bienvenida que quedan. */
+  trial_remaining?: number;
   providers: { id: 'anthropic' | 'openai' | 'meta'; model: string }[];
   default_provider: string | null;
   spent_today_usd: number;

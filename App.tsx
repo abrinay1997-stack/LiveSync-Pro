@@ -470,9 +470,18 @@ ${JSON.stringify(result, null, 2)}
         </ChunkErrorBoundary>
       </main>
 
-      {activeProjectId && currentUser?.has_access && (
+      {/* Ingeniero IA para todo usuario con sesión y proyecto abierto: en Gratis, 3 preguntas de bienvenida. */}
+      {activeProjectId && currentUser && (
         <Suspense fallback={null}>
-          <AssistantPanel projectName={activeProject?.name} state={state} result={result} />
+          <AssistantPanel
+            projectName={activeProject?.name}
+            state={state}
+            result={result}
+            features={features}
+            onUpgrade={requireUpgrade}
+            onAnswered={actions.consumeAiTrial}
+            onTrialSync={actions.consumeAiTrial}
+          />
         </Suspense>
       )}
 

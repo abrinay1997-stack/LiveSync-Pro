@@ -1,8 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Sparkles, X, Send, Square, RotateCcw, AlertTriangle, Loader2 } from 'lucide-react';
-import type { AppState, CalculationResult } from '../../types';
+import { Sparkles, X, Send, Square, RotateCcw, AlertTriangle, Loader2, Lock, CreditCard } from 'lucide-react';
+import type { AppState, CalculationResult, PlanFeatures } from '../../types';
 import { api, ApiError, streamAiChat, type AiStatus, type ChatSource, type ChatTurn } from '../../lib/api';
 import { buildProjectContext } from './projectContext';
+import { useStripe } from '../../hooks/useStripe';
+import { FREE_AI_TRIAL, PRO_PRICE_USD_YEAR, aiTrialLabel, featuresFor, type UpgradeReason } from '../../lib/plan';
 
 /** Solo enlaces https o las páginas internas de la plataforma: nunca javascript:, data:, etc. */
 function safeHref(u: string | null | undefined): string | null {
@@ -19,7 +21,39 @@ interface AssistantPanelProps {
   projectName?: string;
   state: AppState;
   result: CalculationResult | null;
+  /** Funciones del plan. Sin ellas, IA completa (comportamiento anterior). */
+  features?: PlanFeatures;
+  /** Abre el paywall (comparación de planes). */
+  onUpgrade?: (reason: UpgradeReason) => void;
+  /** Tras cada respuesta: preguntas de bienvenida restantes según el servidor (si las envía). */
+  onAnswered?: (trialRemaining?: number) => void;
+  /** Sincroniza el contador con el servidor (estado de la IA o error AI_TRIAL_USED). */
+  onTrialSync?: (remaining: number) => void;
 }
+
+/** Por qué el plan Gratis no puede preguntar ahora (docs/ESTRATEGIA_CRECIMIENTO.md §9-§10). */
+type BlockReason = 'trial_used' | 'capacity' | 'license';
+
+const BLOCK_COPY: Record<BlockReason, { title: string; body: string }> = {
+  trial_used: {
+    title: `Usaste tus ${FREE_AI_TRIAL} preguntas de bienvenida`,
+    body: 'Las preguntas gratuitas son una sola vez por cuenta. El resto de la app sigue siendo gratis.',
+  },
+  capacity: {
+    title: 'El cupo gratuito de hoy está completo',
+    body: 'Las preguntas gratuitas de hoy se agotaron para todos los usuarios del plan Gratis. Las tuyas no se han gastado: vuelve mañana o pasa a Pro.',
+  },
+  license: {
+    title: 'El Ingeniero IA está incluido en Pro',
+    body: 'Tu cuenta no tiene preguntas de bienvenida disponibles en este momento.',
+  },
+};
+
+const BLOCK_BY_CODE: Record<string, BlockReason> = {
+  AI_TRIAL_USED: 'trial_used',
+  AI_FREE_CAPACITY: 'capacity',
+  LICENSE_REQUIRED: 'license',
+};
 
 const PROVIDER_LABEL: Record<string, string> = {
   anthropic: 'Claude (Anthropic)',
@@ -58,7 +92,14 @@ function RichText({ text }: { text: string }) {
   );
 }
 
-export const AssistantPanel: React.FC<AssistantPanelProps> = ({ projectName, state, result }) => {
+export const AssistantPanel: React.FC<AssistantPanelProps> = ({ projectName, state, result, features, onUpgrade, onAnswered, onTrialSync }) => {
+  const plan = features ?? featuresFor({ has_access: true });
+  const isTrial = plan.ai === 'trial';
+  const remaining = Math.max(0, plan.ai_trial_remaining);
+  const [blocked, setBlocked] = useState<BlockReason | null>(null);
+  // Sin preguntas de bienvenida: bloque de upgrade en lugar del campo de texto.
+  const block: BlockReason | null = blocked ?? (isTrial && remaining <= 0 ? 'trial_used' : null);
+  const { createCheckout, loading: checkoutLoading, error: checkoutError } = useStripe();
   const [open, setOpen] = useState(false);
   const [status, setStatus] = useState<AiStatus | null>(null);
   const [provider, setProvider] = useState<string | null>(null);
@@ -77,6 +118,7 @@ export const AssistantPanel: React.FC<AssistantPanelProps> = ({ projectName, sta
         setStatus(s);
         setProvider(s.default_provider ?? s.providers[0]?.id ?? null);
         if (s.providers.length === 0) setNotice('El asistente aún no está configurado en el servidor.');
+        if (s.ai === 'trial' && typeof s.trial_remaining === 'number') onTrialSync?.(s.trial_remaining);
       })
       .catch((e) => setNotice(e instanceof ApiError ? e.message : 'No se pudo conectar con el asistente.'));
   }, [open, status]);
@@ -89,7 +131,7 @@ export const AssistantPanel: React.FC<AssistantPanelProps> = ({ projectName, sta
 
   const send = async (text: string) => {
     const content = text.trim();
-    if (!content || busy || !provider) return;
+    if (!content || busy || !provider || block) return;
     setNotice(null);
     const history: ChatTurn[] = [
       ...messages.filter((m) => !m.error).map(({ role, content: c }) => ({ role, content: c })),
@@ -124,11 +166,25 @@ export const AssistantPanel: React.FC<AssistantPanelProps> = ({ projectName, sta
               return next;
             });
             setStatus((s) => (s ? { ...s, spent_today_usd: s.spent_today_usd + info.cost_usd } : s));
+            // Plan Gratis: el servidor envía las preguntas que quedan; si no, se resta una en local.
+            onAnswered?.(typeof info.trial_remaining === 'number' ? info.trial_remaining : undefined);
           },
         },
         controller.signal,
       );
     } catch (e) {
+      const reason = e instanceof ApiError ? BLOCK_BY_CODE[e.code] : undefined;
+      if (reason) {
+        // Límite del plan: se retira la pregunta (vuelve al campo de texto) y se muestra el bloque de Pro.
+        setMessages((prev) => {
+          const last = prev[prev.length - 1];
+          return last && last.role === 'assistant' && !last.content ? prev.slice(0, -2) : prev;
+        });
+        setInput(content);
+        setBlocked(reason);
+        if (reason === 'trial_used') onTrialSync?.(0);
+        return;
+      }
       const msg = e instanceof ApiError ? e.message : 'El asistente no está disponible en este momento.';
       setMessages((prev) => {
         const next = [...prev];
@@ -149,6 +205,8 @@ export const AssistantPanel: React.FC<AssistantPanelProps> = ({ projectName, sta
     stop();
     setMessages([]);
     setNotice(null);
+    // El cupo diario puede haberse liberado; las preguntas agotadas siguen bloqueadas (derivado del plan).
+    if (blocked === 'capacity') setBlocked(null);
   };
 
   return (
@@ -160,6 +218,11 @@ export const AssistantPanel: React.FC<AssistantPanelProps> = ({ projectName, sta
           aria-label="Abrir asistente de ingeniería con IA"
         >
           <Sparkles size={18} /> <span className="hidden sm:inline">Ingeniero IA</span>
+          {isTrial && (
+            <span className="ml-1 px-1.5 py-0.5 rounded-full bg-black/30 text-[10px] font-bold" title={aiTrialLabel(remaining)}>
+              {remaining > 0 ? `${remaining} gratis` : 'Pro'}
+            </span>
+          )}
         </button>
       )}
 
@@ -172,7 +235,18 @@ export const AssistantPanel: React.FC<AssistantPanelProps> = ({ projectName, sta
             <div className="flex items-center gap-2">
               <Sparkles size={18} className="text-cyan-400" />
               <div>
-                <h2 className="text-sm font-bold text-white">Ingeniero de sistemas IA</h2>
+                <h2 className="text-sm font-bold text-white flex items-center gap-2">
+                  Ingeniero de sistemas IA
+                  {isTrial && (
+                    <span
+                      className={`px-1.5 py-0.5 rounded-full border text-[9px] font-bold uppercase tracking-wider ${
+                        remaining > 0 ? 'bg-cyan-500/10 border-cyan-500/30 text-cyan-300' : 'bg-white/5 border-white/10 text-slate-400'
+                      }`}
+                    >
+                      {aiTrialLabel(remaining)}
+                    </span>
+                  )}
+                </h2>
                 <p className="text-[10px] text-slate-500">
                   {projectName ? `Proyecto: ${projectName}` : 'Sin proyecto'} · {result ? 'con resultados' : 'sin calcular'}
                 </p>
@@ -208,13 +282,18 @@ export const AssistantPanel: React.FC<AssistantPanelProps> = ({ projectName, sta
           )}
 
           <div className="flex-1 overflow-y-auto px-4 py-4 space-y-4 text-sm">
-            {messages.length === 0 && (
+            {messages.length === 0 && !block && (
               <div className="space-y-3">
                 <p className="text-slate-400 text-xs leading-relaxed">
                   Pregunta sobre tu diseño. El asistente recibe la configuración y los resultados de este proyecto y
                   responde con cálculos y referencias. Verifica siempre las decisiones de seguridad (rigging,
                   electricidad) con datos del fabricante y una persona competente.
                 </p>
+                {isTrial && (
+                  <p className="text-[11px] text-cyan-300/80 leading-relaxed">
+                    Plan Gratis: te quedan {aiTrialLabel(remaining)} de bienvenida (una sola vez por cuenta). Aprovéchalas con preguntas concretas sobre este proyecto.
+                  </p>
+                )}
                 {SUGGESTIONS.map((s) => (
                   <button
                     key={s}
@@ -268,7 +347,7 @@ export const AssistantPanel: React.FC<AssistantPanelProps> = ({ projectName, sta
                       </ol>
                     </details>
                   )}
-                  {m.costUsd !== undefined && (
+                  {m.costUsd !== undefined && !isTrial && (
                     <div className="mt-2 text-[9px] text-slate-600 text-right">costo ≈ US$ {m.costUsd.toFixed(4)}</div>
                   )}
                 </div>
@@ -286,6 +365,37 @@ export const AssistantPanel: React.FC<AssistantPanelProps> = ({ projectName, sta
             <p className="mx-4 mb-1 text-[10px] text-slate-600">Los resultados se envían resumidos por tamaño.</p>
           )}
 
+          {block && (
+            <div className="m-3 rounded-xl border border-cyan-500/25 bg-gradient-to-br from-cyan-500/10 to-purple-500/10 p-4" role="region" aria-label="Ingeniero IA en Pro">
+              <div className="flex items-start gap-2 mb-2">
+                <Lock size={16} className="text-cyan-300 shrink-0 mt-0.5" />
+                <div>
+                  <h3 className="text-sm font-bold text-white">{BLOCK_COPY[block].title}</h3>
+                  <p className="text-[11px] text-slate-400 mt-1 leading-relaxed">{BLOCK_COPY[block].body}</p>
+                </div>
+              </div>
+              <p className="text-[11px] text-slate-300 leading-relaxed mb-3">
+                <strong className="text-white">Pro incluye el Ingeniero IA completo:</strong> responde con el contexto de tu proyecto,
+                cita sus fuentes del manual y de la base científica y trabaja con un presupuesto diario de uso.
+              </p>
+              {checkoutError && <p className="text-[11px] text-red-400 mb-2" role="alert">{checkoutError.message}</p>}
+              <button
+                onClick={() => createCheckout('core')}
+                disabled={checkoutLoading}
+                className="w-full py-2.5 rounded-lg bg-gradient-to-r from-cyan-500 to-purple-600 hover:from-cyan-400 hover:to-purple-500 text-white font-bold text-xs flex items-center justify-center gap-2 disabled:opacity-60"
+              >
+                {checkoutLoading ? <Loader2 size={14} className="animate-spin" /> : <CreditCard size={14} />}
+                Desbloquear Pro · {PRO_PRICE_USD_YEAR} USD/año
+              </button>
+              {onUpgrade && (
+                <button onClick={() => onUpgrade('ai')} className="w-full mt-2 text-[11px] text-slate-400 hover:text-white">
+                  Comparar Gratis y Pro
+                </button>
+              )}
+            </div>
+          )}
+
+          {!block && (
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -323,7 +433,8 @@ export const AssistantPanel: React.FC<AssistantPanelProps> = ({ projectName, sta
               </button>
             )}
           </form>
-          {status && (
+          )}
+          {status && !isTrial && (
             <p className="px-4 pb-2 text-[9px] text-slate-600">
               Uso de hoy: US$ {status.spent_today_usd.toFixed(3)} de {status.daily_budget_usd.toFixed(2)}
             </p>

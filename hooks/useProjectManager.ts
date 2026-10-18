@@ -160,20 +160,10 @@ export const useProjectManager = (options: ProjectManagerOptions = {}) => {
         await checkSubscription(false);
     };
 
-    /** Relee solo el plan y las funciones (sin recargar proyectos ni cambiar de vista). */
-    const refreshPlan = async () => {
-        try {
-            const me = await api.me();
-            if (!me.features) return; // servidor anterior al contrato de planes: se conserva lo local
-            setCurrentUser(prev => (prev && prev.id === me.id
-                ? { ...prev, plan: me.plan, features: me.features, has_access: me.has_access, subscription_status: me.subscription_status }
-                : prev));
-        } catch {
-            /* sin red: se conserva el contador local */
-        }
-    };
-
-    /** Tras una respuesta del Ingeniero IA: resta una pregunta de bienvenida (o usa el valor del servidor). */
+    /**
+     * Contador de preguntas de bienvenida al Ingeniero IA (plan Gratis). Sin argumento resta una en
+     * local; con número fija el valor del servidor (evento 'done', /api/ai/status o AI_TRIAL_USED → 0).
+     */
     const consumeAiTrial = (remaining?: number | null) => {
         setCurrentUser(prev => {
             if (!prev) return prev;
@@ -182,9 +172,6 @@ export const useProjectManager = (options: ProjectManagerOptions = {}) => {
             return { ...prev, features: afterAiAnswer(current, remaining) };
         });
     };
-
-    /** El servidor respondió AI_TRIAL_USED: no quedan preguntas de bienvenida. */
-    const markAiTrialUsed = () => consumeAiTrial(0);
 
     useEffect(() => {
         const params = new URLSearchParams(window.location.search);
@@ -517,9 +504,7 @@ export const useProjectManager = (options: ProjectManagerOptions = {}) => {
             kickMember,
             dissolveTeam,
             refreshUser,
-            refreshPlan,
             consumeAiTrial,
-            markAiTrialUsed,
             refreshTeamMembers
         }
     };
