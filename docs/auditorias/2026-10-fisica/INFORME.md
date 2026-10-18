@@ -111,7 +111,22 @@ fusionar ambas: 217 → **310 tests** en verde; `tsc` y `npm run build` limpios.
 | 17 | HIGH | Mapa por bandas de 1/3 de octava: suma compleja en 5 subfrecuencias, promedio en potencia, nivel de banda = pico − 12 dB de cresta − 10·log10(25) y objetivo por banda | 1 kHz: máx. 141.1 → **114.9 dB**; 16 kHz: cobertura 85.6 → 31.4 %. Salto entre celdas p95 13.5 → 3.8 dB. Cobertura a 1 kHz sigue ~100 % porque el sistema tiene ~15 dB de margen LEQ (coincide con `systemHeadroom`) | `bandHeatmap.test.ts` (10) |
 | 18 | MED | Mapa del visor 3D con el nivel real del sistema (sin pesos 70/115/126 dB inventados) y color = LEQ estimado − objetivo | A 30 m: PA 42 dB por debajo de las torres → PA 115.6 dB, torres 91.5 dB | `systemLevelMap.test.ts` (8) |
 
-**Siguen abiertos:** suma de línea del `splEngine` (MED), reflexión de suelo con Q esférico (MED) y la
-ronda 3C en curso (STI con campo directo y SNR, modos/Schroeder, Cramer y viento por trayecto, subgraves
-sin doble conteo y con contornos, aviso de Olson). Datos medidos (GLL/CLF) por modelo para sustituir las
-coberturas nominales; factor de cresta por modelo; trim de torres con inclinación; bridle sin UI.
+### Ronda 3C (2026-10-18) — detalle en `RONDA3C_SALA_ATMOSFERA_SUBS.md`
+
+| # | Sev | Corrección | Antes → después | Test |
+|---|---|---|---|---|
+| 19 | MED | STI según IEC 60268-16 ed. 4: campo directo q = Q·(0.161V/T)/(16πr²), SNR por banda con ruido de fondo explícito (`backgroundNoiseDbA`, 35/45 dB(A) por defecto, supuesto editable), enmascaramiento, umbral y redundancia β; interpretación ISO 9921 | T 2 s en r = Dc: 0.43 → **0.592**; proyecto de referencia (exterior) 1.00 → **0.72** | `sti.test.ts` (+12) |
+| 20 | MED | Modos de sala sin truncar (índices hasta 2·L·f/c) y análisis modal solo bajo f_S = 2000·√(T/V) | 30×20×10 m: 124 → **5566** modos ≤ 200 Hz (Weyl–Bolt 5587.5) | `roomModes.test.ts` (6) |
+| 21 | MED | Velocidad del sonido de Cramer (1993) y viento por trayecto c + v·û con azimut del escenario (`stageAzimuthDeg`, `windFromBearingDeg`); sin viento en interior | 35 °C / 80 % HR: 352.38 → 354.48 m/s; delay de torre 186.05 → 185.82 ms | `soundSpeedWind.test.ts` (16) |
+| 22 | MED | Subgraves con contornos como fuentes imagen (SBIR, Allison 1974), sin "acoplamiento mutuo" ni +6 dB de suelo duplicados (`splReferenceSpace`) | Pared trasera a 1.07 m, 80 Hz: +10.0 → **−39.2 dB** (nulo) | `subwooferBoundaries.test.ts` (13) |
+| 23 | MED | Cobertura HF del arreglo curvo (caja mejor apuntada) en lugar del sinc de línea recta | Falso aviso "41 dB de pérdida HF" → **0.1 dB, sin aviso** | `curvedArrayHf.test.ts` (7) |
+
+Al fusionar: los delays de torre del beamforming (`arrayElements.ts`) reciben el mismo viento por trayecto
+que la tabla de delays. Suite: **364 tests** en verde.
+
+**Siguen abiertos:** suma de línea del `splEngine` (MED), reflexión de suelo con Q esférico (MED), Q del
+STI por Molloy (LOW), verificar el signo de θ en `calculateFrequencyDependentCoupling` (lf/hfCouplingGain,
+señalado por la ronda 3C), cotejar las tablas del STI con el texto oficial de la IEC 60268-16, rellenar
+`splReferenceSpace` por modelo y permitir indicar paredes cerca de los subs en la UI. Datos medidos
+(GLL/CLF) por modelo para sustituir las coberturas nominales; factor de cresta por modelo; trim de torres
+con inclinación; bridle sin UI.

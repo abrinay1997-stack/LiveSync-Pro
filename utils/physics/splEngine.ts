@@ -19,7 +19,7 @@
 import { AppState, SpeakerModel } from '../../types';
 import { findSpeakerModel } from '../../constants';
 import { toMeters } from './units';
-import { attenuationCoefficient } from './atmospheric';
+import { attenuationCoefficient, stageWindVector } from './atmospheric';
 import { getLayoutMultiplier } from './helpers';
 import { calculateTowerDelayMs } from './delays';
 
@@ -133,7 +133,9 @@ export const buildSystemSources = (state: AppState, speedOfSound: number): Syste
             towerHeight: t.height || 0,
             venueDepth: Math.max(state.targetDistance, distM + 20),
             precedenceMs: state.precedenceMs || 0,
-            speedOfSound
+            speedOfSound,
+            // Viento por trayecto (nulo en interior), igual que la tabla de delays.
+            wind: stageWindVector(state)
         });
         for (let i = 0; i < t.count; i++) {
             const x = t.count === 1 ? 0 : (i - (t.count - 1) / 2) * (t.width || 16);

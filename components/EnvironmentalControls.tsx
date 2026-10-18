@@ -3,6 +3,8 @@ import React, { useState } from 'react';
 import { AppState, Tab } from '../types';
 import { Thermometer, Droplets, Mountain, Wind, MapPin, CloudRain, AlertTriangle, Clock, Moon, Ear, Volume2, Loader2, Compass, Info, CalendarClock, Users } from 'lucide-react';
 import { HelpTrigger, HelpTopicKey } from './HelpSystem';
+import { DEFAULT_BACKGROUND_NOISE_DBA } from '../utils/physics/acoustics';
+import { meteorologicalToStageWindDirection, DEFAULT_STAGE_AZIMUTH_DEG } from '../utils/physics/atmospheric';
 
 interface Props {
   state: AppState;
@@ -63,7 +65,13 @@ export const EnvironmentalControls: React.FC<Props> = ({ state, onChange, active
               showtimeTemperature: data.current.temperature_2m, // Sync initially
               humidity: data.current.relative_humidity_2m,
               windSpeed: (data.current.wind_speed_10m / 3.6), // Convert km/h to m/s
-              windDirection: data.current.wind_direction_10m,
+              // Open-Meteo da el rumbo meteorológico (DESDE dónde sopla, norte = 0°).
+              // Se convierte a la dirección relativa al escenario con su azimut.
+              windFromBearingDeg: data.current.wind_direction_10m,
+              windDirection: meteorologicalToStageWindDirection(
+                data.current.wind_direction_10m,
+                state.stageAzimuthDeg ?? DEFAULT_STAGE_AZIMUTH_DEG
+              ),
               // Open-Meteo returns elevation in the response metadata
               altitude: data.elevation || 0
             });
@@ -213,17 +221,48 @@ export const EnvironmentalControls: React.FC<Props> = ({ state, onChange, active
                     onChange={(e) => onChange({ windSpeed: parseFloat(e.target.value) })}
                   />
                 </ControlCard>
-                <ControlCard label="Dirección (0° = Frontal)" icon={<MapPin size={14} className="text-emerald-400" />}>
-                  <select
+                <ControlCard label="Dirección hacia la que sopla (° rel. escenario)" icon={<MapPin size={14} className="text-emerald-400" />}>
+                  <StyledInput
+                    type="number"
+                    step="5"
+                    min="0"
+                    max="359"
                     value={state.windDirection}
-                    onChange={(e) => onChange({ windDirection: parseFloat(e.target.value) })}
-                    className="w-full bg-black/20 border border-white/10 text-slate-200 text-sm rounded-xl px-4 py-3.5 outline-none transition-all focus:border-cyan-500/50 focus:bg-slate-900/60 hover:bg-black/30"
-                  >
-                    <option value="0">0° (Frontal - Hacia Público)</option>
-                    <option value="45">45° (Lateral Frontal)</option>
-                    <option value="90">90° (Lateral)</option>
-                    <option value="180">180° (Trasero - Desde Público)</option>
-                  </select>
+                    onChange={(e) => {
+                      const v = parseFloat(e.target.value);
+                      // Un valor manual sustituye al convertido desde la API.
+                      onChange({ windDirection: Number.isFinite(v) ? ((v % 360) + 360) % 360 : 0, windFromBearingDeg: undefined });
+                    }}
+                  />
+                  <p className="text-[10px] text-slate-500 mt-2">
+                    0° = hacia el público (a favor) · 90° = hacia la derecha mirando desde el escenario · 180° = hacia el escenario (en contra).
+                    Solo cuenta la componente a lo largo de cada trayecto; en interior no se aplica.
+                    {state.windFromBearingDeg !== undefined && ` Desde la API: viento del ${state.windFromBearingDeg.toFixed(0)}° (meteorológico).`}
+                  </p>
+                </ControlCard>
+                <ControlCard label="Azimut del Escenario (° desde el norte)" icon={<Compass size={14} className="text-emerald-400" />}>
+                  <StyledInput
+                    type="number"
+                    step="5"
+                    min="0"
+                    max="359"
+                    placeholder={`${DEFAULT_STAGE_AZIMUTH_DEG} (supuesto: PA hacia el norte)`}
+                    value={state.stageAzimuthDeg ?? ''}
+                    onChange={(e) => {
+                      const v = parseFloat(e.target.value);
+                      const azimuth = Number.isFinite(v) ? ((v % 360) + 360) % 360 : undefined;
+                      onChange({
+                        stageAzimuthDeg: azimuth,
+                        ...(state.windFromBearingDeg !== undefined
+                          ? { windDirection: meteorologicalToStageWindDirection(state.windFromBearingDeg, azimuth ?? DEFAULT_STAGE_AZIMUTH_DEG) }
+                          : {})
+                      });
+                    }}
+                  />
+                  <p className="text-[10px] text-slate-500 mt-2">
+                    Rumbo geográfico hacia el que apunta el PA (escenario → público). Necesario para convertir el viento
+                    de "Detectar Clima" (que llega como "viene del norte") a la dirección relativa al escenario.
+                  </p>
                 </ControlCard>
             </div>
 
@@ -339,6 +378,24 @@ export const EnvironmentalControls: React.FC<Props> = ({ state, onChange, active
                   <option value="crowd">Público (Absorbente)</option>
                   <option value="sand">Arena</option>
                 </select>
+              </ControlCard>
+              <ControlCard label="Ruido de Fondo (dB(A)) · STI" icon={<Volume2 size={14} className="text-slate-400" />}>
+                <StyledInput
+                  type="number"
+                  step="1"
+                  min="0"
+                  max="130"
+                  placeholder={`Por defecto ${DEFAULT_BACKGROUND_NOISE_DBA[state.venueType]} dB(A) (supuesto)`}
+                  value={state.backgroundNoiseDbA ?? ''}
+                  onChange={(e) => {
+                    const v = parseFloat(e.target.value);
+                    onChange({ backgroundNoiseDbA: Number.isFinite(v) ? v : undefined });
+                  }}
+                />
+                <p className="text-[10px] text-slate-500 mt-2">
+                  Ruido en la zona de público para el STI (IEC 60268-16). Vacío = {DEFAULT_BACKGROUND_NOISE_DBA[state.venueType]} dB(A),
+                  un supuesto de sala/ambiente tranquilo; con público conversando suele ser 60–75 dB(A).
+                </p>
               </ControlCard>
              </div>
 

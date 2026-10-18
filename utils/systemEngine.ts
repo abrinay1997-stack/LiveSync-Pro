@@ -22,7 +22,9 @@ export const runSystemSimulation = (inputState: AppState): CalculationResult => 
     // auditoría física 2026-10, MED). Todo lo que sigue trabaja en metros.
     const currentState = normalizeStateUnits(inputState);
     const altM = toMeters(currentState.altitude, currentState.altitudeUnit);
-    const physics = calculatePhysics(currentState.temperature, currentState.humidity, altM, currentState.windSpeed, currentState.windDirection);
+    // c en aire en reposo (Cramer 1993) + vector de viento por trayecto (nulo en
+    // interior). Antes el viento se sumaba como w·cos(dir) a TODOS los trayectos.
+    const physics = calculatePhysics(currentState.temperature, currentState.humidity, altM, currentState.windSpeed, currentState.windDirection, currentState.venueType);
     const resultsTowers: CalculationResult['towers'] = [];
     let rawBoxWeight = 0;
     let totalBoxes = 0;
@@ -124,7 +126,8 @@ export const runSystemSimulation = (inputState: AppState): CalculationResult => 
         towerHeight: heightM,
         venueDepth: Math.max(currentState.targetDistance, horizontalDistM + 20),
         precedenceMs: currentState.precedenceMs,
-        speedOfSound: physics.speedOfSound
+        speedOfSound: physics.speedOfSound,
+        wind: physics.wind
       });
 
       const towerModel = findSpeakerModel(t.model, { category: 'top' })?.model;

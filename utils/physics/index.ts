@@ -2,11 +2,11 @@ import { FREQUENCIES, SAFETY_CONSTANTS, CABLE_RESISTANCE_OHMS_PER_M, AMP_DAMPING
 import { LogisticsReport, AppState, AcousticAnalysis, SpeakerModel, DriftAnalysis, ArrayCouplingResult, PatchLine, FrequencyPoint, ImpulsePoint, FohValidation, PhaseAlignmentResult, RiggingVectorResult, RoomMode, ImageSourceReflection, WSTAnalysis, RefractionAnalysis, ElectricalDynamics, DelayTower, BillOfMaterials, EquipmentItem } from '../../types';
 
 // --- SUB-MODULE IMPORTS ---
-import { calculateRoomModes, calculateImageSourceReflections, analyzeWSTCriteria, calculateRefraction, calculateSTI, calculateRoomAcoustics, calculateOccupancyCorrection, calculateGroundEffect, analyzeArrayCoupling } from './acoustics';
+import { analyzeRoomModes, RoomModeAnalysis, calculateImageSourceReflections, analyzeWSTCriteria, calculateRefraction, calculateSystemSTI, DEFAULT_BACKGROUND_NOISE_DBA, calculateRoomAcoustics, calculateOccupancyCorrection, calculateGroundEffect, analyzeArrayCoupling } from './acoustics';
 import { calculateComplexAlignment, calculateSubMainAlignment, SUB_ACOUSTIC_CENTRE_HEIGHT_M } from './alignment';
 import { calculateElectricalDynamics, generateElectricalDistribution, inrushMultiplierForTopology, amplifierMainsPower, estimateThirdHarmonicFraction, neutralCurrentWithHarmonics } from './electrical';
 import { calculateRiggingVectors, calculateWindForce, speakerFrontAreaM2 } from './rigging';
-import { calculateLineSourceDirectivity, getLayoutMultiplier, getZoneLabel, getElementHeight } from './helpers';
+import { calculateLineSourceDirectivity, curvedArrayHfPenalty, getLayoutMultiplier, getZoneLabel, getElementHeight } from './helpers';
 import { attenuationCoefficient, calculateAtmosphericLoss } from './atmospheric';
 import { generateRoomEQCorrection } from './roomEQ';
 import { getFilterTotalRotationDeg } from './crossoverFilters';
@@ -488,6 +488,7 @@ export const calculateAcousticAnalysis = (
 
     // --- EXPERT ACOUSTIC ANALYSES (USING IMPORTS) ---
     const roomModes: RoomMode[] = [];
+    let roomModeAnalysis: RoomModeAnalysis | null = null;
     const reflections: ImageSourceReflection[] = [];
     let sti = 0.5; // Default
 
@@ -502,14 +503,14 @@ export const calculateAcousticAnalysis = (
             structuralWarnings.push("ALERTA ACÚSTICA: Subs OMNIDIRECCIONALES en recinto cerrado causarán acumulación masiva de graves. Considere CARDIOIDE (CSA).");
         }
 
-        // Calculate Modes
-        const modes = calculateRoomModes(state.roomDimensions.length, state.roomDimensions.width, state.roomDimensions.height);
-        roomModes.push(...modes);
-
-        // Check XOver collision
-        const problemMode = modes.find(m => Math.abs(m.freq - state.crossoverFreq) < 5);
-        if (problemMode) {
-            structuralWarnings.push(`RESONANCIA CRÍTICA: Frecuencia de Crossover (${state.crossoverFreq}Hz) coincide con Modo ${problemMode.type} en ${problemMode.freq.toFixed(1)}Hz.`);
+        // Modos solo por debajo de f_S = 2000·√(T/V) y aviso de cruce solo si
+        // f_c ≤ f_S y un modo axial responde a < 3 dB en f_c (auditoría 2026-10,
+        // MED; antes índices ≤ 4 y ±5 Hz también en régimen estadístico).
+        roomModeAnalysis = analyzeRoomModes(state, state.crossoverFreq);
+        if (roomModeAnalysis) roomModes.push(...roomModeAnalysis.modes);
+        const problemMode = roomModeAnalysis?.crossoverCollision;
+        if (problemMode && roomModeAnalysis) {
+            structuralWarnings.push(`RESONANCIA CRÍTICA: Frecuencia de Crossover (${state.crossoverFreq}Hz) dentro del ancho de banda (±${(roomModeAnalysis.modalBandwidthHz / 2).toFixed(2)}Hz) del Modo ${problemMode.type} ${problemMode.axis.trim()} en ${problemMode.freq.toFixed(1)}Hz (f_Schroeder ${roomModeAnalysis.schroederFrequencyHz.toFixed(0)}Hz).`);
         }
 
         // Calculate Reflections
@@ -605,9 +606,35 @@ export const calculateAcousticAnalysis = (
         };
     }
 
-    const { rt60, criticalDistance } = calculateRoomAcoustics(state, state.paBoxCount, state.splayAngles);
+    const { rt60, criticalDistance, rt60ByBand, directivityQ, volume } = calculateRoomAcoustics(state, state.paBoxCount, state.splayAngles);
 
-    sti = calculateSTI(rt60, 105 - 85);
+    // STI en el oyente objetivo (IEC 60268-16:2011, método indirecto, ver
+    // acoustics.calculateSystemSTI): campo directo + reverberante por banda,
+    // voz al nivel de operación (LEQ objetivo, limitado por lo que el sistema
+    // entrega en ese punto) y ruido de fondo explícito. Antes: campo difuso con
+    // SNR fijo 105 − 85 = 20 dB (exterior → 1.00 siempre). Auditoría 2026-10, MED.
+    const stiNoiseIsDefault = !(typeof state.backgroundNoiseDbA === 'number' && Number.isFinite(state.backgroundNoiseDbA));
+    const stiNoiseDbA = stiNoiseIsDefault ? DEFAULT_BACKGROUND_NOISE_DBA[state.venueType] : state.backgroundNoiseDbA!;
+    const stiSpeechDbA = Math.min(state.targetSPL, deliveredLeqAtTarget);
+    const stiHalfW = state.stageLayout === 'proscenium' && state.mainPASetup === 'stereo' ? state.stageWidth / 2 : 0;
+    const stiListenerDistance = Math.hypot(state.targetDistance, hs - hr, stiHalfW);
+    const systemSti = calculateSystemSTI({
+        venueType: state.venueType,
+        rt60, rt60ByBand, volume, directivityQ,
+        listenerDistanceM: stiListenerDistance,
+        speechLevelDbA: stiSpeechDbA,
+        backgroundNoiseDbA: stiNoiseDbA
+    });
+    sti = parseFloat(systemSti.sti.toFixed(2));
+    const q1k = systemSti.directToReverberantByBand[1000];
+    const stiDetails = {
+        speechLevelDbA: stiSpeechDbA,
+        backgroundNoiseDbA: stiNoiseDbA,
+        noiseIsDefault: stiNoiseIsDefault,
+        listenerDistanceM: stiListenerDistance,
+        directToReverberant1k: Number.isFinite(q1k) ? q1k : null,
+        mtiByBand: systemSti.mtiByBand
+    };
 
     // Rotación total del filtro (display "DSP Phase Shift"). La tabla inline
     // anterior mezclaba convenciones (BW24: 180 era la fase de una rama, no la rotación).
@@ -741,14 +768,28 @@ export const calculateAcousticAnalysis = (
 
     const refraction = calculateRefraction(state.temperature, state.showtimeTemperature, state.targetDistance);
 
-    // --- Harry Olson Line Directivity Penalty ---
-    // (offAxisAngleDeg ya calculado al inicio de la función)
-    const length = state.paBoxCount * (getElementHeight(paModelData));
-    const verticalCoveragePenalty = calculateLineSourceDirectivity(length, 8000, offAxisAngleDeg, speedOfSound);
+    // --- Cobertura vertical HF del arreglo CURVO (8 kHz) ---
+    // Antes: sinc de Olson de una línea RECTA de N·h con el ángulo respecto a la
+    // horizontal → falso "41 dB de pérdida HF" en el J-array de referencia en
+    // todo el rango 15–35 m (auditoría 2026-10, MED). Ahora: pérdida de la caja
+    // mejor apuntada al oyente con la directividad de Olson de UNA caja (línea
+    // isofásica de altura h) y la geometría de cadena (helpers.curvedArrayHfPenalty).
+    const splayList = (state.splayAngles || '').split(',').map(s => parseFloat(s.trim())).filter(n => !isNaN(n));
+    const hfCoverage = curvedArrayHfPenalty({
+        boxCount: state.paBoxCount,
+        splayAnglesDeg: splayList,
+        elementHeight: getElementHeight(paModelData),
+        arrayCenterHeight: state.paHeight,
+        listenerDistance: state.targetDistance,
+        listenerHeight: hr,
+        frequency: 8000,
+        speedOfSound
+    });
+    const verticalCoveragePenalty = hfCoverage.penaltyDb;
     const offAxisColoration = verticalCoveragePenalty > 6;
 
     if (offAxisColoration) {
-        structuralWarnings.push(`ALERTA DE COBERTURA: El punto objetivo está fuera del eje vertical (${offAxisAngleDeg.toFixed(1)}°). Pérdida HF: ${verticalCoveragePenalty.toFixed(1)}dB.`);
+        structuralWarnings.push(`ALERTA DE COBERTURA: Ninguna caja del arreglo apunta al punto objetivo (depresión ${hfCoverage.listenerDepressionDeg.toFixed(1)}°; la caja ${hfCoverage.bestBoxIndex + 1} queda a ${hfCoverage.offAimDeg.toFixed(1)}° de su eje). Pérdida HF estimada @ 8 kHz: ${verticalCoveragePenalty.toFixed(1)} dB (cota superior). Revise los splays.`);
     }
 
     // --- ROOM EQ CORRECTION (Indoor Only) ---
@@ -792,9 +833,17 @@ export const calculateAcousticAnalysis = (
         coverageDepth,
         phaseAlignment,
         roomModes,
+        roomModeAnalysis: roomModeAnalysis ? {
+            schroederFrequencyHz: roomModeAnalysis.schroederFrequencyHz,
+            analysisLimitHz: roomModeAnalysis.analysisLimitHz,
+            modalBandwidthHz: roomModeAnalysis.modalBandwidthHz,
+            modeCountTo200Hz: roomModeAnalysis.modeCountTo200Hz,
+            weylEstimateTo200Hz: roomModeAnalysis.weylEstimateTo200Hz
+        } : null,
         reflections,
         wstAnalysis,
         sti,
+        stiDetails,
         refraction,
         verticalCoveragePenalty,
         offAxisColoration,

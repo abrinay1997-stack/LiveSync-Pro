@@ -17,6 +17,8 @@
  * la localización hacia el escenario (efecto Haas).
  */
 
+import { travelTimeMs, WindVector } from './atmospheric';
+
 export interface TowerDelayParams {
     /** Altura acústica del PA principal (m) */
     paHeight: number;
@@ -32,6 +34,13 @@ export interface TowerDelayParams {
     speedOfSound?: number;
     /** Altura de oído del oyente (m) */
     listenerHeight?: number;
+    /**
+     * Viento en ejes del escenario (m/s), atmospheric.stageWindVector. Se aplica
+     * por trayecto: c_eff = c + v·û (Ostashev & Wilson 2015). Sin viento si falta.
+     * Los trayectos van en el plano x = 0 (eje de la torre), así que solo cuenta
+     * la componente v_y (a favor/en contra); el viento cruzado no cambia el delay.
+     */
+    wind?: WindVector;
 }
 
 export interface TowerDelayResult {
@@ -52,18 +61,17 @@ export const calculateTowerDelayMs = ({
     venueDepth,
     precedenceMs = 0,
     speedOfSound = 343,
-    listenerHeight = 1.7
+    listenerHeight = 1.7,
+    wind
 }: TowerDelayParams): TowerDelayResult => {
     // Punto de referencia: 30 % del tramo torre→fondo, mínimo 3 m detrás de la
     // torre para no alinear en el plano de la propia torre.
     const coverageSpan = Math.max(venueDepth - towerDistance, 10);
     const referenceDepth = towerDistance + Math.max(3, 0.3 * coverageSpan);
 
-    const paDistance = Math.hypot(referenceDepth, paHeight - listenerHeight);
-    const towerDistanceToRef = Math.hypot(referenceDepth - towerDistance, towerHeight - listenerHeight);
-
-    const paTimeMs = (paDistance / speedOfSound) * 1000;
-    const towerTimeMs = (towerDistanceToRef / speedOfSound) * 1000;
+    const ref = { x: 0, y: referenceDepth, z: listenerHeight };
+    const paTimeMs = travelTimeMs(speedOfSound, wind, { x: 0, y: 0, z: paHeight }, ref);
+    const towerTimeMs = travelTimeMs(speedOfSound, wind, { x: 0, y: towerDistance, z: towerHeight }, ref);
 
     const delayMs = Math.max(0, paTimeMs + precedenceMs - towerTimeMs);
 

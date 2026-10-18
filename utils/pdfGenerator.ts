@@ -196,11 +196,17 @@ export const generateSystemReportPDF = async (state: AppState, activeProject: Pr
         startY: currentY,
         head: [['MÉTRICA AVANZADA', 'VALOR', 'INTERPRETACIÓN']],
         body: [
-            ['STI (Inteligibilidad)', acousticAnalysis.sti.toFixed(2), acousticAnalysis.sti > 0.6 ? 'EXCELENTE' : acousticAnalysis.sti > 0.45 ? 'BUENO' : 'POBRE (Requiere Delays)'],
+            // Escala de ISO 9921:2003 / IEC 60268-16 ed. 3 (malo <0.30, pobre <0.45,
+            // regular <0.60, bueno <0.75, excelente ≥0.75). Antes >0.6 se llamaba "EXCELENTE".
+            ['STI (Inteligibilidad)', acousticAnalysis.sti.toFixed(2),
+                (acousticAnalysis.sti >= 0.75 ? 'EXCELENTE' : acousticAnalysis.sti >= 0.6 ? 'BUENO' : acousticAnalysis.sti >= 0.45 ? 'REGULAR' : acousticAnalysis.sti >= 0.3 ? 'POBRE (Requiere Delays)' : 'MALO')
+                + (acousticAnalysis.stiDetails
+                    ? ` · estimación IEC 60268-16: voz ${acousticAnalysis.stiDetails.speechLevelDbA.toFixed(0)} dB(A), ruido ${acousticAnalysis.stiDetails.backgroundNoiseDbA.toFixed(0)} dB(A)${acousticAnalysis.stiDetails.noiseIsDefault ? ' (supuesto)' : ''}`
+                    : '')],
             ['Criterio WST (Heil)', acousticAnalysis.wstAnalysis.maxCouplingFreq.toFixed(0) + ' Hz', acousticAnalysis.wstAnalysis.isWSTCompliant ? 'OK (Acoplamiento coherente)' : 'FALLO (Splay excesivo)'],
             ['Grating Lobes', acousticAnalysis.wstAnalysis.gratingLobeFreq.toFixed(0) + ' Hz', 'Inicio de lóbulos espurios verticales'],
             ['Refracción Atmosférica', acousticAnalysis.refraction.gradientType, acousticAnalysis.refraction.effectDescription],
-            ['Penalización Olson', acousticAnalysis.verticalCoveragePenalty.toFixed(1) + ' dB', acousticAnalysis.offAxisColoration ? 'CRÍTICO: FOH fuera del eje vertical' : 'OK: Cobertura HF aceptable']
+            ['Cobertura vertical HF (8 kHz)', acousticAnalysis.verticalCoveragePenalty.toFixed(1) + ' dB', acousticAnalysis.offAxisColoration ? 'CRÍTICO: ninguna caja apunta al objetivo (revisar splays)' : 'OK: una caja cubre el objetivo (estimación, cota superior)']
         ],
         theme: 'grid',
         headStyles: { fillColor: [79, 70, 229] } // Indigo
@@ -211,7 +217,9 @@ export const generateSystemReportPDF = async (state: AppState, activeProject: Pr
     if (state.venueType === 'indoor' && acousticAnalysis.roomModes.length > 0) {
         autoTable(doc, {
             startY: currentY,
-            head: [['MODOS PROPIOS DE SALA (RESONANCIAS < 200Hz)']],
+            head: [[acousticAnalysis.roomModeAnalysis
+                ? `MODOS PROPIOS DE SALA (por debajo de f_Schroeder = ${acousticAnalysis.roomModeAnalysis.schroederFrequencyHz.toFixed(0)} Hz; ${acousticAnalysis.roomModeAnalysis.modeCountTo200Hz} modos hasta 200 Hz)`
+                : 'MODOS PROPIOS DE SALA (RESONANCIAS < 200Hz)']],
             body: [], 
             theme: 'plain',
             headStyles: { fillColor: [234, 88, 12], textColor: 255, halign: 'center' } // Orange

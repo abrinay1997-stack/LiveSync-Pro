@@ -194,7 +194,9 @@ export const ResultsVisualizer: React.FC<Props> = ({ result, state, onOpenHelp }
                     subtext={state.roomDimensions?.useFieldMeasuredRT60 ? "Field Measured @ 1kHz" : "Using Eyring Formula"}
                 />
                  <MetricCard label="Distancia Crítica (Dc)" value={acousticAnalysis.criticalDistance.toFixed(1)} unit="m" colorClass="text-cyan-400" subtext="50% Direct / 50% Reverb" />
-                 <MetricCard label="STI (Inteligibilidad)" value={acousticAnalysis.sti.toFixed(2)} unit="" colorClass={acousticAnalysis.sti > 0.6 ? "text-emerald-400" : "text-orange-400"} subtext="Speech Transmission Index" />
+                 <MetricCard label="STI (Inteligibilidad)" value={acousticAnalysis.sti.toFixed(2)} unit="" colorClass={acousticAnalysis.sti > 0.6 ? "text-emerald-400" : "text-orange-400"} subtext={acousticAnalysis.stiDetails
+                    ? `Estimación IEC 60268-16 · voz ${acousticAnalysis.stiDetails.speechLevelDbA.toFixed(0)} dB(A) · ruido ${acousticAnalysis.stiDetails.backgroundNoiseDbA.toFixed(0)} dB(A)${acousticAnalysis.stiDetails.noiseIsDefault ? ' (supuesto, editable en Recinto)' : ''}`
+                    : "Speech Transmission Index"} />
                  <div className="col-span-1 bg-white/5 rounded-xl p-4 border border-white/5">
                      <div className="text-[10px] uppercase text-slate-500 font-bold mb-2">Interpretación</div>
                      <p className="text-sm text-slate-300">
@@ -255,7 +257,7 @@ export const ResultsVisualizer: React.FC<Props> = ({ result, state, onOpenHelp }
                   <div className="bg-black/30 p-4 rounded-xl border border-white/5 group relative">
                       <div className="flex justify-between items-center mb-2">
                           <div className="flex items-center gap-2">
-                              <span className="text-[10px] uppercase text-slate-500 font-bold">Penalización Off-Axis (Modelo Harry Olson)</span>
+                              <span className="text-[10px] uppercase text-slate-500 font-bold">Cobertura Vertical HF (arreglo curvo)</span>
                               <div className="opacity-0 group-hover:opacity-100 transition-opacity">
                                   <HelpTrigger topic="RES_OLSON" onOpen={onOpenHelp} className="w-4 h-4"/>
                               </div>
@@ -268,7 +270,7 @@ export const ResultsVisualizer: React.FC<Props> = ({ result, state, onOpenHelp }
                           <div className={`h-full ${acousticAnalysis.offAxisColoration ? 'bg-red-500' : 'bg-emerald-500'}`} style={{ width: `${Math.min(100, (acousticAnalysis.verticalCoveragePenalty / 12) * 100)}%` }}></div>
                       </div>
                       <p className="text-[10px] text-slate-500 mt-2 italic">
-                          Pérdida de HF por estar fuera del eje vertical del arreglo. Si es &gt;6dB, el FOH está mal ubicado.
+                          Estimación: pérdida a 8 kHz de la caja mejor apuntada al punto objetivo (directividad de una caja, Olson; geometría del arreglo curvo). Cota superior: las cajas vecinas suman. Si es &gt;6dB ninguna caja apunta al objetivo: revise los splays.
                       </p>
                   </div>
 
@@ -294,7 +296,11 @@ export const ResultsVisualizer: React.FC<Props> = ({ result, state, onOpenHelp }
                           <div className="bg-cyan-500/20 p-2 rounded-lg text-cyan-400"><Home size={18}/></div>
                           <div>
                               <h3 className="text-lg font-bold text-white">Modos Propios (Room Modes)</h3>
-                              <p className="text-xs text-slate-500 uppercase font-bold">Resonancias Estacionarias &lt; 200Hz</p>
+                              <p className="text-xs text-slate-500 uppercase font-bold">
+                                  {acousticAnalysis.roomModeAnalysis
+                                      ? `Régimen modal < f_Schroeder ${acousticAnalysis.roomModeAnalysis.schroederFrequencyHz.toFixed(0)}Hz`
+                                      : 'Resonancias Estacionarias < 200Hz'}
+                              </p>
                           </div>
                       </div>
                       <HelpTrigger topic="RES_ROOM_MODES" onOpen={onOpenHelp} />
@@ -311,7 +317,7 @@ export const ResultsVisualizer: React.FC<Props> = ({ result, state, onOpenHelp }
                           </thead>
                           <tbody className="divide-y divide-white/5 text-slate-300">
                               {roomModes.slice(0, 8).map((mode, i) => (
-                                  <tr key={i} className={Math.abs(mode.freq - state.crossoverFreq) < 5 ? "bg-red-500/20 text-white font-bold" : ""}>
+                                  <tr key={i} className={mode.type === 'Axial' && acousticAnalysis.roomModeAnalysis && Math.abs(mode.freq - state.crossoverFreq) <= acousticAnalysis.roomModeAnalysis.modalBandwidthHz / 2 ? "bg-red-500/20 text-white font-bold" : ""}>
                                       <td className="py-2 font-mono">{mode.freq.toFixed(1)} Hz</td>
                                       <td className="py-2">{mode.type}</td>
                                       <td className="py-2 text-[10px] text-slate-500">{mode.axis}</td>
@@ -324,7 +330,14 @@ export const ResultsVisualizer: React.FC<Props> = ({ result, state, onOpenHelp }
                               ))}
                           </tbody>
                       </table>
-                      {roomModes.length === 0 && <p className="text-slate-500 text-xs py-4 text-center">Dimensiones de sala no definidas.</p>}
+                      {roomModes.length === 0 && !acousticAnalysis.roomModeAnalysis && <p className="text-slate-500 text-xs py-4 text-center">Dimensiones de sala no definidas.</p>}
+                      {acousticAnalysis.roomModeAnalysis && (
+                          <p className="text-[10px] text-slate-500 pt-3 leading-relaxed">
+                              f_Schroeder = 2000·√(T125/V) = {acousticAnalysis.roomModeAnalysis.schroederFrequencyHz.toFixed(0)} Hz: por encima los modos se solapan
+                              (campo estadístico) y no se listan. {roomModes.length} modo(s) por debajo; {acousticAnalysis.roomModeAnalysis.modeCountTo200Hz} en total hasta 200 Hz
+                              (Weyl: {acousticAnalysis.roomModeAnalysis.weylEstimateTo200Hz.toFixed(0)}). Ancho de banda modal ≈ {acousticAnalysis.roomModeAnalysis.modalBandwidthHz.toFixed(2)} Hz.
+                          </p>
+                      )}
                   </div>
               </div>
           )}

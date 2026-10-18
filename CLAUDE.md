@@ -37,7 +37,7 @@ Hecho para manual y ciencia (§4.4); los demás sitios pueden sumarse igual.
 - Frontend: React 18 + TypeScript + Vite 5, Tailwind 3 compilado en el build (`tailwind.config.js`,
   `index.css`, + `tailwindcss-animate`), Three.js, Recharts, jsPDF. Cabeceras de seguridad de la SPA en
   `public/_headers`.
-- Tests: Vitest 1.6 + jsdom. La suite de física (`tests/`) debe pasar siempre (310+ tests).
+- Tests: Vitest 1.6 + jsdom. La suite de física (`tests/`) debe pasar siempre (364+ tests).
 - Node 22.
 
 ```bash
@@ -91,8 +91,12 @@ Tercera tanda del 17-oct (correcciones 10–18): viento por modelo y estática d
 neutro con armónicos (Anexo E), salidas fabricadas eliminadas (sin `Math.random()`), unidades ft→m,
 geometría de cadena, directividad por elemento (`elementDirectivity.ts`), mapa por bandas con factor de
 cresta (`bandHeatmap.ts`) y mapa 3D con el nivel real (`systemLevelMap.ts`). Suite: 310 tests.
-**Abiertos:** suma de línea del `splEngine`, reflexión de suelo con Q esférico, ronda 3C (STI, modos,
-Cramer/viento, subgraves, Olson) y datos medidos GLL/CLF por modelo.
+Ronda 3C del 18-oct (correcciones 19–23): STI IEC 60268-16 ed. 4 con campo directo y ruido de fondo,
+modos sin truncar con Schroeder, Cramer + viento por trayecto con azimut del escenario, subgraves con
+fuentes imagen (SBIR) y cobertura HF del arreglo curvo. Suite: 364 tests.
+**Abiertos:** suma de línea del `splEngine`, reflexión de suelo con Q esférico, signo de θ en
+`calculateFrequencyDependentCoupling`, tablas del STI contra la norma, `splReferenceSpace` por modelo y
+datos medidos GLL/CLF por modelo (lista completa al final del INFORME).
 Auditorías previas: `INFORME_AUDITORIA_CALCULOS.md`, `CORRECCIONES_APLICADAS.md`, `AUDITORIA_RECTIFICACION.md`.
 Algunos tests **fijan comportamiento erróneo**: al corregir la física, actualiza el test con el valor
 físicamente correcto y cita la referencia en el test.

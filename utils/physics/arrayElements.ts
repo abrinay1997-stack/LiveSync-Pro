@@ -13,6 +13,7 @@ import { AppState, SpeakerModel, ArrayElement, BeamformingPoint } from '../../ty
 import { findSpeakerModel } from '../../constants';
 import { getElementHeight } from './helpers';
 import { calculateTowerDelayMs } from './delays';
+import { stageWindVector } from './atmospheric';
 import { computeLineArrayChain } from './arrayGeometry';
 import { resolveHorizontalDirectivity } from './elementDirectivity';
 
@@ -130,7 +131,10 @@ export const buildArrayElements = (
             towerHeight: tower.height || 0,
             venueDepth: Math.max(state.targetDistance, towerDistance + 20),
             precedenceMs: state.precedenceMs || 0,
-            speedOfSound
+            speedOfSound,
+            // Mismo viento por trayecto que la tabla de delays (systemEngine): sin él, el mapa
+            // usaba aire en calma y la tabla no (ronda 3C).
+            wind: stageWindVector(state)
         });
 
         // Si hay varias posiciones (tower.count), se reparten en X igual que en splEngine.

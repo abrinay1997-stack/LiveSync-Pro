@@ -49,10 +49,27 @@ export interface AcousticAnalysis {
   phaseAlignment: PhaseAlignmentResult;
 
   // --- EXPERT MODULES (NEW) ---
-  roomModes: RoomMode[];
+  roomModes: RoomMode[]; // solo f ≤ min(200 Hz, f_Schroeder)
+  /** Resumen del análisis modal (acoustics.analyzeRoomModes); null en exterior. */
+  roomModeAnalysis?: {
+    schroederFrequencyHz: number;  // f_S = 2000·√(T125/V)
+    analysisLimitHz: number;       // min(200, f_S)
+    modalBandwidthHz: number;      // 2.2/T125
+    modeCountTo200Hz: number;      // conteo exacto
+    weylEstimateTo200Hz: number;   // control asintótico
+  } | null;
   reflections: ImageSourceReflection[];
   wstAnalysis: WSTAnalysis;
   sti: number; // Speech Transmission Index (0-1)
+  /** Supuestos y desglose del STI (IEC 60268-16:2011, método indirecto). */
+  stiDetails?: {
+    speechLevelDbA: number;      // nivel de la voz en el oyente (dB(A))
+    backgroundNoiseDbA: number;  // ruido de fondo usado (dB(A))
+    noiseIsDefault: boolean;     // true si el ruido es el valor por defecto (supuesto)
+    listenerDistanceM: number;   // distancia fuente–oyente usada para q
+    directToReverberant1k: number | null; // q a 1 kHz (null = campo libre)
+    mtiByBand: Record<number, number>;
+  };
   refraction: RefractionAnalysis;
   
   // --- PHYSICS V2 METRICS (Harry Olson / Bessel) ---
@@ -321,6 +338,12 @@ export interface SpeakerModel {
    * el área frontal de viento (EN 1991-1-4, A_ref = ancho × alto frontal).
    */
   dimensionsMm?: { width: number; heightFront: number; depth?: number; source: string };
+  /**
+   * Espacio de referencia del `spl` de la hoja de datos: 'full-space' (4π) o
+   * 'half-space' (2π, sobre el suelo). Si falta: semiespacio para subgraves y
+   * campo libre para el resto (supuesto, subwoofer/subwooferPhysics.ts).
+   */
+  splReferenceSpace?: 'full-space' | 'half-space';
 }
 
 export interface SpeakerBrand {
@@ -444,13 +467,33 @@ export interface AppState {
   distanceUnit: 'm' | 'ft';
   tempAtAltitude: boolean;
   windSpeed: number;
+  /**
+   * Dirección HACIA la que sopla el viento, relativa al escenario (°): horario en
+   * planta desde el eje escenario→público. 0 = hacia el público, 90 = hacia +x
+   * (derecha mirando desde el escenario), 180 = hacia el escenario. Ver
+   * atmospheric.ts (windVectorStage). En interior el viento no se aplica.
+   */
   windDirection: number;
+  /**
+   * Azimut geográfico del escenario (°, horario desde el norte): rumbo hacia el
+   * que apunta el PA (del escenario al público). Convierte el rumbo meteorológico
+   * de la API de clima a `windDirection`. Por defecto 0 (PA hacia el norte, supuesto).
+   */
+  stageAzimuthDeg?: number;
+  /** Rumbo meteorológico DESDE el que sopla el viento (°, norte = 0), si vino de la API. */
+  windFromBearingDeg?: number;
   venueType: 'outdoor' | 'indoor' | 'semi-outdoor';
   stageLayout: StageLayout; 
   groundType: 'grass' | 'concrete' | 'crowd' | 'sand' | 'wood' | 'carpet';
   roomDimensions?: RoomDimensions;
   expectedAttendees?: number; // User-defined expected number of attendees (overrides calculated capacity)
   venueOccupancy: number; // Percentage 0-100 of venue occupancy for acoustic correction
+  /**
+   * Ruido de fondo en la zona de público, dB(A) (dato para el STI, IEC 60268-16).
+   * Opcional: si falta se usa DEFAULT_BACKGROUND_NOISE_DBA (acoustics.ts),
+   * 35 dB(A) en interior y 45 dB(A) en exterior/carpa (supuesto editable).
+   */
+  backgroundNoiseDbA?: number;
   mainPASetup: 'stereo' | 'mono';
   paModel: string;
   paHeight: number;
