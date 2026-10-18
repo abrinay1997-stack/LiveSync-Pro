@@ -240,8 +240,8 @@ En curso / siguiente:
       global, oferta de lanzamiento) e interfaz (`lib/plan.ts`, `components/billing/*`: UpgradeModal,
       PlansView, PromoBanner, PlanContext; pie del PDF en `utils/pdfWatermark.ts`; bandas con candado;
       landing con plan Gratis). Verificado de punta a punta en workerd + Chromium con un usuario Gratis.
-- [ ] Manual: describir el plan Gratis y los paywalls (Manual-LiveSync-PRO, `data/part1.ts` §2.2) y re-fijar
-      `platform.json`.
+- [x] Manual actualizado al freemium (§2.2 Planes, §2.3 cómo se desbloquea Pro), `platform.json` re-fijado
+      y corpus de la IA regenerado.
 - [ ] 👤 Dueño: crear en Stripe el cupón 30 % `forever` y el código FUNDADORES (100 canjes, 60 días) y
       fijar `LAUNCH_PROMO_*` en el Worker; revisar la estrategia y los precios.
 - [x] jsPDF 2.5 → 4.2.1 + jspdf-autotable 5 (`npm audit --omit=dev`: 0 vulnerabilidades; había
