@@ -2,6 +2,8 @@ import type { AppState, CalculationResult } from '../../types';
 
 /** Límite que acepta el servidor para el bloque <project_context>. */
 export const MAX_CONTEXT_CHARS = 36_000;
+/** Plan Gratis: el servidor admite 12.000 caracteres de contexto (worker/src/routes/ai.ts FREE_LIMITS). */
+export const FREE_CONTEXT_CHARS = 11_000;
 
 type Json = string | number | boolean | null | Json[] | { [k: string]: Json };
 
@@ -40,6 +42,7 @@ export function buildProjectContext(
   projectName: string | undefined,
   state: AppState,
   result: CalculationResult | null,
+  maxChars: number = MAX_CONTEXT_CHARS,
 ): { context: Record<string, unknown>; summarized: boolean } {
   const base = {
     proyecto: projectName ?? 'Sin nombre',
@@ -51,7 +54,7 @@ export function buildProjectContext(
   for (const maxArray of [24, 8, 3]) {
     const ctx = { ...base, resultados: compact(result, maxArray) } as Record<string, unknown>;
     if (maxArray < 24) ctx.nota = `Series de resultados recortadas a ${maxArray} elementos para respetar el límite de contexto.`;
-    if (JSON.stringify(ctx).length <= MAX_CONTEXT_CHARS) return { context: ctx, summarized: maxArray < 24 };
+    if (JSON.stringify(ctx).length <= maxChars) return { context: ctx, summarized: maxArray < 24 };
   }
   // Último recurso: solo métricas escalares de nivel superior.
   const scalars: Record<string, unknown> = {};

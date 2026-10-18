@@ -25,7 +25,7 @@ const MAX_CONTEXT_CHARS = 40_000;
  * Plan Gratis (auditoría 2026-10-18, MEDIO 1): conversaciones cortas, reserva con cota superior real
  * (bytes UTF-8) y tope por pregunta, para que unas pocas cuentas no agoten el cupo de todos.
  */
-const FREE_LIMITS = { maxMessages: 8, maxTotalChars: 12_000, maxContextChars: 15_000, knowledgeCharsPerDoc: 1_000 };
+const FREE_LIMITS = { maxMessages: 8, maxTotalChars: 12_000, maxContextChars: 12_000, knowledgeCharsPerDoc: 1_000 };
 const FREE_MAX_RESERVE_MICRO = 100_000; // 0.10 USD por pregunta como máximo
 const FREE_AI_PER_IP_PER_DAY = 10;
 /** Peticiones de IA simultáneas por usuario (las reservas pendientes de más de 5 min se ignoran). */

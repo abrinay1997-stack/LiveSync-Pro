@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Sparkles, X, Send, Square, RotateCcw, AlertTriangle, Loader2, Lock, CreditCard } from 'lucide-react';
 import type { AppState, CalculationResult, PlanFeatures } from '../../types';
 import { api, ApiError, streamAiChat, type AiStatus, type ChatSource, type ChatTurn } from '../../lib/api';
-import { buildProjectContext } from './projectContext';
+import { buildProjectContext, FREE_CONTEXT_CHARS } from './projectContext';
 import { useStripe } from '../../hooks/useStripe';
 import { FREE_AI_TRIAL, PRO_PRICE_USD_YEAR, aiTrialLabel, featuresFor, type UpgradeReason } from '../../lib/plan';
 
@@ -127,16 +127,20 @@ export const AssistantPanel: React.FC<AssistantPanelProps> = ({ projectName, sta
     endRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages]);
 
-  const ctx = useMemo(() => buildProjectContext(projectName, state, result), [projectName, state, result]);
+  const ctx = useMemo(
+    () => buildProjectContext(projectName, state, result, isTrial ? FREE_CONTEXT_CHARS : undefined),
+    [projectName, state, result, isTrial],
+  );
 
   const send = async (text: string) => {
     const content = text.trim();
     if (!content || busy || !provider || block) return;
     setNotice(null);
-    const history: ChatTurn[] = [
-      ...messages.filter((m) => !m.error).map(({ role, content: c }) => ({ role, content: c })),
-      { role: 'user', content },
-    ];
+    // Plan Gratis: cada pregunta de bienvenida viaja sola (el servidor limita la conversación a
+    // 12.000 caracteres y las respuestas previas podrían superarlo); Pro envía el historial.
+    const history: ChatTurn[] = isTrial
+      ? [{ role: 'user', content }]
+      : [...messages.filter((m) => !m.error).map(({ role, content: c }) => ({ role, content: c })), { role: 'user', content }];
     setMessages((prev) => [...prev, { role: 'user', content }, { role: 'assistant', content: '' }]);
     setInput('');
     setBusy(true);
