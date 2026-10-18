@@ -1,6 +1,9 @@
 import React, { useCallback } from 'react';
-import { Download, FileImage, FileText } from 'lucide-react';
+import { Download, FileImage, FileText, Lock } from 'lucide-react';
 import { HeatmapData } from '../../types';
+import { usePlan } from '../billing/PlanContext';
+import { FREE_PDF_FOOTER } from '../../lib/plan';
+import { stampFreePlanFooter } from '../../utils/pdfWatermark';
 
 interface ExportButtonProps {
   heatmapData: HeatmapData;
@@ -22,6 +25,9 @@ export const ExportButton: React.FC<ExportButtonProps> = ({
 }) => {
   const [isExporting, setIsExporting] = React.useState(false);
   const [showMenu, setShowMenu] = React.useState(false);
+  // Plan Gratis: PNG y PDF del mapa con el pie "Calculado con LiveSync Pro" (§5).
+  const { features, requireUpgrade } = usePlan();
+  const watermark = !features.export_clean_pdf;
 
   // Exportar a PNG
   const exportToPNG = useCallback(async () => {
@@ -46,6 +52,14 @@ export const ExportButton: React.FC<ExportButtonProps> = ({
 
       // Añadir metadatos como texto
       ctx.scale(1 / scale, 1 / scale);
+      if (watermark) {
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.8)';
+        ctx.fillRect(0, tempCanvas.height - 92, tempCanvas.width, 32);
+        ctx.fillStyle = '#cbd5e1';
+        ctx.font = '16px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(FREE_PDF_FOOTER, tempCanvas.width / 2, tempCanvas.height - 70);
+      }
       ctx.fillStyle = 'rgba(0, 0, 0, 0.8)';
       ctx.fillRect(0, tempCanvas.height - 60, tempCanvas.width, 60);
 
@@ -73,7 +87,7 @@ export const ExportButton: React.FC<ExportButtonProps> = ({
       setIsExporting(false);
       setShowMenu(false);
     }
-  }, [canvasRef, heatmapData, targetSPL]);
+  }, [canvasRef, heatmapData, targetSPL, watermark]);
 
   // Exportar a PDF (usando jsPDF si está disponible)
   const exportToPDF = useCallback(async () => {
@@ -126,6 +140,8 @@ export const ExportButton: React.FC<ExportButtonProps> = ({
       // Leyenda de colores
       pdf.text('Leyenda: Negro (Sin cobertura) → Azul (Bajo) → Verde (Óptimo) → Amarillo → Rojo (Alto) → Blanco (Clipping)', 20, statsY + 14);
 
+      if (watermark) stampFreePlanFooter(pdf);
+
       // Descargar
       pdf.save(`livesync-spl-report-${heatmapData.frequency}Hz-${new Date().toISOString().slice(0, 10)}.pdf`);
     } catch (error) {
@@ -134,7 +150,7 @@ export const ExportButton: React.FC<ExportButtonProps> = ({
       setIsExporting(false);
       setShowMenu(false);
     }
-  }, [canvasRef, heatmapData, targetSPL]);
+  }, [canvasRef, heatmapData, targetSPL, watermark]);
 
   return (
     <div className="relative">
@@ -168,6 +184,19 @@ export const ExportButton: React.FC<ExportButtonProps> = ({
             <FileText size={14} />
             <span>Exportar como PDF</span>
           </button>
+          {watermark && (
+            <button
+              onClick={() => {
+                setShowMenu(false);
+                requireUpgrade('export_pdf');
+              }}
+              className="flex items-center gap-2 px-4 py-2 w-full text-left text-[11px] text-slate-400 hover:bg-cyan-500/10 hover:text-cyan-300 transition-colors border-t border-white/5"
+              title="En el plan Gratis el PNG y el PDF llevan el pie «Calculado con LiveSync Pro»"
+            >
+              <Lock size={12} />
+              <span>Sin marca con Pro</span>
+            </button>
+          )}
         </div>
       )}
 

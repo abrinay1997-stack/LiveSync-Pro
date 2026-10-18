@@ -10,6 +10,8 @@ import { ExportButton } from './ExportButton';
 import { VerticalSliceView } from './VerticalSliceView';
 import { PhaseCoherenceMap } from './PhaseCoherenceMap';
 import { AlertTriangle, Palette, Layers, Activity, SplitSquareVertical, ChevronDown, ChevronUp, Map } from 'lucide-react';
+import { usePlan } from '../billing/PlanContext';
+import { isBandAllowed, visibleBand } from '../../lib/plan';
 
 // Tipo de vista disponible
 type ViewMode = 'spl' | 'phase' | 'slice';
@@ -49,16 +51,37 @@ export const BeamformingVisualizer: React.FC<BeamformingVisualizerProps> = ({
   // Ref para el canvas principal (para exportar)
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
+  // Plan Gratis: solo la banda de 1 kHz (docs/ESTRATEGIA_CRECIMIENTO.md §3); el resto abre el paywall.
+  const { features, requireUpgrade } = usePlan();
+
   if (!analysis || !analysis.enabled) {
     return null;
   }
 
+  const bandLocked = (freq: number) => !isBandAllowed(features, analysis.frequencies, freq);
+  // Nunca se muestra una banda bloqueada, aunque fuera la elegida antes (o la primera del análisis).
+  const shownFrequency = visibleBand(features, analysis.frequencies, selectedFrequency);
+  // La comparación enseña dos bandas a la vez: requiere todas las bandas.
+  const showComparison = comparisonMode && features.full_band_maps;
+
   const handleFrequencyChange = (freq: number) => {
+    if (bandLocked(freq)) {
+      requireUpgrade('bands');
+      return;
+    }
     setSelectedFrequency(freq);
     onFrequencySelect?.(freq);
   };
 
-  const currentHeatmap = analysis.heatmaps.find(h => h.frequency === selectedFrequency);
+  const handleComparisonToggle = () => {
+    if (!features.full_band_maps) {
+      requireUpgrade('bands');
+      return;
+    }
+    setComparisonMode(!comparisonMode);
+  };
+
+  const currentHeatmap = analysis.heatmaps.find(h => h.frequency === shownFrequency);
 
   if (!currentHeatmap) {
     return (
@@ -78,10 +101,12 @@ export const BeamformingVisualizer: React.FC<BeamformingVisualizerProps> = ({
       {/* Frequency Selector */}
       <FrequencySelector
         frequencies={analysis.frequencies}
-        selectedFrequency={selectedFrequency}
+        selectedFrequency={shownFrequency}
         onSelect={handleFrequencyChange}
-        comparisonMode={comparisonMode}
-        onComparisonToggle={() => setComparisonMode(!comparisonMode)}
+        comparisonMode={showComparison}
+        onComparisonToggle={handleComparisonToggle}
+        isLocked={bandLocked}
+        comparisonLocked={!features.full_band_maps}
       />
 
       {/*
@@ -110,14 +135,14 @@ export const BeamformingVisualizer: React.FC<BeamformingVisualizerProps> = ({
       </button>
 
       {/* Heatmap Visualization - Toggleable */}
-      {showCoverageMap && !comparisonMode && (
+      {showCoverageMap && !showComparison && (
         <div className="space-y-4 animate-in slide-in-from-top-4 duration-300">
           <div className="bg-black/30 rounded-xl p-6 border border-white/5">
             <div className="flex justify-between items-center mb-4">
               <h4 className="text-sm font-bold text-white uppercase tracking-wider">
-                {viewMode === 'spl' && `Mapa de Cobertura SPL @ ${selectedFrequency >= 1000 ? `${selectedFrequency/1000}kHz` : `${selectedFrequency}Hz`}`}
-                {viewMode === 'phase' && `Coherencia de Fase @ ${selectedFrequency >= 1000 ? `${selectedFrequency/1000}kHz` : `${selectedFrequency}Hz`}`}
-                {viewMode === 'slice' && `Corte Vertical @ ${selectedFrequency >= 1000 ? `${selectedFrequency/1000}kHz` : `${selectedFrequency}Hz`}`}
+                {viewMode === 'spl' && `Mapa de Cobertura SPL @ ${shownFrequency >= 1000 ? `${shownFrequency/1000}kHz` : `${shownFrequency}Hz`}`}
+                {viewMode === 'phase' && `Coherencia de Fase @ ${shownFrequency >= 1000 ? `${shownFrequency/1000}kHz` : `${shownFrequency}Hz`}`}
+                {viewMode === 'slice' && `Corte Vertical @ ${shownFrequency >= 1000 ? `${shownFrequency/1000}kHz` : `${shownFrequency}Hz`}`}
                 {currentHeatmap.levelType === 'band_leq' && (
                   <span
                     className="block text-[10px] font-normal normal-case tracking-normal text-slate-400 mt-1"
@@ -262,7 +287,7 @@ export const BeamformingVisualizer: React.FC<BeamformingVisualizerProps> = ({
       )}
 
       {/* Comparison Mode (2 heatmaps side by side) */}
-      {showCoverageMap && comparisonMode && (
+      {showCoverageMap && showComparison && (
         <div className="grid grid-cols-2 gap-6">
           {analysis.heatmaps.slice(0, 2).map((heatmap) => (
             <div key={heatmap.frequency} className="space-y-4">

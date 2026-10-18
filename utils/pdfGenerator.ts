@@ -3,6 +3,7 @@ import jsPDF from 'jspdf';
 import baseAutoTable, { type UserOptions } from 'jspdf-autotable';
 import { AppState, Project, CalculationResult } from '../types';
 import { pdfSafe } from './pdfText';
+import { stampFreePlanFooter } from './pdfWatermark';
 
 /** autoTable con el texto de cada celda pasado por pdfSafe. */
 const autoTable = (doc: jsPDF, opts: UserOptions) =>
@@ -14,7 +15,12 @@ const autoTable = (doc: jsPDF, opts: UserOptions) =>
     },
   });
 
-export const generateSystemReportPDF = async (state: AppState, activeProject: Project, result: CalculationResult) => {
+export interface SystemReportOptions {
+    /** Plan Gratis: pie "Calculado con LiveSync Pro (plan Gratis) · livesyncpro.com" en cada página. */
+    watermark?: boolean;
+}
+
+export const generateSystemReportPDF = async (state: AppState, activeProject: Project, result: CalculationResult, options: SystemReportOptions = {}) => {
     const doc = new jsPDF();
     const { logistics, acousticAnalysis, driftAnalysis } = result;
 
@@ -1080,6 +1086,8 @@ export const generateSystemReportPDF = async (state: AppState, activeProject: Pr
         patchY += 4;
         doc.text("Los precios no están incluidos. Consulte con su proveedor de equipos para cotización detallada.", 14, patchY);
     }
+
+    if (options.watermark) stampFreePlanFooter(doc);
 
     doc.save(`LiveSync_${activeProject.name.replace(/\s+/g, '_')}_Full_Report.pdf`);
 };

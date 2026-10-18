@@ -1,7 +1,8 @@
 
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { api, ApiError, type ApiProject, type TeamMember } from '../lib/api';
 import { AppState, Project, UserProfile } from '../types';
+import { afterAiAnswer, canCreateProject, featuresFor, ownProjectCount, planFor, type UpgradeReason } from '../lib/plan';
 // Nombres de modelo por defecto desde el catálogo (ids estables): antes eran
 // literales ('L-Acoustics K2') que no coincidían con ninguna entrada y el motor
 // caía al genérico de 140 dB (auditoría física 2026-10).
@@ -14,7 +15,8 @@ const DEFAULT_STATE: AppState = {
     temperature: 20, showtimeTemperature: 20, distanceUnit: 'm', humidity: 50, altitude: 0, altitudeUnit: 'm', tempAtAltitude: false, windSpeed: 0, windDirection: 0, venueType: 'outdoor', stageLayout: 'proscenium', groundType: 'grass', roomDimensions: { length: 30, width: 20, height: 10, wallMaterial: 'concrete', ceilingMaterial: 'metal', floorMaterial: 'concrete' }, venueOccupancy: 0, mainPASetup: 'stereo', paModel: DEFAULT_SPEAKER_MODELS.pa, paHeight: 6, stageWidth: 12, paBoxCount: 12, speakerCableGauge: 10, cableLengthMeters: 20, subModel: DEFAULT_SPEAKER_MODELS.sub, subBoxCount: 12, subArrayMode: 'omni', subDistance: 0, crossoverFreq: 80, crossoverFilterType: 'LR24', splayAngles: "", frontFill: { enabled: false, model: DEFAULT_SPEAKER_MODELS.frontFill, count: 6, spacing: 2 }, outFill: { enabled: false, model: DEFAULT_SPEAKER_MODELS.outFill, count: 8 }, monitorConfig: { wedges: { enabled: false, model: DEFAULT_SPEAKER_MODELS.wedge, count: 8, mixes: 8 }, sidefills: { enabled: false, model: DEFAULT_SPEAKER_MODELS.sidefill, count: 6 }, iems: { enabled: false, count: 4, type: 'stereo' } }, targetSPL: 105, targetDistance: 30, fohDistance: 40, precedenceMs: 15, riggingCapPerPoint: 1000, riggingPointsPerArray: 2, powerVoltage: 220, powerPhase: 'three', powerGroundCheck: false, ampTopology: 'modern_pfc', amplifierBrand: null, amplifierModel: null, amplifierMode: 'legacy_pfc', networkConfig: { protocol: 'dante', sampleRate: 48000, bitDepth: 24, channelCount: 64, redundancy: true }, fohConfig: { consoleModel: 'DiGiCo Quantum 338', consoleQuantity: 1, consoleMode: 'Main Only', driveProcessor: 'Lake LM44', snakeType: 'digital_fiber', fohInfrastructure: 'Riser 4m x 3m (Techada)', notes: '' }, towers: [{ id: 'Delay 1', distance: 20, distanceUnit: 'm', height: 0, model: DEFAULT_SPEAKER_MODELS.tower, boxCount: 8, count: 2, width: 16 }], beamformingConfig: { enabled: true, gridResolution: 'medium', frequencies: [1000, 2000, 4000, 8000, 16000], includeGratingLobes: true, useWebWorker: false }
 };
 
-export type ViewMode = 'landing' | 'login' | 'checking' | 'locked' | 'app';
+/** 'error': no se pudo verificar la sesión (red/servidor). Sin licencia ya no se bloquea: entra al plan Gratis. */
+export type ViewMode = 'landing' | 'login' | 'checking' | 'error' | 'app';
 export type SyncStatus = 'idle' | 'saving' | 'saved' | 'error';
 
 const LOCAL_CACHE_KEY = 'livesync_projects';
@@ -38,11 +40,20 @@ function errorMessage(e: unknown, fallback: string): string {
     return fallback;
 }
 
+interface ProjectManagerOptions {
+    /** Abre el paywall cuando una acción requiere Pro (límite de proyectos, etc.). */
+    onUpgradeRequired?: (reason: UpgradeReason) => void;
+}
+
 /**
  * Estado de sesión, licencia, proyectos y equipo. Toda decisión de acceso la toma
  * el servidor (Cloudflare Worker); este hook solo refleja su respuesta.
  */
-export const useProjectManager = () => {
+export const useProjectManager = (options: ProjectManagerOptions = {}) => {
+    const onUpgradeRequiredRef = useRef(options.onUpgradeRequired);
+    onUpgradeRequiredRef.current = options.onUpgradeRequired;
+    const requireUpgrade = (reason: UpgradeReason) => onUpgradeRequiredRef.current?.(reason);
+
     const [viewMode, setViewMode] = useState<ViewMode>('landing');
     const [currentUser, setCurrentUser] = useState<UserProfile | null>(null);
     const [teamMembers, setTeamMembers] = useState<TeamMember[]>([]);
@@ -61,6 +72,11 @@ export const useProjectManager = () => {
 
     const activeProject = projects.find(p => p.id === activeProjectId);
     const state = activeProject ? activeProject.data : DEFAULT_STATE;
+
+    // Plan y funciones efectivas (servidor = fuente de verdad; sin `features`, se deduce de has_access).
+    const plan = planFor(currentUser);
+    const features = useMemo(() => featuresFor(currentUser), [currentUser]);
+    const ownProjects = ownProjectCount(projects, currentUser?.id);
 
     const loadLocalProjects = () => {
         try {
@@ -123,19 +139,16 @@ export const useProjectManager = () => {
             let profile = await api.me();
             profile = await fetchTeam(profile);
             setCurrentUser(profile);
-            if (profile.has_access) {
-                setViewMode('app');
-                fetchCloudProjects();
-            } else {
-                setViewMode('locked');
-            }
+            // Con sesión se entra siempre: sin plan de pago es el plan Gratis (docs/ESTRATEGIA_CRECIMIENTO.md).
+            setViewMode('app');
+            fetchCloudProjects();
         } catch (err) {
             if (err instanceof ApiError && err.status === 401) {
                 setCurrentUser(null);
                 setViewMode('landing');
             } else {
                 console.error('Auth check error:', err);
-                setViewMode('locked');
+                setViewMode('error');
             }
         } finally {
             isCheckingRef.current = false;
@@ -145,6 +158,19 @@ export const useProjectManager = () => {
     const refreshUser = async () => {
         isCheckingRef.current = false;
         await checkSubscription(false);
+    };
+
+    /**
+     * Contador de preguntas de bienvenida al Ingeniero IA (plan Gratis). Sin argumento resta una en
+     * local; con número fija el valor del servidor (evento 'done', /api/ai/status o AI_TRIAL_USED → 0).
+     */
+    const consumeAiTrial = (remaining?: number | null) => {
+        setCurrentUser(prev => {
+            if (!prev) return prev;
+            const current = featuresFor(prev);
+            if (current.ai !== 'trial') return prev;
+            return { ...prev, features: afterAiAnswer(current, remaining) };
+        });
     };
 
     useEffect(() => {
@@ -194,6 +220,16 @@ export const useProjectManager = () => {
             setSyncMessage('Guardado en Nube');
             setTimeout(() => setSyncMessage(''), 3000);
         } catch (error) {
+            if (error instanceof ApiError && error.code === 'FREE_PROJECT_LIMIT') {
+                // El servidor no creó el proyecto (4.º propio en Gratis): se revierte la copia local.
+                setProjects(prev => prev.filter(p => p.id !== project.id));
+                setActiveProjectId(prev => (prev === project.id ? null : prev));
+                if (failedSaveRef.current?.id === project.id) failedSaveRef.current = null;
+                setSyncStatus('idle');
+                setSyncMessage('');
+                requireUpgrade('projects');
+                return;
+            }
             console.error('Cloud Save Error:', error);
             failedSaveRef.current = project;
             setSyncStatus('error');
@@ -201,7 +237,15 @@ export const useProjectManager = () => {
         }
     };
 
-    const createProject = async (name: string, client: string, isTeamProject: boolean) => {
+    /** Límite de proyectos propios del plan: si no cabe otro, abre el paywall y no crea nada. */
+    const ensureProjectSlot = (): boolean => {
+        if (canCreateProject(features, ownProjects)) return true;
+        requireUpgrade('projects');
+        return false;
+    };
+
+    const createProject = async (name: string, client: string, isTeamProject: boolean): Promise<boolean> => {
+        if (!ensureProjectSlot()) return false;
         const newProject: Project = {
             id: crypto.randomUUID(),
             name,
@@ -215,6 +259,7 @@ export const useProjectManager = () => {
         setProjects(prev => [newProject, ...prev]);
         setActiveProjectId(newProject.id);
         if (currentUser) saveProjectToCloud(newProject);
+        return true;
     };
 
     const deleteProject = async (id: string) => {
@@ -250,6 +295,7 @@ export const useProjectManager = () => {
     };
 
     const duplicateProject = async (project: Project) => {
+        if (!ensureProjectSlot()) return;
         const newProject: Project = {
             ...project,
             id: crypto.randomUUID(),
@@ -304,7 +350,7 @@ export const useProjectManager = () => {
                 await api.saveProject(p.id, payload);
                 successCount++;
             } catch (err) {
-                if (err instanceof ApiError && (err.status === 404 || err.status === 403) && err.code !== 'LICENSE_REQUIRED') {
+                if (err instanceof ApiError && (err.status === 404 || err.status === 403) && err.code !== 'LICENSE_REQUIRED' && err.code !== 'FREE_PROJECT_LIMIT') {
                     try {
                         const newId = crypto.randomUUID();
                         await api.saveProject(newId, { ...payload, name: `${p.name} (Recuperado)`, team_id: null });
@@ -336,15 +382,17 @@ export const useProjectManager = () => {
         }
     };
 
-    const redeemLicense = async (code: string) => {
-        if (!currentUser) return;
+    const redeemLicense = async (code: string): Promise<boolean> => {
+        if (!currentUser || !code.trim()) return false;
         try {
             const res = await api.redeemLicense(code.trim().toUpperCase());
             alert(res.message || 'Licencia activada con éxito.');
             await refreshUser();
+            return true;
         } catch (e) {
             console.error('Redeem Error', e);
             alert('Error: ' + errorMessage(e, 'Código inválido o expirado.'));
+            return false;
         }
     };
 
@@ -432,6 +480,9 @@ export const useProjectManager = () => {
         activeProjectId,
         state,
         isLoadingProjects,
+        plan,
+        features,
+        ownProjects,
         syncStatus, // Export for UI
         syncMessage, // Export for UI
         actions: {
@@ -453,6 +504,7 @@ export const useProjectManager = () => {
             kickMember,
             dissolveTeam,
             refreshUser,
+            consumeAiTrial,
             refreshTeamMembers
         }
     };

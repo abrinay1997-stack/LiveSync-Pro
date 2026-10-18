@@ -1,13 +1,16 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import { LOGO_URL, MANUAL_URL, SCIENCE_URL, onLogoError } from '../lib/brand';
+import { usePromo } from '../hooks/usePromo';
+import { PromoBanner } from './billing/PromoBanner';
+import { FREE_AI_TRIAL, FREE_PROJECT_LIMIT, PRO_PRICE_USD_MONTH_APPROX, PRO_PRICE_USD_YEAR } from '../lib/plan';
 import {
     Waves, Thermometer, Zap, PenTool, ShieldCheck, FileText, Activity,
     ChevronRight, ChevronLeft, CheckCircle2, Menu, X, ArrowRight,
     Lock, User, Mail, FileCheck, Shield, Box, ShoppingCart,
     BadgeCheck, Check, Minus, Database, Store, Star, Instagram, Facebook, Youtube, Twitter, Power,
     Clock, Volume2, Layers, GitMerge, Network, List, Layout, Cloud, Users, Cpu, Radio, Server, Globe,
-    Sliders, ChevronDown
+    Sliders, ChevronDown, Sparkles
 } from 'lucide-react';
 
 interface LandingPageProps {
@@ -103,10 +106,11 @@ const brandLogos = [
 ];
 
 const faqs = [
+    { question: "¿Qué incluye el plan gratis?", answer: `El motor físico completo (alineación, delays, subwoofers, torres, acústica, atmósfera, eléctrica, rigging y vista 3D), ${FREE_PROJECT_LIMIT} proyectos en la nube, el mapa de cobertura en la banda de 1 kHz, el informe PDF con el pie "Calculado con LiveSync Pro", ${FREE_AI_TRIAL} preguntas de bienvenida al Ingeniero IA y el acceso al manual y a la base científica. Sin tarjeta y sin fecha de caducidad. Pro (${PRO_PRICE_USD_YEAR} USD/año) añade exportación DXF y PDF sin marca, proyectos ilimitados, todas las bandas del mapa y el Ingeniero IA completo.` },
     { question: "¿Funciona en Windows y Mac?", answer: "Sí. LiveSync PRO es una aplicación web: funciona en cualquier navegador moderno (Chrome, Safari, Edge) en Windows, Mac, iPad y tablets Android. No requiere instalación." },
     { question: "¿Necesito internet para usarlo?", answer: "Para iniciar sesión y sincronizar tus proyectos, sí. Los cálculos se ejecutan en tu dispositivo: si la red se cae en pleno show, la app abierta sigue calculando y tus cambios se suben solos a la nube cuando vuelve la conexión." },
-    { question: "¿Cómo funciona la suscripción anual?", answer: "Tu suscripción PRO se renueva automáticamente cada año por $97 USD. Incluye todas las actualizaciones, nuevas funciones y soporte técnico durante el período activo. Puedes cancelar en cualquier momento." },
-    { question: "¿Puedo exportar mis diseños?", answer: "Sí. Exporta tus diseños a formato DXF (compatible con AutoCAD, Vectorworks y SketchUp) y genera reportes PDF técnicos completos para tu equipo de montaje y producción." },
+    { question: "¿Cómo funciona la suscripción anual?", answer: "Tu suscripción Pro se renueva automáticamente cada año por 97 USD. Incluye todas las actualizaciones, nuevas funciones y soporte técnico durante el período activo. Puedes cancelar en cualquier momento; si lo haces, tu cuenta vuelve al plan Gratis y conservas tus proyectos." },
+    { question: "¿Puedo exportar mis diseños?", answer: "Sí. En Gratis generas el informe PDF técnico completo con el pie \"Calculado con LiveSync Pro\". Con Pro lo entregas sin marca y exportas a DXF (compatible con AutoCAD, Vectorworks y SketchUp) para tu equipo de montaje y producción." },
     { question: "¿La suscripción incluye actualizaciones?", answer: "Sí. Tu suscripción activa incluye todas las actualizaciones de software, parches de seguridad y nuevas funcionalidades sin costo adicional mientras mantengas la suscripción vigente." },
     { question: "¿Tienen política de reembolso?", answer: "Ofrecemos garantía de satisfacción de 7 días. Si el software no cumple con las funciones descritas, te devolvemos el 100% de tu pago sin preguntas." },
     { question: "¿Puedo usarlo en múltiples dispositivos?", answer: "Sí. Tu licencia personal permite sesiones simultáneas en tu laptop y tablet de campo. Todos tus proyectos se sincronizan automáticamente en la nube entre dispositivos." },
@@ -307,6 +311,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLoginClick, onOpenDi
     const [faqOpen, setFaqOpen] = useState<number | null>(null);
     const [currentFeatureIndex, setCurrentFeatureIndex] = useState(0);
     const [activeTab, setActiveTab] = useState<'features' | 'comparison'>('features');
+    // Oferta "Fundadores": solo si el servidor la tiene configurada (GET /api/public/promo).
+    const promo = usePromo();
     
     const allFeatures = [...coreFeatures, ...secondaryFeatures];
     const featureLength = allFeatures.length;
@@ -314,7 +320,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLoginClick, onOpenDi
     // Handle Initial Action (e.g., from AccessGate redirect)
     useEffect(() => {
         if (initialAction === 'pricing') {
-            setShowLicense(true);
+            // Desde el login ("Ver planes y precios"): lleva a la sección de precios (Gratis y Pro).
+            requestAnimationFrame(() => document.getElementById('pricing')?.scrollIntoView({ behavior: 'smooth' }));
             if (onClearAction) onClearAction();
         }
     }, [initialAction, onClearAction]);
@@ -352,12 +359,16 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLoginClick, onOpenDi
 
     const scrollTo = (id: string) => {
         setMobileMenuOpen(false);
-        if (id === 'pricing') {
-            setShowLicense(true);
-        } else {
-            const element = document.getElementById(id);
-            if (element) element.scrollIntoView({ behavior: 'smooth' });
-        }
+        const element = document.getElementById(id);
+        if (element) element.scrollIntoView({ behavior: 'smooth' });
+    };
+
+    // Plan Gratis: se entra con Google y listo (sin tarjeta). Se descarta un plan de pago elegido antes.
+    const startFree = () => {
+        try { sessionStorage.removeItem('livesync_selected_plan'); } catch { /* noop */ }
+        setShowLicense(false);
+        setShowPartners(false);
+        onLoginClick();
     };
 
     // ... (Return JSX is identical to previous, ensuring structure is preserved)
@@ -474,15 +485,19 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLoginClick, onOpenDi
                             <div className="w-full md:w-[320px] bg-[#0a0a0a] border-t md:border-t-0 md:border-l border-[#222] p-6 md:p-8 flex flex-col relative">
                                 <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-cyan-500 via-purple-500 to-cyan-500 opacity-50"></div>
                                 <div className="mb-6 mt-2">
-                                    <p className="text-xs font-bold text-purple-400 uppercase tracking-widest mb-2">Oferta Especial</p>
+                                    <p className="text-xs font-bold text-purple-400 uppercase tracking-widest mb-2">Plan Pro</p>
                                     <div className="flex items-baseline gap-2">
                                         <span className="text-4xl font-bold text-white">$97</span>
                                         <span className="text-sm text-slate-500">/ año</span>
                                     </div>
-                                    <p className="text-[#666] text-xs mt-1">Suscripción Anual (Renovación Automática)</p>
+                                    <p className="text-[#666] text-xs mt-1">Suscripción anual (≈ {PRO_PRICE_USD_MONTH_APPROX} USD/mes, renovación automática)</p>
+                                    {promo && <PromoBanner promo={promo} className="mt-3" />}
                                 </div>
                                 <div className="space-y-4 mb-8 flex-1 overflow-y-auto max-h-[200px] md:max-h-none custom-scrollbar">
-                                    <CheckItem text="Acceso Completo 1 Año" />
+                                    <CheckItem text="Ingeniero IA completo (fuentes citadas)" />
+                                    <CheckItem text="PDF profesional sin marca" />
+                                    <CheckItem text="Todas las bandas del mapa de cobertura" />
+                                    <CheckItem text="Proyectos ilimitados en la nube" />
                                     <CheckItem text="Actualizaciones Incluidas" />
                                     <CheckItem text="Drift Térmico & ISO 9613" />
                                     <CheckItem text="Sub Polar Plots & Designer" />
@@ -500,7 +515,10 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLoginClick, onOpenDi
                                                    flex items-center justify-center gap-2"
                                     >
                                         <ShoppingCart size={18} />
-                                        Obtener Licencia Anual
+                                        Obtener Pro
+                                    </button>
+                                    <button onClick={startFree} className="w-full text-xs text-slate-400 hover:text-white py-1">
+                                        o empieza gratis, sin tarjeta
                                     </button>
                                     <p className="text-[10px] text-center text-[#444]">
                                         Pago seguro con tarjeta vía Stripe. Acceso inmediato.
@@ -599,19 +617,19 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLoginClick, onOpenDi
             )}
 
             <nav className={`fixed top-0 left-0 right-0 z-50 transition-all duration-500 ${scrolled ? 'py-3' : 'py-8'}`}>
-                <div className="max-w-6xl mx-auto px-4">
-                    <div className={`relative rounded-full px-6 h-16 flex items-center justify-between transition-all duration-500 ${scrolled ? 'bg-[#050505]/80 backdrop-blur-xl border border-white/15 shadow-[0_10px_30px_-10px_rgba(0,0,0,0.5)]' : 'bg-transparent border border-transparent'}`}>
+                <div className="max-w-7xl mx-auto px-4">
+                    <div className={`relative rounded-full px-6 h-16 flex items-center justify-between gap-4 transition-all duration-500 ${scrolled ? 'bg-[#050505]/80 backdrop-blur-xl border border-white/15 shadow-[0_10px_30px_-10px_rgba(0,0,0,0.5)]' : 'bg-transparent border border-transparent'}`}>
                         <div className="flex items-center gap-3">
                             <img src={LOGO_URL} onError={onLogoError} alt="LiveSync PRO Logo" className="h-8 w-auto object-contain brightness-125 drop-shadow-[0_0_10px_rgba(6,182,212,0.5)]" />
-                            <span className="text-lg font-bold text-white tracking-tight hidden sm:block">LiveSync <span className="text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 to-purple-400 font-extrabold ml-1">PRO</span></span>
+                            <span className="text-lg font-bold text-white tracking-tight hidden sm:block whitespace-nowrap">LiveSync <span className="text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 to-purple-400 font-extrabold ml-1">PRO</span></span>
                         </div>
-                        <div className="hidden md:flex items-center gap-6 text-sm font-medium text-slate-300">
+                        <div className="hidden md:flex items-center gap-4 xl:gap-6 text-sm font-medium text-slate-300 whitespace-nowrap">
                             <button onClick={() => scrollTo('features')} className="hover:text-white transition-colors duration-300">Prestaciones</button>
-                            <button onClick={() => scrollTo('comparison')} className="hover:text-white transition-colors duration-300">Arquitectura</button>
-                            <button onClick={() => scrollTo('testimonials')} className="hover:text-white transition-colors duration-300">Marcas</button>
+                            <button onClick={() => scrollTo('comparison')} className="hidden xl:block hover:text-white transition-colors duration-300">Arquitectura</button>
+                            <button onClick={() => scrollTo('testimonials')} className="hidden xl:block hover:text-white transition-colors duration-300">Marcas</button>
                             
-                            <a href={MANUAL_URL} className="hover:text-white transition-colors duration-300">Manual</a>
-                            <a href={SCIENCE_URL} className="hover:text-white transition-colors duration-300">Ciencia</a>
+                            <a href={MANUAL_URL} className="hidden lg:block hover:text-white transition-colors duration-300">Manual</a>
+                            <a href={SCIENCE_URL} className="hidden lg:block hover:text-white transition-colors duration-300">Ciencia</a>
 
                             {onOpenDirectory && (
                                 <button onClick={onOpenDirectory} className="flex items-center gap-2 text-slate-300 hover:text-white transition-colors hover:bg-white/5 px-3 py-1 rounded-full">
@@ -627,7 +645,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLoginClick, onOpenDi
 
                             <div className="h-4 w-px bg-white/10"></div>
                             <button onClick={onLoginClick} className="flex items-center gap-2 text-slate-300 hover:text-white transition-colors"><User size={16} /><span>Log In</span></button>
-                            <button onClick={() => scrollTo('pricing')} className="bg-white text-[#050505] px-6 py-2.5 rounded-full font-bold border border-transparent hover:bg-cyan-400 hover:shadow-[0_0_20px_rgba(6,182,212,0.4)] transition-all duration-300 flex items-center gap-2 group">Obtener Licencia<ChevronRight size={14} className="text-[#050505] group-hover:translate-x-0.5 transition-transform"/></button>
+                            <button onClick={startFree} className="bg-white text-[#050505] px-6 py-2.5 rounded-full font-bold border border-transparent hover:bg-cyan-400 hover:shadow-[0_0_20px_rgba(6,182,212,0.4)] transition-all duration-300 flex items-center gap-2 group">Empieza gratis<ChevronRight size={14} className="text-[#050505] group-hover:translate-x-0.5 transition-transform"/></button>
                         </div>
                         <div className="md:hidden flex items-center gap-4">
                             <button onClick={onLoginClick} className="text-sm font-medium text-white">Log In</button>
@@ -648,7 +666,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLoginClick, onOpenDi
                             </button>
                         )}
                         <button onClick={() => { setShowPartners(true); setMobileMenuOpen(false); }} className="text-left text-xl text-purple-400 font-light border-b border-white/10 pb-4 flex justify-between items-center group w-full mb-6"><span className="flex items-center gap-2"><Users size={20}/> Planes Corporativos</span> <ChevronRight size={16} className="opacity-50 group-hover:opacity-100 group-hover:translate-x-1 transition-all"/></button>
-                        <button onClick={() => { scrollTo('pricing'); setMobileMenuOpen(false); }} className="bg-cyan-500 text-black font-bold py-4 rounded-2xl text-center text-lg shadow-[0_0_20px_rgba(6,182,212,0.3)] hover:scale-[1.02] transition-transform w-full">Obtener Licencia</button>
+                        <button onClick={() => scrollTo('pricing')} className="text-left text-xl text-white font-light border-b border-white/10 pb-4 flex justify-between items-center group w-full mb-6">Precios <ChevronRight size={16} className="opacity-50 group-hover:opacity-100 group-hover:translate-x-1 transition-all"/></button>
+                        <button onClick={() => { setMobileMenuOpen(false); startFree(); }} className="bg-cyan-500 text-black font-bold py-4 rounded-2xl text-center text-lg shadow-[0_0_20px_rgba(6,182,212,0.3)] hover:scale-[1.02] transition-transform w-full">Empieza gratis — sin tarjeta</button>
                     </div>
                 )}
             </nav>
@@ -659,6 +678,11 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLoginClick, onOpenDi
                     <div className="absolute top-[40%] left-1/2 -translate-x-1/2 -translate-y-1/2 w-[80vw] h-[500px] bg-purple-600/5 rounded-full blur-[120px] pointer-events-none mix-blend-screen"></div>
                     <div className="absolute top-[40%] left-1/2 -translate-x-1/2 -translate-y-1/2 w-[400px] h-[400px] bg-cyan-500/5 rounded-full blur-[100px] pointer-events-none mix-blend-screen"></div>
                     <div className="animate-in fade-in slide-in-from-bottom-10 duration-1000 space-y-6 relative z-10 flex flex-col items-center w-full">
+                        {promo && (
+                            <div className="rounded-full border border-amber-400/30 bg-amber-500/10 px-4 py-2 backdrop-blur-md">
+                                <PromoBanner promo={promo} compact />
+                            </div>
+                        )}
                         <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-white/5 border border-white/10 backdrop-blur-md group cursor-default hover:bg-white/10 transition-colors shadow-[0_0_15px_rgba(0,0,0,0.2)]">
                             <span className="relative flex h-2 w-2"><span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-cyan-400 opacity-75"></span><span className="relative inline-flex rounded-full h-2 w-2 bg-cyan-500"></span></span>
                             <span className="text-[11px] font-bold tracking-[0.2em] text-slate-300 uppercase">Cloud Engineering Suite v1.0</span>
@@ -670,9 +694,10 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLoginClick, onOpenDi
                             <span className="text-white font-medium">Drift Térmico, Física Avanzada y Gestión de Equipos</span> en una plataforma colaborativa.
                         </p>
                         <div className="flex flex-col sm:flex-row gap-5 justify-center items-center pt-8 w-full sm:w-auto">
-                            <button onClick={() => scrollTo('pricing')} className="w-full sm:w-auto group relative px-8 py-4 bg-cyan-500 text-black rounded-full font-bold text-sm uppercase tracking-widest overflow-hidden transition-all hover:scale-105 hover:shadow-[0_0_30px_rgba(6,182,212,0.6)]"><span className="relative z-10 flex items-center justify-center gap-3">Obtener Acceso <ArrowRight size={18}/></span></button>
-                            <button onClick={() => scrollTo('features')} className="w-full sm:w-auto px-8 py-4 rounded-full text-slate-300 hover:text-white text-sm font-medium border border-white/10 hover:bg-white/5 hover:border-white/20 transition-all flex items-center justify-center gap-2">Explorar Física</button>
+                            <button onClick={startFree} className="w-full sm:w-auto group relative px-8 py-4 bg-cyan-500 text-black rounded-full font-bold text-sm uppercase tracking-widest overflow-hidden transition-all hover:scale-105 hover:shadow-[0_0_30px_rgba(6,182,212,0.6)]"><span className="relative z-10 flex items-center justify-center gap-3">Empieza gratis — sin tarjeta <ArrowRight size={18}/></span></button>
+                            <button onClick={() => scrollTo('pricing')} className="w-full sm:w-auto px-8 py-4 rounded-full text-slate-300 hover:text-white text-sm font-medium border border-white/10 hover:bg-white/5 hover:border-white/20 transition-all flex items-center justify-center gap-2">Ver planes</button>
                         </div>
+                        <p className="text-xs text-slate-500">Motor físico completo gratis, con cuenta de Google. Pro desde {PRO_PRICE_USD_YEAR} USD/año cuando lo necesites.</p>
                     </div>
                 </section>
 
@@ -839,47 +864,84 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLoginClick, onOpenDi
                     </div>
                 </section>
 
-                <section id="pricing" className="py-32 px-4 relative overflow-hidden">
+                <section id="pricing" className="py-32 px-4 relative overflow-hidden scroll-mt-24">
                     <div className="max-w-5xl mx-auto relative z-10">
-                        <div className="text-center mb-16"><h2 className="text-3xl md:text-5xl font-light text-white mb-6 tracking-tight">Licencia de Software <span className="font-medium text-cyan-400">Profesional</span></h2><p className="text-slate-300 max-w-xl mx-auto font-light">Activa el núcleo de ingeniería. Suscripción anual para Freelancers y Empresas.</p></div>
-                        <div className="relative bg-[#0e1014] rounded-lg border-2 border-[#2a2e36] shadow-2xl overflow-hidden max-w-4xl mx-auto">
-                            <div className="absolute left-0 top-0 bottom-0 w-12 bg-[#1a1d24] border-r border-slate-800 flex flex-col justify-between py-6 items-center z-20 shadow-inner"><div className="w-6 h-6 rounded-full bg-[#111] shadow-[inset_0_1px_2px_rgba(255,255,255,0.1),0_1px_2px_rgba(0,0,0,0.5)] border border-slate-700 grid place-items-center"><div className="w-3 h-0.5 bg-slate-600 rotate-45"></div></div><div className="w-6 h-6 rounded-full bg-[#111] shadow-[inset_0_1px_2px_rgba(255,255,255,0.1),0_1px_2px_rgba(0,0,0,0.5)] border border-slate-700 grid place-items-center"><div className="w-3 h-0.5 bg-slate-600 rotate-45"></div></div></div>
-                            <div className="absolute right-0 top-0 bottom-0 w-12 bg-[#1a1d24] border-l border-slate-800 flex flex-col justify-between py-6 items-center z-20 shadow-inner"><div className="w-6 h-6 rounded-full bg-[#111] shadow-[inset_0_1px_2px_rgba(255,255,255,0.1),0_1px_2px_rgba(0,0,0,0.5)] border border-slate-700 grid place-items-center"><div className="w-3 h-0.5 bg-slate-600 rotate-45"></div></div><div className="w-6 h-6 rounded-full bg-[#111] shadow-[inset_0_1px_2px_rgba(255,255,255,0.1),0_1px_2px_rgba(0,0,0,0.5)] border border-slate-700 grid place-items-center"><div className="w-3 h-0.5 bg-slate-600 rotate-45"></div></div></div>
-                            <div className="mx-12 p-6 md:p-10 bg-gradient-to-b from-[#181b21] to-[#0f1115] relative">
-                                <div className="flex justify-between items-center mb-8 border-b border-white/5 pb-4"><div className="flex items-center gap-3"><Activity size={18} className="text-slate-500" /><span className="font-mono text-xs text-slate-400 tracking-widest">CLOUD_ENGINE_V2</span></div><div className="flex gap-4 font-mono text-[10px] text-slate-500"><span className="border border-white/10 px-1 rounded bg-white/5">SUBSCRIPTION_ACTIVE</span><span className="text-cyan-400 animate-pulse">● ONLINE</span></div></div>
-                                <div className="grid md:grid-cols-[1.2fr_1fr] gap-10 items-center">
-                                    <div className="space-y-6">
-                                        <div><h3 className="text-3xl text-white font-bold mb-2">Acceso <span className="text-cyan-400">PRO</span></h3><p className="text-slate-400 text-sm leading-relaxed">Desbloquea el motor físico y la nube. Suscripción anual para Ingenieros Freelance.</p></div>
-                                        <div className="space-y-3">{["Motor Drift Térmico & WST", "Diseño de Subs Avanzado", "Exportación CAD/PDF", "Sincronización Cloud Personal"].map((item, i) => (<div key={i} className="flex items-center gap-3 text-slate-300 font-mono text-sm"><div className="w-1.5 h-1.5 bg-cyan-400 rounded-sm shadow-[0_0_5px_#06b6d4]"></div>{item}</div>))}</div>
-                                    </div>
-                                    <div className="relative flex flex-col gap-4">
-                                        <div className="bg-black rounded-t-lg border-[3px] border-b-0 border-slate-700 p-1 shadow-[inset_0_0_20px_rgba(0,0,0,1)]">
-                                            <div className="bg-[#051014] rounded-sm p-6 relative overflow-hidden h-32 flex flex-col items-center justify-center">
-                                                <div className="absolute inset-0 bg-[linear-gradient(rgba(18,16,16,0)_50%,rgba(0,0,0,0.25)_50%),linear-gradient(90deg,rgba(255,0,0,0.06),rgba(0,255,0,0.02),rgba(0,0,255,0.06))] z-10 bg-[length:100%_4px,6px_100%] pointer-events-none"></div>
-                                                <div className="absolute top-2 right-2 bg-red-600/90 text-white text-[9px] font-bold px-2 py-0.5 rounded shadow-[0_0_10px_rgba(220,38,38,0.5)] z-20">AHORRAS $100</div>
-                                                <span className="text-[10px] font-mono text-cyan-400/60 mb-1">ANNUAL_PRICE</span><div className="text-5xl font-mono font-bold text-cyan-400 drop-shadow-[0_0_10px_rgba(6,182,212,0.5)] tracking-tighter">$97<span className="text-lg font-normal text-slate-500">/año</span></div><div className="text-[10px] text-slate-500 font-mono line-through decoration-red-500 decoration-2">MSRP $197</div>
-                                            </div>
-                                        </div>
-                                        <button onClick={() => setShowLicense(true)} className="group relative h-16 bg-gradient-to-b from-slate-700 to-slate-800 rounded-b-lg border-[3px] border-t-0 border-slate-700 shadow-lg active:translate-y-1 transition-transform flex items-center justify-center overflow-hidden cursor-pointer">
-                                            <div className="absolute inset-0 bg-[url('https://www.transparenttextures.com/patterns/dark-leather.png')] opacity-50 mix-blend-overlay"></div>
-                                            <div className="absolute left-4 w-2 h-2 bg-cyan-400 rounded-full shadow-[0_0_8px_#06b6d4] animate-pulse"></div>
-                                            <span className="relative z-10 font-bold text-white tracking-widest text-lg flex items-center gap-3 group-hover:text-cyan-400 transition-colors">OBTENER LICENCIA <ShoppingCart size={20} /></span>
-                                        </button>
-                                        <div className="flex justify-between items-center gap-2 text-[9px] text-slate-500 font-mono px-1"><div className="flex items-center gap-1"><Lock size={10} /> SECURE CHECKOUT</div><div className="flex items-center gap-1 text-emerald-500"><BadgeCheck size={10} /> 7-DAY GUARANTEE</div></div>
-                                    </div>
-                                </div>
+                        <div className="text-center mb-14">
+                            <h2 className="text-3xl md:text-5xl font-light text-white mb-6 tracking-tight">La física es <span className="font-medium text-cyan-400">gratis</span>.</h2>
+                            <p className="text-slate-300 max-w-xl mx-auto font-light">Diseña y alinea con el motor completo sin pagar. Pasa a Pro cuando necesites entregar el trabajo: exportación profesional, nube ilimitada, todas las bandas e Ingeniero IA completo.</p>
+                        </div>
+
+                        <div className="grid md:grid-cols-2 gap-6 items-stretch">
+                            {/* GRATIS */}
+                            <div className="rounded-3xl border border-white/10 bg-white/[0.03] p-8 flex flex-col backdrop-blur-md">
+                                <div className="text-[11px] font-bold uppercase tracking-[0.2em] text-slate-400 mb-3">Gratis para siempre · sin tarjeta</div>
+                                <h3 className="text-2xl font-bold text-white">Gratis</h3>
+                                <div className="flex items-baseline gap-2 mt-3 mb-6"><span className="text-5xl font-bold text-white">0</span><span className="text-sm text-slate-500">USD</span></div>
+                                <ul className="space-y-3 text-sm text-slate-300 flex-1">
+                                    {[
+                                        'Motor físico completo: alineación, delays, subs, torres, acústica, atmósfera, eléctrica, rigging y 3D',
+                                        `${FREE_PROJECT_LIMIT} proyectos en la nube`,
+                                        'Mapa de cobertura en la banda de 1 kHz',
+                                        'Informe PDF con el pie "Calculado con LiveSync Pro"',
+                                        `${FREE_AI_TRIAL} preguntas de bienvenida al Ingeniero IA`,
+                                        'Manual de usuario y base científica',
+                                    ].map((item) => (
+                                        <li key={item} className="flex gap-3"><Check size={16} className="text-slate-400 shrink-0 mt-0.5" /> <span>{item}</span></li>
+                                    ))}
+                                </ul>
+                                <button onClick={startFree} className="mt-8 w-full py-3.5 rounded-xl bg-white text-black font-bold text-sm hover:bg-cyan-300 transition-colors flex items-center justify-center gap-2">
+                                    Empieza gratis <ArrowRight size={16} />
+                                </button>
+                                <p className="text-[10px] text-slate-500 text-center mt-2">Inicio de sesión con Google. Sin tarjeta.</p>
                             </div>
-                            <div className="h-4 bg-[#0a0a0a] border-t border-slate-800 flex justify-center gap-1 py-1">{[...Array(20)].map((_,i) => <div key={i} className="w-1 bg-slate-800 h-full rounded-full"></div>)}</div>
+
+                            {/* PRO */}
+                            <div className="relative rounded-3xl border border-cyan-500/40 bg-gradient-to-b from-cyan-500/10 to-purple-500/10 p-8 flex flex-col shadow-[0_0_50px_-10px_rgba(6,182,212,0.35)]">
+                                <div className="absolute -top-3 left-8 bg-cyan-500 text-black text-[10px] font-bold uppercase tracking-widest px-3 py-1 rounded-full">Para trabajar en serio</div>
+                                <div className="text-[11px] font-bold uppercase tracking-[0.2em] text-cyan-300 mb-3">Freelance · suscripción anual</div>
+                                <h3 className="text-2xl font-bold text-white">Pro</h3>
+                                <div className="flex items-baseline gap-2 mt-3 mb-1"><span className="text-5xl font-bold text-white">{PRO_PRICE_USD_YEAR}</span><span className="text-sm text-slate-400">USD/año</span></div>
+                                <p className="text-xs text-slate-400 mb-6">≈ {PRO_PRICE_USD_MONTH_APPROX} USD/mes · renovación anual · cancelas cuando quieras</p>
+                                <p className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-3">Todo lo de Gratis, más:</p>
+                                <ul className="space-y-3 text-sm text-slate-200 flex-1">
+                                    <li className="flex gap-3"><Sparkles size={16} className="text-cyan-400 shrink-0 mt-0.5" /> <span><strong className="text-white">Ingeniero IA completo</strong>: responde con el contexto de tu proyecto y cita sus fuentes, con presupuesto diario.</span></li>
+                                    <li className="flex gap-3"><PenTool size={16} className="text-cyan-400 shrink-0 mt-0.5" /> <span><strong className="text-white">Exportación CAD (DXF)</strong> y <strong className="text-white">PDF profesional sin marca</strong>.</span></li>
+                                    <li className="flex gap-3"><Layers size={16} className="text-cyan-400 shrink-0 mt-0.5" /> <span><strong className="text-white">Todas las bandas</strong> del mapa de cobertura y comparación entre bandas.</span></li>
+                                    <li className="flex gap-3"><Cloud size={16} className="text-cyan-400 shrink-0 mt-0.5" /> <span><strong className="text-white">Proyectos ilimitados</strong> en la nube.</span></li>
+                                </ul>
+                                {promo && <PromoBanner promo={promo} className="mt-6" />}
+                                <button
+                                    onClick={() => handleSelectPlan('core')}
+                                    className="mt-6 w-full py-3.5 rounded-xl bg-gradient-to-r from-cyan-500 to-purple-500 hover:from-cyan-400 hover:to-purple-400 text-white font-bold text-sm shadow-[0_0_20px_rgba(6,182,212,0.3)] transition-all flex items-center justify-center gap-2"
+                                >
+                                    <ShoppingCart size={16} /> Obtener Pro
+                                </button>
+                                <div className="flex justify-between items-center gap-2 text-[10px] text-slate-500 mt-2">
+                                    <span className="flex items-center gap-1"><Lock size={10} /> Pago seguro con Stripe</span>
+                                    <span className="flex items-center gap-1 text-emerald-500"><BadgeCheck size={10} /> Garantía de 7 días</span>
+                                </div>
+                                <button onClick={() => setShowLicense(true)} className="mt-3 text-xs text-cyan-300 hover:text-white hover:underline">Ver todo lo que incluye</button>
+                            </div>
+                        </div>
+
+                        {/* EMPRESAS: Partner y Corporativo */}
+                        <div className="mt-6 rounded-2xl border border-purple-500/20 bg-purple-500/5 p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
+                            <div>
+                                <h3 className="text-white font-bold flex items-center gap-2"><Store size={18} className="text-purple-400" /> ¿Rental o empresa de producción?</h3>
+                                <p className="text-sm text-slate-400 mt-1"><strong className="text-slate-200">Partner Estándar</strong> (199 USD/año): ficha en el Directorio + 1 licencia Pro. <strong className="text-slate-200">Corporativo PRO</strong> (499 USD/año): gestión de equipos y posicionamiento destacado en el Directorio.</p>
+                            </div>
+                            <button onClick={() => setShowPartners(true)} className="shrink-0 px-5 py-3 rounded-xl border border-purple-500/40 text-purple-200 hover:bg-purple-500/10 font-bold text-sm flex items-center justify-center gap-2">
+                                <Users size={16} /> Planes para empresas
+                            </button>
                         </div>
                     </div>
                 </section>
 
                 <section className="py-24 px-6 bg-[#08090c] border-t border-white/5 relative">
                     <div className="max-w-4xl mx-auto text-center">
-                        <div className="inline-block px-3 py-1 mb-6 rounded-full bg-white/5 border border-white/10 text-[10px] font-mono text-slate-400 tracking-widest uppercase">FREE TIER</div>
-                        <h3 className="text-2xl md:text-3xl font-light text-white mb-4">¿Solo necesitas lo básico?</h3>
-                        <p className="text-slate-400 max-w-xl mx-auto mb-10 font-light leading-relaxed">Prueba <span className="font-medium text-white">LiveSync Lite</span>. Incluye calculadoras básicas de Delay y Ley de Watt sin las funciones avanzadas de física WST ni exportación CAD. Ideal para estudiantes.</p>
-                        <button onClick={onLoginClick} className="inline-flex items-center gap-2 px-8 py-3 rounded-lg bg-[#1a1d24] border border-white/10 hover:border-white/20 hover:bg-[#22252b] text-slate-300 hover:text-white transition-all font-medium text-sm">Abrir LiveSync Lite <ArrowRight size={16} /></button>
+                        <h3 className="text-2xl md:text-3xl font-light text-white mb-4">Calcula tu próximo show hoy.</h3>
+                        <p className="text-slate-400 max-w-xl mx-auto mb-10 font-light leading-relaxed">Las fórmulas tienen su referencia (normas y papers) en la base científica. Pruébalo con un proyecto real: el plan Gratis no caduca y no pide tarjeta.</p>
+                        <button onClick={startFree} className="inline-flex items-center gap-2 px-8 py-3 rounded-full bg-cyan-500 text-black hover:bg-cyan-400 transition-all font-bold text-sm">Empieza gratis — sin tarjeta <ArrowRight size={16} /></button>
                     </div>
                 </section>
             </main>

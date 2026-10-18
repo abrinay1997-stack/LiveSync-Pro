@@ -1,6 +1,6 @@
 import React from 'react';
 import { LOGO_URL, onLogoError } from '../../lib/brand';
-import { Grid, HelpCircle, Trash2, ArrowLeft, LogOut, Menu, X, Cloud, Users } from 'lucide-react';
+import { Grid, HelpCircle, Trash2, ArrowLeft, LogOut, Menu, X, Cloud, Users, Zap } from 'lucide-react';
 import { HelpTopicKey } from '../HelpSystem';
 import { UserProfile } from '../../types';
 
@@ -17,6 +17,9 @@ interface AppHeaderProps {
   onBackToInput: () => void;
   onLogout: () => void;
   onToggleMobileMenu: () => void;
+  /** Plan Gratis: distintivo "GRATIS" con botón "Mejorar a Pro". */
+  isFree?: boolean;
+  onUpgrade?: () => void;
 }
 
 export const AppHeader: React.FC<AppHeaderProps> = ({
@@ -32,6 +35,8 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
   onBackToInput,
   onLogout,
   onToggleMobileMenu,
+  isFree = false,
+  onUpgrade,
 }) => {
   return (
     <header className="sticky top-0 z-50 backdrop-blur-2xl bg-slate-950/60 border-b border-white/5 shadow-2xl">
@@ -94,6 +99,19 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
         </div>
 
         <div className="flex items-center gap-3 md:gap-4">
+          {isFree && (
+            <div className="flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/5 p-1 pl-2">
+              <span className="text-[9px] font-bold tracking-[0.2em] text-slate-300" title="Plan Gratis">GRATIS</span>
+              {onUpgrade && (
+                <button
+                  onClick={onUpgrade}
+                  className="flex items-center gap-1 rounded-lg bg-gradient-to-r from-cyan-500 to-purple-600 px-2 py-1 md:px-2.5 text-[10px] font-bold text-white hover:from-cyan-400 hover:to-purple-500 transition-colors"
+                >
+                  <Zap size={12} /> <span className="hidden sm:inline">Mejorar a Pro</span><span className="sm:hidden">Pro</span>
+                </button>
+              )}
+            </div>
+          )}
           <button
             onClick={onShowDirectory}
             className="hidden md:flex items-center gap-2 text-[10px] font-bold uppercase tracking-widest text-slate-400 hover:text-cyan-400 transition-colors border border-transparent hover:border-cyan-500/20 hover:bg-cyan-500/10 px-3 py-2 rounded-lg"

@@ -1,6 +1,7 @@
 
 import React, { useState, useEffect } from 'react';
-import { Project, AppState, UserProfile } from '../types';
+import { Project, AppState, UserProfile, PlanFeatures } from '../types';
+import { canCreateProject, type UpgradeReason } from '../lib/plan';
 import { FolderOpen, Plus, Trash2, Calendar, MapPin, Speaker, Mic2, Search, Edit2, Copy, MoreVertical, Layout, Box, AlertTriangle, RefreshCw, Loader2, Users, Crown, LogOut, Lock, Star, ShieldCheck, UserMinus, Globe, Unlock, AlertOctagon, CreditCard, Settings } from 'lucide-react';
 import { useStripe } from '../hooks/useStripe';
 
@@ -22,6 +23,11 @@ interface ProjectHubProps {
   onRefreshTeamMembers?: () => void;
   teamMembers?: any[];
   onKickMember?: (id: string) => void;
+  /** Funciones del plan (límite de proyectos en la nube). Sin ellas no se aplica límite en la UI. */
+  features?: PlanFeatures;
+  /** Proyectos propios actuales (los del equipo creados por otros no cuentan). */
+  ownProjects?: number;
+  onRequireUpgrade?: (reason: UpgradeReason) => void;
 }
 
 export const ProjectHub: React.FC<ProjectHubProps> = ({
@@ -41,7 +47,10 @@ export const ProjectHub: React.FC<ProjectHubProps> = ({
   onRefreshTeamMembers,
   onJoinTeam,
   teamMembers = [],
-  onKickMember
+  onKickMember,
+  features,
+  ownProjects = 0,
+  onRequireUpgrade
 }) => {
   const [searchTerm, setSearchTerm] = useState('');
   const [isCreating, setIsCreating] = useState(false);
@@ -70,6 +79,17 @@ export const ProjectHub: React.FC<ProjectHubProps> = ({
   const handleManageSubscription = async () => {
     if (!currentUser) return;
     await openCustomerPortal();
+  };
+
+  // Límite de proyectos del plan Gratis: crear el 4.º abre el paywall antes de crear nada.
+  const projectLimit = features?.cloud_projects_limit ?? null;
+  const atProjectLimit = !!features && !canCreateProject(features, ownProjects);
+  const startCreating = () => {
+    if (atProjectLimit) {
+      onRequireUpgrade?.('projects');
+      return;
+    }
+    setIsCreating(true);
   };
 
   // Filter projects
@@ -151,6 +171,29 @@ export const ProjectHub: React.FC<ProjectHubProps> = ({
               <h1 className="text-4xl md:text-5xl font-bold text-white tracking-tight mb-2">
                 Project <span className="text-cyan-400">Hub</span>
               </h1>
+
+              {/* CUPO DE PROYECTOS (plan Gratis) */}
+              {projectLimit !== null && (
+                  <div className="mt-2 flex flex-wrap items-center gap-3" aria-live="polite">
+                      <div className="flex items-center gap-2 bg-white/5 border border-white/10 rounded-lg px-3 py-1.5">
+                          <span className={`text-xs font-bold font-mono ${atProjectLimit ? 'text-amber-300' : 'text-slate-200'}`}>
+                              {ownProjects}/{projectLimit} proyectos
+                          </span>
+                          <div className="w-16 h-1.5 bg-black/50 rounded-full overflow-hidden" aria-hidden="true">
+                              <div
+                                  className={`h-full rounded-full ${atProjectLimit ? 'bg-amber-400' : 'bg-cyan-400'}`}
+                                  style={{ width: `${Math.min(100, (ownProjects / Math.max(1, projectLimit)) * 100)}%` }}
+                              />
+                          </div>
+                          <span className="text-[10px] uppercase tracking-wider text-slate-500 font-bold">Plan Gratis</span>
+                      </div>
+                      {atProjectLimit && onRequireUpgrade && (
+                          <button onClick={() => onRequireUpgrade('projects')} className="text-xs text-cyan-400 hover:text-cyan-300 hover:underline font-bold">
+                              Proyectos ilimitados con Pro
+                          </button>
+                      )}
+                  </div>
+              )}
               
               {/* TEAM STATUS WIDGET */}
               {currentUser && (
@@ -257,10 +300,12 @@ export const ProjectHub: React.FC<ProjectHubProps> = ({
              )}
 
              <button 
-                onClick={() => setIsCreating(true)}
+                onClick={startCreating}
                 className="bg-cyan-500 hover:bg-cyan-400 text-black font-bold px-6 py-3 rounded-xl flex items-center gap-2 transition-all shadow-lg shadow-cyan-500/20 hover:shadow-cyan-500/40"
+                title={atProjectLimit ? `Límite de ${projectLimit} proyectos del plan Gratis` : 'Nuevo proyecto'}
+                aria-label="Nuevo Proyecto"
              >
-                <Plus size={18} /> <span className="hidden md:inline">Nuevo Proyecto</span>
+                {atProjectLimit ? <Lock size={18} /> : <Plus size={18} />} <span className="hidden md:inline">Nuevo Proyecto</span>
              </button>
           </div>
        </div>
@@ -605,7 +650,7 @@ export const ProjectHub: React.FC<ProjectHubProps> = ({
              <FolderOpen size={64} className="text-slate-700 mb-4" />
              <h3 className="text-xl font-bold text-slate-400 mb-2">No tienes proyectos aún</h3>
              <p className="text-slate-500 mb-6 max-w-md text-center">Crea tu primer cálculo para comenzar a diseñar sistemas de audio profesional.</p>
-             <button onClick={() => setIsCreating(true)} className="text-cyan-400 font-bold hover:underline">Crear Proyecto Ahora</button>
+             <button onClick={startCreating} className="text-cyan-400 font-bold hover:underline">Crear Proyecto Ahora</button>
           </div>
        ) : filteredProjects.length === 0 ? (
           <div className="text-center py-20 text-slate-500">No se encontraron proyectos con ese nombre.</div>

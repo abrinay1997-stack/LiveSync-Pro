@@ -1,6 +1,7 @@
 import React, { lazy, Suspense } from 'react';
-import { Activity, Cuboid, ClipboardCopy, CheckCircle2, FileDown, PenTool, ArrowLeft } from 'lucide-react';
+import { Activity, Cuboid, ClipboardCopy, CheckCircle2, FileDown, PenTool, ArrowLeft, Lock } from 'lucide-react';
 import { CalculationResult, AppState } from '../../types';
+import type { UpgradeReason } from '../../lib/plan';
 import { ResultsVisualizer } from '../ResultsVisualizer';
 import { HelpTopicKey } from '../HelpSystem';
 
@@ -19,6 +20,11 @@ interface ResultsViewProps {
   onDownloadDXF: () => void;
   onBackToInput: () => void;
   onOpenHelp: (topic: HelpTopicKey) => void;
+  /** Plan con PDF sin marca (Pro). En Gratis el PDF lleva pie y se muestra un aviso. */
+  cleanPdf?: boolean;
+  /** Plan con exportación DXF (Pro). En Gratis el botón CAD abre el paywall. */
+  canExportCad?: boolean;
+  onRequireUpgrade?: (reason: UpgradeReason) => void;
 }
 
 export const ResultsView: React.FC<ResultsViewProps> = ({
@@ -33,6 +39,9 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
   onDownloadDXF,
   onBackToInput,
   onOpenHelp,
+  cleanPdf = true,
+  canExportCad = true,
+  onRequireUpgrade,
 }) => {
   return (
     <div className="animate-in slide-in-from-right duration-700 px-4 md:px-0">
@@ -73,12 +82,21 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
           </button>
           <button
             onClick={onDownloadDXF}
+            title={canExportCad ? 'Exportar DXF' : 'Exportación DXF incluida en Pro'}
             className="flex-1 md:flex-none justify-center flex items-center gap-2 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 px-4 py-2 rounded-lg text-[10px] font-bold uppercase tracking-widest transition-all shadow-[0_0_15px_rgba(16,185,129,0.1)] hover:shadow-[0_0_25px_rgba(16,185,129,0.2)]"
           >
-            <PenTool size={14}/> CAD
+            {canExportCad ? <PenTool size={14}/> : <Lock size={14}/>} CAD
           </button>
         </div>
       </div>
+      {!cleanPdf && (
+        <p className="-mt-3 mb-6 px-2 text-right text-[10px] text-slate-500">
+          El PDF del plan Gratis lleva el pie «Calculado con LiveSync Pro».{' '}
+          <button onClick={() => onRequireUpgrade?.('export_pdf')} className="text-cyan-400 hover:text-cyan-300 hover:underline font-bold">
+            PDF sin marca con Pro
+          </button>
+        </p>
+      )}
       {show3D && (
         <div className="mb-8 animate-in fade-in zoom-in duration-500">
           <div className="bg-slate-950/40 backdrop-blur-xl rounded-3xl border border-cyan-500/30 p-1 shadow-[0_0_40px_rgba(6,182,212,0.05)]">
