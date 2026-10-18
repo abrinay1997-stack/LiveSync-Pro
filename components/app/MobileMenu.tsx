@@ -1,5 +1,5 @@
 import React from 'react';
-import { Grid, Users, HelpCircle, LogOut } from 'lucide-react';
+import { Grid, Users, HelpCircle, LogOut, CreditCard } from 'lucide-react';
 
 interface MobileMenuProps {
   isOpen: boolean;
@@ -8,6 +8,9 @@ interface MobileMenuProps {
   onOpenHelp: () => void;
   onLogout: () => void;
   onClose: () => void;
+  /** Planes y licencia (canje, código de equipo, pago). */
+  onShowPlans?: () => void;
+  isFree?: boolean;
 }
 
 export const MobileMenu: React.FC<MobileMenuProps> = ({
@@ -17,6 +20,8 @@ export const MobileMenu: React.FC<MobileMenuProps> = ({
   onOpenHelp,
   onLogout,
   onClose,
+  onShowPlans,
+  isFree = false,
 }) => {
   if (!isOpen) return null;
 
@@ -45,6 +50,14 @@ export const MobileMenu: React.FC<MobileMenuProps> = ({
       >
         <HelpCircle size={20} className="text-cyan-400"/> Ayuda
       </button>
+      {onShowPlans && (
+        <button
+          onClick={() => handleAction(onShowPlans)}
+          className="flex items-center gap-4 text-lg font-bold text-slate-300 p-4 rounded-xl bg-white/5 border border-white/5"
+        >
+          <CreditCard size={20} className="text-purple-400"/> Planes{isFree ? ' · Gratis' : ''}
+        </button>
+      )}
       <button
         onClick={onLogout}
         className="flex items-center gap-4 text-lg font-bold text-red-400 p-4 rounded-xl bg-red-500/10 border border-red-500/20 mt-auto mb-10"

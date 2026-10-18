@@ -379,6 +379,8 @@ ${JSON.stringify(result, null, 2)}
         onBackToInput={() => setView('input')}
         onLogout={handleLogout}
         onToggleMobileMenu={() => setMobileMenuOpen(!mobileMenuOpen)}
+        isFree={isFree}
+        onUpgrade={() => requireUpgrade('generic')}
       />
 
       <MobileMenu
@@ -388,6 +390,8 @@ ${JSON.stringify(result, null, 2)}
         onOpenHelp={() => openHelp('ENV_BASIC')}
         onLogout={handleLogout}
         onClose={() => setMobileMenuOpen(false)}
+        onShowPlans={() => setShowPlans(true)}
+        isFree={isFree}
       />
 
       <main className="flex-1 w-full max-w-7xl mx-auto md:px-6 z-10">

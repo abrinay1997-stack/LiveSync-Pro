@@ -93,8 +93,8 @@ export const AccessGate: React.FC<AccessGateProps> = ({ onBack, onPurchase }) =>
                  )}
 
                  <div className="mt-6 pt-6 border-t border-[#222] text-center">
-                    <p className="text-[#555] text-xs mb-2">Inicia sesión con Google para continuar</p>
-                    <p className="text-[#666] text-[10px] mb-3">Después podrás activar tu licencia PRO</p>
+                    <p className="text-[#777] text-xs mb-2">Empieza gratis con tu cuenta de Google, sin tarjeta</p>
+                    <p className="text-[#666] text-[10px] mb-3">Pasa a Pro cuando lo necesites</p>
                     <button
                       onClick={onPurchase}
                       className="text-cyan-400 text-xs font-bold hover:text-cyan-300 hover:underline transition-all uppercase tracking-wide"
