@@ -406,6 +406,9 @@ ${JSON.stringify(result, null, 2)}
             onKickMember={actions.kickMember}
             onDissolveTeam={actions.dissolveTeam}
             onRefreshTeamMembers={actions.refreshTeamMembers}
+            features={features}
+            ownProjects={ownProjects}
+            onRequireUpgrade={requireUpgrade}
           />
         ) : (
           <div className="py-8 md:py-12">
