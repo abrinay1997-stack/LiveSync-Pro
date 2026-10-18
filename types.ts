@@ -315,6 +315,12 @@ export interface SpeakerModel {
   driverSizeInches?: number; 
   elementHeight?: number; 
   voiceCoilDiameter?: number; 
+  /**
+   * Espacio de referencia del `spl` de la hoja de datos: 'full-space' (4π) o
+   * 'half-space' (2π, sobre el suelo). Si falta: semiespacio para subgraves y
+   * campo libre para el resto (supuesto, subwoofer/subwooferPhysics.ts).
+   */
+  splReferenceSpace?: 'full-space' | 'half-space';
 }
 
 export interface SpeakerBrand {

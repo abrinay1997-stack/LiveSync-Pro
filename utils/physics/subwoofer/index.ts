@@ -29,7 +29,11 @@ export {
   mutualCouplingToDb,
   calculateSubwooferPressureContribution,
   calculateTotalSubwooferPressure,
-  calculateSubwooferDirectivity
+  calculateSubwooferDirectivity,
+  boundaryImageSources,
+  resolveSplReferenceSpace,
+  freeFieldOffsetDb,
+  HALF_SPACE_GAIN_DB
 } from './subwooferPhysics';
 
 // Array Modes
@@ -77,7 +81,8 @@ import {
 } from './types';
 import {
   calculateBoundaryCoupling,
-  calculateArrayMutualCoupling
+  calculateArrayMutualCoupling,
+  resolveSplReferenceSpace
 } from './subwooferPhysics';
 import { buildArrayConfiguration } from './arrayModes';
 import { analyzeCrossoverRegion } from './crossoverAnalysis';
@@ -142,8 +147,10 @@ export const calculateSubwooferAnalysis = (
   // 3. CALCULAR MUTUAL COUPLING
   // ========================================================================
 
+  // Auditoría física 2026-10: el "acoplamiento mutuo" ya está contenido en la
+  // suma compleja de presiones; calculateArrayMutualCoupling devuelve 1 para
+  // todos (se mantiene la opción por compatibilidad, sin efecto).
   if (includeMutualCoupling) {
-    // Calcular para frecuencia de referencia (80Hz típico para subs)
     const mutualFactors = calculateArrayMutualCoupling(subElements, 80, speedOfSound);
     subElements.forEach((element, idx) => {
       element.mutualCouplingFactor = mutualFactors[idx];
@@ -391,12 +398,13 @@ const createSubElement = (
   groupIndex: number,
   speedOfSound: number
 ): SubwooferElement => {
-  // Calcular boundary coupling (asumiendo sub en suelo)
+  // Contornos: sub apoyado en el suelo (imagen coincidente), sin paredes
+  // conocidas. El suelo se modela como fuente imagen en la suma de presiones.
   const boundaryCoupling = calculateBoundaryCoupling(
     0, // En suelo
     null, // Sin pared trasera conocida
     null, // Sin pared lateral conocida
-    80, // Frecuencia de referencia
+    80, // Frecuencia de referencia (solo para la ganancia informativa)
     speedOfSound
   );
 
@@ -406,6 +414,9 @@ const createSubElement = (
     orientation: 0,
     model: modelData.name,
     nominalSPL: modelData.spl || 135,
+    // Espacio de referencia del dato (semiespacio por defecto en subgraves):
+    // evita sumar +6 dB de suelo a un SPL que ya lo incluye.
+    splReferenceSpace: resolveSplReferenceSpace(modelData),
     delay: 0,
     polarity: 'normal',
     gain: 0,
@@ -491,16 +502,20 @@ const generateSubwooferWarnings = (
     });
   }
 
-  // Información sobre boundary coupling
+  // Información sobre contornos y espacio de referencia del dato
   const groundCoupledCount = elements.filter(e =>
     e.boundaryCoupling.couplingType !== 'full-space'
   ).length;
 
   if (groundCoupledCount > 0) {
+    const halfSpace = elements.filter(e => e.splReferenceSpace === 'half-space').length;
     warnings.push({
       severity: 'info',
       code: 'GROUND_COUPLING',
-      message: `${groundCoupledCount} subwoofer(es) con ground coupling (+6dB). SPL calculado incluye este boost.`
+      message: `${groundCoupledCount} subwoofer(es) sobre el suelo: el suelo se modela como fuente imagen. ` +
+        (halfSpace > 0
+          ? `SPL de datasheet tomado en semiespacio (supuesto si el catálogo no lo indica): no se suman +6 dB. Si el fabricante lo da en campo libre, el nivel real es 6 dB mayor.`
+          : `SPL de datasheet en campo libre: el suelo aporta hasta +6 dB.`)
     });
   }
 

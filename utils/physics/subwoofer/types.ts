@@ -3,8 +3,8 @@
  *
  * Tipos e interfaces para el motor de análisis de subwoofers profesional.
  * Incluye modelado de:
- * - Boundary coupling (ground plane, wall coupling)
- * - Mutual coupling entre elementos cercanos
+ * - Contornos (suelo, paredes) como fuentes imagen y espacio de referencia del dato
+ * - (El acoplamiento mutuo ya está en la suma compleja: mutualCouplingFactor = 1)
  * - Configuraciones de array (end-fire, CSA, gradient)
  * - Análisis de crossover con PA principal
  */
@@ -14,13 +14,22 @@
 // ============================================================================
 
 /**
- * Tipo de acoplamiento con superficies reflectantes
- * - full-space: Sub volado, sin superficies cercanas (0dB)
- * - half-space: Sub en suelo O cerca de una pared (+6dB)
- * - quarter-space: Sub en suelo + una pared (+12dB)
- * - eighth-space: Sub en esquina (+18dB, raro en práctica)
+ * Carga de baja frecuencia (superficies a menos de λ/4). Descriptivo: la presión
+ * se calcula con fuentes imagen (subwooferPhysics.boundaryImageSources), que dan
+ * +6 dB por superficie solo cuando la imagen llega en fase y un nulo cuando la
+ * diferencia de camino es λ/2 (pared a λ/4; Allison 1974).
+ * - full-space: sin superficies cercanas
+ * - half-space: una superficie (suelo o pared)
+ * - quarter-space: dos superficies
+ * - eighth-space: esquina de tres superficies
  */
 export type BoundaryCouplingType = 'full-space' | 'half-space' | 'quarter-space' | 'eighth-space';
+
+/**
+ * Espacio de referencia del SPL de datasheet: campo libre (4π) o semiespacio
+ * (2π, caja sobre el suelo). Ver subwooferPhysics.resolveSplReferenceSpace.
+ */
+export type SplReferenceSpace = 'full-space' | 'half-space';
 
 /**
  * Configuración de boundary coupling (acoplamiento con superficies)
@@ -32,7 +41,10 @@ export interface BoundaryCoupling {
   wallDistance: number | null;
   /** Distancia a pared lateral en metros (null = sin pared lateral) */
   sideWallDistance: number | null;
-  /** Ganancia total por coupling (dB) - calculado */
+  /**
+   * Ganancia INFORMATIVA de los contornos (dB, campo lejano frontal, respecto a
+   * campo libre). La presión se calcula con fuentes imagen, no con este número.
+   */
   couplingGain: number;
   /** Tipo de coupling determinado */
   couplingType: BoundaryCouplingType;
@@ -75,8 +87,13 @@ export interface SubwooferElement {
   gain: number;
   /** Configuración de boundary coupling */
   boundaryCoupling: BoundaryCoupling;
-  /** Factor de corrección por mutual coupling (calculado) */
+  /**
+   * Obsoleto: siempre 1. El acoplamiento mutuo ya está en la suma compleja de
+   * presiones (auditoría física 2026-10); se conserva por compatibilidad.
+   */
   mutualCouplingFactor: number;
+  /** Espacio de referencia de `nominalSPL`; si falta se trata como campo libre (4π). */
+  splReferenceSpace?: SplReferenceSpace;
   /** Rol en el array */
   role: 'front' | 'rear' | 'side' | 'single';
   /** Índice en el grupo (para arrays) */

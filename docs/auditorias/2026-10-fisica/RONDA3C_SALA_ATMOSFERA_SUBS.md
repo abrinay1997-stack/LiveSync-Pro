@@ -9,6 +9,7 @@ Scripts reproducibles en `scripts/ronda3c_*.ts` (`npx tsx docs/auditorias/2026-1
 | 1 | STI solo de campo difuso, sin β, SNR fijo 20 dB | T = 2 s en r = Dc: 0.43 → 0.592; referencia 1.00 → 0.72 (§1) | `sti.test.ts` (+12) |
 | 2 | Índices de modos ≤ 4, sin frecuencia de Schroeder | 30×20×10 m: 124 → 5566 modos ≤ 200 Hz; análisis y aviso de cruce solo bajo f_S (§2) | `roomModes.test.ts` (6) |
 | 3 | c += w·cos(dir) en todos los trayectos; humedad corta; rumbo de la API sin convertir | 35 °C/80 %: 352.38 → 354.48 m/s (Cramer); viento por trayecto, nulo en interior; azimut del escenario (§3) | `soundSpeedWind.test.ts` (16) |
+| 4 | Acoplamiento mutuo extra (+3.5 dB), pared a < λ/4 = +6 dB, +6 dB de suelo sobre datos de semiespacio | pared trasera 1.07 m a 80 Hz: +10.0 → −39.2 dB (nulo SBIR); 12 subs omni: −6.57 dB (§4) | `subwooferBoundaries.test.ts` (13) |
 
 ---
 
@@ -178,3 +179,59 @@ Comprobación independiente: `scripts/ronda3c_cramer_ref.py`.
   `advancedAnalysis.ts:305` igual. Con viento 0 (proyecto de referencia) coinciden.
 - El front fill de `systemEngine` (3 m) sigue sin viento (efecto < 0.05 ms).
 - Semi-exterior (carpa) aplica el viento completo: sin datos de apantallamiento.
+
+---
+
+## 4. Subgraves: contornos como fuentes imagen, sin doble conteo
+
+**Referencias.** Allison, "The influence of room boundaries on loudspeaker power output", JAES
+22(5):314–320 (1974); Waterhouse, JASA 30(1):4–13 (1958); Allen & Berkley, "Image method for
+efficiently simulating small-room acoustics", JASA 65(4):943–950 (1979); Beranek & Mellow,
+*Acoustics: Sound Fields and Transducers* (2012), cap. 13 (impedancia de radiación mutua).
+
+**Qué cambió (`subwoofer/subwooferPhysics.ts`, `subwoofer/index.ts`, `subwoofer/types.ts`, `types.ts`).**
+- `calculateSubwooferPressureContribution`: p = A₁·Σ_i e^{−j2πf(r_i/c+τ)}/r_i sobre la fuente y sus
+  imágenes (`boundaryImageSources`: suelo siempre, pared trasera y lateral si se indican; 2^n imágenes
+  para n planos perpendiculares; reflexión rígida R = 1; un plano se ignora si el observador queda
+  fuera del recinto). A₁ sale del nivel de **campo libre**: SPL_datasheet − 6.02 dB si el dato es de
+  semiespacio. Ya no se suman `couplingGain` ni el factor mutuo.
+- `calculateMutualCoupling` / `calculateArrayMutualCoupling` devuelven 1 (firma conservada): para
+  fuentes de velocidad de volumen impuesta la superposición de presiones ya contiene la impedancia
+  mutua; sumarla otra vez era un doble conteo.
+- `calculateBoundaryCoupling`: `couplingGain` pasa a ser **informativo** (ganancia frontal en campo
+  lejano con las imágenes, 20·log10|Σ e^{jk·û·r_i}|): suelo +6.02 dB; pared trasera a d →
+  2·|cos(kd)| (nulo a λ/4, +6 dB a λ/2). El tipo (`half-space`…) solo describe la carga en LF.
+- Espacio de referencia del dato: nuevo `SpeakerModel.splReferenceSpace` y
+  `SubwooferElement.splReferenceSpace`; `resolveSplReferenceSpace` aplica el **supuesto** declarado
+  si el catálogo no lo indica (subgraves en semiespacio, resto en campo libre). El aviso
+  `GROUND_COUPLING` del motor lo dice explícitamente (antes: "+6dB incluido").
+
+**Antes → después.**
+
+| Caso | Antes | Después |
+|---|---|---|
+| Pared trasera a 1.07 m, 80 Hz (ganancia frontal, con suelo) | **+10.0 dB** | **−39.2 dB** (nulo SBIR); a 160 Hz (d = λ/2) +12.0 dB; a 40 Hz +9.0 dB |
+| Misma pared, presión real a 30 m en el eje (z = 1.2 m), 80 Hz | +10 dB sobre el sub solo | −23.5 dB respecto al sub sin pared (geometría finita); −10.2 dB en (10, 20) m |
+| 1 sub KS28 en el suelo (dato de semiespacio), 20 m | 124.96 dB (+6 de suelo) | **118.96 dB** = 145 − 20·log10(20.04) |
+| 2 subs a 0.5 m, campo lejano | +6.02 + 0.76 dB | +6.02 dB exactos |
+| 12 subs omni a 1.5 m (motor), (0, 30, 1.2) m, 40–80 Hz | 142.1–143.1 dB | 135.5–136.6 dB (−6.57 dB: −6.02 suelo, −0.55 mutuo) |
+| 12 subs a 0.6 m | — | −8.11 dB (el mutuo llegaba a +2.1 dB) |
+
+El snapshot de regresión no cambia (no congela el motor de subgraves). `golden.test.ts` (CSA y
+end-fire) sigue verde: sus criterios son relativos (rechazo, suma frontal).
+Script: `scripts/ronda3c_subs.ts` (reproduce el modelo λ/4 anterior para la columna "antes"); las
+filas de 12 subs comparan con el código anterior (`subwooferPhysics.ts` del commit 9d06001) con la
+misma disposición del motor.
+
+**Límites y pendientes.**
+- Reflexión rígida (R = 1) e infinita: válida en LF para suelo y paredes duras; sin impedancia de
+  superficie (Delany–Bazley) ni difracción en los bordes.
+- El espacio de referencia es un supuesto mientras el catálogo (`constants.ts`) no lo indique por
+  modelo: hay que rellenar `splReferenceSpace` con la hoja de datos de cada fabricante (algunos dan
+  campo libre: entonces el nivel real es 6 dB mayor que el calculado).
+- El motor sigue creando los subs sin paredes (`wallDistance = null`): falta exponer en la UI la
+  distancia a la pared trasera/lateral para que el nulo SBIR aparezca en proyectos reales.
+- `unifiedAnalysis/orchestrator.toSubwooferElement` conserva constantes de `couplingGain` (6/0),
+  sin efecto en la presión (ya no se usa ese campo) y sin llamadas en el motor.
+- `index.ts` (maxSubSPL = SPL + 20·log N) no usa este módulo; su relación con el espacio de
+  referencia queda fuera de esta corrección.

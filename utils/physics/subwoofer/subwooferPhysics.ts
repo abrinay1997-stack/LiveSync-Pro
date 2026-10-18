@@ -2,21 +2,37 @@
  * SUBWOOFER PHYSICS ENGINE
  *
  * Cálculos de física acústica específicos para subwoofers:
- * - Ground Plane Coupling (acoplamiento con suelo/paredes)
- * - Mutual Coupling (interacción entre elementos cercanos)
- * - Pressure contribution calculations
+ * - Contornos (suelo, pared trasera, pared lateral) como FUENTES IMAGEN
+ * - Espacio de referencia del SPL de datasheet (campo libre 4π o semiespacio 2π)
+ * - Suma compleja de presiones (la superposición ya contiene el acoplamiento mutuo)
+ *
+ * Auditoría física 2026-10 (MED, subwooferPhysics.ts:66-124 y 192-242):
+ *  - Se sumaba un "acoplamiento mutuo" heurístico de hasta +3.5 dB ADEMÁS de la
+ *    suma compleja, que ya lo contiene: doble conteo.
+ *  - Una pared a menos de λ/4 contaba +6 dB, cuando una fuente a λ/4 de una pared
+ *    rígida produce un NULO por interferencia con su imagen (SBIR; Allison 1974):
+ *    pared trasera a 1.07 m → +10 dB a 80 Hz donde la física da un nulo profundo.
+ *  - Se añadían +6 dB de suelo a un SPL de datasheet que suele estar medido ya en
+ *    semiespacio.
  *
  * Referencias:
- * - Beranek, L. "Acoustics" (boundary loading)
- * - D.B. Keele "Low-Frequency Loudspeaker Assessment"
- * - Meyer Sound technical notes on subwoofer arrays
+ * - R. F. Allison, "The influence of room boundaries on loudspeaker power
+ *   output", JAES 22(5):314–320 (1974).
+ * - R. V. Waterhouse, "Output of a sound source in a reverberation chamber and
+ *   other reflecting environments", JASA 30(1):4–13 (1958).
+ * - J. B. Allen & D. A. Berkley, "Image method for efficiently simulating
+ *   small-room acoustics", JASA 65(4):943–950 (1979) (método de imágenes).
+ * - L. L. Beranek & T. J. Mellow, Acoustics: Sound Fields and Transducers
+ *   (2012), cap. 13 (impedancia de radiación mutua: para fuentes de velocidad
+ *   de volumen impuesta, la superposición de presiones da el campo completo).
  */
 
 import {
   BoundaryCoupling,
   BoundaryCouplingType,
   Position3D,
-  SubwooferElement
+  SubwooferElement,
+  SplReferenceSpace
 } from './types';
 
 // ============================================================================
@@ -26,30 +42,117 @@ import {
 /** Velocidad del sonido de referencia (m/s) */
 const SPEED_OF_SOUND_REF = 343;
 
-/** Frecuencia de referencia para cálculos (Hz) */
-const REFERENCE_FREQUENCY = 80;
+/** Suelo de la ganancia informativa de contornos (dB): −40 dB = nulo profundo. */
+const BOUNDARY_GAIN_FLOOR_DB = -40;
+
+/**
+ * Diferencia entre semiespacio y campo libre para una fuente sobre un plano
+ * rígido: presión ×2 → 20·log10(2) = 6.02 dB.
+ */
+export const HALF_SPACE_GAIN_DB = 20 * Math.log10(2);
 
 // ============================================================================
-// GROUND PLANE COUPLING
+// ESPACIO DE REFERENCIA DEL DATASHEET
 // ============================================================================
 
 /**
- * Calcula la ganancia por acoplamiento con superficies reflectantes
+ * Espacio de referencia del SPL de un modelo. Si el catálogo no lo indica
+ * (`SpeakerModel.splReferenceSpace`), SUPUESTO declarado: subgraves en
+ * semiespacio (2π: caja apoyada en el suelo, como la mayoría de hojas de datos de
+ * subgraves) y el resto en campo libre (4π). Si un fabricante especifica el sub
+ * en campo libre, el nivel real sobre el suelo es 6.02 dB mayor que el calculado.
+ */
+export const resolveSplReferenceSpace = (
+  model?: { splReferenceSpace?: SplReferenceSpace; category?: string; type?: string } | null
+): SplReferenceSpace => {
+  if (model?.splReferenceSpace) return model.splReferenceSpace;
+  return model?.category === 'sub' || model?.type === 'subwoofer' ? 'half-space' : 'full-space';
+};
+
+/** dB que hay que restar al SPL de datasheet para obtener el nivel de campo libre (4π). */
+export const freeFieldOffsetDb = (space: SplReferenceSpace | undefined): number =>
+  space === 'half-space' ? HALF_SPACE_GAIN_DB : 0;
+
+// ============================================================================
+// FUENTES IMAGEN (contornos rígidos perpendiculares)
+// ============================================================================
+
+interface ImagePlane {
+  axis: 'x' | 'y' | 'z';
+  /** Coordenada del plano en ese eje (m). */
+  at: number;
+  /** Sentido (+1/−1) del eje hacia el interior del recinto, donde están fuente y público. */
+  roomSide: 1 | -1;
+}
+
+/**
+ * Planos de contorno de un sub en ejes del motor {x: ancho, y: profundidad
+ * (+ hacia el público), z: altura}:
+ *  - suelo: siempre, a `groundDistance` por debajo de la caja;
+ *  - pared trasera: a `wallDistance` DETRÁS de la caja (hacia −y), si existe;
+ *  - pared lateral: a `sideWallDistance` hacia el lado exterior (signo de x), si existe.
+ */
+const boundaryPlanes = (source: Position3D, coupling: BoundaryCoupling): ImagePlane[] => {
+  const planes: ImagePlane[] = [{ axis: 'z', at: source.z - Math.max(0, coupling.groundDistance ?? 0), roomSide: 1 }];
+  if (coupling.wallDistance !== null && coupling.wallDistance !== undefined && coupling.wallDistance >= 0) {
+    planes.push({ axis: 'y', at: source.y - coupling.wallDistance, roomSide: 1 });
+  }
+  if (coupling.sideWallDistance !== null && coupling.sideWallDistance !== undefined && coupling.sideWallDistance >= 0) {
+    const side = source.x >= 0 ? 1 : -1;
+    planes.push({ axis: 'x', at: source.x + side * coupling.sideWallDistance, roomSide: side === 1 ? -1 : 1 });
+  }
+  return planes;
+};
+
+/**
+ * Fuente real + imágenes de todos los subconjuntos de planos (2^n fuentes para n
+ * planos mutuamente perpendiculares; Allen & Berkley 1979). Reflexión rígida
+ * (R = 1, sin cambio de fase): válida en LF para suelo y paredes duras.
+ * Un plano se ignora si el observador está al otro lado (fuera del recinto).
+ */
+export const boundaryImageSources = (
+  source: Position3D,
+  coupling: BoundaryCoupling,
+  observer?: Position3D
+): Position3D[] => {
+  // Observador en el lado del recinto (o sobre el plano); si no, el plano se ignora.
+  const planes = boundaryPlanes(source, coupling).filter(pl =>
+    !observer || (observer[pl.axis] - pl.at) * pl.roomSide >= 0
+  );
+  const images: Position3D[] = [];
+  const n = planes.length;
+  for (let mask = 0; mask < (1 << n); mask++) {
+    const p = { ...source };
+    for (let i = 0; i < n; i++) {
+      if (mask & (1 << i)) {
+        const pl = planes[i];
+        p[pl.axis] = 2 * pl.at - p[pl.axis];
+      }
+    }
+    images.push(p);
+  }
+  return images;
+};
+
+// ============================================================================
+// GANANCIA DE CONTORNOS (informativa)
+// ============================================================================
+
+/**
+ * Configuración de contornos de un sub y su ganancia INFORMATIVA.
  *
- * Principio físico:
- * - Un subwoofer en espacio libre radia en todas direcciones (full-space, 4π sr)
- * - Sobre una superficie reflectante, la energía se concentra en half-space (2π sr) = +6dB
- * - En una esquina pared-suelo, quarter-space (π sr) = +12dB
- * - En una esquina triple, eighth-space (π/2 sr) = +18dB
+ * `couplingGain` (dB) = ganancia de presión de la fuente con sus imágenes
+ * respecto a la misma fuente en campo libre, en campo lejano, en la dirección
+ * frontal horizontal (+y):
+ *   G = 20·log10 |Σ_i exp(j·k·(û·r_i))|,  û = (0, 1, 0),  k = 2πf/c
+ * Suelo o pared lateral (paralelos a û) → ×2 (+6.02 dB) a cualquier distancia;
+ * pared trasera a distancia d → 2·|cos(k·d)| → NULO en d = λ/4 (SBIR, Allison
+ * 1974) y +6.02 dB en d = λ/2. Suelo −40 dB.
+ * El cálculo de presión (calculateSubwooferPressureContribution) NO suma este
+ * número: usa las imágenes con la geometría real de cada observador.
  *
- * El coupling es efectivo cuando la distancia a la superficie es < λ/4
- *
- * @param groundHeight - Altura del sub sobre el suelo (m)
- * @param wallDistance - Distancia a pared trasera (m), null si no hay
- * @param sideWallDistance - Distancia a pared lateral (m), null si no hay
- * @param frequency - Frecuencia de análisis (Hz)
- * @param speedOfSound - Velocidad del sonido (m/s)
- * @returns Configuración de boundary coupling con ganancia calculada
+ * `couplingType` describe la carga en baja frecuencia: superficies a menos de
+ * λ/4 (régimen en que la imagen suma casi en fase hacia los lados).
  */
 export const calculateBoundaryCoupling = (
   groundHeight: number,
@@ -61,93 +164,45 @@ export const calculateBoundaryCoupling = (
   const wavelength = speedOfSound / frequency;
   const quarterWavelength = wavelength / 4;
 
-  // Determinar qué superficies proporcionan coupling efectivo
-  // El coupling es efectivo si la distancia < λ/4
   const groundCoupled = groundHeight < quarterWavelength;
   const wallCoupled = wallDistance !== null && wallDistance < quarterWavelength;
   const sideWallCoupled = sideWallDistance !== null && sideWallDistance < quarterWavelength;
-
-  // Contar superficies acopladas
   const coupledSurfaces = [groundCoupled, wallCoupled, sideWallCoupled].filter(Boolean).length;
+  const couplingType: BoundaryCouplingType =
+    coupledSurfaces >= 3 ? 'eighth-space' : coupledSurfaces === 2 ? 'quarter-space' : coupledSurfaces === 1 ? 'half-space' : 'full-space';
 
-  // Determinar tipo de coupling y ganancia base
-  let couplingType: BoundaryCouplingType;
-  let baseCouplingGain: number;
-
-  switch (coupledSurfaces) {
-    case 3:
-      couplingType = 'eighth-space';
-      baseCouplingGain = 18; // +18dB teórico (raro en práctica)
-      break;
-    case 2:
-      couplingType = 'quarter-space';
-      baseCouplingGain = 12; // +12dB teórico
-      break;
-    case 1:
-      couplingType = 'half-space';
-      baseCouplingGain = 6; // +6dB teórico
-      break;
-    default:
-      couplingType = 'full-space';
-      baseCouplingGain = 0;
-  }
-
-  // Aplicar rolloff por frecuencia
-  // El coupling es más efectivo en frecuencias bajas
-  // Por encima de cierta frecuencia, el efecto disminuye
-  let frequencyRolloff = 0;
-
-  if (frequency > 100) {
-    // Rolloff gradual: -1dB por cada 50Hz sobre 100Hz
-    frequencyRolloff = Math.min(baseCouplingGain, (frequency - 100) / 50);
-  }
-
-  // Aplicar rolloff por distancia (transición gradual)
-  let distanceRolloff = 0;
-
-  if (groundCoupled && groundHeight > 0) {
-    // Transición suave cuando se acerca a λ/4
-    const groundRatio = groundHeight / quarterWavelength;
-    if (groundRatio > 0.5) {
-      distanceRolloff += (groundRatio - 0.5) * 4; // Hasta -2dB
-    }
-  }
-
-  if (wallCoupled && wallDistance !== null && wallDistance > 0) {
-    const wallRatio = wallDistance / quarterWavelength;
-    if (wallRatio > 0.5) {
-      distanceRolloff += (wallRatio - 0.5) * 4;
-    }
-  }
-
-  // Calcular ganancia final
-  const couplingGain = Math.max(0, baseCouplingGain - frequencyRolloff - distanceRolloff);
-
-  // Calcular frecuencia máxima efectiva del coupling
-  // El coupling deja de ser efectivo cuando λ/4 < distancia más pequeña
-  const minDistance = Math.min(
-    groundHeight || Infinity,
-    wallDistance || Infinity,
-    sideWallDistance || Infinity
-  );
-
-  const effectiveMaxFrequency = minDistance > 0
-    ? speedOfSound / (4 * minDistance)
-    : 500; // Default alto si está directamente sobre superficie
-
-  return {
+  const coupling: BoundaryCoupling = {
     groundDistance: groundHeight,
     wallDistance,
     sideWallDistance,
-    couplingGain,
+    couplingGain: 0,
     couplingType,
-    effectiveMaxFrequency: Math.min(effectiveMaxFrequency, 500) // Cap at 500Hz
+    effectiveMaxFrequency: 500
   };
+
+  // Ganancia frontal en campo lejano con las imágenes (fuente en el origen).
+  const k = (2 * Math.PI * frequency) / speedOfSound;
+  const images = boundaryImageSources({ x: 0, y: 0, z: 0 }, coupling);
+  let re = 0, im = 0;
+  for (const img of images) {
+    re += Math.cos(k * img.y);
+    im += Math.sin(k * img.y);
+  }
+  coupling.couplingGain = Math.max(BOUNDARY_GAIN_FLOOR_DB, 20 * Math.log10(Math.max(Math.hypot(re, im), 1e-12)));
+
+  // Frecuencia por debajo de la cual la superficie más cercana está a < λ/4.
+  const minDistance = Math.min(
+    groundHeight > 0 ? groundHeight : Infinity,
+    wallDistance && wallDistance > 0 ? wallDistance : Infinity,
+    sideWallDistance && sideWallDistance > 0 ? sideWallDistance : Infinity
+  );
+  coupling.effectiveMaxFrequency = Number.isFinite(minDistance) ? Math.min(500, speedOfSound / (4 * minDistance)) : 500;
+  return coupling;
 };
 
 /**
- * Calcula el coupling para una configuración típica de sub en suelo
- * Wrapper simplificado para el caso más común
+ * Ganancia informativa de contornos para el caso común (sub en suelo, pared
+ * trasera opcional). Ver calculateBoundaryCoupling.
  */
 export const calculateGroundPlaneCoupling = (
   isOnGround: boolean,
@@ -167,79 +222,26 @@ export const calculateGroundPlaneCoupling = (
 };
 
 // ============================================================================
-// MUTUAL COUPLING
+// MUTUAL COUPLING (ya contenido en la superposición)
 // ============================================================================
 
 /**
- * Calcula el factor de mutual coupling entre subwoofers cercanos
+ * Factor de acoplamiento mutuo: SIEMPRE 1.
  *
- * Cuando múltiples subwoofers están físicamente cerca (< λ/2),
- * la impedancia acústica de radiación cambia debido a la interacción
- * de los campos cercanos. Esto resulta en:
- * - Mayor eficiencia de radiación
- * - Cambio en el patrón direccional
- * - Aumento del SPL efectivo
- *
- * Este modelo simplificado calcula un factor multiplicador
- * basado en la proximidad de otros elementos.
- *
- * @param positions - Posiciones de todos los subwoofers
- * @param targetIndex - Índice del sub para el cual calcular
- * @param frequency - Frecuencia de análisis (Hz)
- * @param speedOfSound - Velocidad del sonido (m/s)
- * @returns Factor de coupling (1.0 = sin efecto, >1.0 = boost)
+ * Antes se sumaba hasta +3.5 dB (0.12 por vecino a < λ/2) además de la suma
+ * compleja de presiones. Para fuentes compactas de velocidad de volumen impuesta
+ * (cono controlado por masa, régimen de subgraves), el aumento de la resistencia
+ * de radiación por los vecinos (impedancia mutua) es exactamente la interferencia
+ * constructiva que ya da la superposición de presiones; sumarlo otra vez es un
+ * doble conteo (Beranek & Mellow 2012, cap. 13; Waterhouse 1958). Se conserva la
+ * firma por compatibilidad.
  */
 export const calculateMutualCoupling = (
-  positions: Position3D[],
-  targetIndex: number,
-  frequency: number,
-  speedOfSound: number = SPEED_OF_SOUND_REF
-): number => {
-  if (positions.length <= 1) {
-    return 1.0; // Sin otros elementos, no hay mutual coupling
-  }
-
-  const wavelength = speedOfSound / frequency;
-  const halfWavelength = wavelength / 2;
-  const targetPos = positions[targetIndex];
-
-  let couplingFactor = 1.0;
-  let nearbyCount = 0;
-
-  for (let i = 0; i < positions.length; i++) {
-    if (i === targetIndex) continue;
-
-    const otherPos = positions[i];
-
-    // Calcular distancia 3D
-    const distance = Math.sqrt(
-      Math.pow(targetPos.x - otherPos.x, 2) +
-      Math.pow(targetPos.y - otherPos.y, 2) +
-      Math.pow(targetPos.z - otherPos.z, 2)
-    );
-
-    // Mutual coupling significativo si distancia < λ/2
-    if (distance < halfWavelength) {
-      nearbyCount++;
-
-      // Modelo de coupling basado en proximidad
-      // Más cerca = más coupling
-      const proximityRatio = 1 - (distance / halfWavelength);
-
-      // El efecto máximo es aproximadamente +1dB por elemento cercano
-      // cuando están muy juntos, disminuyendo con la distancia
-      const elementContribution = 0.12 * proximityRatio; // ~1dB max en escala lineal
-
-      couplingFactor += elementContribution;
-    }
-  }
-
-  // Limitar el factor máximo (modelo se vuelve menos preciso con muchos elementos)
-  const maxFactor = 1.5; // ~3.5dB máximo de boost por mutual coupling
-  couplingFactor = Math.min(couplingFactor, maxFactor);
-
-  return couplingFactor;
-};
+  _positions: Position3D[],
+  _targetIndex: number,
+  _frequency: number,
+  _speedOfSound: number = SPEED_OF_SOUND_REF
+): number => 1.0;
 
 /**
  * Convierte factor de coupling lineal a dB
@@ -248,24 +250,14 @@ export const mutualCouplingToDb = (factor: number): number => {
   return 20 * Math.log10(factor);
 };
 
-/**
- * Calcula los factores de mutual coupling para todos los elementos de un array
- *
- * @param elements - Array de elementos de subwoofer
- * @param frequency - Frecuencia de análisis (Hz)
- * @param speedOfSound - Velocidad del sonido (m/s)
- * @returns Array de factores de coupling para cada elemento
- */
+/** Factores de acoplamiento mutuo del array: todos 1 (ver calculateMutualCoupling). */
 export const calculateArrayMutualCoupling = (
   elements: SubwooferElement[],
   frequency: number,
   speedOfSound: number = SPEED_OF_SOUND_REF
 ): number[] => {
   const positions = elements.map(e => e.position);
-
-  return elements.map((_, idx) =>
-    calculateMutualCoupling(positions, idx, frequency, speedOfSound)
-  );
+  return elements.map((_, idx) => calculateMutualCoupling(positions, idx, frequency, speedOfSound));
 };
 
 // ============================================================================
@@ -273,13 +265,18 @@ export const calculateArrayMutualCoupling = (
 // ============================================================================
 
 /**
- * Calcula la contribución de presión de un subwoofer en un punto
+ * Contribución de presión de un subwoofer (con sus imágenes) en un punto.
  *
- * @param element - Elemento de subwoofer
- * @param observerPoint - Punto de observación
- * @param frequency - Frecuencia (Hz)
- * @param speedOfSound - Velocidad del sonido (m/s)
- * @returns Componentes real e imaginario de la presión
+ *   p = A₁ · Σ_i exp(−j·2πf·(r_i/c + τ)) / r_i,   A₁ = 10^((L_ff + g)/20)
+ *   L_ff = SPL_datasheet − (6.02 dB si el dato es de semiespacio)
+ * con r_i la distancia de la fuente i (real o imagen) al observador, τ el delay
+ * electrónico y g el trim. Un sub apoyado en el suelo con dato de semiespacio
+ * recupera exactamente el SPL de datasheet − 20·log10(r) (su imagen coincide
+ * con él); ya no se suman +6 dB de suelo ni el acoplamiento mutuo.
+ * Validez: contornos rígidos e infinitos, fuente puntual omnidireccional (LF),
+ * sin absorción del aire (despreciable < 200 Hz a estas distancias).
+ *
+ * @returns real/imag (convención de fase 2πf·t), SPL de la contribución y fase.
  */
 export const calculateSubwooferPressureContribution = (
   element: SubwooferElement,
@@ -287,59 +284,29 @@ export const calculateSubwooferPressureContribution = (
   frequency: number,
   speedOfSound: number = SPEED_OF_SOUND_REF
 ): { real: number; imag: number; spl: number; phase: number } => {
-  // Calcular distancia
-  const dx = observerPoint.x - element.position.x;
-  const dy = observerPoint.y - element.position.y;
-  const dz = observerPoint.z - element.position.z;
-  const distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
+  const freeFieldLevel = element.nominalSPL - freeFieldOffsetDb(element.splReferenceSpace) + element.gain;
+  const amplitude1m = Math.pow(10, freeFieldLevel / 20);
+  const electronicDelay = element.delay / 1000; // ms → s
+  const polarityShift = element.polarity === 'inverted' ? Math.PI : 0;
 
-  // Evitar división por cero
-  const safeDistance = Math.max(distance, 0.1);
-
-  // SPL base del elemento (@ 1m)
-  const baseSPL = element.nominalSPL;
-
-  // Pérdida por distancia (inverse square law)
-  const distanceLoss = 20 * Math.log10(safeDistance);
-
-  // Ganancia por boundary coupling
-  const boundaryCouplingGain = element.boundaryCoupling.couplingGain;
-
-  // Ganancia por mutual coupling
-  const mutualCouplingGain = mutualCouplingToDb(element.mutualCouplingFactor);
-
-  // Gain trim del elemento
-  const gainTrim = element.gain;
-
-  // SPL total
-  const totalSPL = baseSPL - distanceLoss + boundaryCouplingGain + mutualCouplingGain + gainTrim;
-
-  // Convertir SPL a presión (escala lineal relativa)
-  const pressure = Math.pow(10, totalSPL / 20);
-
-  // Calcular fase
-  // Tiempo de propagación + delay electrónico
-  const propagationTime = safeDistance / speedOfSound;
-  const electronicDelay = element.delay / 1000; // ms a segundos
-  const totalTime = propagationTime + electronicDelay;
-
-  // Fase en radianes
-  let phase = (2 * Math.PI * frequency * totalTime) % (2 * Math.PI);
-
-  // Aplicar inversión de polaridad si corresponde
-  if (element.polarity === 'inverted') {
-    phase = (phase + Math.PI) % (2 * Math.PI);
+  let real = 0;
+  let imag = 0;
+  for (const src of boundaryImageSources(element.position, element.boundaryCoupling, observerPoint)) {
+    const distance = Math.max(0.1, Math.hypot(
+      observerPoint.x - src.x, observerPoint.y - src.y, observerPoint.z - src.z
+    ));
+    const phase = 2 * Math.PI * frequency * (distance / speedOfSound + electronicDelay) + polarityShift;
+    const amp = amplitude1m / distance;
+    real += amp * Math.cos(phase);
+    imag += amp * Math.sin(phase);
   }
 
-  // Componentes complejos
-  const real = pressure * Math.cos(phase);
-  const imag = pressure * Math.sin(phase);
-
+  const magnitude = Math.hypot(real, imag);
   return {
     real,
     imag,
-    spl: totalSPL,
-    phase
+    spl: 20 * Math.log10(Math.max(magnitude, 1e-10)),
+    phase: Math.atan2(imag, real)
   };
 };
 
