@@ -12,6 +12,7 @@ su propio commit, con la referencia en el código, un test numérico y, si cambi
 | MED-3 | Nivel de las torres comparado con el objetivo en otra base (pico de catálogo, 2 kHz, sin ponderar) | Torre de referencia 127.6 dB → **111.51 dB(A) LAeq** en su zona; aviso con objetivo 115/120 dB(A) (antes ninguno); front fill 132.5 → 118.10 dB(A) | `towerLaeq.test.ts` (4, nuevo), `fabricatedOutputs`, `speakerModels`; snapshot `splAtTarget` 127.6 → 111.5 |
 | MED-2a | Mapa 3D con PA y torres en energía a 2 kHz sin ponderar (subs/fills en A) | Todas las agrupaciones por bandas en A y en operación; cobertura con 120 dB(A) 34.1 → **53.0 %** (panel 50.2 %); 105 dB(A): **95.5 %** (panel 93.6 %); textura 417 → **~370 ms** | `systemLevelMap.test.ts` (11; 4 actualizados, 4 nuevos) |
 | MED-2b | Objetivo por banda del mapa por bandas en ponderación plana (objetivo del proyecto en dB(A)) | Objetivo por banda 91.02 → **93.12 dB** (105 dB(A) − 10·log10 Σ10^(A_b/10)); cobertura 8 kHz 93.1 → **82.0 %**, 16 kHz 31.1 → **24.6 %**; 1 kHz con 120 dB(A) 91.0 → **67.5 %** | `bandHeatmap.test.ts` (+1 nuevo, 4 actualizados); snapshot de cobertura por banda |
+| MED-2c | El PDF solo daba el mapa de 1 kHz por banda (con 120 dB(A): 91.3 % frente al 50.2 % del panel) | Tabla nueva "COBERTURA DEL SISTEMA (LAeq)" con las métricas del panel (93.6 % / 50.2 %, capacidad, headroom, trim) y mapa de 1 kHz rotulado "por banda, capacidad" | `pdfSystemMetrics.test.ts` (3, nuevo) |
 
 ---
 
@@ -191,3 +192,29 @@ exactamente 105 dB(A)), Σ 10^(A_b/10) = 11.88 dB y Ā = −2.10 dB; objetivo 93
 mapa antiguo 11.9 → 14.0 dB (12 de cresta + 2.10 del objetivo en A); coberturas 82.0 / 24.6 % y 67.5 % con
 120 dB(A); el objetivo plano ('Z') sigue dando 106.02 dB y 91.0 %. Snapshot: cobertura por banda 99.7 →
 99.6, 99.9 → 99.8, 93.1 → 82.0, 31.1 → 24.6 (niveles sin cambios).
+
+---
+
+## MED-2 (c) — Informe PDF con las métricas LAeq del panel
+
+**Hallazgo.** `pdfGenerator.ts:144-167` solo mostraba el mapa de 1 kHz por banda (nivel de banda a plena
+potencia contra el objetivo por banda), rotulado "SPL Mínimo/Máximo/Cobertura": con objetivo 120 dB(A),
+91.3 % de cobertura en el PDF frente al 50.2 % del panel.
+
+**Corrección.** Nueva tabla "COBERTURA DEL SISTEMA (LAeq dB(A), objetivo …)" generada con
+`systemLevelMetrics.computeSystemLevelMetrics` (la función del panel): LAeq mín./máx./prom. y cobertura
+en operación, variación, capacidad en el punto objetivo, headroom, trim de operación y la base del
+cálculo (`systemLevelReportRows`, exportada y probada). El mapa de 1 kHz queda debajo como "MAPA POR
+BANDA 1/3 OCT @ 1 kHz (CAPACIDAD, PLENA POTENCIA)" con filas "Nivel de banda …" y "Cobertura −6 dB de la
+banda (capacidad)". Si el cálculo falla, el PDF se genera sin la tabla (try/catch con registro).
+
+**Antes → después (proyecto de referencia).**
+
+| Objetivo | PDF antes (mapa 1 kHz) | PDF después: tabla LAeq (= panel) | Mapa 1 kHz (rotulado capacidad por banda) |
+|---|---|---|---|
+| 105 dB(A) | 100 % | 93.6 %, 97.7/113.2/104.2 dB(A), capacidad 117.0, headroom +12.0, trim −12.0 dB | 100 % |
+| 120 dB(A) | 91.3 % | 50.2 %, headroom −3.0 dB ("[!] No alcanza el objetivo"), plena potencia | 66.3 % (objetivo por banda en A, MED-2b) |
+
+**Tests.** `pdfSystemMetrics.test.ts` (3, nuevo): las filas repiten exactamente el panel (mín./máx./prom./
+cobertura) y los valores de referencia; con 120 dB(A) 50.2 % y aviso de headroom; el informe completo
+(jsPDF real con `save` capturado) contiene la tabla LAeq, el 93.6 % y el rótulo de capacidad por banda.
