@@ -1,50 +1,52 @@
 /**
  * SYSTEMLEVELMAP.TS — Nivel del sistema en un plano de audiencia para el mapa 3D
- * (auditoría física 2026-10, MED heatmapEngine.ts:28-99).
+ * (auditoría física 2026-10, MED heatmapEngine.ts:28-99; ronda 4B, MED-2).
  *
- * Antes, utils/heatmapEngine.ts pintaba el mapa del visor 3D con pesos inventados
- * (PA = 70 + 20·log10 N, subs = 115 + 18·log10 N, torres = 126 + 20·log10 N,
- * front fill = 105 dB fijos, outfill = PA − 6) y atenuaciones a ojo (−20 dB detrás
- * del escenario, −12 en los laterales, −15 detrás de subs cardioides). El PA quedaba
- * ~40 dB por debajo de las torres y el mapa "relativo" solo mostraba subs y torres;
- * además tomaba la distancia de las torres sin convertir pies.
+ * Antes de la ronda 3B, utils/heatmapEngine.ts pintaba el mapa del visor 3D con pesos
+ * inventados (PA = 70 + 20·log10 N, subs = 115 + 18·log10 N, torres = 126 + 20·log10 N…).
+ * Hasta la ronda 4B, PA y torres se sumaban en ENERGÍA a 2 kHz SIN PONDERAR y solo los subs y
+ * fills iban por bandas con ponderación A: tres bases en un mismo mapa. Con objetivo 120 dB(A)
+ * la cobertura (LAeq ≥ objetivo − 6) salía 50.2 % en el panel, 34.1 % en el mapa 3D y 91.3 % en
+ * el PDF (mapa de 1 kHz por banda).
  *
- * Ahora el nivel en cada punto sale de las MISMAS funciones del motor:
- *  - PA y torres: cajas de arrayElements.buildArrayElements (geometría de cadena,
- *    inclinación, directividad del elemento de elementDirectivity.ts, delay y
- *    ganancia configurada) sumadas en ENERGÍA, con 1/r, aire ISO 9613-1 y el término
- *    de público de coupling.calculateElementContribution, a la frecuencia
- *    representativa de 2 kHz (la del trim de torres y del modo 'program'). Es la
- *    misma suma que coupling.elementsEnergyLevelAtPoint, con α precalculado.
- *  - Subs y fills: splEngine.buildSystemSources + sourceLevelAtPoint('program', 'A'):
- *    suma compleja caja a caja por bandas de 1/3 oct (ronda 4) con PONDERACIÓN A
- *    (IEC 61672-1), porque el color compara con el objetivo del proyecto, un LEQ en
- *    dB(A). Sin ponderar, los 12 subs coherentes (136 dB de pico plano a 30 m)
- *    pintaban todo el mapa por encima del objetivo (ronda 4, corrección 4).
- *  - Nivel LEQ = nivel de programa (pico de catálogo) − factor de cresta
- *    (DEFAULT_CREST_FACTOR_DB = 12 dB), la misma conversión que
- *    calculateAcousticAnalysis usa para el LEQ entregado en el punto objetivo.
+ * Ahora TODAS las agrupaciones (PA, subs, torres, fills) usan la base del panel
+ * (systemLevelMetrics.ts) y del objetivo: LAeq = splEngine.systemLevelAtPoint(…, 'program', 'A')
+ * − factor de cresta (suma compleja caja a caja por bandas de 1/3 oct, directividad del
+ * elemento, aire ISO 9613-1, ponderación A de IEC 61672-1, energía entre agrupaciones).
  *
- * Límites (estimación, se declara en la UI): subs y fills omnidireccionales (el
- * cardioide/end-fire no está en splEngine; pendiente de integrar el motor de subs
- * cuando se corrijan sus MED); directividad de las cajas evaluada a 2 kHz para un
- * nivel de banda ancha; layouts multizona con la geometría simplificada del motor
- * (un hang en x = 0 en buildArrayElements); sin reflexión de suelo.
+ * Coste: la suma por bandas cuesta ~0.4 ms por punto en el proyecto de referencia, 6–7 s para
+ * las 16 384 celdas de la textura de 128 × 128. Se calcula EXACTA en una malla gruesa de
+ * SYSTEM_MAP_CORRECTION_NODES × SYSTEM_MAP_CORRECTION_NODES nodos (que caen sobre celdas de la
+ * malla fina) y se interpola como CORRECCIÓN sobre una forma fina barata de cada agrupación:
+ *
+ *   S_g(p) = L_1m + G + 10·log10 Σ_i D_i(f₀)²·10^(−α(f₀)·r_i/10)/r_i²     (energía a f₀ = 2 kHz)
+ *   Δ_g    = L_g,bandas(nodo) − S_g(nodo)                                  (en los nodos)
+ *   L_g(p) = S_g(p) + bilineal(Δ_g)(p);   LAeq(p) = 10·log10 Σ_g 10^(L_g/10) − C
+ *
+ * La forma S_g conserva la divergencia 1/r² y el lóbulo de cada caja (los cambios rápidos cerca de
+ * las fuentes); Δ_g, que varía despacio, aporta el espectro, la ponderación A y la coherencia
+ * dentro de la agrupación. En los nodos el resultado es exacto. El error medido frente a la suma
+ * exacta en las 16 384 celdas y el tiempo están en RONDA4B_CORRECCIONES_AUDITORIA.md (MED-2).
+ *
+ * Límites (estimación, se declara en la UI): los del motor de splEngine (espectro rosa ideal,
+ * cresta fija, subs en línea omnidireccional sin cardioide/end-fire, sin reflexión de suelo de las
+ * cajas elevadas, hangs multizona mirando a +y) más el error de interpolación.
  */
 
-import type { AppState, ArrayElement } from '../../types';
-import { findSpeakerModel } from '../../constants';
+import type { AppState } from '../../types';
 import { attenuationCoefficient } from './atmospheric';
 import { calculatePhysics } from './helpers';
 import { calculateOccupancyCorrection } from './acoustics';
 import { calculateCrowdAttenuation } from './coupling';
-import { buildArrayElements, GENERIC_PA_MODEL } from './arrayElements';
-import { elementDirectivityDb, ElementDirectivityParams, FALLBACK_HORIZONTAL_CONTROL_HZ } from './elementDirectivity';
-import { buildSystemSources, sourceLevelAtPoint, SplEnv, DEFAULT_CREST_FACTOR_DB } from './splEngine';
+import { elementDirectivityDb } from './elementDirectivity';
+import { buildSystemSources, sourceLevelAtPoint, systemLevelAtPoint, SplEnv, SystemSource, DEFAULT_CREST_FACTOR_DB } from './splEngine';
 import { TOWER_TRIM_REFERENCE_FREQUENCY_HZ } from './alignment';
 
-/** Frecuencia representativa de la directividad y el aire de las cajas (Hz): la del trim de torres. */
+/** Frecuencia de la forma fina S_g (directividad y aire, Hz): la del trim de torres. */
 export const SYSTEM_MAP_TOP_FREQUENCY_HZ = TOWER_TRIM_REFERENCE_FREQUENCY_HZ;
+
+/** Nodos por lado de la malla gruesa donde se evalúa la suma por bandas exacta. */
+export const SYSTEM_MAP_CORRECTION_NODES = 25;
 
 /** Altura del plano de audiencia (m). */
 export const SYSTEM_MAP_EAR_HEIGHT_M = 1.7;
@@ -67,51 +69,43 @@ export const systemMapEnv = (state: AppState): SplEnv => {
 };
 
 /**
- * Evaluador del nivel de PROGRAMA del sistema (dB SPL, pico de catálogo) en un punto.
- * Precalcula elementos, fuentes y α una sola vez; cada llamada suma en energía.
+ * Evaluador EXACTO del nivel de PROGRAMA del sistema (dB(A), pico de catálogo, sin restar la
+ * cresta) en un punto: splEngine.systemLevelAtPoint(…, 'program', 'A'), la misma función que el
+ * panel y el punto objetivo. Precalcula las fuentes una sola vez.
  */
-export const createSystemLevelEvaluator = (
-    state: AppState,
-    env: SplEnv = systemMapEnv(state),
-    frequency: number = SYSTEM_MAP_TOP_FREQUENCY_HZ
-) => {
-    const paModel = findSpeakerModel(state.paModel, { category: 'top' })?.model ?? GENERIC_PA_MODEL;
-    const tops: ArrayElement[] = buildArrayElements(state, paModel, env.speedOfSound);
-    const others = buildSystemSources(state, env.speedOfSound)
-        .filter(s => s.kind === 'sub' || s.kind === 'frontfill' || s.kind === 'outfill');
+export const createSystemLevelEvaluator = (state: AppState, env: SplEnv = systemMapEnv(state)) => {
+    const sources = buildSystemSources(state, env.speedOfSound);
+    return (p: { x: number; y: number; z: number }): number => systemLevelAtPoint(sources, p, env, 'program', 'A');
+};
 
-    // Aire ISO 9613-1 a la frecuencia representativa, con la presión de
-    // calculateAtmosphericLossAtFrequency (la que usa calculateElementContribution).
-    const pKPa = 101.325 * Math.pow(1 - (0.0065 * env.altitude) / 288.15, 5.255);
-    const alphaDbPerM = attenuationCoefficient(pKPa, env.temperature + 273.15, env.humidity, frequency);
-    const amp2 = tops.map(e => Math.pow(10, (e.nominalSPL + e.gain) / 10));
-    const dir: ElementDirectivityParams[] = tops.map(e => ({
-        nominalVerticalDeg: e.verticalDispersion,
-        nominalHorizontalDeg: e.horizontalDispersion,
-        elementHeight: e.elementHeight ?? 0.3,
-        horizontalControlHz: e.horizontalControlHz ?? FALLBACK_HORIZONTAL_CONTROL_HZ,
-        speedOfSound: env.speedOfSound
-    }));
-    const crowdDensity = 2.0; // el valor por defecto de calculateElementContribution
-
+/**
+ * Forma fina barata de una agrupación (dB, misma referencia que sourceLevelAtPoint): energía caja
+ * a caja con la directividad del elemento y el aire a f₀, el término de público de las torres a f₀
+ * y la distancia limitada a 0.1 m como en splEngine.
+ */
+const createShapeEvaluator = (source: SystemSource, env: SplEnv, f0: number) => {
+    const pKPa = 101.325 * Math.pow(1 - 2.25577e-5 * env.altitude, 5.25588); // la de splEngine
+    const alpha = attenuationCoefficient(pKPa, env.temperature + 273.15, env.humidity, f0);
+    const base = source.nominalSPL + source.gainDb;
+    const els = source.elements;
+    const crowd = source.kind === 'tower';
     return (p: { x: number; y: number; z: number }): number => {
         let power = 0;
-        for (let i = 0; i < tops.length; i++) {
-            const e = tops[i];
+        for (let i = 0; i < els.length; i++) {
+            const e = els[i];
             const dx = p.x - e.position.x, dy = p.y - e.position.y, dz = p.z - e.position.z;
             const horiz = Math.sqrt(dx * dx + dy * dy);
-            const r = Math.sqrt(horiz * horiz + dz * dz);
-            const az = Math.atan2(dx, dy) * (180 / Math.PI);
-            const el = Math.atan2(dz, horiz) * (180 / Math.PI) + e.splayAngle;
-            let db = elementDirectivityDb(az, el, frequency, dir[i]) - alphaDbPerM * r;
-            if (p.z < 2.0 && e.delay > 0 && e.position.z < 5 && horiz > 10) {
-                db -= calculateCrowdAttenuation(horiz - 10, frequency, crowdDensity) * 0.5;
+            const r = Math.max(Math.sqrt(horiz * horiz + dz * dz), 0.1);
+            let db = -alpha * r;
+            if (e.directivity) {
+                db += elementDirectivityDb(Math.atan2(dx, dy) * (180 / Math.PI), Math.atan2(dz, horiz) * (180 / Math.PI) + e.tiltDeg, f0, e.directivity);
             }
-            const rr = Math.max(r, 0.1);
-            power += amp2[i] * Math.pow(10, db / 10) / (rr * rr);
+            if (crowd && p.z < 2.0 && e.position.z < 5 && horiz > 10) {
+                db -= calculateCrowdAttenuation(horiz - 10, f0, 2.0) * 0.5;
+            }
+            power += Math.pow(10, db / 10) / (r * r);
         }
-        for (const s of others) power += Math.pow(10, sourceLevelAtPoint(s, p, env, 'program', 'A') / 10);
-        return power > 0 ? 10 * Math.log10(power) : -Infinity;
+        return base + 10 * Math.log10(Math.max(power, 1e-30));
     };
 };
 
@@ -120,31 +114,103 @@ export interface SystemLeqGrid {
     resolution: number;
     /** Lado del cuadrado (m), centrado en (0, 0); fila py ↔ y = py·(L/res) − L/2, columna px ↔ x. */
     worldSizeM: number;
-    /** LEQ estimado por celda (dB), fila mayor: índice py·res + px. */
+    /** LEQ estimado por celda (dB(A)), fila mayor: índice py·res + px. */
     leq: Float32Array;
-    /** Objetivo LEQ del proyecto (dB). */
+    /** Objetivo LEQ del proyecto (dB(A)). */
     targetLeq: number;
     crestFactorDb: number;
+    /** Frecuencia de la forma fina S_g (Hz); el nivel es de banda ancha ponderado A. */
     frequencyHz: number;
+    /** Nodos por lado de la malla gruesa con la suma por bandas exacta. */
+    correctionNodes: number;
+    /**
+     * Trim global de operación ya aplicado a `leq` (dB, ≤ 0): min(0, objetivo − LAeq a plena
+     * potencia en el punto objetivo), el mismo que el panel (systemLevelMetrics, MED-1). 0 si se
+     * pidió el mapa a plena potencia o si el sistema no alcanza el objetivo.
+     */
+    operatingOffsetDb: number;
+    /** LAeq a plena potencia en el punto objetivo (0, targetDistance, 1.7 m), dB(A). */
+    capacityAtTargetDbA: number;
 }
 
+/** Índices de la malla fina que hacen de nodos (incluyen 0 y res − 1). */
+export const systemMapNodeIndices = (resolution: number, nodes: number = SYSTEM_MAP_CORRECTION_NODES): number[] => {
+    const n = Math.max(2, Math.min(resolution, Math.floor(nodes)));
+    const idx: number[] = [];
+    for (let k = 0; k < n; k++) idx.push(Math.round((k * (resolution - 1)) / (n - 1)));
+    return idx;
+};
+
 /**
- * LEQ estimado del sistema en una malla cuadrada a la altura de oído (mapa del visor 3D).
- * Convención del visor: columna → x (ancho), fila → y del motor (profundidad, + hacia el público).
+ * LAeq estimado del sistema EN OPERACIÓN (por defecto; `operating: false` = plena potencia) en una
+ * malla cuadrada a la altura de oído (mapa del visor 3D). Convención del visor: columna → x
+ * (ancho), fila → y del motor (profundidad, + hacia el público).
+ * Ver el encabezado: suma por bandas exacta en los nodos e interpolación de la corrección.
  */
-export const computeSystemLeqGrid = (state: AppState, resolution = 128, worldSizeM = 120): SystemLeqGrid => {
+export const computeSystemLeqGrid = (
+    state: AppState,
+    resolution = 128,
+    worldSizeM = 120,
+    options: { correctionNodes?: number; operating?: boolean } = {}
+): SystemLeqGrid => {
     const env = systemMapEnv(state);
-    const level = createSystemLevelEvaluator(state, env);
     const crest = DEFAULT_CREST_FACTOR_DB;
-    const leq = new Float32Array(resolution * resolution);
+    const f0 = SYSTEM_MAP_TOP_FREQUENCY_HZ;
+    const sources = buildSystemSources(state, env.speedOfSound).filter(s => s.elements.length > 0);
+    const shapes = sources.map(s => createShapeEvaluator(s, env, f0));
     const step = worldSizeM / resolution;
-    for (let py = 0; py < resolution; py++) {
-        for (let px = 0; px < resolution; px++) {
-            const p = { x: px * step - worldSizeM / 2, y: py * step - worldSizeM / 2, z: SYSTEM_MAP_EAR_HEIGHT_M };
-            leq[py * resolution + px] = level(p) - crest;
+    const coord = (i: number) => i * step - worldSizeM / 2;
+    const leq = new Float32Array(resolution * resolution);
+
+    // Operación (ronda 4B, MED-1/MED-2): el color compara con el objetivo el LAeq con el sistema
+    // ajustado para dar el objetivo en el punto objetivo, como la cobertura del panel. Sin esto, un
+    // sistema con 12 dB de headroom pintaba de rojo ("demasiado alto") casi todo el mapa.
+    const capacityAtTarget = sources.length > 0
+        ? systemLevelAtPoint(sources, { x: 0, y: state.targetDistance, z: SYSTEM_MAP_EAR_HEIGHT_M }, env, 'program', 'A') - crest
+        : -Infinity;
+    const drive = (options.operating ?? true) && Number.isFinite(capacityAtTarget) ? Math.min(0, state.targetSPL - capacityAtTarget) : 0;
+
+    // Malla gruesa: nodos sobre celdas de la malla fina; segmento y peso de cada índice fino.
+    const nodeIdx = systemMapNodeIndices(resolution, options.correctionNodes ?? SYSTEM_MAP_CORRECTION_NODES);
+    const nN = nodeIdx.length;
+    const segK = new Int32Array(resolution);
+    const segT = new Float64Array(resolution);
+    for (let k = 0, i = 0; i < resolution; i++) {
+        while (k < nN - 2 && i > nodeIdx[k + 1]) k++;
+        segK[i] = k;
+        segT[i] = (i - nodeIdx[k]) / (nodeIdx[k + 1] - nodeIdx[k]);
+    }
+    // Δ_g en los nodos = suma por bandas exacta − forma fina
+    const delta = sources.map(() => new Float64Array(nN * nN));
+    for (let ky = 0; ky < nN; ky++) {
+        for (let kx = 0; kx < nN; kx++) {
+            const p = { x: coord(nodeIdx[kx]), y: coord(nodeIdx[ky]), z: SYSTEM_MAP_EAR_HEIGHT_M };
+            for (let g = 0; g < sources.length; g++) {
+                delta[g][ky * nN + kx] = sourceLevelAtPoint(sources[g], p, env, 'program', 'A') - shapes[g](p);
+            }
         }
     }
-    return { resolution, worldSizeM, leq, targetLeq: state.targetSPL, crestFactorDb: crest, frequencyHz: SYSTEM_MAP_TOP_FREQUENCY_HZ };
+
+    for (let py = 0; py < resolution; py++) {
+        const ky = segK[py], ty = segT[py];
+        for (let px = 0; px < resolution; px++) {
+            const kx = segK[px], tx = segT[px];
+            const p = { x: coord(px), y: coord(py), z: SYSTEM_MAP_EAR_HEIGHT_M };
+            let power = 0;
+            for (let g = 0; g < sources.length; g++) {
+                const d = delta[g];
+                const i00 = ky * nN + kx;
+                const corr = (1 - ty) * ((1 - tx) * d[i00] + tx * d[i00 + 1])
+                    + ty * ((1 - tx) * d[i00 + nN] + tx * d[i00 + nN + 1]);
+                power += Math.pow(10, (shapes[g](p) + corr) / 10);
+            }
+            leq[py * resolution + px] = power > 0 ? 10 * Math.log10(power) - crest + drive : -Infinity;
+        }
+    }
+    return {
+        resolution, worldSizeM, leq, targetLeq: state.targetSPL, crestFactorDb: crest, frequencyHz: f0,
+        correctionNodes: nN, operatingOffsetDb: drive, capacityAtTargetDbA: capacityAtTarget
+    };
 };
 
 /**

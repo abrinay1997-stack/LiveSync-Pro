@@ -10,6 +10,7 @@ su propio commit, con la referencia en el código, un test numérico y, si cambi
 |---|---|---|---|
 | MED-1 | "Cobertura −6 dB" del panel medida a plena potencia (capacidad) | Cobertura 100 % → **93.6 %** en operación a 105 dB(A); mín./máx./prom. 109.7/125.2/116.2 → **97.7/113.2/104.2 dB(A)** en operación; capacidad aparte (117.0 dB(A), headroom +12.0 dB) | `panelMetricsCoherence.test.ts` (3 actualizados), `dashboardSystemSum.test.ts` (2 actualizados) |
 | MED-3 | Nivel de las torres comparado con el objetivo en otra base (pico de catálogo, 2 kHz, sin ponderar) | Torre de referencia 127.6 dB → **111.51 dB(A) LAeq** en su zona; aviso con objetivo 115/120 dB(A) (antes ninguno); front fill 132.5 → 118.10 dB(A) | `towerLaeq.test.ts` (4, nuevo), `fabricatedOutputs`, `speakerModels`; snapshot `splAtTarget` 127.6 → 111.5 |
+| MED-2a | Mapa 3D con PA y torres en energía a 2 kHz sin ponderar (subs/fills en A) | Todas las agrupaciones por bandas en A y en operación; cobertura con 120 dB(A) 34.1 → **53.0 %** (panel 50.2 %); 105 dB(A): **95.5 %** (panel 93.6 %); textura 417 → **~370 ms** | `systemLevelMap.test.ts` (11; 4 actualizados, 4 nuevos) |
 
 ---
 
@@ -101,3 +102,50 @@ y `splAtTarget` a 111.51 dB(A). Snapshot: `splAtTarget` de "Delay 1" 127.6 → 1
 
 **Pendiente (otro agente).** `components/ResultsVisualizer.tsx` (no tocado por acuerdo) rotula la columna
 "SPL Predicho" y el valor "… dB": debería decir "LAeq predicho" y "dB(A)".
+
+---
+
+## MED-2 (a) — Mapa del visor 3D en la base del panel
+
+**Hallazgo.** `systemLevelMap.ts` sumaba PA y torres en energía a 2 kHz sin ponderar, y solo los subs y
+fills por bandas en A. Con objetivo 120 dB(A) la cobertura salía 50.2 % en el panel, 34.1 % en el mapa 3D
+y 91.3 % en el PDF.
+
+**Corrección.** Todas las agrupaciones con `splEngine.systemLevelAtPoint(…, 'program', 'A')` − 12 dB
+(`createSystemLevelEvaluator` es exactamente esa función). La suma por bandas cuesta ~0.4 ms por punto
+(6–7 s para 16 384 celdas), así que la textura se calcula **exacta en 25 × 25 nodos** (que caen sobre
+celdas de la malla fina) y se interpola como **corrección** sobre una forma fina barata de cada
+agrupación (energía caja a caja a 2 kHz con 1/r², directividad y público):
+`L_g(p) = S_g(p) + bilineal(L_g,bandas − S_g)`. La forma conserva la divergencia y los lóbulos (cambios
+rápidos cerca de las fuentes); la corrección, que varía despacio, aporta espectro, ponderación A y
+coherencia. Además el mapa se pinta **en operación** (mismo trim global que el panel, MED-1;
+`operating: false` da la capacidad) y devuelve `operatingOffsetDb` y `capacityAtTargetDbA`.
+
+**Error de la interpolación** (proyecto de referencia, las 16 384 celdas frente a la suma exacta):
+p50 0.006 dB, p95 0.26 dB, máx. 1.85 dB (42 celdas > 1 dB, todas bajo los hangs a ≥ objetivo + 11 dB,
+mismo color); en las celdas graduadas (objetivo − 24 ≤ L < objetivo + 6) p95 0.24 dB y máx. 0.99 dB;
+color distinto en el 0.75 % de las celdas (bordes de umbral). Con 17 × 17 nodos el p95 sube a 0.50 dB y
+con 33 × 33 baja a 0.15 dB (prototipo a 64 × 64), a costa de ~+50 % de tiempo.
+
+**Tiempo** (textura 128 × 128, mediana de 5, Node 22): 417 ms antes (mezcla de bases) → **~370 ms**.
+
+**Antes → después.**
+
+| Magnitud | Antes | Después |
+|---|---|---|
+| Sistema en (0, 30) m a plena potencia | 115.66 dB (PA 115.6 a 2 kHz, torres 91.5, subs 98.63 dB(A)) | **117.02 dB(A)** (PA 116.94, torres 91.45, subs 98.63) = capacidad del panel |
+| Mismo punto en el mapa (operación, 105 dB(A)) | 115.7 dB | **105.0 dB(A)** (trim −12.02 dB) |
+| Cobertura en el área del panel, 105 dB(A) | 100 % (plena potencia) | **95.5 %** (panel 93.6 %; con 41 × 41 puntos el panel da 94.5 %: muestreo) |
+| Cobertura en el área del panel, 120 dB(A) | 34.1 % | **53.0 %** (panel 50.2 %) |
+| Duplicar cajas de un array recto a 300 m | +3.01 dB (energía) | **+6.03 dB** (coherente en campo lejano) |
+| Caída detrás del escenario (PA mono, ±30 m) | 20.1 dB (lóbulo a 180°) | **24.46 dB** (lóbulo + pérdida de coherencia de la J por detrás) |
+
+**Tests.** `systemLevelMap.test.ts`: evaluador = `systemLevelAtPoint('A')` (9 decimales); una caja en eje
+contra un cálculo independiente por bandas con ponderación A e ISO 9613-1; +6.03 dB coherente (antes fijaba
++3.01 dB de la suma de energía, con la razón en el test); PA/torres/subs/sistema a 30 m; caída detrás;
+malla en operación (punto objetivo = 105.0 dB(A)) y a plena potencia (117.02); nodos exactos; error entre
+nodos p95 < 0.4 dB y máx. < 2 dB en 324 celdas; cobertura 95.5 % / 53.0 %.
+
+**Pendiente (otro agente).** `utils/heatmapEngine.ts` (no tocado) no necesita cambios de código; su
+comentario debería decir "LEQ en operación, base del panel". El visor podría rotular que el mapa está
+en operación con el trim `operatingOffsetDb`.
