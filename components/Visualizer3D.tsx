@@ -560,9 +560,9 @@ export const Visualizer3D: React.FC<Props> = ({ state }) => {
            <div className="absolute top-4 left-1/2 -translate-x-1/2 flex items-center gap-3 bg-black/60 backdrop-blur-md px-4 py-2 rounded-full border border-white/10 text-[10px] font-bold text-white pointer-events-none">
                <span
                  className="text-slate-400 normal-case font-normal"
-                 title="Estimación del motor: PA y torres con directividad de caja (2 kHz) + subs y fills omnidireccionales, nivel de programa − factor de cresta 12 dB. Sin reflexión de suelo ni cardioide de subs."
+                 title="Estimación del motor: LAeq por bandas (ponderación A, programa − factor de cresta 12 dB) de todas las agrupaciones, con el sistema en operación: trim global para dar el objetivo en el punto objetivo (igual que el panel de análisis). Sin reflexión de suelo ni cardioide de subs."
                >
-                 LEQ estimado vs objetivo {state.targetSPL} dB:
+                 LAeq en operación vs objetivo {state.targetSPL} dB(A):
                </span>
                <div className="flex items-center gap-1"><div className="w-2 h-2 rounded-full bg-red-500"></div> ≥+6</div>
                <div className="flex items-center gap-1"><div className="w-2 h-2 rounded-full bg-orange-500"></div> +3…+6</div>

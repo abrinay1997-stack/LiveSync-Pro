@@ -520,7 +520,7 @@ export const ResultsVisualizer: React.FC<Props> = ({ result, state, onOpenHelp }
                 <th className="px-4 py-4 text-purple-400">Polaridad</th>
                 <th className="px-4 py-4 text-orange-400">Filtros</th>
                 <th className="px-4 py-4 text-slate-500">Dist. Slant</th>
-                <th className="px-4 py-4 text-slate-500">SPL Predicho</th>
+                <th className="px-4 py-4 text-slate-500">LAeq Predicho</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-white/5 text-sm">
@@ -565,8 +565,11 @@ export const ResultsVisualizer: React.FC<Props> = ({ result, state, onOpenHelp }
                     {tower.slantDistanceMeters > 0 ? tower.slantDistanceMeters.toFixed(1) : '-'} m
                   </td>
                   <td className="px-4 py-4">
-                    <span className={`font-mono text-xs ${tower.splAtTarget < 85 ? 'text-orange-400' : 'text-slate-300'}`}>
-                      {tower.splAtTarget.toFixed(1)} dB
+                    <span
+                      className={`font-mono text-xs ${tower.splAtTarget < 85 ? 'text-orange-400' : 'text-slate-300'}`}
+                      title="LAeq predicho de la torre en el punto de referencia del delay (programa, ponderación A, − factor de cresta), en la misma base que el objetivo"
+                    >
+                      {tower.splAtTarget.toFixed(1)} dB(A)
                     </span>
                     {tower.headroomWarning && <span className="ml-1 text-orange-400 text-xs" title="Low Headroom">⚠️</span>}
                   </td>
@@ -793,7 +796,9 @@ export const ResultsVisualizer: React.FC<Props> = ({ result, state, onOpenHelp }
                             {acousticAnalysis.groundEffect.ground.flowResistivityKPa !== null && <> (σ = {acousticAnalysis.groundEffect.ground.flowResistivityKPa.toLocaleString('es-ES')} kPa·s/m²)</>}
                             {acousticAnalysis.groundEffect.ground.estimated && <span className="text-amber-400"> · ESTIMACIÓN: {acousticAnalysis.groundEffect.ground.source}</span>}</>
                         )}
-                        . Fuente omnidireccional, suelo plano, sin turbulencia (que rellena los nulos lejanos).
+                        . Fuente puntual en el centro acústico del arreglo
+                        {typeof acousticAnalysis.groundEffect.sourceHeightM === 'number' && <> (h = {acousticAnalysis.groundEffect.sourceHeightM.toFixed(2)} m)</>}
+                        , suelo plano, sin turbulencia (que rellena los nulos lejanos).
                     </p>
                  </div>
              )}

@@ -37,7 +37,7 @@ Hecho para manual y ciencia (§4.4); los demás sitios pueden sumarse igual.
 - Frontend: React 18 + TypeScript + Vite 5, Tailwind 3 compilado en el build (`tailwind.config.js`,
   `index.css`, + `tailwindcss-animate`), Three.js, Recharts, jsPDF. Cabeceras de seguridad de la SPA en
   `public/_headers`.
-- Tests: Vitest 1.6 + jsdom. La suite de física (`tests/`) debe pasar siempre (443+ tests).
+- Tests: Vitest 1.6 + jsdom. La suite de física (`tests/`) debe pasar siempre (478+ tests).
 - Node 22.
 
 ```bash
@@ -110,10 +110,17 @@ resultado: dos inversiones compensadas), suma de línea del `splEngine` caja a c
 (`thirdOctave.ts`), reflexión de suelo con Q esférico Chien–Soroka + Delany–Bazley (`groundReflection.ts`,
 desactivada por defecto), métricas del panel de análisis en una sola base (LAeq ponderado A sobre el área
 del mapa) y Q de Molloy. Suite: 443 tests.
-**Abiertos:** resistividades Nord2000 por cotejar, objetivo del mapa por bandas sin ponderar A, mapa 3D y
-trim de torres a 2 kHz (no por bandas), subs del `splEngine` sin cardioide, rendimiento (análisis ~350 ms),
-tablas del STI contra la norma, `splReferenceSpace` por modelo y datos medidos GLL/CLF por modelo (lista
-completa al final del INFORME).
+Ronda 4B del 19-oct (correcciones 29–39, auditoría independiente de la ronda 4): fuente única de métricas
+en operación (`systemLevelMetrics.ts`: cobertura con el sistema ajustado al objetivo, capacidad/headroom
+aparte; panel, PDF y mapa 3D coinciden), torres y front fill en LAeq dB(A), mapa 3D por bandas en A
+(nodos exactos + corrección interpolada), objetivo por banda ponderado A, avisos de HF sin el falso
+"grating lobes", Molloy sin el ángulo de sitio, efecto suelo desde el centro acústico, público sobre el
+suelo de debajo en graves y opción "césped compactado". Suite: 478 tests.
+**Abiertos:** resistividades Nord2000 por cotejar, mapa por bandas con 5 subfrecuencias (p95 1.5–3 dB por
+celda; modo `subFrequencies: 'adaptive'` disponible pero ~8× más lento), trim de torres a 2 kHz, subs del
+`splEngine` sin cardioide, `analyzeGratingLobes` marca "CRÍTICO 983 Hz" en todo K2, tablas del STI contra
+la norma, `splReferenceSpace` por modelo y datos medidos GLL/CLF por modelo (lista completa al final del
+INFORME).
 Auditorías previas: `INFORME_AUDITORIA_CALCULOS.md`, `CORRECCIONES_APLICADAS.md`, `AUDITORIA_RECTIFICACION.md`.
 Algunos tests **fijan comportamiento erróneo**: al corregir la física, actualiza el test con el valor
 físicamente correcto y cita la referencia en el test.
@@ -214,7 +221,7 @@ redirige a `/manual/` (307 de Workers Assets, conserva el hash). Caché inmutabl
 
 ## 7. Estado actual y próximos pasos (actualizar en cada sesión)
 
-Última actualización: **2026-10-18**.
+Última actualización: **2026-10-19**.
 
 Hecho:
 - [x] Diagnóstico: Supabase estaba pausado (causa de la caída); restaurado. 3 repos leídos.
