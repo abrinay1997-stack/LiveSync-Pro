@@ -9,6 +9,7 @@ su propio commit, con la referencia en el código, un test numérico y, si cambi
 | # | Hallazgo | Antes → después | Test |
 |---|---|---|---|
 | MED-1 | "Cobertura −6 dB" del panel medida a plena potencia (capacidad) | Cobertura 100 % → **93.6 %** en operación a 105 dB(A); mín./máx./prom. 109.7/125.2/116.2 → **97.7/113.2/104.2 dB(A)** en operación; capacidad aparte (117.0 dB(A), headroom +12.0 dB) | `panelMetricsCoherence.test.ts` (3 actualizados), `dashboardSystemSum.test.ts` (2 actualizados) |
+| MED-3 | Nivel de las torres comparado con el objetivo en otra base (pico de catálogo, 2 kHz, sin ponderar) | Torre de referencia 127.6 dB → **111.51 dB(A) LAeq** en su zona; aviso con objetivo 115/120 dB(A) (antes ninguno); front fill 132.5 → 118.10 dB(A) | `towerLaeq.test.ts` (4, nuevo), `fabricatedOutputs`, `speakerModels`; snapshot `splAtTarget` 127.6 → 111.5 |
 
 ---
 
@@ -60,3 +61,43 @@ nivel" se comprueba en la capacidad (el nivel en operación se renormaliza al ob
 **Límites.** El drive es un trim global único (todas las agrupaciones juntas): no modela el reparto de
 ganancias entre PA, torres y fills ni limitadores por agrupación. El punto objetivo está en el eje
 (x = 0); en estéreo es el centro entre hangs.
+
+---
+
+## MED-3 — Nivel de las torres en la base del objetivo (LAeq ponderado A)
+
+**Hallazgo.** `systemEngine.ts` (`splAtTarget`, `headroomWarning`) y el aviso `LOW_HEADROOM` de
+`resultIntegrator.ts` comparaban con el objetivo (LEQ en dB(A)) el nivel de la torre que usa el trim:
+pico de catálogo, energía a 2 kHz, sin ponderar. Con objetivo 120 dB(A) la torre de referencia daba
+127.6 dB y no avisaba.
+
+**Corrección.** Nivel de la torre = suma de energía de todas sus posiciones con
+`splEngine.sourceLevelAtPoint(torre, ref, env, 'program', 'A')` − 12 dB de cresta, a plena potencia y sin
+trim, en el punto de referencia del delay y del trim (`calculateTowerDelayMs`: torre + 30 % del tramo
+hasta el fondo; x de la posición más centrada). Es la misma base que el panel (MED-1) y que el objetivo.
+`headroomWarning` = LAeq < objetivo. El trim conserva su nivel relativo a 2 kHz (`gainTrimReference`),
+que solo se usa para igualar torre y main. La fila del front fill pasa a la misma base (LAeq de las cajas
+del front fill a 3 m); antes era el pico de UNA caja − 20·log10 3. El PDF rotula la columna
+"LAeq PRED. (A)" y marca "[!]" las fuentes sin headroom; el mensaje del panel dice "LAeq predicho en su
+zona a plena potencia … dB(A)".
+
+**Antes → después.**
+
+| Caso | Antes (`splAtTarget`) | Después | Aviso |
+|---|---|---|---|
+| Torre de referencia (2 × 8 Kara II, punto (−8, 66, 1.7) m) | 127.6 dB (pico 2 kHz) | **111.51 dB(A)** | 105: no · 115: **sí** · 120: **sí** (antes nunca) |
+| Torre de 2 × 2 Kara II | 119.5 dB | **107.32 dB(A)** | 105: no · 108: **sí** |
+| Front fill 6 × Kara II a 3 m | 132.5 dB (una caja, pico) | **118.10 dB(A)** | (sin aviso, como antes) |
+
+El LAeq queda 16 dB por debajo del nivel de 2 kHz y no 12 (la cresta): el punto de referencia está 6 m
+delante de la columna y 4.3 m por debajo de su caja superior (≈ 35° fuera del eje vertical), donde las
+bandas de 4–16 kHz, que la ponderación A conserva, caen más que la de 2 kHz.
+
+**Tests.** `towerLaeq.test.ts` (4, nuevo): 111.51 dB(A) igual (6 decimales) a una reimplementación
+independiente de la suma por bandas dentro del test (columna recta, directividad del elemento, ISO 9613-1,
+público, ponderación A); aviso a 115/120 dB(A); torre de 2 cajas 107.32 dB(A); front fill 118.10 dB(A).
+`fabricatedOutputs.test.ts` y `speakerModels.test.ts`: el 127.6 pasa a `gainTrimReference.towerLevelDb`
+y `splAtTarget` a 111.51 dB(A). Snapshot: `splAtTarget` de "Delay 1" 127.6 → 111.5.
+
+**Pendiente (otro agente).** `components/ResultsVisualizer.tsx` (no tocado por acuerdo) rotula la columna
+"SPL Predicho" y el valor "… dB": debería decir "LAeq predicho" y "dB(A)".

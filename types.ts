@@ -284,6 +284,11 @@ export interface CalculationResult {
     delayTime: number;
     distanceMeters: number;
     slantDistanceMeters: number; // NEW: Actual hypotenuse distance
+    /**
+     * LAeq predicho (dB(A)) de la fuente sola en su zona, a plena potencia y sin trim (ronda 4B,
+     * MED-3): torres en el punto de referencia del delay/trim, front fill a 3 m; splEngine por
+     * bandas ponderado A − 12 dB de cresta, la base del objetivo. 0 en la fila del Main PA.
+     */
     splAtTarget: number;
     /** Trim recomendado (dB) = L_main(ref) + Δ − L_tower(ref) (alignment.calculateTowerGainTrim). */
     gainTrim: number;
@@ -298,6 +303,7 @@ export interface CalculationResult {
       /** Δ aplicado (dB): +3 dentro de la ventana de Haas, 0 fuera. */
       levelOffsetDb: number;
     };
+    /** splAtTarget < objetivo (dB(A) LEQ): la fuente sola no alcanza el objetivo en su zona. */
     headroomWarning: boolean;
     atmosphericLoss: { [freq: number]: number };
   }[];

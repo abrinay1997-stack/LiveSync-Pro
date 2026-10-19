@@ -41,7 +41,7 @@ exports[`Regresión: proyecto de referencia (12×K2 estéreo + 12×KS28 + 2 torr
     "gainTrim": -4,
     "id": "Delay 1",
     "slant": 60.3,
-    "splAtTarget": 127.6,
+    "splAtTarget": 111.5,
   },
 ]
 `;

@@ -321,7 +321,7 @@ function enrichWarnings(
         severity: 'warning',
         category: 'spl',
         code: 'LOW_HEADROOM',
-        message: `${tower.id}: SPL predicho (${tower.splAtTarget.toFixed(1)}dB) está por debajo del objetivo (${state.targetSPL}dB)`,
+        message: `${tower.id}: LAeq predicho en su zona a plena potencia (${tower.splAtTarget.toFixed(1)} dB(A)) por debajo del objetivo (${state.targetSPL} dB(A) LEQ)`,
         source: 'unified',
         affectedSources: [tower.id],
         currentValue: tower.splAtTarget,

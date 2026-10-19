@@ -195,13 +195,16 @@ describe('systemEngine: torres y outfills', () => {
         expect(r.logistics.totalBoxes - off.logistics.totalBoxes).toBe(REFERENCE_STATE.outFill.count * 2);
     });
 
-    // 127.6 dB: suma caja a caja con directividad por elemento (ronda 3B); como fuente puntual
-    // omni eran 134.3 dB. Lo que fija este test es el PUNTO: el de referencia del delay (66 m), no
-    // la distancia escenario→torre.
-    it('SPL de la torre en su punto de referencia (127.6 dB a 66 m) y no a la distancia escenario→torre (124.5 dB)', () => {
+    // Lo que fija este test es el PUNTO: el de referencia del delay (66 m), no la distancia
+    // escenario→torre. El nivel del trim (suma caja a caja con directividad a 2 kHz, pico sin
+    // ponderar; ronda 3B) es 127.6 dB; como fuente puntual omni eran 134.3 dB. Desde la ronda 4B
+    // (MED-3) `splAtTarget` ya no es ese nivel relativo sino el LAeq ponderado A en el mismo punto
+    // (splEngine por bandas − 12 dB de cresta), la base del objetivo: 111.51 dB(A)
+    // (referencia independiente en towerLaeq.test.ts).
+    it('nivel de la torre en su punto de referencia (66 m) y no a la distancia escenario→torre (124.5 dB)', () => {
         const t = runSystemSimulation(REFERENCE_STATE as AppState).towers.find(x => x.id === 'Delay 1')!;
-        expect(t.splAtTarget).toBeCloseTo(t.gainTrimReference!.towerLevelDb, 9);
-        expect(t.splAtTarget).toBeCloseTo(127.6, 1);
+        expect(t.gainTrimReference!.towerLevelDb).toBeCloseTo(127.6, 1);
+        expect(t.splAtTarget).toBeCloseTo(111.51, 2);
         expect(t.gainTrimReference!.depthM).toBeCloseTo(66, 6);
     });
 });

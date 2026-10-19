@@ -110,9 +110,11 @@ describe('Motor con nombres antiguos: datos reales y avisos explícitos', () => 
         // Antes 142 + 20·log10(8) − 20·log10(60.3) = 124.5 dB: el nivel de la torre evaluado
         // a la distancia escenario→torre, es decir, a 60 m de sí misma (auditoría 2026-10, MED).
         // Con el modelo genérico de 130 dB habría salido 12 dB menos.
+        // Ronda 4B (MED-3): splAtTarget es ahora el LAeq ponderado A en ese punto (111.51 dB(A),
+        // towerLaeq.test.ts); el nivel relativo de 2 kHz (127.6 dB) queda en gainTrimReference.
         expect(legacy.towers[1].splAtTarget).toBeCloseTo(canonical.towers[1].splAtTarget, 6);
-        expect(legacy.towers[1].splAtTarget).toBeCloseTo(127.6, 1);
-        expect(legacy.towers[1].splAtTarget).toBeCloseTo(legacy.towers[1].gainTrimReference!.towerLevelDb, 6);
+        expect(legacy.towers[1].gainTrimReference!.towerLevelDb).toBeCloseTo(127.6, 1);
+        expect(legacy.towers[1].splAtTarget).toBeCloseTo(111.51, 2);
         expect(legacy.logistics.totalWeight).toBe(canonical.logistics.totalWeight);
         expect(legacy.modelWarnings).toEqual([]);
     });

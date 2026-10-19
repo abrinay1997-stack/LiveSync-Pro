@@ -264,12 +264,13 @@ export const generateSystemReportPDF = async (state: AppState, activeProject: Pr
     // --- ALIGNMENT TABLE ---
     autoTable(doc, {
             startY: currentY,
-            head: [['TORRE / ZONA', 'DISTANCIA', 'DELAY TIME', 'SPL PRED.', 'GAIN TRIM']],
+            // LAeq dB(A) de la fuente sola en su zona, a plena potencia y sin trim (ronda 4B, MED-3).
+            head: [['TORRE / ZONA', 'DISTANCIA', 'DELAY TIME', 'LAeq PRED. (A)', 'GAIN TRIM']],
             body: result.towers.map(t => [
                 t.id,
                 `${t.slantDistanceMeters.toFixed(1)}m`,
                 `${t.delayTime.toFixed(2)}ms`,
-                `${t.splAtTarget.toFixed(1)}dB`,
+                t.id.includes('Main PA') ? '-' : `${t.splAtTarget.toFixed(1)} dB(A)${t.headroomWarning ? ' [!]' : ''}`,
                 t.gainTrim > 0 ? 'MAX' : `${t.gainTrim.toFixed(1)}dB`
             ]),
             headStyles: { fillColor: [16, 185, 129] }, // Emerald
