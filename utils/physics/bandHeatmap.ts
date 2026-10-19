@@ -55,7 +55,7 @@ import type { ArrayElement, BeamformingGrid, BeamformingPoint, BeamformingPointR
 import { attenuationCoefficient } from './atmospheric';
 import { calculateCrowdAttenuation } from './coupling';
 import { elementDirectivityDb, ElementDirectivityParams, FALLBACK_HORIZONTAL_CONTROL_HZ } from './elementDirectivity';
-import { DEFAULT_CREST_FACTOR_DB } from './splEngine';
+import { DEFAULT_CREST_FACTOR_DB, adaptiveSubFrequencyCount, ADAPTIVE_MAX_SUBFREQUENCIES } from './splEngine';
 import { thirdOctaveSubFrequencies, thirdOctaveBandCentres, aWeightingDb } from './thirdOctave';
 
 /** Subfrecuencias por banda de 1/3 de octava (mínimo exigido por la auditoría: 5). */
@@ -89,8 +89,13 @@ export interface BandHeatmapEnv {
 }
 
 export interface BandHeatmapOptions {
-    /** Subfrecuencias por banda (por defecto 5). */
-    subFrequencies?: number;
+    /**
+     * Subfrecuencias por banda: 5 por defecto, un número fijo, o 'adaptive' (ronda 4B, LOW-1): en cada
+     * punto, ≥ 4 muestras por periodo de la interferencia según la dispersión de tiempos de llegada
+     * Δτ = máx − mín de (r_i/c + delay_i) entre TODOS los elementos (splEngine.adaptiveSubFrequencyCount
+     * con Δr = c·Δτ), hasta 81.
+     */
+    subFrequencies?: number | 'adaptive';
     /** Factor de cresta C (dB) del SPL de catálogo (por defecto 12). */
     crestFactorDb?: number;
     /** Bandas de 1/3 de octava del espectro rosa N_b (por defecto 25). */
@@ -137,7 +142,9 @@ export const calculateBandHeatmaps = (
     env: BandHeatmapEnv,
     options: BandHeatmapOptions = {}
 ): HeatmapData[] => {
-    const nSub = Math.max(1, Math.floor(options.subFrequencies ?? HEATMAP_SUBFREQUENCIES_PER_BAND));
+    const adaptive = options.subFrequencies === 'adaptive';
+    const nSub = adaptive ? HEATMAP_SUBFREQUENCIES_PER_BAND : Math.max(1, Math.floor((options.subFrequencies as number | undefined) ?? HEATMAP_SUBFREQUENCIES_PER_BAND));
+    const nMax = adaptive ? ADAPTIVE_MAX_SUBFREQUENCIES : nSub;
     const crest = options.crestFactorDb ?? DEFAULT_CREST_FACTOR_DB;
     const nBands = options.spectrumBands ?? HEATMAP_SPECTRUM_BANDS;
     const crowdDensity = options.crowdDensity ?? 2.0;
@@ -153,6 +160,20 @@ export const calculateBandHeatmaps = (
     // ω_j y aire en neperios de amplitud por metro: 10^(−α·r/20) = exp(−α·ln10/20·r)
     const omega: number[][] = subF.map(fs => fs.map(f => 2 * Math.PI * f));
     const airNp: number[][] = subF.map(fs => fs.map(f => attenuationCoefficient(pKPa, tempK, env.humidity, f) * Math.LN10 / 20));
+    // Modo adaptativo: ω y aire por banda y número de subfrecuencias, calculados una vez por (b, n).
+    const adaptiveCache: Array<Map<number, { om: number[]; an: number[] }>> = bandCentresHz.map(() => new Map());
+    const bandSet = (b: number, n: number) => {
+        let s = adaptiveCache[b].get(n);
+        if (!s) {
+            const fs = thirdOctaveSubFrequencies(bandCentresHz[b], n);
+            s = { om: fs.map(f => 2 * Math.PI * f), an: fs.map(f => attenuationCoefficient(pKPa, tempK, env.humidity, f) * Math.LN10 / 20) };
+            adaptiveCache[b].set(n, s);
+        }
+        return s;
+    };
+    const nOfBand = new Int32Array(nB).fill(nSub);
+    const omB: number[][] = omega.slice();
+    const anB: number[][] = airNp.slice();
 
     // --- Precálculo por elemento ---
     const amp0 = elements.map(e => Math.pow(10, (e.nominalSPL + e.gain) / 20));
@@ -180,8 +201,8 @@ export const calculateBandHeatmaps = (
     const bandTarget = targetWeighting === 'A' ? bandTargetFromBroadbandA(targetSPL, nBands) : bandTargetFromBroadband(targetSPL, nBands);
     const levelOffset = -crest - 10 * Math.log10(nBands);
 
-    const re = new Float64Array(nB * nSub);
-    const im = new Float64Array(nB * nSub);
+    const re = new Float64Array(nB * nMax);
+    const im = new Float64Array(nB * nMax);
 
     for (let iz = 0; iz < res; iz++) {
         const rows: number[][] = bandCentresHz.map(() => []);
@@ -190,6 +211,21 @@ export const calculateBandHeatmaps = (
             re.fill(0);
             im.fill(0);
             const contribByBand: BeamformingPointResult['contributors'][] = bandCentresHz.map(() => new Array(nE));
+
+            if (adaptive && nE > 1) {
+                let tMin = Infinity, tMax = -Infinity;
+                for (let e = 0; e < nE; e++) {
+                    const p = elements[e].position;
+                    const t = Math.hypot(obs.x - p.x, obs.y - p.y, obs.z - p.z) / c + delayS[e];
+                    if (t < tMin) tMin = t;
+                    if (t > tMax) tMax = t;
+                }
+                for (let b = 0; b < nB; b++) {
+                    const n = adaptiveSubFrequencyCount(bandCentresHz[b], c * (tMax - tMin), c);
+                    const s = bandSet(b, n);
+                    nOfBand[b] = n; omB[b] = s.om; anB[b] = s.an;
+                }
+            }
 
             for (let e = 0; e < nE; e++) {
                 const el = elements[e];
@@ -212,15 +248,17 @@ export const calculateBandHeatmaps = (
                         a *= Math.pow(10, -(calculateCrowdAttenuation(horiz - 10, fc, crowdDensity) * 0.5) / 20);
                     }
                     const tau = r / c + delayS[e];
-                    const om = omega[b];
-                    const an = airNp[b];
-                    const off = b * nSub;
-                    for (let j = 0; j < nSub; j++) {
+                    const om = omB[b];
+                    const an = anB[b];
+                    const nb = nOfBand[b];
+                    const cIdx = nb === nSub ? centreIdx : Math.floor(nb / 2);
+                    const off = b * nMax;
+                    for (let j = 0; j < nb; j++) {
                         const aj = a * Math.exp(-an[j] * r);
                         const ph = om[j] * tau;
                         re[off + j] += aj * Math.cos(ph);
                         im[off + j] += aj * Math.sin(ph);
-                        if (j === centreIdx) {
+                        if (j === cIdx) {
                             contribByBand[b][e] = {
                                 elementIndex: el.index,
                                 pressure: aj,
@@ -233,12 +271,14 @@ export const calculateBandHeatmaps = (
             }
 
             for (let b = 0; b < nB; b++) {
-                const off = b * nSub;
+                const off = b * nMax;
+                const nb = nOfBand[b];
                 let p2 = 0;
-                for (let j = 0; j < nSub; j++) p2 += re[off + j] * re[off + j] + im[off + j] * im[off + j];
-                p2 /= nSub;
+                for (let j = 0; j < nb; j++) p2 += re[off + j] * re[off + j] + im[off + j] * im[off + j];
+                p2 /= nb;
                 const spl = 10 * Math.log10(Math.max(p2, 1e-20)) + levelOffset;
-                const rc = re[off + centreIdx], ic = im[off + centreIdx];
+                const cIdx = nb === nSub ? centreIdx : Math.floor(nb / 2);
+                const rc = re[off + cIdx], ic = im[off + cIdx];
                 rows[b].push(spl);
                 pointsByBand[b].push({
                     position: obs,

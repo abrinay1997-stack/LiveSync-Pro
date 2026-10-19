@@ -17,6 +17,7 @@ su propio commit, con la referencia en el código, un test numérico y, si cambi
 | LOW-2 | φ de Molloy sumaba el ángulo de sitio `splays[0]` | Sala de referencia: φ 46° → **45°**, Q 13.90 → **14.20**, Dc 14.49 → **14.64 m**, STI 0.476 → 0.476 (sin cambio a 3 decimales) | `molloyQ.test.ts` (1 actualizado, 1 nuevo) |
 | LOW-3 | Tarjeta "Efecto Suelo" con la fuente en la caja superior | Fuente en el centro acústico (caja que apunta al oyente): 6.00 → **4.95 m**; primer nulo 218 Hz −11.3 dB → **250 Hz −10.1 dB**; error RMS frente al arreglo real 2.70 → **1.07 dB** | `groundSourceHeight.test.ts` (3, nuevo) |
 | LOW-6 | Ayuda RES_GROUND "−10 a −15 dB a menos de 10 m"; `reflectionCoeff` = 1 sin nulo; imports sin uso en `alignment.ts` | Ayuda con los valores del modelo (hormigón −11/−15/−17 dB, hierba −10/−13/−14 dB a 5/8/10 m); `reflectionCoeff` **null** sin nulo; imports retirados | `groundHelpAndNulls.test.ts` (2, nuevo) |
+| LOW-1 | La referencia "exacta" de la suma de línea usaba las mismas 5 subfrecuencias | Frase reformulada en RONDA4 e INFORME; test frente a la integral densa (mediatriz ≤ 0.06 dB, −3.1 dB por banda cerca y fuera de ella, LAeq ≤ 0.02 dB); modo `subFrequencies: 'adaptive'` en splEngine y bandHeatmap (opcional) | `splBandDiscretization.test.ts` (5, nuevo) |
 
 ---
 
@@ -354,3 +355,46 @@ nulo pasa de 218 Hz / −11.3 dB a 250 Hz / −10.1 dB.
 **Tests.** `groundHelpAndNulls.test.ts` (2, nuevo): el texto de la ayuda contiene las profundidades que
 devuelve el modelo (redondeadas) y no el rango antiguo; |Q| = 0.9995 en el primer nulo sobre hormigón a
 10 m y `null` sin extremos.
+
+---
+
+## LOW-1 — Discretización de banda de la suma de línea
+
+**Hallazgo.** La ronda 4 declaró la suma por bandas de `splEngine` "idéntica a la suma exacta a < 0.005 dB",
+pero la referencia Python usaba las mismas 5 subfrecuencias: verificaba el código, no la discretización de
+la banda.
+
+**Corrección.**
+- Frase reformulada en `RONDA4_LINEA_SUELO_COHERENCIA.md` (tabla resumen, tabla de la corrección 2 y
+  tests) y en `INFORME.md` (fila 25): "< 0.005 dB frente a una reimplementación con las mismas 5
+  subfrecuencias", con el error real de discretización.
+- Test frente a una integral de banda densa (2001 subfrecuencias, reimplementada en el test, con aire).
+- Modo adaptativo opcional: `subFrequencies: 'adaptive'` en `splEngine.sourceBandPowerAtPoint` /
+  `sourceLevelAtPoint` / `systemLevelAtPoint` y en `calculateBandHeatmaps`. La interferencia entre dos
+  caminos oscila en frecuencia con periodo c/Δr (o 1/Δτ con delays); una banda de ancho B·f_c
+  (B = 2^(1/6) − 2^(−1/6) = 0.2316) contiene B·f_c·Δr/c periodos, y se toman ≥ 4 muestras por periodo
+  (mínimo 5, impar, tope 81; `adaptiveSubFrequencyCount`). Por defecto se mantienen 5.
+
+**Error de discretización medido (5 subfrecuencias frente a la integral densa).**
+
+| Caso | Error |
+|---|---|
+| Línea de 12 cajas omni, mediatriz, 250 Hz–8 kHz, 5–80 m | ≤ 0.06 dB |
+| Misma línea, centro 4 m sobre el oído, 8 kHz a 3 m | **−3.1 dB** por banda (−3.18 sin aire, script `linesum_check.py`); adaptativo (53 subfrecuencias) < 0.1 dB |
+| LAeq de banda ancha del sistema de referencia (área del panel), 5 frente a 41 | ≤ 0.02 dB (auditor: +0.017 / −0.005 dB) |
+| 12 subs a 1.5 m, bandas 31.5–100 Hz, 30 m | ≤ 0.03 dB |
+| **Mapa por bandas del motor** (L/R + torres coherentes, 2500 celdas) frente a 241/121 subfrecuencias | celda a celda: p95 1.5 (1 kHz) – 3.0 dB (16 kHz), máx. 6.8–11.9 dB; estadísticas: cobertura ±3 puntos, mínimo hasta 3.5 dB, promedio ≤ 0.06 dB |
+| Mapa por bandas en modo adaptativo | p95 0.03–0.56 dB, máx. 0.14–1.9 dB |
+
+**Valoración del modo adaptativo.** Lo que usan el panel, el mapa 3D, las torres y el headroom es el LAeq
+de banda ancha: 5 subfrecuencias bastan (≤ 0.02 dB) y no se cambia. En el mapa por bandas (niveles POR
+BANDA con dos hangs y torres sumados en coherencia, diferencias de llegada de varios metros) el error
+celda a celda es grande: el modo adaptativo lo baja a décimas de dB, pero multiplica el tiempo de los 5
+mapas por ~8 (245 ms → ~2.0 s en Node para la malla del motor). Queda como opción (`subFrequencies:
+'adaptive'`) y se recomienda activarlo en el mapa por bandas cuando el cálculo corra en el Web Worker
+(decisión de rendimiento que corresponde al trabajo paralelo); el snapshot no cambia.
+
+**Tests.** `splBandDiscretization.test.ts` (5, nuevo): mediatriz ≤ 0.06 dB; fuera de la mediatriz −3.1 dB
+con 5 y < 0.1 dB en adaptativo (número de subfrecuencias comprobado con la fórmula); el adaptativo no
+cambia nada lejos o en LF; LAeq del sistema 5 frente a 41 ≤ 0.02 dB; mapa por bandas a 8 kHz con celdas
+a > 5 dB de la integral densa con 5 subfrecuencias y p95 < 0.5 dB en adaptativo.

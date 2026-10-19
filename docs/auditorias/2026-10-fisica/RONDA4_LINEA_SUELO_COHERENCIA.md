@@ -9,7 +9,7 @@ snapshot de regresión. Scripts reproducibles en `scripts/ronda4_*` (`npx tsx �
 | # | Hallazgo | Antes → después | Test |
 |---|---|---|---|
 | 1 | Signo de θ en `calculateFrequencyDependentCoupling` (ronda 3C) | No estaba invertido en módulo (dos inversiones compensadas, Δ < 1e-13 dB). Unificado con `computeLineArrayChain` + `elementDirectivity`: lf 14.36 → **14.60 dB**, hf 12.01 → **5.86 dB** | `frequencyCoupling.test.ts` (+3, 2 actualizados) |
-| 2 | MED suma de línea de `splEngine` (fuentes omni, esférica desde 1 m, ±10·log/20·log N) | Suma compleja caja a caja por bandas: error frente a la suma exacta de 12 cajas de +9–10 dB / −10.8 dB → **< 0.005 dB**; 12 subs a 30 m 126.24 → **136.02 dB**; torre detrás/delante 0 → **12.3 dB** | `splLineSum.test.ts` (6), 2 actualizados |
+| 2 | MED suma de línea de `splEngine` (fuentes omni, esférica desde 1 m, ±10·log/20·log N) | Suma compleja caja a caja por bandas: error frente a la suma de 12 cajas de +9–10 dB / −10.8 dB → **< 0.005 dB frente a una reimplementación con las mismas 5 subfrecuencias** (verifica el código, no la discretización de banda; frente a la integral de banda densa: ≤ 0.06 dB en la mediatriz, hasta −3.2 dB por banda cerca y fuera de ella, ≤ 0.02 dB en el LAeq de banda ancha; ronda 4B, LOW-1); 12 subs a 30 m 126.24 → **136.02 dB**; torre detrás/delante 0 → **12.3 dB** | `splLineSum.test.ts` (6), 2 actualizados |
 | 3 | MED reflexión de suelo (nulo = 20·log10(1 − R), +π, `y` como altura) | Q de onda esférica (Chien–Soroka + Delany–Bazley, clases Nord2000): hormigón a 5/8/10 m −26.0 → **−11.0 / −14.8 / −17.2 dB**; hierba −3.1 → **−10.3 / −13.0 / −14.3 dB**; sin inversión de fase; z como altura | `groundReflection.test.ts` (18), `groundEffect.test.ts` (5 actualizados) |
 | 4 | Coherencia de las "Métricas SPL del sistema integrado" (pico plano + cobertura del mapa de 1 kHz, áreas distintas) | Una sola base: LAeq estimado (suma por bandas ponderada A − 12 dB) sobre el área del mapa. Referencia: 131.4 / 147.0 / 138.3 dB → **109.7 / 125.2 / 116.2 dB(A)**, cobertura 100 % (responde al objetivo: 50.2 % con 120 dB(A)); `systemHeadroom` 15.6 → **12.0 dB** (LAeq) | `panelMetricsCoherence.test.ts` (6), 3 actualizados |
 | 5 | LOW Q = 36000/(H·V) con H = 90° fijo (STI, Dc) | Molloy con la cobertura horizontal publicada: 90° × 50° 8.0 → **10.35**; sala de referencia Q 8.70 → **13.90**, Dc 11.46 → **14.49 m**, STI 0.46 → **0.48** | `molloyQ.test.ts` (4) |
@@ -125,7 +125,7 @@ IEC 61260-1:2014 (bandas); ISO 9613-1:1993 (aire).
 
 | Caso | Antes | Después |
 |---|---|---|
-| Línea de 12 omni (h 0.35 m), mediatriz, 4 kHz a 10 m / 8 kHz a 20 m (dB re 1 caja a 1 m) | 'peak' +1.58 / −4.44 (error +10.5 / +10.5 dB) | −9.169 / −16.949, idéntico a la suma exacta (Python) a < 0.005 dB |
+| Línea de 12 omni (h 0.35 m), mediatriz, 4 kHz a 10 m / 8 kHz a 20 m (dB re 1 caja a 1 m) | 'peak' +1.58 / −4.44 (error +10.5 / +10.5 dB) | −9.169 / −16.949, igual a < 0.005 dB a la reimplementación Python con las mismas 5 subfrecuencias (frente a la integral densa de 2001: ≤ 0.06 dB en la mediatriz; ver RONDA4B, LOW-1) |
 | Misma línea, 250 Hz a 80 m | 'program' −27.27 (error −10.8 dB) | −16.590 (exacta) |
 | 12 KS28 a (0, 30, 1.7) m | 126.24 dB | **136.02 dB** (coherente en LF) |
 | Torre de 8 Kara II: 10 m detrás (su zona) − 10 m delante | 0 dB | **12.3 dB** (lóbulo horizontal de la caja) |
@@ -140,7 +140,7 @@ independiente con ISO 9613-1 propia; reproduce también las cifras del informe c
 ≤ 0.2 dB).
 
 **Tests.** `splLineSum.test.ts` (6, nuevo): coincidencia con la suma exacta en 20 casos (250 Hz–8 kHz,
-5–80 m, ±0.005 dB); el error del modelo anterior (8.5–10.5 dB); 12 subs a 30 m = 136.02 dB (+9.78 dB
+5–80 m, ±0.005 dB frente a la misma discretización de 5 subfrecuencias; la discretización se mide en `splBandDiscretization.test.ts`, ronda 4B); el error del modelo anterior (8.5–10.5 dB); 12 subs a 30 m = 136.02 dB (+9.78 dB
 sobre el modelo anterior); una caja en eje = L_1m − 20·log10 r − aire; torre detrás/delante 12.3 dB;
 'peak' ≥ 'program'. Actualizados: `systemLevelMap.test.ts` (sistema a 30 m 117.8 → 124.6 dB, con el
 desglose), `dashboardSystemSum.test.ts` (cota de 140 → 150 dB: el promedio de pico plano sube a

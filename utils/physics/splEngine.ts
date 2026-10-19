@@ -335,6 +335,38 @@ const prepareBands = (source: SystemSource, env: SplEnv): PreparedBands => {
     return prep;
 };
 
+/** Ancho relativo de una banda de 1/3 de octava: 2^(1/6) − 2^(−1/6) = 0.2316 (IEC 61260-1, G = 2). */
+export const THIRD_OCTAVE_RELATIVE_BANDWIDTH = Math.pow(2, 1 / 6) - Math.pow(2, -1 / 6);
+/** Muestras por periodo de |p(f)|² en el modo adaptativo y tope de subfrecuencias por banda. */
+export const ADAPTIVE_SAMPLES_PER_PERIOD = 4;
+export const ADAPTIVE_MAX_SUBFREQUENCIES = 81;
+
+/**
+ * Subfrecuencias necesarias en la banda f_c para promediar |p|² de una agrupación cuyas distancias al
+ * punto difieren como mucho Δr (m): la interferencia entre dos caminos oscila en frecuencia con periodo
+ * c/Δr, así que la banda (ancho B·f_c) contiene B·f_c·Δr/c periodos; se toman
+ * ADAPTIVE_SAMPLES_PER_PERIOD muestras por periodo, con un mínimo de 5 (el valor fijo) y número impar
+ * (la central es f_c). Ronda 4B de la auditoría física, LOW-1: con 5 subfrecuencias fijas el nivel POR
+ * BANDA llega a −3.2 dB de error cerca del arreglo y fuera de su mediatriz (8 kHz a 3 m); el LAeq de
+ * banda ancha, ≤ 0.02 dB.
+ */
+export const adaptiveSubFrequencyCount = (fc: number, pathSpreadM: number, speedOfSound: number): number => {
+    const periods = (THIRD_OCTAVE_RELATIVE_BANDWIDTH * fc * Math.max(0, pathSpreadM)) / speedOfSound;
+    let n = Math.max(DEFAULT_SUBFREQUENCIES_PER_BAND, Math.ceil(ADAPTIVE_SAMPLES_PER_PERIOD * periods) + 1);
+    if (n % 2 === 0) n++;
+    return Math.min(ADAPTIVE_MAX_SUBFREQUENCIES, n);
+};
+
+/** Opciones de la suma por bandas. */
+export interface BandSumOptions {
+    /**
+     * Subfrecuencias por banda: 5 por defecto (suficiente para el LAeq de banda ancha, ≤ 0.02 dB), un
+     * número fijo, o 'adaptive' (adaptiveSubFrequencyCount) cuando se usan niveles POR BANDA cerca de
+     * la agrupación.
+     */
+    subFrequencies?: number | 'adaptive';
+}
+
 /**
  * |p_b|² relativa (una caja en eje a 1 m = 1) de una agrupación en cada una de sus
  * bandas, promediada en potencia sobre las subfrecuencias de la banda.
@@ -345,9 +377,13 @@ export const sourceBandPowerAtPoint = (
     source: SystemSource,
     point: { x: number; y: number; z: number },
     env: SplEnv,
-    mode: 'peak' | 'program' = 'program'
+    mode: 'peak' | 'program' = 'program',
+    options: BandSumOptions = {}
 ): number[] => {
-    const prep = prepareBands(source, env);
+    const subOpt = options.subFrequencies ?? DEFAULT_SUBFREQUENCIES_PER_BAND;
+    const prep = subOpt === DEFAULT_SUBFREQUENCIES_PER_BAND ? prepareBands(source, env) : null;
+    const tempK = env.temperature + 273.15;
+    const pKPa = 101.325 * Math.pow(1 - 2.25577e-5 * env.altitude, 5.25588);
     const nB = source.bandCentresHz.length;
     const els = source.elements;
     const nE = els.length;
@@ -368,9 +404,19 @@ export const sourceBandPowerAtPoint = (
     // calculateElementContribution y bandHeatmap, para que la suma coincida con el mapa.
     const crowd = source.kind === 'tower' && point.z < 2.0;
     const amp = new Float64Array(nE);
+    let rMin = Infinity, rMax = -Infinity;
+    for (let i = 0; i < nE; i++) { if (r[i] < rMin) rMin = r[i]; if (r[i] > rMax) rMax = r[i]; }
     for (let b = 0; b < nB; b++) {
         const fc = source.bandCentresHz[b];
-        const kb = prep.k[b], ab = prep.airNp[b];
+        let kb: number[], ab: number[];
+        if (prep) {
+            kb = prep.k[b]; ab = prep.airNp[b];
+        } else {
+            const n = subOpt === 'adaptive' ? adaptiveSubFrequencyCount(fc, rMax - rMin, env.speedOfSound) : Math.max(1, Math.floor(subOpt));
+            const fs = thirdOctaveSubFrequencies(fc, n);
+            kb = fs.map(f => (2 * Math.PI * f) / env.speedOfSound);
+            ab = fs.map(f => attenuationCoefficient(pKPa, tempK, env.humidity, f) * Math.LN10 / 20);
+        }
         const nS = kb.length;
         for (let i = 0; i < nE; i++) {
             const d = els[i].directivity;
@@ -431,9 +477,10 @@ export const sourceLevelAtPoint = (
     point: { x: number; y: number; z: number },
     env: SplEnv,
     mode: 'peak' | 'program',
-    weighting: FrequencyWeighting = 'Z'
+    weighting: FrequencyWeighting = 'Z',
+    options: BandSumOptions = {}
 ): number => {
-    const bands = sourceBandPowerAtPoint(source, point, env, mode);
+    const bands = sourceBandPowerAtPoint(source, point, env, mode, options);
     if (bands.length === 0) return -Infinity;
     let sum = 0;
     for (let b = 0; b < bands.length; b++) sum += bands[b] * bandWeightLinear(source.bandCentresHz[b], weighting);
@@ -450,12 +497,13 @@ export const systemLevelAtPoint = (
     point: { x: number; y: number; z: number },
     env: SplEnv,
     mode: 'peak' | 'program' = 'program',
-    weighting: FrequencyWeighting = 'Z'
+    weighting: FrequencyWeighting = 'Z',
+    options: BandSumOptions = {}
 ): number => {
     if (sources.length === 0) return -Infinity;
     let power = 0;
     for (const s of sources) {
-        power += Math.pow(10, sourceLevelAtPoint(s, point, env, mode, weighting) / 10);
+        power += Math.pow(10, sourceLevelAtPoint(s, point, env, mode, weighting, options) / 10);
     }
     return 10 * Math.log10(power);
 };
