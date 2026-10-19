@@ -290,11 +290,11 @@ export const calculateBeamformingAnalysis = (
         { temperature: state.temperature, humidity: state.humidity, altitude: state.altitude, speedOfSound }
     );
 
-    // 5. Análisis de cobertura (contra el objetivo POR BANDA: targetSPL − 10·log10 N_b)
+    // 5. Análisis de cobertura (contra el objetivo POR BANDA en ponderación A: targetSPL − 10·log10 Σ 10^(A_b/10))
     heatmaps.forEach(heatmap => {
         if (heatmap.coverage6dB < 60) {
             warnings.push(
-                `COBERTURA BAJA @ ${heatmap.frequency}Hz (1/3 oct): Solo ${heatmap.coverage6dB.toFixed(0)}% del área alcanza el objetivo por banda ${(heatmap.bandTargetSPL ?? state.targetSPL).toFixed(1)} dB − 6 dB (objetivo ${state.targetSPL} dB LEQ con espectro rosa; estimación con factor de cresta ${heatmap.crestFactorDb ?? DEFAULT_CREST_FACTOR_DB} dB)`
+                `COBERTURA BAJA @ ${heatmap.frequency}Hz (1/3 oct): Solo ${heatmap.coverage6dB.toFixed(0)}% del área alcanza el objetivo por banda ${(heatmap.bandTargetSPL ?? state.targetSPL).toFixed(1)} dB − 6 dB (nivel de banda de un programa rosa con ${state.targetSPL} dB(A) LEQ; estimación con factor de cresta ${heatmap.crestFactorDb ?? DEFAULT_CREST_FACTOR_DB} dB)`
             );
         }
 

@@ -31,8 +31,15 @@
  *       (centros nominales de IEC 61260-1), el rango útil típico de un elemento
  *       de line array de rango completo. Cada banda lleva 1/N_b de la potencia.
  *  4. Para comparar con el objetivo LEQ de banda ancha L_obj, el objetivo de
- *     cada banda es L_obj − 10·log10(N_b) (lo que daría un programa rosa de L_obj
- *     en esa banda); la cobertura es el % de puntos con L_banda ≥ objetivo_banda − 6.
+ *     cada banda es el nivel (sin ponderar) que tendría en esa banda un programa
+ *     rosa cuyo LAeq de banda ancha fuera L_obj. El objetivo del proyecto está en
+ *     dB(A) (ronda 4B de la auditoría, MED-2): con las N_b bandas iguales a L_b,
+ *        L_obj = 10·log10 Σ_b 10^((L_b + A_b)/10)  →  L_b = L_obj − 10·log10 Σ_b 10^(A_b/10)
+ *     (A_b = ponderación A de IEC 61672-1 en el centro de la banda). Para el espectro
+ *     de 63 Hz–16 kHz: 10·log10 Σ 10^(A_b/10) = 11.88 dB (antes 10·log10 25 = 13.98 dB,
+ *     objetivo plano): el objetivo por banda sube 2.10 dB y el mapa de 1 kHz deja de
+ *     ser 2 dB más optimista que el panel (LAeq de banda ancha). La cobertura es el %
+ *     de puntos con L_banda ≥ objetivo_banda − 6.
  *
  * Coste: la geometría (distancia, ángulos, puertas de público) se calcula una
  * vez por punto y elemento para todas las bandas; la directividad una vez por
@@ -49,13 +56,24 @@ import { attenuationCoefficient } from './atmospheric';
 import { calculateCrowdAttenuation } from './coupling';
 import { elementDirectivityDb, ElementDirectivityParams, FALLBACK_HORIZONTAL_CONTROL_HZ } from './elementDirectivity';
 import { DEFAULT_CREST_FACTOR_DB } from './splEngine';
-import { thirdOctaveSubFrequencies } from './thirdOctave';
+import { thirdOctaveSubFrequencies, thirdOctaveBandCentres, aWeightingDb } from './thirdOctave';
 
 /** Subfrecuencias por banda de 1/3 de octava (mínimo exigido por la auditoría: 5). */
 export const HEATMAP_SUBFREQUENCIES_PER_BAND = 5;
 
 /** Bandas de 1/3 de octava de 63 Hz a 16 kHz (IEC 61260-1): reparto del ruido rosa de ensayo. */
 export const HEATMAP_SPECTRUM_BANDS = 25;
+
+/** Centros exactos (base 2) de esas 25 bandas: 62.5 Hz … 16 kHz. */
+export const HEATMAP_SPECTRUM_BAND_CENTRES_HZ: readonly number[] = thirdOctaveBandCentres(63, 16000);
+
+/**
+ * Ponderación A media del espectro rosa de ensayo (dB): 10·log10((1/N_b)·Σ_b 10^(A_b/10)) sobre
+ * HEATMAP_SPECTRUM_BAND_CENTRES_HZ = −2.10 dB (IEC 61672-1:2013, Anexo E).
+ */
+export const HEATMAP_SPECTRUM_MEAN_A_WEIGHTING_DB = 10 * Math.log10(
+    HEATMAP_SPECTRUM_BAND_CENTRES_HZ.reduce((s, f) => s + Math.pow(10, aWeightingDb(f) / 10), 0) / HEATMAP_SPECTRUM_BAND_CENTRES_HZ.length
+);
 
 /** Altura de oído del plano del mapa (m). */
 const EAR_HEIGHT_M = 1.7;
@@ -79,14 +97,28 @@ export interface BandHeatmapOptions {
     spectrumBands?: number;
     /** Densidad de público (personas/m²) para el término de público (por defecto 2, como calculateElementContribution). */
     crowdDensity?: number;
+    /**
+     * Ponderación del objetivo de banda ancha (por defecto 'A', la del objetivo del proyecto; 'Z' = el
+     * objetivo plano anterior a la ronda 4B, L_obj − 10·log10 N_b).
+     */
+    targetWeighting?: 'A' | 'Z';
 }
 
 /** Subfrecuencias de la banda de 1/3 de octava centrada en fc (definición única en thirdOctave.ts). */
 export { thirdOctaveSubFrequencies };
 
-/** Objetivo por banda (dB) para un objetivo LEQ de banda ancha con espectro rosa en N_b bandas. */
+/** Objetivo por banda (dB) para un objetivo LEQ PLANO (Z) de banda ancha con espectro rosa en N_b bandas. */
 export const bandTargetFromBroadband = (targetLeq: number, spectrumBands: number = HEATMAP_SPECTRUM_BANDS): number =>
     targetLeq - 10 * Math.log10(spectrumBands);
+
+/**
+ * Objetivo por banda (dB, nivel de banda sin ponderar) para un objetivo LAeq de banda ancha en dB(A)
+ * con espectro rosa en N_b bandas: L_obj − 10·log10 N_b − (ponderación A media del espectro).
+ * Con las 25 bandas de 63 Hz–16 kHz = L_obj − 10·log10 Σ_b 10^(A_b/10) = L_obj − 11.88 dB
+ * (ronda 4B, MED-2). Identidad: un programa rosa con ese nivel en cada banda da LAeq = L_obj.
+ */
+export const bandTargetFromBroadbandA = (targetLeqA: number, spectrumBands: number = HEATMAP_SPECTRUM_BANDS): number =>
+    targetLeqA - 10 * Math.log10(spectrumBands) - HEATMAP_SPECTRUM_MEAN_A_WEIGHTING_DB;
 
 /** Presión atmosférica (kPa) a la altitud, la misma fórmula que calculateAtmosphericLossAtFrequency. */
 const pressureAtAltitudeKPa = (altitude: number): number =>
@@ -144,7 +176,8 @@ export const calculateBandHeatmaps = (
     const maxSPL = new Array(nB).fill(-Infinity);
     const powerSum = new Array(nB).fill(0);
     const covered = new Array(nB).fill(0);
-    const bandTarget = bandTargetFromBroadband(targetSPL, nBands);
+    const targetWeighting = options.targetWeighting ?? 'A';
+    const bandTarget = targetWeighting === 'A' ? bandTargetFromBroadbandA(targetSPL, nBands) : bandTargetFromBroadband(targetSPL, nBands);
     const levelOffset = -crest - 10 * Math.log10(nBands);
 
     const re = new Float64Array(nB * nSub);
@@ -235,6 +268,7 @@ export const calculateBandHeatmaps = (
         coverage6dB: (covered[b] / total) * 100,
         levelType: 'band_leq' as const,
         bandTargetSPL: bandTarget,
+        bandTargetWeighting: targetWeighting,
         crestFactorDb: crest,
         spectrumBands: nBands,
         subFrequencies: subF[b]

@@ -165,7 +165,9 @@ export const generateSystemReportPDF = async (state: AppState, activeProject: Pr
                     ['Tiempo de Cómputo', `${beamforming.computeTimeMs.toFixed(0)} ms`, 'Referencia'],
                     ['Frecuencia de Referencia', `${refHeatmap.frequency >= 1000 ? `${refHeatmap.frequency/1000} kHz` : `${refHeatmap.frequency} Hz`}`, `Grid: ${refHeatmap.grid.xResolution}x${refHeatmap.grid.yResolution}`],
                     ...(refHeatmap.levelType === 'band_leq'
-                        ? [['Objetivo por banda 1/3 oct (estimación)', `${mapTarget.toFixed(1)} dB`, `LEQ por banda: ${state.targetSPL} dB - 10*log10(${refHeatmap.spectrumBands ?? 25}); cresta ${refHeatmap.crestFactorDb ?? 12} dB`]]
+                        ? [['Objetivo por banda 1/3 oct (estimación)', `${mapTarget.toFixed(1)} dB`, refHeatmap.bandTargetWeighting === 'Z'
+                            ? `LEQ por banda: ${state.targetSPL} dB - 10*log10(${refHeatmap.spectrumBands ?? 25}); cresta ${refHeatmap.crestFactorDb ?? 12} dB`
+                            : `Banda de un rosa con ${state.targetSPL} dB(A): ${state.targetSPL} - 10*log10(suma 10^(A_b/10)); cresta ${refHeatmap.crestFactorDb ?? 12} dB`]]
                         : [])
                 ],
                 theme: 'grid',

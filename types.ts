@@ -818,8 +818,14 @@ export interface HeatmapData {
    * Ausente o 'peak_single_frequency': suma coherente del pico de catálogo a una frecuencia.
    */
   levelType?: 'band_leq' | 'peak_single_frequency';
-  /** Objetivo por banda (dB) = targetSPL − 10·log10(spectrumBands); referencia de coverage6dB en mapas por banda. */
+  /**
+   * Objetivo por banda (dB, nivel de banda sin ponderar); referencia de coverage6dB en mapas por banda.
+   * 'A' (por defecto desde la ronda 4B): targetSPL − 10·log10 Σ_b 10^(A_b/10) = targetSPL − 11.88 dB
+   * con 25 bandas; 'Z': targetSPL − 10·log10(spectrumBands).
+   */
   bandTargetSPL?: number;
+  /** Ponderación del objetivo de banda ancha del que sale bandTargetSPL. */
+  bandTargetWeighting?: 'A' | 'Z';
   /** Factor de cresta restado al SPL de pico de catálogo (dB). */
   crestFactorDb?: number;
   /** Bandas de 1/3 de octava del espectro rosa de referencia. */

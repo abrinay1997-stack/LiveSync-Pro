@@ -148,7 +148,9 @@ export const BeamformingVisualizer: React.FC<BeamformingVisualizerProps> = ({
                     className="block text-[10px] font-normal normal-case tracking-normal text-slate-400 mt-1"
                     title={`Suma compleja en ${currentHeatmap.subFrequencies?.length ?? 5} subfrecuencias de la banda de 1/3 de octava, promediada en potencia. Nivel = SPL de pico de catálogo − factor de cresta ${currentHeatmap.crestFactorDb ?? 12} dB − 10·log10(${currentHeatmap.spectrumBands ?? 25} bandas) (ruido rosa). Estimación: sin respuesta en frecuencia propia de cada caja ni reflexión de suelo.`}
                   >
-                    Estimación · LEQ por banda de 1/3 oct · objetivo por banda {mapTarget.toFixed(1)} dB ({targetSPL} dB LEQ − 10·log10 {currentHeatmap.spectrumBands ?? 25})
+                    Estimación · LEQ por banda de 1/3 oct · objetivo por banda {mapTarget.toFixed(1)} dB {currentHeatmap.bandTargetWeighting === 'Z'
+                      ? <>({targetSPL} dB LEQ − 10·log10 {currentHeatmap.spectrumBands ?? 25})</>
+                      : <>(nivel de banda de un programa rosa con {targetSPL} dB(A) LEQ: {targetSPL} − 10·log10 Σ 10^(A_b/10))</>}
                   </span>
                 )}
               </h4>

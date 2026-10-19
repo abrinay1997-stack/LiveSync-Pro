@@ -11,6 +11,7 @@ su propio commit, con la referencia en el código, un test numérico y, si cambi
 | MED-1 | "Cobertura −6 dB" del panel medida a plena potencia (capacidad) | Cobertura 100 % → **93.6 %** en operación a 105 dB(A); mín./máx./prom. 109.7/125.2/116.2 → **97.7/113.2/104.2 dB(A)** en operación; capacidad aparte (117.0 dB(A), headroom +12.0 dB) | `panelMetricsCoherence.test.ts` (3 actualizados), `dashboardSystemSum.test.ts` (2 actualizados) |
 | MED-3 | Nivel de las torres comparado con el objetivo en otra base (pico de catálogo, 2 kHz, sin ponderar) | Torre de referencia 127.6 dB → **111.51 dB(A) LAeq** en su zona; aviso con objetivo 115/120 dB(A) (antes ninguno); front fill 132.5 → 118.10 dB(A) | `towerLaeq.test.ts` (4, nuevo), `fabricatedOutputs`, `speakerModels`; snapshot `splAtTarget` 127.6 → 111.5 |
 | MED-2a | Mapa 3D con PA y torres en energía a 2 kHz sin ponderar (subs/fills en A) | Todas las agrupaciones por bandas en A y en operación; cobertura con 120 dB(A) 34.1 → **53.0 %** (panel 50.2 %); 105 dB(A): **95.5 %** (panel 93.6 %); textura 417 → **~370 ms** | `systemLevelMap.test.ts` (11; 4 actualizados, 4 nuevos) |
+| MED-2b | Objetivo por banda del mapa por bandas en ponderación plana (objetivo del proyecto en dB(A)) | Objetivo por banda 91.02 → **93.12 dB** (105 dB(A) − 10·log10 Σ10^(A_b/10)); cobertura 8 kHz 93.1 → **82.0 %**, 16 kHz 31.1 → **24.6 %**; 1 kHz con 120 dB(A) 91.0 → **67.5 %** | `bandHeatmap.test.ts` (+1 nuevo, 4 actualizados); snapshot de cobertura por banda |
 
 ---
 
@@ -149,3 +150,44 @@ nodos p95 < 0.4 dB y máx. < 2 dB en 324 celdas; cobertura 95.5 % / 53.0 %.
 **Pendiente (otro agente).** `utils/heatmapEngine.ts` (no tocado) no necesita cambios de código; su
 comentario debería decir "LEQ en operación, base del panel". El visor podría rotular que el mapa está
 en operación con el trim `operatingOffsetDb`.
+
+---
+
+## MED-2 (b) — Objetivo del mapa por bandas en ponderación A
+
+**Hallazgo.** `bandHeatmap.ts` comparaba cada banda con target − 10·log10 25 (espectro rosa PLANO),
+cuando el objetivo del proyecto es un LAeq en dB(A): el mapa de 1 kHz quedaba 2.10 dB más optimista que el
+panel.
+
+**Corrección.** Objetivo por banda = nivel de banda (sin ponderar) de un programa rosa cuyo LAeq de banda
+ancha es el objetivo: con N_b bandas iguales a L_b, L_obj = 10·log10 Σ_b 10^((L_b + A_b)/10), luego
+
+    L_b = L_obj − 10·log10 Σ_b 10^(A_b/10) = L_obj − 10·log10 N_b − Ā,   Ā = 10·log10((1/N_b)·Σ_b 10^(A_b/10))
+
+con A_b de IEC 61672-1:2013 (Anexo E) en los 25 centros exactos de 62.5 Hz–16 kHz: Σ = 11.88 dB,
+Ā = −2.10 dB. Nuevo `bandTargetFromBroadbandA`; `targetWeighting: 'Z'` conserva el objetivo plano.
+`HeatmapData.bandTargetWeighting` lo declara; el rótulo del visor de beamforming, el aviso "COBERTURA
+BAJA" y la fila del PDF explican la fórmula.
+
+**Qué mide cada mapa (queda explicado).** Los mapas por banda muestran la CAPACIDAD por banda (plena
+potencia): "¿llega el sistema al nivel de banda del objetivo en esta banda?". El panel y el mapa 3D
+muestran el LAeq de banda ancha en operación (MED-1/MED-2a). Por eso, con 105 dB(A), el mapa de 1 kHz da
+100 % y el panel 93.6 %; con 120 dB(A) (sin headroom, todo a plena potencia) 67.5 % frente a 50.2 %: una
+banda frente a la suma ponderada A de 25 bandas (las de 2–16 kHz caen más con la distancia).
+
+**Antes → después (proyecto de referencia).**
+
+| Banda | Objetivo por banda | Cobertura antes | Cobertura después |
+|---|---|---|---|
+| 1 kHz | 91.02 → 93.12 dB | 100 % | 100 % |
+| 2 kHz | ″ | 99.7 % | 99.6 % |
+| 4 kHz | ″ | 99.9 % | 99.8 % |
+| 8 kHz | ″ | 93.1 % | **82.0 %** |
+| 16 kHz | ″ | 31.1 % | **24.6 %** |
+| 1 kHz con 120 dB(A) | 106.02 → 108.12 dB | 91.0 % | **67.5 %** |
+
+**Tests.** `bandHeatmap.test.ts`: identidad que define el objetivo (un rosa a 93.12 dB por banda da
+exactamente 105 dB(A)), Σ 10^(A_b/10) = 11.88 dB y Ā = −2.10 dB; objetivo 93.12 dB; margen frente al
+mapa antiguo 11.9 → 14.0 dB (12 de cresta + 2.10 del objetivo en A); coberturas 82.0 / 24.6 % y 67.5 % con
+120 dB(A); el objetivo plano ('Z') sigue dando 106.02 dB y 91.0 %. Snapshot: cobertura por banda 99.7 →
+99.6, 99.9 → 99.8, 93.1 → 82.0, 31.1 → 24.6 (niveles sin cambios).
