@@ -13,6 +13,7 @@ su propio commit, con la referencia en el código, un test numérico y, si cambi
 | MED-2a | Mapa 3D con PA y torres en energía a 2 kHz sin ponderar (subs/fills en A) | Todas las agrupaciones por bandas en A y en operación; cobertura con 120 dB(A) 34.1 → **53.0 %** (panel 50.2 %); 105 dB(A): **95.5 %** (panel 93.6 %); textura 417 → **~370 ms** | `systemLevelMap.test.ts` (11; 4 actualizados, 4 nuevos) |
 | MED-2b | Objetivo por banda del mapa por bandas en ponderación plana (objetivo del proyecto en dB(A)) | Objetivo por banda 91.02 → **93.12 dB** (105 dB(A) − 10·log10 Σ10^(A_b/10)); cobertura 8 kHz 93.1 → **82.0 %**, 16 kHz 31.1 → **24.6 %**; 1 kHz con 120 dB(A) 91.0 → **67.5 %** | `bandHeatmap.test.ts` (+1 nuevo, 4 actualizados); snapshot de cobertura por banda |
 | MED-2c | El PDF solo daba el mapa de 1 kHz por banda (con 120 dB(A): 91.3 % frente al 50.2 % del panel) | Tabla nueva "COBERTURA DEL SISTEMA (LAeq)" con las métricas del panel (93.6 % / 50.2 %, capacidad, headroom, trim) y mapa de 1 kHz rotulado "por banda, capacidad" | `pdfSystemMetrics.test.ts` (3, nuevo) |
+| MED-4 | Avisos HF de campo lejano contra 20·log N ("EFICIENCIA HF BAJA" en todo arreglo; falso "grating lobes" con splays 0…8,8,8,8) | Avisos retirados (la cobertura HF la vigila el mapa por bandas); eficiencia frente a N_ef,D = Σ D_i: referencia 16.4 → **40.5 %** | `hfWarnings.test.ts` (5, nuevo) |
 
 ---
 
@@ -218,3 +219,50 @@ banda (capacidad)". Si el cálculo falla, el PDF se genera sin la tabla (try/cat
 **Tests.** `pdfSystemMetrics.test.ts` (3, nuevo): las filas repiten exactamente el panel (mín./máx./prom./
 cobertura) y los valores de referencia; con 120 dB(A) 50.2 % y aviso de headroom; el informe completo
 (jsPDF real con `save` capturado) contiene la tabla LAeq, el 93.6 % y el rótulo de capacidad por banda.
+
+---
+
+## MED-4 — Avisos de HF contra el techo de un array recto
+
+**Hallazgo.** `index.ts:475-490` comparaba la ganancia de campo lejano a 8 kHz hacia el oyente objetivo
+con 20·log10 N ("EFICIENCIA HF BAJA" si < 50 %; `coupling.ts:388-410`) y avisaba de "grating lobes" si
+lf − hf > 10/15 dB. 20·log10 N solo es el techo de un array RECTO en su eje: en un J-array a 8 kHz cada
+caja cubre su sector y hacia un oyente solo suman las 2–4 que lo apuntan (Urban, Heil & Bauman, JAES
+51(10), 2003). El aviso saltaba en todo arreglo realista y con splays 0,1,…,8,8,8,8 aparecía "ADVERTENCIA
+HF… Posibles grating lobes" (lf − hf = 13.9 dB), que es la curvatura de la J.
+
+**Análisis de la alternativa N_ef (la que proponía el auditor).** Con N_ef = cajas cuyo eje cae a menos
+de V_el/2 del oyente, la eficiencia a 8 kHz de seis arreglos típicos (script
+`hf_neff.ts` del scratchpad) sale 49 % (referencia), 49 % (J 0…8), 86 % (constante 5°), 31 % (casi recto
+1°), 53 % (progresivo) y "86 %" para un array recto con el oyente fuera del haz (N_ef = 0): el umbral del
+50 % seguiría saltando en la mitad de los casos y N_ef entero no pondera cuánto apunta cada caja. Además
+a 30 m un array de 4.2 m está en su campo CERCANO a 8 kHz (L²f/2c ≈ 205 m): una ganancia de campo lejano
+hacia un ángulo no describe lo que oye ese oyente.
+
+**Corrección.**
+- Se retiran los avisos "ALERTA HF CRÍTICA", "ADVERTENCIA HF … Posibles grating lobes" y "EFICIENCIA HF
+  BAJA". La cobertura HF real en la audiencia ya la vigila el mapa por bandas con las distancias reales
+  ("COBERTURA BAJA @ 8000Hz", "VARIACIÓN EXCESIVA"), que es lo que el auditor proponía como alternativa.
+- `hfCouplingEfficiency`/`lfCouplingEfficiency` quedan como dato informativo frente al techo coherente
+  de las cajas que apuntan al oyente: N_ef,D = Σ_i D_i(−θ + θ_i, f) (versión continua de N_ef, nuevo
+  `effectiveElementCount`, que también devuelve el N_ef entero y V_el(f)). Para N cajas en eje vale N.
+
+**Antes → después.**
+
+| Caso (θ = 8.16°, 8 kHz) | Antes | Después |
+|---|---|---|
+| Referencia: eficiencia | 16.4 % (frente a 20·log10 12 = 21.6 dB) | **40.5 %** (frente a 20·log10 N_ef,D = 13.72 dB; N_ef = 4) |
+| Referencia: avisos HF | "EFICIENCIA HF BAJA: … 16 %" | ninguno |
+| J 0,1,…,8,8,8,8 | "ADVERTENCIA HF: … Posibles grating lobes" + "EFICIENCIA HF BAJA" | ninguno |
+| Objetivo 120 dB(A) | (avisos de HF anteriores) | "COBERTURA BAJA @ 8000Hz" del mapa por bandas (1.9 %) |
+| Array recto en su eje | 100 % | 100 % (N_ef,D = 12) |
+
+**Tests.** `hfWarnings.test.ts` (5, nuevo): array recto en eje N_ef,D = 12 y 100 %; referencia N_ef = 4,
+Σ D_i recalculado con la directividad y la cadena (20·log10 = 13.72 dB), eficiencia 40.5 % (16.4 % con el
+criterio anterior); sin avisos de HF en la referencia ni en la J 0…8 (aunque lf − hf > 10 dB); el mapa por
+bandas sigue avisando con 120 dB(A).
+
+**Pendiente.** `analyzeGratingLobes` sigue marcando "CRÍTICO: Grating lobes aparecen a 983 Hz" en todo
+arreglo de K2 (f = c/h, el espaciado entre centros, sin tener en cuenta que la guía de onda de cada caja
+produce un frente continuo: factor de llenado de WST ≥ 80 %). No estaba en esta auditoría; conviene
+reformularlo con el criterio de llenado de Urban, Heil & Bauman (2003).

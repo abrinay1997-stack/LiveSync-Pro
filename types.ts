@@ -89,7 +89,7 @@ export interface AcousticAnalysis {
   lfCouplingGain: number; // Coupling gain @ 1kHz (dB)
   hfCouplingGain: number; // Coupling gain @ 8kHz (dB)
   lfCouplingEfficiency: number; // Porcentaje de eficiencia LF (0-100%)
-  hfCouplingEfficiency: number; // Porcentaje de eficiencia HF (0-100%)
+  hfCouplingEfficiency: number; // % de eficiencia HF frente a N_ef,D = Σ D_i (cajas que apuntan al oyente; ronda 4B), informativo
   gratingLobeAnalysis: {
     hasGratingLobes: boolean;
     firstGratingLobeFreq: number;
