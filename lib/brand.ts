@@ -1,15 +1,9 @@
-import type { SyntheticEvent } from 'react';
-
 /**
- * Logo de la marca. Sigue en el CDN de aweber hasta que el PNG original se aloje en public/;
- * si el CDN no responde se muestra el icono local (public/favicon.svg).
+ * Logo de la marca (onda blanca sobre transparente), alojado en public/: sin CDN de terceros.
+ * Generado a 256 px desde el original del dueño (LogoLiveSyncPro.png, 600×521) junto con
+ * favicon.png, apple-touch-icon.png y og-image.png.
  */
-export const LOGO_URL = 'https://hostedimages-cdn.aweber-static.com/MjM0MTQ0NQ==/optimized/20657f92efa544489526caee3beef9d2.png';
-const LOGO_FALLBACK = '/favicon.svg';
-
-export function onLogoError(e: SyntheticEvent<HTMLImageElement>): void {
-  if (!e.currentTarget.src.endsWith(LOGO_FALLBACK)) e.currentTarget.src = LOGO_FALLBACK;
-}
+export const LOGO_URL = '/logo-livesyncpro.png';
 
 /** Secciones de la plataforma unificada servidas por el mismo Worker (scripts/build-platform.mjs). */
 export const MANUAL_URL = '/manual/';

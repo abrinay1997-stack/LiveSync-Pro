@@ -1,6 +1,6 @@
 
 import React, { useState, useEffect, useRef } from 'react';
-import { LOGO_URL, MANUAL_URL, SCIENCE_URL, onLogoError } from '../lib/brand';
+import { LOGO_URL, MANUAL_URL, SCIENCE_URL } from '../lib/brand';
 import { usePromo } from '../hooks/usePromo';
 import { PromoBanner } from './billing/PromoBanner';
 import { FREE_AI_TRIAL, FREE_PROJECT_LIMIT, PRO_PRICE_USD_MONTH_APPROX, PRO_PRICE_USD_YEAR } from '../lib/plan';
@@ -8,7 +8,7 @@ import {
     Waves, Thermometer, Zap, PenTool, ShieldCheck, FileText, Activity,
     ChevronRight, ChevronLeft, CheckCircle2, Menu, X, ArrowRight,
     Lock, User, Mail, FileCheck, Shield, Box, ShoppingCart,
-    BadgeCheck, Check, Minus, Database, Store, Star, Instagram, Facebook, Youtube, Twitter, Power,
+    BadgeCheck, Check, Minus, Database, Store, Star, Instagram, Power,
     Clock, Volume2, Layers, GitMerge, Network, List, Layout, Cloud, Users, Cpu, Radio, Server, Globe,
     Sliders, ChevronDown, Sparkles
 } from 'lucide-react';
@@ -92,17 +92,11 @@ const secondaryFeatures = [
     { id: '8', title: 'CAD Interop', description: 'Exportación DXF 3D para integración con CAD.', icon: PenTool }
 ];
 
-const brandLogos = [
-    { name: "L-Acoustics", logo: "https://files.soniccdn.com/files/2023/10/17/l-acoustics-vector-logo.png" },
-    { name: "Meyer Sound", logo: "https://upload.wikimedia.org/wikipedia/commons/7/7d/Meyer_Sound_Logo.png" },
-    { name: "d&b audiotechnik", logo: "https://www.dbaudio.com/fileadmin/_processed_/0/5/csm_dbaudio-logo-black-eee_dbeaf130ce.webp" },
-    { name: "JBL Professional", logo: "https://logolook.net/wp-content/uploads/2023/04/JBL-Logo.png" },
-    { name: "Adamson", logo: "https://seesound.es/wp-content/uploads/2016/11/Adamson500300.jpg" },
-    { name: "RCF", logo: "https://upload.wikimedia.org/wikipedia/commons/7/73/Rcflogo.jpg" },
-    { name: "Audio Center", logo: "https://libhermusic.com/images/feature_variant/39/Audiocenter-logo.jpg" },
-    { name: "Yamaha", logo: "https://static.vecteezy.com/system/resources/thumbnails/014/414/660/small/yamaha-black-logo-on-transparent-background-free-vector.jpg" },
-    { name: "Behringer", logo: "https://1000marcas.net/wp-content/uploads/2021/05/Behringer-Emblem.jpg" },
-    { name: "Mackie", logo: "https://mackie.com/img/pic_th/og_image.png" }
+// Marcas compatibles en texto: sin logotipos de terceros enlazados desde webs ajenas (derechos de marca,
+// privacidad del visitante y CSP sin hosts externos). Los modelos están en constants.ts.
+const compatibleBrands = [
+    'L-Acoustics', 'Meyer Sound', 'd&b audiotechnik', 'JBL Professional', 'Adamson',
+    'RCF', 'Audio Center', 'Yamaha', 'Behringer', 'Mackie',
 ];
 
 const faqs = [
@@ -409,7 +403,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLoginClick, onOpenDi
                                     <div className="flex items-center justify-between mb-6">
                                         <div className="flex items-center gap-3">
                                             <img 
-                                                src={LOGO_URL} onError={onLogoError} 
+                                                src={LOGO_URL} 
                                                 alt="LiveSync Logo" 
                                                 className="h-8 w-auto object-contain brightness-125 drop-shadow-[0_0_10px_rgba(6,182,212,0.5)]" 
                                             />
@@ -620,7 +614,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLoginClick, onOpenDi
                 <div className="max-w-7xl mx-auto px-4">
                     <div className={`relative rounded-full px-6 h-16 flex items-center justify-between gap-4 transition-all duration-500 ${scrolled ? 'bg-[#050505]/80 backdrop-blur-xl border border-white/15 shadow-[0_10px_30px_-10px_rgba(0,0,0,0.5)]' : 'bg-transparent border border-transparent'}`}>
                         <div className="flex items-center gap-3">
-                            <img src={LOGO_URL} onError={onLogoError} alt="LiveSync PRO Logo" className="h-8 w-auto object-contain brightness-125 drop-shadow-[0_0_10px_rgba(6,182,212,0.5)]" />
+                            <img src={LOGO_URL} alt="LiveSync PRO Logo" className="h-8 w-auto object-contain brightness-125 drop-shadow-[0_0_10px_rgba(6,182,212,0.5)]" />
                             <span className="text-lg font-bold text-white tracking-tight hidden sm:block whitespace-nowrap">LiveSync <span className="text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 to-purple-400 font-extrabold ml-1">PRO</span></span>
                         </div>
                         <div className="hidden md:flex items-center gap-4 xl:gap-6 text-sm font-medium text-slate-300 whitespace-nowrap">
@@ -758,19 +752,16 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLoginClick, onOpenDi
                             </p>
                         </div>
 
-                        {/* Logos Grid */}
-                        <div className="grid grid-cols-2 md:grid-cols-5 gap-8 md:gap-12 items-center justify-items-center">
-                            {brandLogos.map((brand) => (
+                        {/* Marcas (texto) */}
+                        <div className="grid grid-cols-2 md:grid-cols-5 gap-4 md:gap-6 items-center justify-items-center">
+                            {compatibleBrands.map((name) => (
                                 <div
-                                    key={brand.name}
-                                    className="group relative w-full h-20 flex items-center justify-center p-4 bg-white/5 rounded-lg border border-white/5 hover:border-white/20 hover:bg-white/10 transition-all duration-300"
+                                    key={name}
+                                    className="w-full h-20 flex items-center justify-center p-4 bg-white/5 rounded-lg border border-white/5 hover:border-white/20 hover:bg-white/10 transition-all duration-300"
                                 >
-                                    <img
-                                        src={brand.logo}
-                                        alt={brand.name}
-                                        className="max-w-full max-h-full object-contain grayscale opacity-50 group-hover:grayscale-0 group-hover:opacity-100 transition-all duration-300"
-                                        loading="lazy"
-                                    />
+                                    <span className="text-center text-sm md:text-base font-semibold tracking-wide text-slate-400 hover:text-white transition-colors">
+                                        {name}
+                                    </span>
                                 </div>
                             ))}
                         </div>
@@ -779,6 +770,10 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLoginClick, onOpenDi
                         <div className="text-center mt-16">
                             <p className="text-slate-500 text-xs font-mono">
                                 + Más de 100 modelos de speakers en la base de datos
+                            </p>
+                            <p className="text-slate-600 text-[10px] mt-3 max-w-xl mx-auto">
+                                Las marcas citadas pertenecen a sus respectivos dueños. LiveSync Pro es una herramienta
+                                independiente, sin afiliación ni respaldo de estos fabricantes.
                             </p>
                         </div>
                     </div>
@@ -949,15 +944,12 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLoginClick, onOpenDi
             <footer className="relative z-10 bg-[#0f1115] py-16 px-6 border-t border-white/10 text-center md:text-left flex flex-col md:flex-row justify-between items-center gap-8 shadow-[0_-10px_40px_-10px_rgba(0,0,0,0.5)]">
                 <div className="flex flex-col gap-4 items-center md:items-start">
                     <div className="flex items-center gap-3 opacity-80 hover:opacity-100 transition-opacity">
-                        <img src={LOGO_URL} onError={onLogoError} alt="LiveSync PRO Logo" className="h-6 w-auto grayscale brightness-200" />
+                        <img src={LOGO_URL} alt="LiveSync PRO Logo" className="h-6 w-auto grayscale brightness-200" />
                         <span className="text-sm font-bold text-white tracking-wider">LiveSync <span className="text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 to-purple-400 font-extrabold ml-1">PRO</span></span>
                     </div>
                     <div className="text-xs text-slate-400 font-mono text-center md:text-left">&copy; {new Date().getFullYear()} LIVE SYNC AUDIO ENGINEERING.<br/>ALL RIGHTS RESERVED.</div>
                     <div className="flex gap-4 mt-2">
-                        <a href="https://www.instagram.com/livesyncpro/" target="_blank" rel="noopener noreferrer" className="text-slate-300 hover:text-cyan-400 hover:shadow-[0_0_15px_#06b6d4] transition-all p-2 rounded-full hover:bg-white/5"><Instagram size={18} /></a>
-                        <a href="https://www.instagram.com/livesyncpro/" target="_blank" rel="noopener noreferrer" className="text-slate-300 hover:text-cyan-400 hover:shadow-[0_0_15px_#06b6d4] transition-all p-2 rounded-full hover:bg-white/5"><Facebook size={18} /></a>
-                        <a href="https://www.instagram.com/livesyncpro/" target="_blank" rel="noopener noreferrer" className="text-slate-300 hover:text-cyan-400 hover:shadow-[0_0_15px_#06b6d4] transition-all p-2 rounded-full hover:bg-white/5"><Youtube size={18} /></a>
-                        <a href="https://www.instagram.com/livesyncpro/" target="_blank" rel="noopener noreferrer" className="text-slate-300 hover:text-cyan-400 hover:shadow-[0_0_15px_#06b6d4] transition-all p-2 rounded-full hover:bg-white/5"><Twitter size={18} /></a>
+                        <a href="https://www.instagram.com/livesyncpro/" target="_blank" rel="noopener noreferrer" aria-label="Instagram de LiveSync Pro" className="text-slate-300 hover:text-cyan-400 hover:shadow-[0_0_15px_#06b6d4] transition-all p-2 rounded-full hover:bg-white/5"><Instagram size={18} /></a>
                     </div>
                 </div>
                 <div className="flex flex-wrap justify-center gap-8 text-xs text-slate-500 font-mono tracking-wide">

@@ -6,7 +6,7 @@
       "route": "manual",
       "repo": "abrinay1997-stack/Manual-LiveSync-PRO",
       "branch": "claude/affectionate-faraday-gr7n50",
-      "commit": "fd3d691dab1245126c4a37531e9c7fd821cb2954",
+      "commit": "2eb5c1f43e5ba4e0ea5afcec46cf019b4d85369b",
       "dirEnv": "MANUAL_DIR",
       "defaultDir": "../Manual-LiveSync-PRO"
     },
@@ -14,7 +14,7 @@
       "route": "ciencia",
       "repo": "abrinay1997-stack/LiveSync-PRO-Dataset-Explorer",
       "branch": "claude/affectionate-faraday-gr7n50",
-      "commit": "5d4b73b067d66ec6c40908c22a298cfe8a03c21c",
+      "commit": "2815dda8dac4361c3b68a4e081ca6089eab9b047",
       "dirEnv": "CIENCIA_DIR",
       "defaultDir": "../LiveSync-PRO-Dataset-Explorer"
     }

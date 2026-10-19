@@ -1,5 +1,5 @@
 import React from 'react';
-import { LOGO_URL, onLogoError } from '../../lib/brand';
+import { LOGO_URL } from '../../lib/brand';
 import { Grid, HelpCircle, Trash2, ArrowLeft, LogOut, Menu, X, Cloud, Users, Zap } from 'lucide-react';
 import { HelpTopicKey } from '../HelpSystem';
 import { UserProfile } from '../../types';
@@ -51,7 +51,6 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
                   alt="Logo"
                   className="relative w-full h-full object-contain brightness-125 drop-shadow-[0_0_15px_rgba(6,182,212,0.8)]"
                   src={LOGO_URL}
-                  onError={onLogoError}
                 />
               </div>
               <div>

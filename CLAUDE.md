@@ -173,7 +173,7 @@ cada repo con `vite build --base ./ --outDir dist/<ruta>` y `SITE_URL=https://li
 (`/manual/#seccion`, `/ciencia/#id_concepto`), así que no necesitan reglas de servidor; `/manual`
 redirige a `/manual/` (307 de Workers Assets, conserva el hash). Caché inmutable de
 `/manual/assets/*` y `/ciencia/assets/*` en `public/_headers`. Sin CDN de terceros en runtime
-(Tailwind compilado y KaTeX empaquetado en ambos repos), salvo el logo.
+(Tailwind compilado y KaTeX empaquetado en ambos repos).
 - Publicar cambios del manual o de la ciencia: commit/push en su repo → aquí
   `node scripts/build-platform.mjs --pin` (con los repos hermanos en el commit deseado) → commit.
   El CI y el deploy clonan los repos públicos en esos commits (`satellites/`, ignorada) y compilan
@@ -181,8 +181,9 @@ redirige a `/manual/` (307 de Workers Assets, conserva el hash). Caché inmutabl
 - Las citas del asistente enlazan a las páginas internas (`url`: `/manual/#id`, `/ciencia/#id`) y a
   la fuente original (`source_url`: paper/DOI); lo genera `worker/scripts/sync-knowledge.mjs`.
 - Enlaces en la UI: `lib/brand.ts` (`MANUAL_URL`, `SCIENCE_URL`), en la landing y en Ayuda.
-- Logo: sigue en el CDN de aweber (desde el entorno de agentes el host no resolvía el 2026-10-17);
-  `onLogoError` muestra `public/favicon.svg`. Pendiente: el PNG original del dueño en `public/`.
+- Logo: original del dueño en la raíz (`LogoLiveSyncPro.png`, 600×521, onda blanca sobre transparente);
+  derivados en `public/` de los 3 repos: `logo-livesyncpro.png` (256 px), `favicon.png`, `apple-touch-icon.png`
+  y, en la app, `og-image.png` (tarjeta 1200×630 para redes). Sin CDN de terceros en runtime.
 
 ## 5. Seguridad — reglas no negociables
 
@@ -244,7 +245,7 @@ En curso / siguiente:
 - [x] Manual y base científica dentro de livesyncpro.com (`/manual/`, `/ciencia/`, §4.4), probado
       en workerd + Chromium; citas de la IA enlazadas a las fichas internas. Falta el corte de DNS y
       las redirecciones de los subdominios (docs/MIGRACION_CLOUDFLARE.md, paso 11).
-- [ ] 👤 Dueño: aportar el logo original (PNG/SVG) para alojarlo en `public/` de los 3 repos.
+- [x] Logo del dueño alojado en los 3 repos (favicon, apple-touch, tarjeta para redes); fuera el CDN de aweber.
 - [ ] Al mergear los repos satélite a su `main`, volver a fijar `platform.json` (`--pin`).
 - [x] CSP estricta en modo informe + `/api/csp-report`; fuentes locales; importmap de AI Studio
       eliminado (docs/SEGURIDAD.md, "CSP estricta").
