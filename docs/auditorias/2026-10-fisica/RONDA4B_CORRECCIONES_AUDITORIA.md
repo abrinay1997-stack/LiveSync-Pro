@@ -446,3 +446,32 @@ fijar −5.14 dB a 98 Hz (clase A en toda la banda) a −15.0 dB a 148 Hz, con l
 
 **Pendiente.** El manual (repo `Manual-LiveSync-PRO`) debería mencionar la nueva opción de suelo y el
 modelo del público.
+
+---
+
+## Resumen de la ronda 4B
+
+Suite: 443 → **476 tests** (60 archivos) en verde; `npx tsc --noEmit`, `npx vitest run` y `npm run build`
+limpios antes de cada commit. Tiempos (Node 22, proyecto de referencia): `runSystemSimulation` 265 ms,
+análisis unificado (enrich) 343 ms, textura 3D 128 × 128 ~370 ms.
+
+Snapshot de regresión: `splAtTarget` de "Delay 1" 127.6 → 111.5 (MED-3); cobertura por banda 99.7 → 99.6,
+99.9 → 99.8, 93.1 → 82.0 y 31.1 → 24.6 % (MED-2b). El resto no cambia (headroom 12.0, STI 0.72, delays,
+trim −4.0 dB, lf/hf coupling, niveles por banda).
+
+Archivos no tocados por acuerdo (trabajo paralelo de rendimiento) y cambios que les corresponden:
+- `components/ResultsVisualizer.tsx`: columna "SPL Predicho … dB" → "LAeq predicho … dB(A)" (MED-3); texto
+  de la tarjeta de suelo "Fuente omnidireccional" → "fuente omnidireccional en el centro acústico del
+  arreglo (z = sourceHeightM)" (LOW-3); si se quiere, mostrar `ground.source` del público (LOW-4).
+- `utils/heatmapEngine.ts` / visor 3D: sin cambios de código necesarios (misma API de
+  `computeSystemLeqGrid`); conviene rotular que el mapa está "en operación" (trim `operatingOffsetDb`).
+- Web Worker: valorar `subFrequencies: 'adaptive'` en `calculateBandHeatmaps` (LOW-1, ×8 de tiempo).
+
+Pendientes y dudas:
+- `analyzeGratingLobes` sigue avisando "CRÍTICO" en todo arreglo de K2 (no estaba en esta auditoría).
+- Error celda a celda del mapa por bandas con 5 subfrecuencias (LOW-1).
+- Altura equivalente del efecto suelo: ninguna fuente puntual reproduce el arreglo en su zona de Fresnel
+  (RMS 2.1 dB a 15 m); la suma caja a caja completa queda como mejora si se cambia el texto de la tarjeta.
+- Transición del público a 250 Hz y suelo exterior bajo el público (césped) son estimaciones declaradas.
+- El drive de operación es un trim global; no reparte ganancia entre PA, torres y fills.
+
