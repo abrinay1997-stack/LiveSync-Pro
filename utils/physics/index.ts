@@ -468,7 +468,13 @@ export const calculateAcousticAnalysis = (
             hr
           )
         : hs;
-    const groundEffectRaw = calculateGroundEffect(groundSourceHeight, hr, state.targetDistance, state.groundType, speedOfSound);
+    // Público: por debajo de ~250 Hz refleja el suelo de debajo (ronda 4B, LOW-4). En interior, el
+    // material del suelo de la sala; en exterior, césped (estimación declarada en la tarjeta).
+    const floorToGround: Record<string, string> = { concrete: 'concrete', tile: 'concrete', wood: 'wood', carpet: 'carpet' };
+    const underlyingGroundType = state.venueType === 'indoor' && state.roomDimensions?.floorMaterial
+        ? (floorToGround[state.roomDimensions.floorMaterial] ?? 'concrete')
+        : 'grass';
+    const groundEffectRaw = calculateGroundEffect(groundSourceHeight, hr, state.targetDistance, state.groundType, speedOfSound, { underlyingGroundType });
     const groundEffect = groundEffectRaw ? { ...groundEffectRaw, sourceHeightM: groundSourceHeight } : null;
 
     let splayTotalCoverage = 0;

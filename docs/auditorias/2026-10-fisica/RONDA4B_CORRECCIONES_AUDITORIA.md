@@ -18,6 +18,7 @@ su propio commit, con la referencia en el código, un test numérico y, si cambi
 | LOW-3 | Tarjeta "Efecto Suelo" con la fuente en la caja superior | Fuente en el centro acústico (caja que apunta al oyente): 6.00 → **4.95 m**; primer nulo 218 Hz −11.3 dB → **250 Hz −10.1 dB**; error RMS frente al arreglo real 2.70 → **1.07 dB** | `groundSourceHeight.test.ts` (3, nuevo) |
 | LOW-6 | Ayuda RES_GROUND "−10 a −15 dB a menos de 10 m"; `reflectionCoeff` = 1 sin nulo; imports sin uso en `alignment.ts` | Ayuda con los valores del modelo (hormigón −11/−15/−17 dB, hierba −10/−13/−14 dB a 5/8/10 m); `reflectionCoeff` **null** sin nulo; imports retirados | `groundHelpAndNulls.test.ts` (2, nuevo) |
 | LOW-1 | La referencia "exacta" de la suma de línea usaba las mismas 5 subfrecuencias | Frase reformulada en RONDA4 e INFORME; test frente a la integral densa (mediatriz ≤ 0.06 dB, −3.1 dB por banda cerca y fuera de ella, LAeq ≤ 0.02 dB); modo `subFrequencies: 'adaptive'` en splEngine y bandHeatmap (opcional) | `splBandDiscretization.test.ts` (5, nuevo) |
+| LOW-4/5 | Público como suelo de clase A en toda la banda; hierba única (clase D); convenciones temporales mezcladas sin documentar | Público: suelo de debajo por debajo de ~250 Hz (6 m, 30 m, hierba: primer nulo −5.4 dB a 553 Hz → **−9.3 dB a 200 Hz**); nuevo "Césped compactado (festival)" clase E (−11.3 → −15.5 dB a 30 m); conj(Q) documentado y probado | `groundSoftLayers.test.ts` (7, nuevo), `groundEffect.test.ts` (1 actualizado) |
 
 ---
 
@@ -398,3 +399,50 @@ mapas por ~8 (245 ms → ~2.0 s en Node para la malla del motor). Queda como opc
 con 5 y < 0.1 dB en adaptativo (número de subfrecuencias comprobado con la fórmula); el adaptativo no
 cambia nada lejos o en LF; LAeq del sistema 5 frente a 41 ≤ 0.02 dB; mapa por bandas a 8 kHz con celdas
 a > 5 dB de la integral densa con 5 subfrecuencias y p95 < 0.5 dB en adaptativo.
+
+---
+
+## LOW-4 y LOW-5 — Público sobre su suelo, césped de festival y convención temporal
+
+**LOW-4 (público).** El tipo de suelo "Público" usaba la clase A de Nord2000 (12.5 kPa·s/m²) en toda la
+banda. Por debajo de unos cientos de Hz la longitud de onda (≥ 1.4 m a 250 Hz) supera el tamaño de las
+personas: el sonido se difracta alrededor del público y refleja en el suelo de debajo (atenuación por
+público y "seat dip": Sessler & West, JASA 36(9), 1964; Schultz & Watters, JASA 36(5), 1964).
+`crowdEffectiveFlowResistivity(f, σ_suelo)`: σ del suelo hasta 177 Hz, clase A desde 354 Hz e
+interpolación lineal de log σ en medio (±½ octava alrededor de 250 Hz, para que Q sea continuo; la
+transición exacta depende de la densidad y del tipo de público: ESTIMACIÓN declarada en la fuente que
+muestra la tarjeta). `calculateGroundEffect` acepta `underlyingGroundType`; el motor pasa el material del
+suelo de la sala en interior (hormigón/baldosa → hormigón, madera, moqueta) y césped en exterior
+(estimación). `calculateComplexPressureAtPoint` (reflexión desactivada por defecto) sigue con σ fijo.
+
+| Caso (público) | Ronda 4 (clase A) | Ronda 4B |
+|---|---|---|
+| h_s 6 m, 30 m, sobre hierba | nulo más profundo −5.4 dB a 553 Hz | **primer nulo −9.3 dB a 200 Hz**; −5.35 dB a 552 Hz (igual, ya en clase A) |
+| h_s 6 m, 30 m, sobre hormigón | — | primer nulo **−21.3 dB a 248 Hz** |
+| h_s 10 m, 30 m, sobre hierba | primer nulo −5.14 dB a 98 Hz | **−15.0 dB a 148 Hz**; −3.25 dB a 370 Hz (igual) |
+
+**LOW-5 (hierba).** La clase D (200 kPa·s/m², "pradera, suelo normal no compactado") coincide con las
+medidas de Embleton, Piercy & Daigle (1983) para hierba (150–300) y se mantiene para "Césped". Un recinto
+de festival pisado por público y vehículos es "campo compactado, césped de parque": clase E (500;
+Plovsing, Nord2000, 2006). Se añade el tipo `grass-compacted` ("Césped compactado (festival)" en el
+selector de `EnvironmentalControls.tsx`). Diferencia con la clase D, fuente a 6 m:
+
+| Distancia | Clase D: primer nulo | Clase E: primer nulo |
+|---|---|---|
+| 5 m | 65 Hz, −10.26 dB | 66 Hz, −10.61 dB |
+| 10 m | 95 Hz, −14.29 dB | 97 Hz, −15.56 dB |
+| 30 m | 218 Hz, −11.34 dB | **236 Hz, −15.49 dB** |
+
+**LOW-5 (convención temporal).** `groundReflection.ts` define Q en e^{−iωt}; `coupling.calculateComplex
+PressureAtPoint` usa fase +ω·τ (e^{+ikr}) y aplica Q tal cual (correcto); `splEngine` suma e^{−jkr}
+(e^{+jωt}). Documentado en la cabecera de `groundReflection.ts`, con
+`reflectionCoefficientForConvention(q, 'e^{+jωt}') = conj(Q)` para cuando se añada el suelo a splEngine.
+
+**Tests.** `groundSoftLayers.test.ts` (7, nuevo): σ(f) del público (suelo, clase A, media geométrica a
+250 Hz, suelo rígido); nulos sobre hierba (200 Hz, −9.3 dB) y sobre hormigón (248 Hz, −21.3 dB); el motor
+pasa el suelo de la sala; clase E (500, −15.49 dB a 236 Hz frente a −11.34 dB); con e^{+jωt}, conj(Q)
+reproduce |p/p_directo| a 1e-12 y Q sin conjugar no. `groundEffect.test.ts`: el caso del público pasa de
+fijar −5.14 dB a 98 Hz (clase A en toda la banda) a −15.0 dB a 148 Hz, con la razón en el test.
+
+**Pendiente.** El manual (repo `Manual-LiveSync-PRO`) debería mencionar la nueva opción de suelo y el
+modelo del público.

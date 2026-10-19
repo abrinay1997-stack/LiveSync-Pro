@@ -21,6 +21,9 @@ export interface AcousticAnalysis {
       nord2000Class: string;
       estimated: boolean;
       source: string;
+      /** Público: σ del suelo de debajo, que refleja por debajo de transitionHz (ronda 4B). */
+      underlyingFlowResistivityKPa?: number | null;
+      transitionHz?: number;
     };
   } | null;
 
@@ -501,7 +504,7 @@ export interface AppState {
   windFromBearingDeg?: number;
   venueType: 'outdoor' | 'indoor' | 'semi-outdoor';
   stageLayout: StageLayout; 
-  groundType: 'grass' | 'concrete' | 'crowd' | 'sand' | 'wood' | 'carpet';
+  groundType: 'grass' | 'grass-compacted' | 'concrete' | 'crowd' | 'sand' | 'wood' | 'carpet';
   roomDimensions?: RoomDimensions;
   expectedAttendees?: number; // User-defined expected number of attendees (overrides calculated capacity)
   venueOccupancy: number; // Percentage 0-100 of venue occupancy for acoustic correction

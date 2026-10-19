@@ -26,15 +26,19 @@ describe('Ground effect: física de la reflexión', () => {
         expect(nulls[0].depthDb).toBeCloseTo(-29.26, 1);
     });
 
-    it('público (ESTIMACIÓN, clase A): cancelaciones suaves, todas menores de 6 dB a 30 m', () => {
-        // Antes (R = 0.20): −1.9 dB. Con la clase más blanda de Nord2000 (12.5 kPa·s/m²):
-        // −5.14 / −3.25 / −3.50 dB a 98 / 370 / 671 Hz.
+    it('público (ESTIMACIÓN): por encima de ~250 Hz cancelaciones suaves (clase A); por debajo refleja el suelo de debajo', () => {
+        // Ronda 4 (clase A en TODA la banda): −5.14 / −3.25 / −3.50 dB a 98 / 370 / 671 Hz; antes (R = 0.20)
+        // −1.9 dB. Ronda 4B (LOW-4): por debajo de ~250 Hz la longitud de onda supera el tamaño de las
+        // personas y refleja el suelo de debajo (hierba por defecto en exterior): el primer nulo, a 148 Hz,
+        // es el de la hierba (−15.0 dB); los nulos por encima de la transición siguen siendo suaves.
         const result = calculateGroundEffect(10, 1.7, 30, 'crowd', C);
         expect(result).not.toBeNull();
         expect(result!.ground?.estimated).toBe(true);
         const nulls = result!.notches.filter(n => n.kind === 'null');
-        nulls.forEach(n => expect(Math.abs(n.depthDb)).toBeLessThan(6));
-        expect(nulls[0].depthDb).toBeCloseTo(-5.14, 1);
+        expect(nulls[0].freq).toBeCloseTo(148, -1);
+        expect(nulls[0].depthDb).toBeCloseTo(-15.0, 1);
+        nulls.filter(n => n.freq > 354).forEach(n => expect(Math.abs(n.depthDb)).toBeLessThan(6));
+        expect(nulls[1].depthDb).toBeCloseTo(-3.25, 1); // 370 Hz, ya en la clase A
     });
 
     it('el suelo duro refleja MÁS que el blando (|Q| en el primer nulo y profundidad)', () => {

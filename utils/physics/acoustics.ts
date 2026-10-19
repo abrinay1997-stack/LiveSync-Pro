@@ -1,6 +1,6 @@
 import { MATERIAL_ABSORPTION, MATERIAL_ABSORPTION_BY_FREQ, EQ_BANDS, findSpeakerModel } from '../../constants';
 import { resolveHorizontalDirectivity } from './elementDirectivity';
-import { groundPathGeometry, groundExcessAttenuationDb, resolveGroundImpedance, sphericalReflectionCoefficient, cabs } from './groundReflection';
+import { groundPathGeometry, groundExcessAttenuationDb, resolveGroundImpedance, sphericalReflectionCoefficient, cabs, crowdEffectiveFlowResistivity, CROWD_TRANSITION_HZ } from './groundReflection';
 import { attenuationCoefficient } from './atmospheric';
 import { toMeters } from './units';
 import { computeLineArrayChain } from './arrayGeometry';
@@ -870,7 +870,14 @@ export const calculateGroundEffect = (
     hr: number, // Receiver Height (typ 1.7m)
     d: number,  // Horizontal distance (m)
     groundType: string,
-    speedOfSound: number
+    speedOfSound: number,
+    options: {
+        /**
+         * Suelo bajo el público (solo con groundType 'crowd'; ronda 4B, LOW-4): por debajo de ~250 Hz
+         * refleja el suelo, no el público. Por defecto 'grass' (estimación para exteriores).
+         */
+        underlyingGroundType?: string;
+    } = {}
 ) => {
     const { r1, r2 } = groundPathGeometry(hs, hr, d);
     const pathDiff = r2 - r1;
@@ -878,8 +885,14 @@ export const calculateGroundEffect = (
     if (pathDiff <= 0.01) return null; // Too far or same height
 
     const ground = resolveGroundImpedance(groundType);
+    const isCrowd = groundType === 'crowd';
+    const underlying = isCrowd ? resolveGroundImpedance(options.underlyingGroundType ?? 'grass') : null;
+    // σ(f): constante, salvo el público, que pasa del suelo de debajo (LF) a la clase A (> ~250 Hz).
+    const sigmaAt = (f: number): number | null => underlying
+        ? crowdEffectiveFlowResistivity(f, underlying.flowResistivityKPa)
+        : ground.flowResistivityKPa;
     const sigma = ground.flowResistivityKPa;
-    const ea = (f: number) => groundExcessAttenuationDb(hs, hr, d, f, sigma, speedOfSound);
+    const ea = (f: number) => groundExcessAttenuationDb(hs, hr, d, f, sigmaAt(f), speedOfSound);
 
     // Barrido logarítmico
     const [fLo, fHi] = GROUND_SWEEP_RANGE_HZ;
@@ -919,7 +932,7 @@ export const calculateGroundEffect = (
     const firstNull = notches.find(n => n.kind === 'null');
     const g = groundPathGeometry(hs, hr, d);
     const reflectionCoeff: number | null = firstNull
-        ? cabs(sphericalReflectionCoefficient(firstNull.freq, g.r2, g.cosTheta, sigma, speedOfSound))
+        ? cabs(sphericalReflectionCoefficient(firstNull.freq, g.r2, g.cosTheta, sigmaAt(firstNull.freq), speedOfSound))
         : null;
 
     return {
@@ -930,7 +943,10 @@ export const calculateGroundEffect = (
             flowResistivityKPa: sigma,
             nord2000Class: ground.nord2000Class,
             estimated: ground.estimated,
-            source: ground.source
+            source: underlying
+                ? `${ground.source}. Suelo de debajo: ${options.underlyingGroundType ?? 'grass'} (σ = ${underlying.flowResistivityKPa ?? '∞'} kPa·s/m², clase ${underlying.nord2000Class}) por debajo de ${CROWD_TRANSITION_HZ} Hz`
+                : ground.source,
+            ...(underlying ? { underlyingFlowResistivityKPa: underlying.flowResistivityKPa, transitionHz: CROWD_TRANSITION_HZ } : {})
         }
     };
 };
