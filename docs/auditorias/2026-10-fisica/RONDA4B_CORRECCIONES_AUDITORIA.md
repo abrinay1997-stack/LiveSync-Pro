@@ -15,6 +15,7 @@ su propio commit, con la referencia en el código, un test numérico y, si cambi
 | MED-2c | El PDF solo daba el mapa de 1 kHz por banda (con 120 dB(A): 91.3 % frente al 50.2 % del panel) | Tabla nueva "COBERTURA DEL SISTEMA (LAeq)" con las métricas del panel (93.6 % / 50.2 %, capacidad, headroom, trim) y mapa de 1 kHz rotulado "por banda, capacidad" | `pdfSystemMetrics.test.ts` (3, nuevo) |
 | MED-4 | Avisos HF de campo lejano contra 20·log N ("EFICIENCIA HF BAJA" en todo arreglo; falso "grating lobes" con splays 0…8,8,8,8) | Avisos retirados (la cobertura HF la vigila el mapa por bandas); eficiencia frente a N_ef,D = Σ D_i: referencia 16.4 → **40.5 %** | `hfWarnings.test.ts` (5, nuevo) |
 | LOW-2 | φ de Molloy sumaba el ángulo de sitio `splays[0]` | Sala de referencia: φ 46° → **45°**, Q 13.90 → **14.20**, Dc 14.49 → **14.64 m**, STI 0.476 → 0.476 (sin cambio a 3 decimales) | `molloyQ.test.ts` (1 actualizado, 1 nuevo) |
+| LOW-3 | Tarjeta "Efecto Suelo" con la fuente en la caja superior | Fuente en el centro acústico (caja que apunta al oyente): 6.00 → **4.95 m**; primer nulo 218 Hz −11.3 dB → **250 Hz −10.1 dB**; error RMS frente al arreglo real 2.70 → **1.07 dB** | `groundSourceHeight.test.ts` (3, nuevo) |
 
 ---
 
@@ -294,3 +295,42 @@ El proyecto de referencia es exterior (STI de campo libre): el snapshot no cambi
 
 **Tests.** `molloyQ.test.ts`: Q = 14.20 (fórmula de Molloy con 70° × 45° recalculada en el test) y
 Dc = 14.64 m; el sitio (−3°, 1°, 5°) no cambia Q; splays entre cajas negativos → φ = V_el.
+
+---
+
+## LOW-3 — Efecto suelo desde el centro acústico de la cadena
+
+**Hallazgo.** `index.ts:456-460` calculaba la tarjeta "Efecto Suelo" con una fuente puntual a la altura
+de la caja superior (`paHeight`).
+
+**Corrección.** Nueva `acoustics.lineArrayGroundSourceHeight`: altura de la caja cuyo eje apunta más cerca
+del oyente (|θ_i − atan((z_i − h_r)/(d − y_i))| mínimo, cadena de `computeLineArrayChain`), el punto de
+fase estacionaria del frente curvo (Urban, Heil & Bauman 2003). El resultado lleva `sourceHeightM`.
+
+**Elección de la altura (comprobación frente al arreglo real).** Exceso por suelo por bandas de 1/3 oct
+(63 Hz–2 kHz, 21 subfrecuencias) del arreglo completo con fuentes imagen caja a caja
+(`calculateComplexPressureAtPoint(…, true, σ = 200)`) frente a la fuente puntual (script
+`ground_centre.ts` del scratchpad), error RMS en dB:
+
+| Geometría | Caja superior | Punto medio | Centroide por directividad 1 kHz | **Caja que apunta** | Mejor altura posible |
+|---|---|---|---|---|---|
+| Referencia, 30 m | 2.70 | 2.11 | 1.66 | **1.07** | 0.99 |
+| Referencia, 15 m | 4.62 | 0.73 | 1.21 | **2.13** | 0.59 |
+| Referencia, 60 m | 1.39 | 2.34 | 1.98 | **0.30** | 0.29 |
+| PA a 10 m, 30 m | 2.61 | 0.37 | 0.51 | **0.59** | 0.31 |
+| Casi recto (1°), 30 m | 3.10 | 1.14 | 1.15 | **1.26** | 0.85 |
+| 6 cajas, 20 m | 2.78 | 0.51 | 0.52 | **0.63** | 0.48 |
+
+Ninguna altura única es la mejor siempre (una fuente puntual no representa el arreglo dentro de su zona de
+Fresnel); la caja que apunta da la media más baja (1.0 dB) y es la mejor a las distancias de diseño;
+todas las alternativas mejoran mucho la caja superior (media 2.9 dB). No se pasó a la suma caja a caja
+completa porque el texto de la tarjeta en `ResultsVisualizer.tsx` (no tocado) dice "fuente
+omnidireccional"; queda como mejora (ver pendientes).
+
+**Antes → después (referencia, hierba, 30 m).** Altura 6.00 → 4.95 m; primer nulo 218 Hz / −11.3 dB →
+250 Hz / −10.1 dB (el arreglo real tiene su nulo en la banda de 250 Hz, −11.8 dB); siguientes extremos
++3.7 dB a 520 Hz, −5.1 dB a 809 Hz.
+
+**Tests.** `groundSourceHeight.test.ts` (3, nuevo): altura recalculada desde la cadena (4.95 m); RMS
+frente al arreglo real 1.07 dB (caja superior 2.70 dB); la tarjeta del motor usa esa altura y su primer
+nulo pasa de 218 Hz / −11.3 dB a 250 Hz / −10.1 dB.

@@ -3,6 +3,7 @@ import { resolveHorizontalDirectivity } from './elementDirectivity';
 import { groundPathGeometry, groundExcessAttenuationDb, resolveGroundImpedance, sphericalReflectionCoefficient, cabs } from './groundReflection';
 import { attenuationCoefficient } from './atmospheric';
 import { toMeters } from './units';
+import { computeLineArrayChain } from './arrayGeometry';
 import { AppState, RoomMode, ImageSourceReflection, WSTAnalysis, RefractionAnalysis, ArrayCouplingResult } from '../../types';
 
 // --- EXPERT MODULE: Room Eigenmodes (Modes) ---
@@ -821,6 +822,42 @@ export const calculateRoomAcoustics = (state: AppState, boxCount: number = 8, sp
 // depthDb va con signo: negativo = null, positivo = peak (contrato de roomEQ.ts).
 // Límites: fuente omnidireccional, suelo plano y homogéneo, sin turbulencia ni
 // refracción (que rellenan los nulos lejanos); público y moqueta son estimaciones.
+
+/**
+ * Altura (m) del centro acústico de un line array para el peine de suelo de un oyente: la de la caja
+ * cuyo eje apunta más cerca del oyente (|θ_i − elevación_i| mínimo, con θ_i la inclinación de la caja i
+ * de computeLineArrayChain y elevación_i = atan((z_i − h_r)/(d − y_i)) hacia el oyente).
+ *
+ * Ronda 4B de la auditoría física (LOW-3). Antes la tarjeta "Efecto Suelo" ponía la fuente puntual a la
+ * altura de la caja SUPERIOR (paHeight). En un arreglo curvo cada oyente lo cubren sobre todo las cajas
+ * que lo apuntan (Urban, Heil & Bauman, JAES 51(10), 2003): es el punto de fase estacionaria del frente
+ * curvo. Comprobado frente al exceso por suelo del arreglo real por bandas de 1/3 oct (fuentes imagen
+ * caja a caja, calculateComplexPressureAtPoint con σ = 200, 63 Hz–2 kHz, 21 subfrecuencias): error RMS
+ * de la fuente puntual 0.3–1.3 dB con esta altura (2.1 dB a 15 m, dentro de la zona de Fresnel de la J)
+ * frente a 1.4–4.6 dB con la caja superior, en seis geometrías (RONDA4B, LOW-3).
+ * Validez: fuente puntual equivalente; cerca del arreglo y en arreglos casi rectos (splays ≤ 1°) el
+ * centro real se acerca al punto medio de la línea.
+ *
+ * @param splays ángulos s_0…s_{N−1} (°), s_0 = sitio; @param topHeight altura del centro de la caja superior
+ */
+export const lineArrayGroundSourceHeight = (
+    boxCount: number,
+    splays: number[],
+    elementHeight: number,
+    topHeight: number,
+    listenerDistance: number,
+    listenerHeight: number = 1.7
+): number => {
+    const chain = computeLineArrayChain(boxCount, splays, elementHeight, { y: 0, z: topHeight });
+    if (chain.centres.length === 0) return topHeight;
+    let best = 0, bestErr = Infinity;
+    chain.centres.forEach((c, i) => {
+        const elev = Math.atan2(c.z - listenerHeight, Math.max(listenerDistance - c.y, 1e-6)) * 180 / Math.PI;
+        const err = Math.abs(chain.tilts[i] - elev);
+        if (err < bestErr) { bestErr = err; best = i; }
+    });
+    return chain.centres[best].z;
+};
 
 /** Barrido del efecto suelo: resolución inicial (puntos por octava) y rango (Hz). */
 const GROUND_SWEEP_POINTS_PER_OCTAVE = 48;

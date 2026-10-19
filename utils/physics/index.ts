@@ -2,7 +2,7 @@ import { FREQUENCIES, SAFETY_CONSTANTS, CABLE_RESISTANCE_OHMS_PER_M, AMP_DAMPING
 import { LogisticsReport, AppState, AcousticAnalysis, SpeakerModel, DriftAnalysis, ArrayCouplingResult, PatchLine, FrequencyPoint, ImpulsePoint, FohValidation, PhaseAlignmentResult, RiggingVectorResult, RoomMode, ImageSourceReflection, WSTAnalysis, RefractionAnalysis, ElectricalDynamics, DelayTower, BillOfMaterials, EquipmentItem } from '../../types';
 
 // --- SUB-MODULE IMPORTS ---
-import { analyzeRoomModes, RoomModeAnalysis, calculateImageSourceReflections, analyzeWSTCriteria, calculateRefraction, calculateSystemSTI, DEFAULT_BACKGROUND_NOISE_DBA, calculateRoomAcoustics, calculateOccupancyCorrection, calculateGroundEffect, analyzeArrayCoupling } from './acoustics';
+import { analyzeRoomModes, RoomModeAnalysis, calculateImageSourceReflections, analyzeWSTCriteria, calculateRefraction, calculateSystemSTI, DEFAULT_BACKGROUND_NOISE_DBA, calculateRoomAcoustics, calculateOccupancyCorrection, calculateGroundEffect, analyzeArrayCoupling, lineArrayGroundSourceHeight } from './acoustics';
 import { calculateComplexAlignment, calculateSubMainAlignment, SUB_ACOUSTIC_CENTRE_HEIGHT_M } from './alignment';
 import { calculateElectricalDynamics, generateElectricalDistribution, inrushMultiplierForTopology, amplifierMainsPower, estimateThirdHarmonicFraction, neutralCurrentWithHarmonics } from './electrical';
 import { calculateRiggingVectors, calculateWindForce, speakerFrontAreaM2 } from './rigging';
@@ -456,8 +456,20 @@ export const calculateAcousticAnalysis = (
     const hs = state.paHeight;
     const hr = 1.7;
 
-    // New Ground Effect Calculation
-    const groundEffect = calculateGroundEffect(hs, hr, state.targetDistance, state.groundType, speedOfSound);
+    // Efecto suelo en el punto objetivo: fuente puntual en el CENTRO ACÚSTICO de la cadena (la caja que
+    // apunta al oyente), no en la caja superior (ronda 4B, LOW-3; acoustics.lineArrayGroundSourceHeight).
+    const groundSourceHeight = state.paBoxCount > 0
+        ? lineArrayGroundSourceHeight(
+            state.paBoxCount,
+            (state.splayAngles || '').split(',').map(s => parseFloat(s.trim())).filter(n => !isNaN(n)),
+            getElementHeight(paModelData),
+            hs,
+            state.targetDistance,
+            hr
+          )
+        : hs;
+    const groundEffectRaw = calculateGroundEffect(groundSourceHeight, hr, state.targetDistance, state.groundType, speedOfSound);
+    const groundEffect = groundEffectRaw ? { ...groundEffectRaw, sourceHeightM: groundSourceHeight } : null;
 
     let splayTotalCoverage = 0;
     if (state.splayAngles && state.splayAngles.trim().length > 0) {

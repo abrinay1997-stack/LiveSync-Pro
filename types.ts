@@ -12,6 +12,8 @@ export interface AcousticAnalysis {
     notches: { freq: number; depthDb: number; kind: 'null' | 'peak' }[];
     /** |Q| (coeficiente de reflexión de onda esférica) en el primer nulo; 1 = suelo rígido. */
     reflectionCoeff: number;
+    /** Altura (m) de la fuente puntual equivalente: centro acústico de la cadena (caja que apunta al oyente; ronda 4B). */
+    sourceHeightM?: number;
     /** Suelo usado (groundReflection.ts): resistividad efectiva, clase Nord2000 y si es estimación. */
     ground?: {
       type: string;
