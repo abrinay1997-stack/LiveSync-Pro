@@ -206,6 +206,23 @@ a subir una clave real a staging o una de prueba a producción.
 
 ---
 
+## Copia de tus datos reales a la versión de prueba (10 min)
+
+Para ver en la versión de prueba tus usuarios, proyectos y licencias de siempre. Los datos van **directamente de
+Supabase a Cloudflare** dentro de GitHub: no se guardan en el código, ni en archivos descargables, ni en los
+registros (solo se ven recuentos). **Ojo:** vacía antes la base de prueba, así que las cuentas y proyectos de
+prueba que hayas creado allí se borran (tu cuenta reaparece con su licencia real al volver a entrar con Google).
+
+1. Abre <https://supabase.com/dashboard> → proyecto **LivesSyncPro**. Si dice *Paused*, pulsa **Restore**.
+2. Botón **Connect** (arriba) → pestaña **Connection string** → tipo **URI** → **Session pooler**.
+   Copia la cadena: empieza por `postgresql://postgres.ggxghpvfdbvhikvszuuk:` y termina en `…pooler.supabase.com:5432/postgres`.
+3. Sustituye `[YOUR-PASSWORD]` por la contraseña de la base de datos. Si no la recuerdas: **Project Settings →
+   Database → Reset database password** (no afecta a la app actual, que no usa esa contraseña).
+4. En la caja fuerte de GitHub crea el secreto **`SUPABASE_DB_URL`** con esa cadena completa.
+5. Avísame: lanzo la copia y te paso los recuentos (usuarios, proyectos, equipos, licencias).
+
+Cuando terminemos la migración (30 días después del corte), borra `SUPABASE_DB_URL` de GitHub.
+
 ## FASE 3 — Producción (el corte; lo hacemos juntos)
 
 Solo cuando staging esté verificado. Resumen (detalle en `docs/MIGRACION_CLOUDFLARE.md` y
@@ -244,6 +261,7 @@ Solo cuando staging esté verificado. Resumen (detalle en `docs/MIGRACION_CLOUDF
 | `STRIPE_SECRET_KEY` | Secreto del entorno (`staging`: prueba; `production`: real) | 2 / 3 | Para pagos | Cobrar |
 | `STRIPE_WEBHOOK_SECRET` | Secreto del entorno (igual que el anterior) | 2 / 3 | Para pagos | Activar Pro tras el pago |
 | `RESEND_API_KEY` | Secreto del repositorio | 3 | No | Correos automáticos |
+| `SUPABASE_DB_URL` | Secreto del repositorio | Copia de datos | Para copiar tus datos | Leer Supabase (borrar tras la migración) |
 
 La firma de las sesiones (`SESSION_SECRET`) **se genera sola**: no tienes que crearla.
 

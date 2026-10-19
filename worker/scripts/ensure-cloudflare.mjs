@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Prepara Cloudflare para desplegar (idempotente). Lo usa el workflow de GitHub Actions.
- *   node scripts/ensure-cloudflare.mjs <staging|production>
+ *   node scripts/ensure-cloudflare.mjs <staging|production> [--d1-only]
  *
  * 1. Busca la base D1 del entorno; si no existe la crea.
  * 2. Escribe su database_id en wrangler.jsonc (solo en el checkout de CI, no se commitea).
@@ -52,6 +52,8 @@ const re = new RegExp(`("database_name":\\s*"${dbName}",\\s*"database_id":\\s*")
 const patched = cfg.replace(re, `$1${uuid}$2`);
 if (patched === cfg && !cfg.includes(uuid)) throw new Error('No se encontró el bloque D1 en wrangler.jsonc');
 writeFileSync(cfgPath, patched);
+// --d1-only: solo localizar/crear la base y fijar su id (lo usa la copia de datos de Supabase).
+if (process.argv.includes('--d1-only')) process.exit(0);
 
 // 3 y 4) Secretos
 let existing = [];

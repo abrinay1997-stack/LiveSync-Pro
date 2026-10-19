@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { call, sessionCookie, setup, teardown, type TestCtx } from './helpers';
-import { convertExport, lit, type SupabaseExport } from '../scripts/supabase-to-d1';
+import { convertExport, countsOnly, lit, RESET_STATEMENTS, type SupabaseExport } from '../scripts/supabase-to-d1';
 import type { UserRow } from '../src/env';
 
 let t: TestCtx;
@@ -97,5 +97,39 @@ describe('migración Supabase → D1', () => {
 
   it('rechaza formatos desconocidos', () => {
     expect(() => convertExport({ ...fixture, format: 'otro' })).toThrow();
+  });
+});
+
+describe('copia de datos a staging (workflow import-data.yml)', () => {
+  it('con --reset reimporta sobre una base con cuentas de prueba (mismo email) y conserva los IDs de Supabase', async () => {
+    const t2 = await setup();
+    try {
+      // Cuenta creada en staging antes de la copia: mismo email que el dueño migrado, otro ID.
+      await t2.env.DB.prepare(
+        "INSERT INTO users (id, email, google_sub, subscription_status) VALUES ('staging-test-user', 'owner@example.com', 'g-owner', 'trial')",
+      ).run();
+      await t2.env.DB.prepare(
+        "INSERT INTO projects (id, user_id, name, data) VALUES ('staging-proj', 'staging-test-user', 'Prueba de Evento', '{}')",
+      ).run();
+
+      const { statements } = convertExport(fixture, { joinCode: () => 'TEAM-TEST-CODE' });
+      for (const s of [...RESET_STATEMENTS, ...statements]) await t2.env.DB.prepare(s).run();
+
+      const users = await t2.env.DB.prepare('SELECT id FROM users ORDER BY id').all<{ id: string }>();
+      expect(users.results.map((u) => u.id)).toEqual([OWNER, MEMBER, PAYPAL, NOPROFILE].sort());
+      expect(await t2.env.DB.prepare("SELECT id FROM projects WHERE id = 'staging-proj'").first()).toBeNull();
+      const owner = await t2.env.DB.prepare('SELECT email, team_id FROM users WHERE id = ?').bind(OWNER).first<any>();
+      expect(owner).toMatchObject({ email: 'owner@example.com', team_id: 'TEAM-1234' });
+    } finally {
+      await teardown(t2);
+    }
+  });
+
+  it('el resumen para CI solo lleva recuentos (los avisos con identificadores no van a los registros)', () => {
+    const { summary } = convertExport(fixture, { joinCode: () => 'X' });
+    expect(summary.warnings.length).toBeGreaterThan(0);
+    const c = countsOnly(summary);
+    expect(c.warnings).toBe(summary.warnings.length);
+    expect(JSON.stringify(c)).not.toContain('aaaaaaaa-');
   });
 });

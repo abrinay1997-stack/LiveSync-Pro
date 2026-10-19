@@ -143,9 +143,13 @@ físicamente correcto y cita la referencia en el test.
   propio (PKCE), Stripe (checkout/portal/webhook) y **gateway de IA** (Anthropic, OpenAI, Meta Llama
   vía Workers AI) con secretos en Cloudflare. Plan detallado: `docs/MIGRACION_CLOUDFLARE.md`.
 - **Migración de datos:** `worker/scripts/export-supabase.sql` (un JSON con todo) →
-  `node worker/scripts/supabase-to-d1.ts export.json > import.sql` →
-  `wrangler d1 execute livesync-pro --remote --file import.sql`. Los archivos con datos van en
-  `worker/scripts/out/` (ignorada por git). Probado con fixture en `worker/test/migration.test.ts`.
+  `node worker/scripts/supabase-to-d1.ts export.json [--reset] [--counts-only] > import.sql` →
+  `wrangler d1 execute <db> --remote --file import.sql`. Automatizado en `.github/workflows/import-data.yml`
+  (secreto `SUPABASE_DB_URL`, "Session pooler"): staging se lanza con un push que cambie
+  `worker/import-requests/staging.json` y **vacía antes staging** (`RESET_STATEMENTS`); producción solo a mano
+  desde `main` y se niega si ya hay usuarios. Los datos nunca tocan git, artifacts ni registros (solo
+  recuentos; los errores de SQL se resumen sin la sentencia). Si se trabaja a mano, los archivos van en
+  `worker/scripts/out/` (ignorada por git). Probado en `worker/test/migration.test.ts`.
 - **⚠️ No mergear la rama de migración a `main` antes del corte:** Netlify publicaría un frontend
   que espera `/api/*` y la app quedaría sin login. El corte es: desplegar el Worker en
   producción + importar datos + mover DNS, y recién entonces mergear.

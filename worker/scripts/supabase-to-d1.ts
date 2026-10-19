@@ -73,6 +73,33 @@ function iso(v: unknown): string | null {
   return Number.isFinite(t) ? new Date(t).toISOString() : null;
 }
 
+/**
+ * Vaciado previo de los datos de STAGING (nunca de producción: el workflow lo impide), en orden compatible
+ * con las claves foráneas. Sirve para reimportar sobre una base que ya tiene cuentas de prueba: una cuenta
+ * creada en staging con el mismo email que un usuario de Supabase chocaría con UNIQUE(email). Tras importar,
+ * entrar con Google vincula la cuenta al usuario migrado (mismo ID que en Supabase).
+ */
+export const RESET_STATEMENTS = [
+  'DELETE FROM license_redemptions;',
+  'DELETE FROM subscription_events;',
+  'DELETE FROM ai_usage;',
+  'DELETE FROM audit_log;',
+  'DELETE FROM sessions;',
+  'DELETE FROM projects;',
+  'UPDATE users SET team_id = NULL;',
+  'DELETE FROM teams;',
+  'DELETE FROM users;',
+  'DELETE FROM license_keys;',
+  'DELETE FROM stripe_events;',
+  'DELETE FROM rate_limits;',
+];
+
+/** Resumen sin datos identificables (para registros de CI): solo recuentos. */
+export function countsOnly(summary: ConversionSummary): Record<string, number> {
+  const { warnings, ...counts } = summary;
+  return { ...counts, warnings: warnings.length };
+}
+
 function insert(table: string, row: Record<string, unknown>): string {
   const cols = Object.keys(row);
   return `INSERT INTO ${table} (${cols.join(', ')}) VALUES (${cols.map((c) => lit(row[c])).join(', ')});`;
@@ -299,9 +326,10 @@ const isMain =
   typeof process !== 'undefined' && process.argv?.[1] && import.meta.url.endsWith(process.argv[1].split('/').pop() ?? '');
 if (isMain) {
   const { readFileSync } = await import('node:fs');
-  const file = process.argv[2];
+  const args = process.argv.slice(2);
+  const file = args.find((a) => !a.startsWith('--'));
   if (!file) {
-    console.error('Uso: node scripts/supabase-to-d1.ts <export.json>');
+    console.error('Uso: node scripts/supabase-to-d1.ts <export.json> [--reset] [--counts-only]');
     process.exit(1);
   }
   const raw = JSON.parse(readFileSync(file, 'utf8'));
@@ -309,6 +337,8 @@ if (isMain) {
   const data: SupabaseExport = Array.isArray(raw) ? raw[0].export : raw.export ?? raw;
   const { statements, summary } = convertExport(data);
   process.stdout.write(`-- Importación LiveSync Pro desde Supabase (${data.exported_at ?? 'sin fecha'})\n`);
+  if (args.includes('--reset')) process.stdout.write(RESET_STATEMENTS.join('\n') + '\n');
   process.stdout.write(statements.join('\n') + '\n');
-  console.error(JSON.stringify(summary, null, 2));
+  // --counts-only: para CI; los avisos llevan identificadores de usuario y no deben ir a los registros.
+  console.error(JSON.stringify(args.includes('--counts-only') ? countsOnly(summary) : summary, null, 2));
 }

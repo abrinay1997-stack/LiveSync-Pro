@@ -52,7 +52,7 @@ apagados tras un periodo de seguridad.
 | 1 | Probar la versión de prueba y mandarme capturas de lo raro | 👤 Tú → yo corrijo | Continuo |
 | 2 | Verificar las dos correcciones de IA de hoy (Claude sin respuesta, Muse colgado) | 👤 Tú | 5 min |
 | 3 | **Stripe en modo prueba** (fase 2 de la guía): productos, clave `sk_test_`, webhook; pagar con 4242… | 👤 Tú | 20 min |
-| 4 | **Copia de datos a la versión de prueba**: un proceso en GitHub que lea de Supabase y escriba en D1 sin que los datos pasen por git | Yo construyo · 👤 tú pones 1 secreto | 1 sesión |
+| 4 | **Copia de datos a la versión de prueba**: proceso en GitHub ya construido (`import-data.yml`); falta el secreto `SUPABASE_DB_URL` (guía, "Copia de tus datos reales") | 👤 tú pones 1 secreto · yo lo lanzo | 10 min |
 | 5 | Revisar las licencias marcadas `REVISAR` por la herramienta de migración | Yo + 👤 tú decides | 15 min |
 | 6 | **Mover el DNS de livesyncpro.com a Cloudflare** sin cambiar destinos (guía `docs/DNS_CLOUDFLARE.md`; ojo con el correo MX/TXT) | 👤 Tú | 20 min + espera |
 | 7 | Producción: plan Workers Paid (5 USD/mes), Stripe real y su webhook, correo (Resend, opcional) | 👤 Tú | 30 min |
