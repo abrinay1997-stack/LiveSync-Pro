@@ -90,6 +90,9 @@ reflexiones), `coupling.ts` (suma compleja de elementos, directividad, beamformi
 end-fire, gradiente), `crossoverIntegration/`, `roomEQ.ts`, `electrical.ts`, `rigging.ts`,
 `unifiedAnalysis/` (agregador de diagnósticos y recomendaciones).
 
+**Precisión en tres niveles** (para el dueño y para no prometer de más): `docs/PRECISION_CALCULOS.md` —
+matemática verificada, física corregida y referenciada, **validación contra la realidad pendiente** (datos
+medidos GLL/CLF, comparación con ArrayCalc/Soundvision y mediciones de campo).
 **Estado científico:** ver `docs/auditorias/2026-10-fisica/INFORME.md` (auditoría 16-oct-2026,
 verificada numéricamente; scripts en la misma carpeta; sección "Correcciones aplicadas").
 Corregidos el 16-oct: signo del splay (CRÍTICO), dimensionamiento eléctrico por ampacidad
