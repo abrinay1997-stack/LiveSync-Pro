@@ -227,7 +227,9 @@ redirige a `/manual/` (307 de Workers Assets, conserva el hash). Caché inmutabl
 
 ## 7. Estado actual y próximos pasos (actualizar en cada sesión)
 
-Última actualización: **2026-10-19**.
+Última actualización: **2026-10-19**. Informe de estado y hoja de ruta para el dueño: `docs/ESTADO_PROYECTO.md`
+(programación ≈ 90 %, operación ≈ 35 %, total ≈ 75–80 %). Staging en línea y probado por el dueño:
+`https://livesync-pro-staging.abrinay1997.workers.dev` (login Google, Claude, Muse Spark, Llama).
 
 Hecho:
 - [x] Diagnóstico: Supabase estaba pausado (causa de la caída); restaurado. 3 repos leídos.
