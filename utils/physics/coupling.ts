@@ -18,7 +18,7 @@
  */
 
 import { SpeakerModel } from '../../types';
-import { elementDirectivityDb, ElementDirectivityParams, FALLBACK_HORIZONTAL_CONTROL_HZ, FALLBACK_HORIZONTAL_DEG } from './elementDirectivity';
+import { elementDirectivityDb, ElementDirectivityParams, FALLBACK_HORIZONTAL_CONTROL_HZ, FALLBACK_HORIZONTAL_DEG, verticalElementCoverageDeg } from './elementDirectivity';
 import { computeLineArrayChain } from './arrayGeometry';
 import { thirdOctaveSubFrequencies, DEFAULT_SUBFREQUENCIES_PER_BAND } from './thirdOctave';
 import { groundPathGeometry, sphericalReflectionCoefficient, cabs } from './groundReflection';
@@ -377,13 +377,61 @@ export const analyzeGratingLobes = (
 };
 
 /**
- * Calcula el "coupling efficiency" - qué tan bien el array mantiene
- * su ganancia teórica a diferentes frecuencias.
+ * Número EFECTIVO de cajas que radian hacia el oyente (campo lejano, plano vertical):
  *
- * Efficiency = 100% significa que el coupling real = coupling teórico
- * Efficiency < 50% indica pérdida severa por interferencia
+ *   N_ef,D(θ, f) = Σ_i D_i(−θ + θ_i, f)         (amplitudes de directividad, 0 < D_i ≤ 1)
+ *   N_ef(θ, f)   = #{ i : |θ_i − θ| ≤ V_el(f)/2 }  (cajas cuyo eje cae dentro de su propia cobertura)
  *
- * @returns Porcentaje de eficiencia (0-100%)
+ * con θ_i la inclinación de la caja i (cadena de computeLineArrayChain), θ el ángulo del oyente bajo
+ * la horizontal y V_el(f) la cobertura vertical −6 dB del elemento a f (elementDirectivity). En un
+ * arreglo curvo, a alta frecuencia cada caja cubre su propio sector (Urban, Heil & Bauman, "Wavefront
+ * Sculpture Technology", JAES 51(10), 2003): hacia un oyente solo suman las cajas que lo apuntan, así
+ * que el techo coherente es 20·log10 N_ef y no 20·log10 N. N_ef,D es la versión continua (pondera cada
+ * caja por su directividad hacia el oyente); para N cajas en eje vale N.
+ */
+export const effectiveElementCount = (
+    boxCount: number,
+    splayAngles: string,
+    elementHeight: number,
+    observerAngleDeg: number,
+    frequency: number,
+    speedOfSound: number = 343,
+    options: FrequencyCouplingOptions = {}
+): { weighted: number; withinCoverage: number; elementCoverageDeg: number } => {
+    const n = Math.max(0, Math.floor(boxCount));
+    const angles = splayAngles
+        ? splayAngles.split(',').map(s => parseFloat(s.trim())).filter(v => !isNaN(v))
+        : [];
+    const chain = computeLineArrayChain(n, angles, elementHeight);
+    const nominal = options.nominalVerticalDeg ?? GENERIC_NOMINAL_VERTICAL_DEG;
+    const dirParams: ElementDirectivityParams = {
+        nominalVerticalDeg: nominal,
+        nominalHorizontalDeg: FALLBACK_HORIZONTAL_DEG,
+        elementHeight,
+        speedOfSound
+    };
+    const cov = verticalElementCoverageDeg(frequency, elementHeight, nominal, speedOfSound);
+    let weighted = 0, within = 0;
+    for (let i = 0; i < n; i++) {
+        weighted += Math.pow(10, elementDirectivityDb(0, -observerAngleDeg + chain.tilts[i], frequency, dirParams) / 20);
+        if (Math.abs(chain.tilts[i] - observerAngleDeg) <= cov / 2) within++;
+    }
+    return { weighted, withinCoverage: within, elementCoverageDeg: cov };
+};
+
+/**
+ * "Eficiencia de acoplamiento" hacia el oyente (%, campo lejano): |Σ_i D_i·e^{jφ_i}| / Σ_i D_i, es decir,
+ * la ganancia de calculateFrequencyDependentCoupling frente al techo coherente de las cajas que
+ * realmente apuntan al oyente, 20·log10 N_ef,D (effectiveElementCount). 100 % = las cajas que lo cubren
+ * llegan en fase; la suma de fases aleatorias da en promedio √(Σ D_i²)/Σ D_i.
+ *
+ * Ronda 4B de la auditoría física (MED-4). Antes se comparaba con 20·log10 N (techo de un array RECTO
+ * en su eje): en un J-array a 8 kHz es normal que solo 2–4 cajas apunten a cada oyente, así que el aviso
+ * "EFICIENCIA HF BAJA" saltaba en todo arreglo realista (proyecto de referencia: 16 %). Con N_ef,D da
+ * 40 %. Es una magnitud de CAMPO LEJANO (r ≫ L²f/2c, > 200 m para 4.2 m a 8 kHz): informativa; la
+ * cobertura real en la audiencia la da el mapa por bandas.
+ *
+ * @returns porcentaje 0–100
  */
 export const calculateCouplingEfficiency = (
     boxCount: number,
@@ -394,7 +442,6 @@ export const calculateCouplingEfficiency = (
     speedOfSound: number = 343,
     options: FrequencyCouplingOptions = {}
 ): number => {
-    const theoreticalCoupling = 20 * Math.log10(boxCount);
     const actualCoupling = calculateFrequencyDependentCoupling(
         boxCount,
         splayAngles,
@@ -404,15 +451,9 @@ export const calculateCouplingEfficiency = (
         speedOfSound,
         options
     );
-
-    // Eficiencia = (Coupling real / Coupling teórico) × 100%
-    // Convertir de dB a ratio lineal para el cálculo
-    const theoreticalRatio = Math.pow(10, theoreticalCoupling / 20);
-    const actualRatio = Math.pow(10, actualCoupling / 20);
-
-    const efficiency = (actualRatio / theoreticalRatio) * 100;
-
-    // Limitar a 0-100%
+    const { weighted } = effectiveElementCount(boxCount, splayAngles, elementHeight, observerAngleDeg, frequency, speedOfSound, options);
+    if (!(weighted > 0)) return 0;
+    const efficiency = (Math.pow(10, actualCoupling / 20) / weighted) * 100;
     return Math.max(0, Math.min(100, efficiency));
 };
 

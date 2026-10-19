@@ -141,7 +141,7 @@ Scripts reproducibles en `scripts/ronda4_*` (TS y referencias independientes en 
 | # | Sev | Corrección | Antes → después (proyecto o caso de referencia) | Test |
 |---|---|---|---|---|
 | 24 | MED | `calculateFrequencyDependentCoupling`: el signo de θ **no** alteraba el resultado (dos inversiones compensadas, diferencia < 1e-13 dB), pero el modelo usaba bisagras en vez de centros de cara, cajas omni, promedio de \|AF\| en vez de \|AF\|² y el atajo 20·log N con λ > 4h. Ahora: cadena real (`computeLineArrayChain`), directividad por elemento y 5 subfrecuencias en potencia (`thirdOctave.ts`) | lfCouplingGain 14.36 → **14.60 dB**; hfCouplingGain 12.01 → **5.86 dB** (Python: 14.6007 / 5.8632) | `frequencyCoupling.test.ts` (+3) |
-| 25 | MED | `splEngine`: suma compleja caja a caja por bandas de 1/3 oct (25 bandas en rango completo, 6 en subs) con directividad y aire ISO 9613-1 por subfrecuencia; energía entre agrupaciones (fuera las fuentes omni con 10/20·log N) | Error frente a la suma exacta de 12 cajas: +9–10 / −10.8 dB → **< 0.005 dB** (20 casos, 250 Hz–8 kHz, 5–80 m); 12 subs a 30 m 126.24 → **136.02 dB**; una torre suena 12.3 dB más hacia su zona que hacia el escenario (antes 0) | `splLineSum.test.ts` (6) |
+| 25 | MED | `splEngine`: suma compleja caja a caja por bandas de 1/3 oct (25 bandas en rango completo, 6 en subs) con directividad y aire ISO 9613-1 por subfrecuencia; energía entre agrupaciones (fuera las fuentes omni con 10/20·log N) | Error frente a la suma de 12 cajas: +9–10 / −10.8 dB → **< 0.005 dB frente a una reimplementación con las mismas 5 subfrecuencias** (20 casos, 250 Hz–8 kHz, 5–80 m; verifica el código, no la discretización: frente a la integral de banda densa, ≤ 0.06 dB en la mediatriz, hasta −3.2 dB por banda cerca del arreglo y fuera de ella, ≤ 0.02 dB en el LAeq; ronda 4B, LOW-1); 12 subs a 30 m 126.24 → **136.02 dB**; una torre suena 12.3 dB más hacia su zona que hacia el escenario (antes 0) | `splLineSum.test.ts` (6) |
 | 26 | MED | Reflexión de suelo con fuente imagen y Q de onda esférica (Chien–Soroka), impedancia Delany–Bazley por clase Nord2000, Faddeeva por Humlíček (error rel. máx. 3.9e-5 frente a `scipy.special.wofz`); suelo rígido en fase; z = altura. Desactivada por defecto (el mapa no cambia) | Primer nulo en hormigón a 5/8/10 m: −26.0 → **−11.00 / −14.78 / −17.21 dB**; hierba −3.1 → **−10.26 / −13.00 / −14.29 dB** | `groundReflection.test.ts` (18), `groundEffect.test.ts` |
 | 27 | MED | Panel "Análisis del Sistema PA": las cinco métricas (mín./máx./prom./cobertura/headroom) en una sola base — LAeq estimado por bandas, ponderación A (IEC 61672-1), −12 dB de cresta, sobre el área del mapa (25×25); `levelBasis` lo declara. Subs y fills ponderados A en el mapa 3D | mín./máx./prom. 131.4/147.0/138.3 dB → **109.7/125.2/116.2 dB(A)**; cobertura responde al objetivo (50.2 % con 120 dB(A)); systemHeadroom 15.6 → **12.0 dB** (LAeq) | `panelMetricsCoherence.test.ts` (6), `dashboardSystemSum.test.ts` |
 | 28 | LOW | Q por Molloy (Q = 180°/asin(sin(θ/2)·sin(φ/2))) con la cobertura horizontal publicada del modelo | 90°×50°: 8.0 → **10.35**; sala de referencia: Q 8.70 → 13.90, Dc 11.46 → 14.49 m, STI 0.465 → 0.476 | `molloyQ.test.ts` (4) |
@@ -163,3 +163,39 @@ STI 0.72, delays, trim −4.0 dB y mapas por bandas.
 - Del listado anterior: tablas del STI contra el texto de la IEC 60268-16, `splReferenceSpace` por modelo,
   paredes cerca de los subs en la UI, datos medidos GLL/CLF, factor de cresta por modelo, trim de torres con
   inclinación y bridle sin UI.
+
+### Ronda 4B (2026-10-19) — correcciones de la auditoría independiente de la ronda 4; detalle en `RONDA4B_CORRECCIONES_AUDITORIA.md`
+
+Suite: 443 → **476 tests** en verde; `tsc` y `npm run build` limpios en cada commit.
+
+| # | Sev | Corrección | Antes → después (proyecto o caso de referencia) | Test |
+|---|---|---|---|---|
+| 29 | MED-1 | Cobertura −6 dB del panel EN OPERACIÓN (drive = min(0, objetivo − L_obj)); capacidad y headroom aparte (`systemLevelMetrics.ts`, fuente única del panel y del PDF) | Cobertura 100 → **93.6 %** con 105 dB(A); mín./máx./prom. 109.7/125.2/116.2 → **97.7/113.2/104.2 dB(A)**; capacidad 117.02 dB(A), headroom +12.02 dB | `panelMetricsCoherence.test.ts`, `dashboardSystemSum.test.ts` |
+| 30 | MED-3 | Torres y front fill en LAeq ponderado A (splEngine por bandas − cresta) frente al objetivo | Torre 127.6 dB (pico, 2 kHz) → **111.51 dB(A)**; aviso con 115/120 dB(A) (antes ninguno); front fill 132.5 → 118.10 dB(A) | `towerLaeq.test.ts` (4) |
+| 31 | MED-2a | Mapa 3D: todas las agrupaciones por bandas en A, exacto en 25 × 25 nodos + corrección interpolada, en operación | Cobertura con 120 dB(A) 34.1 → **53.0 %** (panel 50.2 %); error p95 0.26 dB, máx. 1.85 dB; textura 417 → ~370 ms | `systemLevelMap.test.ts` (11) |
+| 32 | MED-2b | Objetivo por banda en ponderación A: target − 10·log10 Σ 10^(A_b/10) | 91.02 → **93.12 dB**; cobertura 8 kHz 93.1 → 82.0 %, 16 kHz 31.1 → 24.6 % | `bandHeatmap.test.ts` |
+| 33 | MED-2c | PDF con la tabla LAeq del panel; mapa de 1 kHz rotulado "por banda, capacidad" | Con 120 dB(A): 91.3 % (mapa) → **50.2 %** (= panel) | `pdfSystemMetrics.test.ts` (3) |
+| 34 | MED-4 | Avisos HF de campo lejano contra 20·log N retirados (la cobertura HF la vigila el mapa por bandas); eficiencia frente a N_ef,D = Σ D_i | Referencia: "EFICIENCIA HF BAJA 16 %" → sin aviso (40.5 %); J 0…8 sin el falso "grating lobes" | `hfWarnings.test.ts` (5) |
+| 35 | LOW-2 | Molloy sin el ángulo de sitio: φ = V_el + Σ_{i≥1} s_i | Q 13.90 → **14.20**, Dc 14.49 → 14.64 m | `molloyQ.test.ts` |
+| 36 | LOW-3 | Efecto suelo desde el centro acústico (caja que apunta al oyente) | 6.00 → 4.95 m; primer nulo 218 Hz −11.3 dB → 250 Hz −10.1 dB; RMS frente al arreglo real 2.70 → 1.07 dB | `groundSourceHeight.test.ts` (3) |
+| 37 | LOW-6 | Ayuda RES_GROUND con los valores del modelo; `reflectionCoeff` null sin nulo; imports sin uso | "−10 a −15 dB a < 10 m" → −11/−15/−17 dB (hormigón) | `groundHelpAndNulls.test.ts` (2) |
+| 38 | LOW-1 | "< 0.005 dB" reformulado (misma discretización); test frente a integral densa; modo adaptativo opcional | Mediatriz ≤ 0.06 dB; −3.1 dB por banda cerca y fuera; LAeq ≤ 0.02 dB; mapa por bandas celda a celda p95 1.5–3.0 dB (adaptativo 0.03–0.56) | `splBandDiscretization.test.ts` (5) |
+| 39 | LOW-4/5 | Público: suelo de debajo por debajo de ~250 Hz; "Césped compactado (festival)" clase E; conj(Q) documentado | Público sobre hierba (6 m, 30 m): −5.4 dB a 553 Hz → −9.3 dB a 200 Hz; clase E −15.5 dB a 30 m | `groundSoftLayers.test.ts` (7) |
+
+Snapshot del proyecto de referencia: `splAtTarget` de "Delay 1" 127.6 → 111.5 (MED-3); cobertura de los
+mapas por banda 99.7 → 99.6, 99.9 → 99.8, 93.1 → 82.0, 31.1 → 24.6 % (MED-2b). Sin cambios: headroom 12.0,
+STI 0.72, delays, trim −4.0 dB, coupling y niveles de los mapas por banda.
+
+**Siguen abiertos tras la ronda 4B:**
+- `analyzeGratingLobes` marca "CRÍTICO: grating lobes a 983 Hz" en todo arreglo de K2 (f = c/h sin el factor
+  de llenado de la guía de onda); reformular con el criterio de llenado de WST.
+- Mapa por bandas con 5 subfrecuencias: error celda a celda p95 1.5–3.0 dB (máx. ~12 dB) por la interferencia
+  L/R y torres; el modo adaptativo lo corrige con ×8 de tiempo (activarlo en el Web Worker es decisión de
+  rendimiento). Los mapas por banda muestran capacidad; el panel y el mapa 3D, operación.
+- UI fuera del alcance de esta ronda (archivos del trabajo paralelo): rotular "LAeq predicho … dB(A)" en la
+  tabla de torres de `ResultsVisualizer.tsx`, indicar en el visor 3D que el mapa está en operación, y el texto
+  "fuente omnidireccional" de la tarjeta de suelo (ahora en el centro acústico).
+- El drive de operación es un trim global único (sin reparto por agrupación ni limitadores).
+- Del listado anterior: resistividades Nord2000 por cotejar con el informe DELTA, trim de torres por bandas,
+  subs del splEngine sin cardioide, tablas del STI, `splReferenceSpace` por modelo, datos GLL/CLF.
+

@@ -127,7 +127,7 @@ export const HELP_DB: Record<HelpTopicKey, HelpContent> = {
   RES_GROUND: {
     title: "Efecto Suelo (Ground Bounce)",
     basic: "El suelo rebota el sonido. A veces ese rebote choca con el sonido directo y cancela ciertas frecuencias, quitando 'cuerpo' a las voces o guitarras.",
-    advanced: "La interferencia entre el sonido directo y el reflejado en el suelo crea un filtro de peine (Comb Filter): p/p_directo = 1 + Q·(r1/r2)·e^(ik·Δr). La primera cancelación está cerca de F = c / (2·Δr) y su profundidad depende de r1/r2 (cuanto más cerca del PA, menos profunda: −10 a −15 dB a menos de 10 m) y del coeficiente de reflexión de onda esférica Q (Chien–Soroka con la impedancia de Delany–Bazley del suelo, clases de Nord2000). Un suelo duro refleja en fase (Q ≈ +1, sin inversión); los blandos (césped) reducen y desplazan los nulos. Público y moqueta se modelan como estimación.",
+    advanced: "La interferencia entre el sonido directo y el reflejado en el suelo crea un filtro de peine (Comb Filter): p/p_directo = 1 + Q·(r1/r2)·e^(ik·Δr). La primera cancelación está cerca de F = c / (2·Δr) y su profundidad depende de r1/r2 y del coeficiente de reflexión de onda esférica Q (Chien–Soroka con la impedancia de Delany–Bazley del suelo, clases de Nord2000). Cuanto más cerca del PA, menos profunda: con la fuente a 6 m sobre hormigón, unos −11 dB a 5 m, −15 dB a 8 m y −17 dB a 10 m, y se acerca a la cancelación total al alejarse (hierba: −10, −13 y −14 dB). Un suelo duro refleja en fase (Q ≈ +1, sin inversión); los blandos (césped) reducen y desplazan los nulos. La fuente se coloca en el centro acústico del arreglo (la caja que apunta al oyente). Público y moqueta se modelan como estimación.",
   },
   RES_CABLE: {
     title: "Main Snake / Drive Lines",

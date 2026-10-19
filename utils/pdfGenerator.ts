@@ -4,6 +4,34 @@ import baseAutoTable, { type UserOptions } from 'jspdf-autotable';
 import { AppState, Project, CalculationResult } from '../types';
 import { pdfSafe } from './pdfText';
 import { stampFreePlanFooter } from './pdfWatermark';
+import { computeSystemLevelMetrics, SystemLevelMetrics } from './physics/systemLevelMetrics';
+
+/**
+ * Filas de la tabla "COBERTURA DEL SISTEMA (LAeq)" del informe: las MISMAS métricas que el panel de
+ * análisis (systemLevelMetrics.computeSystemLevelMetrics; ronda 4B de la auditoría física, MED-1/MED-2):
+ * LAeq ponderado A (−cresta) de PA + subs + torres + fills sobre el área del mapa, en operación al
+ * objetivo, y la capacidad aparte. Antes el PDF solo daba el mapa de 1 kHz por banda (otra base:
+ * con 120 dB(A), 91.3 % frente al 50.2 % del panel).
+ */
+export const systemLevelReportRows = (m: SystemLevelMetrics, targetDistanceM: number): string[][] => {
+    const op = m.operating;
+    const t = m.targetLeqDbA;
+    const variation = op.max - op.min;
+    const operating = m.operatingOffsetDb < 0
+        ? `Sistema atenuado ${(-m.operatingOffsetDb).toFixed(1)} dB para dar ${t} dB(A) a ${targetDistanceM} m`
+        : `A plena potencia: no alcanza ${t} dB(A) a ${targetDistanceM} m`;
+    return [
+        ['LAeq mínimo (operación)', `${op.min.toFixed(1)} dB(A)`, op.min < t - 6 ? '[!] Bajo cobertura' : 'OK'],
+        ['LAeq máximo (operación)', `${op.max.toFixed(1)} dB(A)`, op.max > t + 6 ? '(i) > objetivo + 6 dB' : 'OK'],
+        ['LAeq promedio (operación)', `${op.avg.toFixed(1)} dB(A)`, 'Promedio energético'],
+        ['Cobertura -6 dB (operación)', `${op.coverage6dB.toFixed(1)}%`, op.coverage6dB >= 85 ? 'Excelente' : op.coverage6dB >= 70 ? '(i) Aceptable' : '[!] Insuficiente'],
+        ['Variación (máx - mín)', `${variation.toFixed(1)} dB`, variation <= 6 ? 'Uniforme' : variation <= 10 ? '(i) Aceptable' : '[!] Revisar'],
+        ['Capacidad en el punto objetivo', `${m.capacityAtTargetDbA.toFixed(1)} dB(A)`, 'LAeq a plena potencia'],
+        ['Headroom', `${m.headroomDb >= 0 ? '+' : ''}${m.headroomDb.toFixed(1)} dB`, m.headroomDb >= 0 ? 'OK' : '[!] No alcanza el objetivo'],
+        ['Operación', `${m.operatingOffsetDb.toFixed(1)} dB`, operating],
+        ['Base (estimación)', `${m.sampleCount} puntos`, `Bandas 1/3 oct, ponderación A, -${m.crestFactorDb} dB de cresta; área ${m.area.depthMinM}-${m.area.depthMaxM.toFixed(0)} m x ${m.area.widthM.toFixed(0)} m`]
+    ];
+};
 
 /** autoTable con el texto de cada celda pasado por pdfSafe. */
 const autoTable = (doc: jsPDF, opts: UserOptions) =>
@@ -138,6 +166,27 @@ export const generateSystemReportPDF = async (state: AppState, activeProject: Pr
         ? (doc as any).lastAutoTable.finalY + 10
         : Math.max((doc as any).lastAutoTable.finalY, currentY + 60) + 10;
 
+    // --- COBERTURA DEL SISTEMA EN LAeq (las métricas del panel; ronda 4B, MED-2) ---
+    try {
+        const levelMetrics = computeSystemLevelMetrics(state, result.soundSpeed);
+        if (levelMetrics.sampleCount > 0 && Number.isFinite(levelMetrics.capacityAtTargetDbA)) {
+            doc.setFontSize(12);
+            doc.text(`COBERTURA DEL SISTEMA (LAeq dB(A), objetivo ${state.targetSPL} dB(A))`, 14, currentY);
+            currentY += 5;
+            autoTable(doc, {
+                startY: currentY,
+                head: [['MÉTRICA', 'VALOR', 'ESTADO']],
+                body: systemLevelReportRows(levelMetrics, state.targetDistance),
+                theme: 'grid',
+                headStyles: { fillColor: [6, 182, 212] }, // Cyan
+                columnStyles: { 0: { fontStyle: 'bold', cellWidth: 55 }, 1: { halign: 'center', cellWidth: 35 } }
+            });
+            currentY = (doc as any).lastAutoTable.finalY + 10;
+        }
+    } catch (err) {
+        console.error('PDF: métricas LAeq del sistema no disponibles', err);
+    }
+
     // --- SPL COVERAGE ANALYSIS (Beamforming Results) ---
     if (acousticAnalysis.beamformingAnalysis && acousticAnalysis.beamformingAnalysis.enabled) {
         const beamforming = acousticAnalysis.beamformingAnalysis;
@@ -150,22 +199,26 @@ export const generateSystemReportPDF = async (state: AppState, activeProject: Pr
             const mapTarget = refHeatmap.bandTargetSPL ?? state.targetSPL;
 
             doc.setFontSize(12);
-            doc.text("ANÁLISIS DE COBERTURA SPL (BEAMFORMING 2D)", 14, currentY);
+            // Mapa POR BANDA (nivel de banda sin ponderar, capacidad a plena potencia): otra magnitud que la
+            // tabla LAeq de arriba; se rotula para que no se confundan (ronda 4B, MED-2).
+            doc.text(`MAPA POR BANDA 1/3 OCT @ ${refHeatmap.frequency >= 1000 ? `${refHeatmap.frequency / 1000} kHz` : `${refHeatmap.frequency} Hz`} (CAPACIDAD, PLENA POTENCIA)`, 14, currentY);
             currentY += 5;
 
             autoTable(doc, {
                 startY: currentY,
                 head: [['MÉTRICA', 'VALOR', 'ESTADO']],
                 body: [
-                    ['SPL Mínimo', `${refHeatmap.minSPL.toFixed(1)} dB`, refHeatmap.minSPL < mapTarget - 6 ? '[!] Bajo cobertura' : 'OK'],
-                    ['SPL Máximo', `${refHeatmap.maxSPL.toFixed(1)} dB`, refHeatmap.maxSPL > mapTarget + 6 ? '[!] Posible clipping' : 'OK'],
-                    ['SPL Promedio', `${refHeatmap.avgSPL.toFixed(1)} dB`, Math.abs(refHeatmap.avgSPL - mapTarget) < 3 ? 'En target' : '(i) Revisar niveles'],
-                    ['Cobertura -6dB', `${refHeatmap.coverage6dB.toFixed(0)}%`, refHeatmap.coverage6dB >= 80 ? 'Excelente' : refHeatmap.coverage6dB >= 70 ? '(i) Aceptable' : '[!] Insuficiente'],
+                    ['Nivel de banda mínimo', `${refHeatmap.minSPL.toFixed(1)} dB`, refHeatmap.minSPL < mapTarget - 6 ? '[!] Bajo cobertura' : 'OK'],
+                    ['Nivel de banda máximo', `${refHeatmap.maxSPL.toFixed(1)} dB`, refHeatmap.maxSPL > mapTarget + 6 ? '(i) > objetivo de banda + 6 dB' : 'OK'],
+                    ['Nivel de banda promedio', `${refHeatmap.avgSPL.toFixed(1)} dB`, Math.abs(refHeatmap.avgSPL - mapTarget) < 3 ? 'En objetivo de banda' : '(i) Revisar niveles'],
+                    ['Cobertura -6dB de la banda (capacidad)', `${refHeatmap.coverage6dB.toFixed(0)}%`, refHeatmap.coverage6dB >= 80 ? 'Excelente' : refHeatmap.coverage6dB >= 70 ? '(i) Aceptable' : '[!] Insuficiente'],
                     ['Variación (Max-Min)', `${variation.toFixed(1)} dB`, variation <= 12 ? 'Uniforme' : variation <= 20 ? '(i) Aceptable' : '[!] Alta variación'],
                     ['Tiempo de Cómputo', `${beamforming.computeTimeMs.toFixed(0)} ms`, 'Referencia'],
                     ['Frecuencia de Referencia', `${refHeatmap.frequency >= 1000 ? `${refHeatmap.frequency/1000} kHz` : `${refHeatmap.frequency} Hz`}`, `Grid: ${refHeatmap.grid.xResolution}x${refHeatmap.grid.yResolution}`],
                     ...(refHeatmap.levelType === 'band_leq'
-                        ? [['Objetivo por banda 1/3 oct (estimación)', `${mapTarget.toFixed(1)} dB`, `LEQ por banda: ${state.targetSPL} dB - 10*log10(${refHeatmap.spectrumBands ?? 25}); cresta ${refHeatmap.crestFactorDb ?? 12} dB`]]
+                        ? [['Objetivo por banda 1/3 oct (estimación)', `${mapTarget.toFixed(1)} dB`, refHeatmap.bandTargetWeighting === 'Z'
+                            ? `LEQ por banda: ${state.targetSPL} dB - 10*log10(${refHeatmap.spectrumBands ?? 25}); cresta ${refHeatmap.crestFactorDb ?? 12} dB`
+                            : `Banda de un rosa con ${state.targetSPL} dB(A): ${state.targetSPL} - 10*log10(suma 10^(A_b/10)); cresta ${refHeatmap.crestFactorDb ?? 12} dB`]]
                         : [])
                 ],
                 theme: 'grid',
@@ -264,12 +317,13 @@ export const generateSystemReportPDF = async (state: AppState, activeProject: Pr
     // --- ALIGNMENT TABLE ---
     autoTable(doc, {
             startY: currentY,
-            head: [['TORRE / ZONA', 'DISTANCIA', 'DELAY TIME', 'SPL PRED.', 'GAIN TRIM']],
+            // LAeq dB(A) de la fuente sola en su zona, a plena potencia y sin trim (ronda 4B, MED-3).
+            head: [['TORRE / ZONA', 'DISTANCIA', 'DELAY TIME', 'LAeq PRED. (A)', 'GAIN TRIM']],
             body: result.towers.map(t => [
                 t.id,
                 `${t.slantDistanceMeters.toFixed(1)}m`,
                 `${t.delayTime.toFixed(2)}ms`,
-                `${t.splAtTarget.toFixed(1)}dB`,
+                t.id.includes('Main PA') ? '-' : `${t.splAtTarget.toFixed(1)} dB(A)${t.headroomWarning ? ' [!]' : ''}`,
                 t.gainTrim > 0 ? 'MAX' : `${t.gainTrim.toFixed(1)}dB`
             ]),
             headStyles: { fillColor: [16, 185, 129] }, // Emerald

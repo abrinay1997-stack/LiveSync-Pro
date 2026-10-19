@@ -374,6 +374,7 @@ export const EnvironmentalControls: React.FC<Props> = ({ state, onChange, active
                   className="w-full bg-black/20 border border-white/10 text-slate-200 text-sm rounded-xl px-4 py-3.5 outline-none transition-all focus:border-cyan-500/50 focus:bg-slate-900/60 hover:bg-black/30"
                 >
                   <option value="grass">Césped</option>
+                  <option value="grass-compacted">Césped compactado (festival)</option>
                   <option value="concrete">Concreto / Asfalto</option>
                   <option value="crowd">Público (Absorbente)</option>
                   <option value="sand">Arena</option>

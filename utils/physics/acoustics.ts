@@ -1,8 +1,9 @@
 import { MATERIAL_ABSORPTION, MATERIAL_ABSORPTION_BY_FREQ, EQ_BANDS, findSpeakerModel } from '../../constants';
 import { resolveHorizontalDirectivity } from './elementDirectivity';
-import { groundPathGeometry, groundExcessAttenuationDb, resolveGroundImpedance, sphericalReflectionCoefficient, cabs } from './groundReflection';
+import { groundPathGeometry, groundExcessAttenuationDb, resolveGroundImpedance, sphericalReflectionCoefficient, cabs, crowdEffectiveFlowResistivity, CROWD_TRANSITION_HZ } from './groundReflection';
 import { attenuationCoefficient } from './atmospheric';
 import { toMeters } from './units';
+import { computeLineArrayChain } from './arrayGeometry';
 import { AppState, RoomMode, ImageSourceReflection, WSTAnalysis, RefractionAnalysis, ArrayCouplingResult } from '../../types';
 
 // --- EXPERT MODULE: Room Eigenmodes (Modes) ---
@@ -782,12 +783,18 @@ export const calculateRoomAcoustics = (state: AppState, boxCount: number = 8, sp
     const horizontalDispersion = resolveHorizontalDirectivity(paModel).deg;
     const elementVertical = paModel?.verticalDispersion || 10;
 
-    // Estimate total vertical coverage
+    // Cobertura vertical del arreglo curvo: φ = V_el + Σ_{i≥1} s_i (ángulo entre los ejes de la caja
+    // superior y la inferior más la guía de una caja), con φ ≥ V_el. splays[0] es el ángulo de SITIO
+    // (bumper → caja 1, convención de arrayGeometry/calculateAngles): gira todo el arreglo y no lo
+    // abre, así que no entra (ronda 4B de la auditoría física, LOW-2; antes φ = V_el + Σ_{i≥0} s_i:
+    // 46° en lugar de 45° en el proyecto de referencia, y un sitio de −3° cerraba la cobertura 3°).
+    // Solo cuentan los N − 1 ángulos entre cajas del arreglo.
     let verticalDispersion = elementVertical;
     if (splayAngles) {
         const angles = splayAngles.split(',').map(s => parseFloat(s.trim())).filter(n => !isNaN(n));
-        const totalSplay = angles.reduce((a, b) => a + b, 0);
-        verticalDispersion += totalSplay;
+        const interBox = angles.slice(1, Math.max(1, boxCount));
+        const totalSplay = interBox.reduce((a, b) => a + b, 0);
+        verticalDispersion = Math.max(elementVertical, elementVertical + totalSplay);
     } else {
         // Sin splays: estimación lineal heredada (1.5° por caja), sin fuente; se conserva
         verticalDispersion = boxCount * 1.5;
@@ -816,6 +823,42 @@ export const calculateRoomAcoustics = (state: AppState, boxCount: number = 8, sp
 // Límites: fuente omnidireccional, suelo plano y homogéneo, sin turbulencia ni
 // refracción (que rellenan los nulos lejanos); público y moqueta son estimaciones.
 
+/**
+ * Altura (m) del centro acústico de un line array para el peine de suelo de un oyente: la de la caja
+ * cuyo eje apunta más cerca del oyente (|θ_i − elevación_i| mínimo, con θ_i la inclinación de la caja i
+ * de computeLineArrayChain y elevación_i = atan((z_i − h_r)/(d − y_i)) hacia el oyente).
+ *
+ * Ronda 4B de la auditoría física (LOW-3). Antes la tarjeta "Efecto Suelo" ponía la fuente puntual a la
+ * altura de la caja SUPERIOR (paHeight). En un arreglo curvo cada oyente lo cubren sobre todo las cajas
+ * que lo apuntan (Urban, Heil & Bauman, JAES 51(10), 2003): es el punto de fase estacionaria del frente
+ * curvo. Comprobado frente al exceso por suelo del arreglo real por bandas de 1/3 oct (fuentes imagen
+ * caja a caja, calculateComplexPressureAtPoint con σ = 200, 63 Hz–2 kHz, 21 subfrecuencias): error RMS
+ * de la fuente puntual 0.3–1.3 dB con esta altura (2.1 dB a 15 m, dentro de la zona de Fresnel de la J)
+ * frente a 1.4–4.6 dB con la caja superior, en seis geometrías (RONDA4B, LOW-3).
+ * Validez: fuente puntual equivalente; cerca del arreglo y en arreglos casi rectos (splays ≤ 1°) el
+ * centro real se acerca al punto medio de la línea.
+ *
+ * @param splays ángulos s_0…s_{N−1} (°), s_0 = sitio; @param topHeight altura del centro de la caja superior
+ */
+export const lineArrayGroundSourceHeight = (
+    boxCount: number,
+    splays: number[],
+    elementHeight: number,
+    topHeight: number,
+    listenerDistance: number,
+    listenerHeight: number = 1.7
+): number => {
+    const chain = computeLineArrayChain(boxCount, splays, elementHeight, { y: 0, z: topHeight });
+    if (chain.centres.length === 0) return topHeight;
+    let best = 0, bestErr = Infinity;
+    chain.centres.forEach((c, i) => {
+        const elev = Math.atan2(c.z - listenerHeight, Math.max(listenerDistance - c.y, 1e-6)) * 180 / Math.PI;
+        const err = Math.abs(chain.tilts[i] - elev);
+        if (err < bestErr) { bestErr = err; best = i; }
+    });
+    return chain.centres[best].z;
+};
+
 /** Barrido del efecto suelo: resolución inicial (puntos por octava) y rango (Hz). */
 const GROUND_SWEEP_POINTS_PER_OCTAVE = 48;
 const GROUND_SWEEP_RANGE_HZ: [number, number] = [20, 20000];
@@ -827,7 +870,14 @@ export const calculateGroundEffect = (
     hr: number, // Receiver Height (typ 1.7m)
     d: number,  // Horizontal distance (m)
     groundType: string,
-    speedOfSound: number
+    speedOfSound: number,
+    options: {
+        /**
+         * Suelo bajo el público (solo con groundType 'crowd'; ronda 4B, LOW-4): por debajo de ~250 Hz
+         * refleja el suelo, no el público. Por defecto 'grass' (estimación para exteriores).
+         */
+        underlyingGroundType?: string;
+    } = {}
 ) => {
     const { r1, r2 } = groundPathGeometry(hs, hr, d);
     const pathDiff = r2 - r1;
@@ -835,8 +885,14 @@ export const calculateGroundEffect = (
     if (pathDiff <= 0.01) return null; // Too far or same height
 
     const ground = resolveGroundImpedance(groundType);
+    const isCrowd = groundType === 'crowd';
+    const underlying = isCrowd ? resolveGroundImpedance(options.underlyingGroundType ?? 'grass') : null;
+    // σ(f): constante, salvo el público, que pasa del suelo de debajo (LF) a la clase A (> ~250 Hz).
+    const sigmaAt = (f: number): number | null => underlying
+        ? crowdEffectiveFlowResistivity(f, underlying.flowResistivityKPa)
+        : ground.flowResistivityKPa;
     const sigma = ground.flowResistivityKPa;
-    const ea = (f: number) => groundExcessAttenuationDb(hs, hr, d, f, sigma, speedOfSound);
+    const ea = (f: number) => groundExcessAttenuationDb(hs, hr, d, f, sigmaAt(f), speedOfSound);
 
     // Barrido logarítmico
     const [fLo, fHi] = GROUND_SWEEP_RANGE_HZ;
@@ -871,12 +927,13 @@ export const calculateGroundEffect = (
         notches.push({ freq: f, depthDb: ea(f), kind: isMin ? 'null' : 'peak' });
     }
 
-    // |Q| en el primer nulo (informativo: 1 = suelo rígido)
+    // |Q| en el primer nulo (informativo: 1 = suelo rígido). null si no hay nulo en 20 Hz–20 kHz
+    // (ronda 4B, LOW-6: antes devolvía 1, que se leía como "suelo rígido" sin haberse calculado).
     const firstNull = notches.find(n => n.kind === 'null');
     const g = groundPathGeometry(hs, hr, d);
-    const reflectionCoeff = firstNull
-        ? cabs(sphericalReflectionCoefficient(firstNull.freq, g.r2, g.cosTheta, sigma, speedOfSound))
-        : 1;
+    const reflectionCoeff: number | null = firstNull
+        ? cabs(sphericalReflectionCoefficient(firstNull.freq, g.r2, g.cosTheta, sigmaAt(firstNull.freq), speedOfSound))
+        : null;
 
     return {
         notches,
@@ -886,7 +943,10 @@ export const calculateGroundEffect = (
             flowResistivityKPa: sigma,
             nord2000Class: ground.nord2000Class,
             estimated: ground.estimated,
-            source: ground.source
+            source: underlying
+                ? `${ground.source}. Suelo de debajo: ${options.underlyingGroundType ?? 'grass'} (σ = ${underlying.flowResistivityKPa ?? '∞'} kPa·s/m², clase ${underlying.nord2000Class}) por debajo de ${CROWD_TRANSITION_HZ} Hz`
+                : ground.source,
+            ...(underlying ? { underlyingFlowResistivityKPa: underlying.flowResistivityKPa, transitionHz: CROWD_TRANSITION_HZ } : {})
         }
     };
 };

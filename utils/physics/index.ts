@@ -2,7 +2,7 @@ import { FREQUENCIES, SAFETY_CONSTANTS, CABLE_RESISTANCE_OHMS_PER_M, AMP_DAMPING
 import { LogisticsReport, AppState, AcousticAnalysis, SpeakerModel, DriftAnalysis, ArrayCouplingResult, PatchLine, FrequencyPoint, ImpulsePoint, FohValidation, PhaseAlignmentResult, RiggingVectorResult, RoomMode, ImageSourceReflection, WSTAnalysis, RefractionAnalysis, ElectricalDynamics, DelayTower, BillOfMaterials, EquipmentItem } from '../../types';
 
 // --- SUB-MODULE IMPORTS ---
-import { analyzeRoomModes, RoomModeAnalysis, calculateImageSourceReflections, analyzeWSTCriteria, calculateRefraction, calculateSystemSTI, DEFAULT_BACKGROUND_NOISE_DBA, calculateRoomAcoustics, calculateOccupancyCorrection, calculateGroundEffect, analyzeArrayCoupling } from './acoustics';
+import { analyzeRoomModes, RoomModeAnalysis, calculateImageSourceReflections, analyzeWSTCriteria, calculateRefraction, calculateSystemSTI, DEFAULT_BACKGROUND_NOISE_DBA, calculateRoomAcoustics, calculateOccupancyCorrection, calculateGroundEffect, analyzeArrayCoupling, lineArrayGroundSourceHeight } from './acoustics';
 import { calculateComplexAlignment, calculateSubMainAlignment, SUB_ACOUSTIC_CENTRE_HEIGHT_M } from './alignment';
 import { calculateElectricalDynamics, generateElectricalDistribution, inrushMultiplierForTopology, amplifierMainsPower, estimateThirdHarmonicFraction, neutralCurrentWithHarmonics } from './electrical';
 import { calculateRiggingVectors, calculateWindForce, speakerFrontAreaM2 } from './rigging';
@@ -290,11 +290,11 @@ export const calculateBeamformingAnalysis = (
         { temperature: state.temperature, humidity: state.humidity, altitude: state.altitude, speedOfSound }
     );
 
-    // 5. Análisis de cobertura (contra el objetivo POR BANDA: targetSPL − 10·log10 N_b)
+    // 5. Análisis de cobertura (contra el objetivo POR BANDA en ponderación A: targetSPL − 10·log10 Σ 10^(A_b/10))
     heatmaps.forEach(heatmap => {
         if (heatmap.coverage6dB < 60) {
             warnings.push(
-                `COBERTURA BAJA @ ${heatmap.frequency}Hz (1/3 oct): Solo ${heatmap.coverage6dB.toFixed(0)}% del área alcanza el objetivo por banda ${(heatmap.bandTargetSPL ?? state.targetSPL).toFixed(1)} dB − 6 dB (objetivo ${state.targetSPL} dB LEQ con espectro rosa; estimación con factor de cresta ${heatmap.crestFactorDb ?? DEFAULT_CREST_FACTOR_DB} dB)`
+                `COBERTURA BAJA @ ${heatmap.frequency}Hz (1/3 oct): Solo ${heatmap.coverage6dB.toFixed(0)}% del área alcanza el objetivo por banda ${(heatmap.bandTargetSPL ?? state.targetSPL).toFixed(1)} dB − 6 dB (nivel de banda de un programa rosa con ${state.targetSPL} dB(A) LEQ; estimación con factor de cresta ${heatmap.crestFactorDb ?? DEFAULT_CREST_FACTOR_DB} dB)`
             );
         }
 
@@ -456,8 +456,26 @@ export const calculateAcousticAnalysis = (
     const hs = state.paHeight;
     const hr = 1.7;
 
-    // New Ground Effect Calculation
-    const groundEffect = calculateGroundEffect(hs, hr, state.targetDistance, state.groundType, speedOfSound);
+    // Efecto suelo en el punto objetivo: fuente puntual en el CENTRO ACÚSTICO de la cadena (la caja que
+    // apunta al oyente), no en la caja superior (ronda 4B, LOW-3; acoustics.lineArrayGroundSourceHeight).
+    const groundSourceHeight = state.paBoxCount > 0
+        ? lineArrayGroundSourceHeight(
+            state.paBoxCount,
+            (state.splayAngles || '').split(',').map(s => parseFloat(s.trim())).filter(n => !isNaN(n)),
+            getElementHeight(paModelData),
+            hs,
+            state.targetDistance,
+            hr
+          )
+        : hs;
+    // Público: por debajo de ~250 Hz refleja el suelo de debajo (ronda 4B, LOW-4). En interior, el
+    // material del suelo de la sala; en exterior, césped (estimación declarada en la tarjeta).
+    const floorToGround: Record<string, string> = { concrete: 'concrete', tile: 'concrete', wood: 'wood', carpet: 'carpet' };
+    const underlyingGroundType = state.venueType === 'indoor' && state.roomDimensions?.floorMaterial
+        ? (floorToGround[state.roomDimensions.floorMaterial] ?? 'concrete')
+        : 'grass';
+    const groundEffectRaw = calculateGroundEffect(groundSourceHeight, hr, state.targetDistance, state.groundType, speedOfSound, { underlyingGroundType });
+    const groundEffect = groundEffectRaw ? { ...groundEffectRaw, sourceHeightM: groundSourceHeight } : null;
 
     let splayTotalCoverage = 0;
     if (state.splayAngles && state.splayAngles.trim().length > 0) {
@@ -470,25 +488,17 @@ export const calculateAcousticAnalysis = (
 
     const structuralWarnings: string[] = [];
 
-    // === GRATING LOBE WARNINGS (NEW - Fase 3) ===
-    // Detectar degradación de coherencia HF vs LF
-    const couplingDegradation = lfCouplingGain - hfCouplingGain;
-    if (couplingDegradation > 15) {
-        structuralWarnings.push(
-            `ALERTA HF CRÍTICA: Coupling a 8kHz (${hfCouplingGain.toFixed(1)}dB) es ${couplingDegradation.toFixed(1)}dB menor que LF (${lfCouplingGain.toFixed(1)}dB). Grating lobes severos detectados.`
-        );
-    } else if (couplingDegradation > 10) {
-        structuralWarnings.push(
-            `ADVERTENCIA HF: Coupling a 8kHz degradado en ${couplingDegradation.toFixed(1)}dB respecto a LF. Posibles grating lobes en cobertura off-axis.`
-        );
-    }
-
-    // Alertas de eficiencia de coupling
-    if (hfCouplingEfficiency < 50) {
-        structuralWarnings.push(
-            `EFICIENCIA HF BAJA: El array mantiene solo ${hfCouplingEfficiency.toFixed(0)}% de su coupling teórico a 8kHz. Coherencia comprometida fuera del eje.`
-        );
-    }
+    // === AVISOS DE HF (ronda 4B de la auditoría física, MED-4) ===
+    // Antes: "ALERTA HF CRÍTICA"/"ADVERTENCIA HF … Posibles grating lobes" si lf − hf > 15/10 dB y
+    // "EFICIENCIA HF BAJA" si la ganancia de campo lejano a 8 kHz no llegaba al 50 % de 20·log10 N.
+    // Las dos comparaban el patrón de CAMPO LEJANO hacia un único ángulo con el techo de un array
+    // RECTO en su eje: en un J-array a 8 kHz solo 2–4 cajas apuntan a cada oyente, así que saltaban en
+    // todo arreglo realista (referencia: 16 %), y con splays 0,1,…,8,8,8,8 aparecía un aviso de
+    // "grating lobes" que es la curvatura de la J, no lóbulos de rejilla. Además, a 30 m un array de
+    // 4.2 m está en su campo cercano a 8 kHz (L²f/2c ≈ 200 m). Se retiran: la cobertura HF real en la
+    // audiencia la vigila el mapa por bandas (avisos "COBERTURA BAJA @ 8000Hz" y "VARIACIÓN EXCESIVA",
+    // calculateBeamformingAnalysis), y hfCouplingEfficiency queda como dato informativo frente al
+    // techo de las cajas que apuntan al oyente (calculateCouplingEfficiency, N_ef,D).
 
     // Alertas de grating lobes del análisis completo
     if (gratingLobeAnalysis.severity === 'severe' || gratingLobeAnalysis.severity === 'moderate') {

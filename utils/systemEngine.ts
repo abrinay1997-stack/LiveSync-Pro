@@ -16,6 +16,26 @@ import {
   calculateTowerDelayMs
 } from './physics';
 import { normalizeStateUnits, toMeters } from './physics/units';
+import { buildSystemSources, sourceLevelAtPoint, DEFAULT_CREST_FACTOR_DB, SystemSource, SplEnv } from './physics/splEngine';
+
+/**
+ * LAeq (dB(A)) de un conjunto de agrupaciones de splEngine en un punto, a plena potencia y
+ * sin trim: suma de energía de sourceLevelAtPoint(…, 'program', 'A') − factor de cresta.
+ * Misma base que el panel de análisis (systemLevelMetrics.ts) y que el objetivo del proyecto
+ * (LEQ en dB(A)). Ronda 4B de la auditoría física, MED-3. Devuelve null si no hay cajas.
+ */
+const groupLaeqAtPoint = (
+    sources: SystemSource[],
+    point: { x: number; y: number; z: number },
+    env: SplEnv
+): number | null => {
+    let power = 0;
+    for (const s of sources) {
+        if (s.elements.length === 0) continue;
+        power += Math.pow(10, sourceLevelAtPoint(s, point, env, 'program', 'A') / 10);
+    }
+    return power > 0 ? 10 * Math.log10(power) - DEFAULT_CREST_FACTOR_DB : null;
+};
 
 export const runSystemSimulation = (inputState: AppState): CalculationResult => {
     // Unidades normalizadas UNA vez a la entrada (torres en ft → m, altitud en ft → m;
@@ -66,6 +86,19 @@ export const runSystemSimulation = (inputState: AppState): CalculationResult => 
       delayTime: 0, distanceMeters: 0, slantDistanceMeters: 0, splAtTarget: 0, headroomWarning: false, atmosphericLoss: {}, gainTrim: 0
     });
 
+    // Entorno de la suma del sistema (splEngine) para el trim y el LAeq de torres y fills: misma
+    // corrección por ocupación (T/HR) que usa calculateAcousticAnalysis.
+    const occupancy = calculateOccupancyCorrection(
+      currentState.temperature, currentState.humidity, currentState.venueOccupancy || 0, currentState.venueType, 0
+    );
+    const splEnv = {
+      temperature: occupancy.correctedTemperature,
+      humidity: occupancy.correctedHumidity,
+      altitude: altM,
+      speedOfSound: physics.speedOfSound
+    };
+    const systemSources = buildSystemSources(currentState, physics.speedOfSound);
+
     if (currentState.frontFill?.enabled) {
         const listenerDist = 3;
         const mainDx = listenerDist;
@@ -78,8 +111,12 @@ export const runSystemSimulation = (inputState: AppState): CalculationResult => 
         
         const delayMs = Math.max(0, ((mainPath - ffPath) / physics.speedOfSound) * 1000);
         
+        // LAeq del front fill en su oyente (0, 3 m, 1.7 m), en la misma base que las torres y el
+        // panel (ronda 4B, MED-2/MED-3). Antes: SPL de pico de catálogo − 20·log10(3) de UNA caja,
+        // sin ponderar ni restar la cresta (otra base en la misma columna "SPL Predicho").
+        const ffLeq = groupLaeqAtPoint(systemSources.filter(s => s.kind === 'frontfill'), { x: 0, y: listenerDist, z: 1.7 }, splEnv);
         const ffModel = findSpeakerModel(currentState.frontFill.model, { category: 'top' })?.model;
-        const predictedSpl = (ffModel?.spl || 130) - (20 * Math.log10(listenerDist));
+        const predictedSpl = ffLeq ?? ((ffModel?.spl || 130) - (20 * Math.log10(listenerDist)) - DEFAULT_CREST_FACTOR_DB);
 
         resultsTowers.push({
             id: 'Frontfill Zone',
@@ -100,18 +137,6 @@ export const runSystemSimulation = (inputState: AppState): CalculationResult => 
     // trim: la fila se elimina. Siguen contando en logística, patch y BOM.
 
     const towerMultiplier = getLayoutMultiplier(currentState.stageLayout);
-
-    // Entorno de la suma del sistema para el trim de torres: misma corrección por
-    // ocupación (T/HR) que usa calculateAcousticAnalysis para splEngine.
-    const occupancy = calculateOccupancyCorrection(
-      currentState.temperature, currentState.humidity, currentState.venueOccupancy || 0, currentState.venueType, 0
-    );
-    const splEnv = {
-      temperature: occupancy.correctedTemperature,
-      humidity: occupancy.correctedHumidity,
-      altitude: altM,
-      speedOfSound: physics.speedOfSound
-    };
 
     currentState.towers.forEach((t, towerIndex) => {
       const horizontalDistM = toMeters(t.distance, t.distanceUnit);
@@ -144,22 +169,28 @@ export const runSystemSimulation = (inputState: AppState): CalculationResult => 
       const trim = calculateTowerGainTrim(currentState, towerIndex, physics.speedOfSound, splEnv);
       const gainTrim = trim ? trim.trimDb : 0;
 
-      // SPL de la torre en SU zona (auditoría física 2026-10, MED). Antes:
-      // máximo a 1 m − 20·log10(distancia escenario→torre), es decir, el nivel de la
-      // torre evaluado a 60 m de sí misma. Ahora: el nivel de la torre sin trim en el
-      // punto de referencia del delay y del trim (calculateTowerDelayMs: torre + 30 %
-      // del tramo hasta el fondo, mínimo 3 m), con el mismo motor que el trim
-      // (splEngine, todas las posiciones de la torre, aire ISO 9613-1).
-      // Respaldo sin trim: SPL a 1 m + 20·log10(N) − 20·log10(r_ref), con r_ref la
-      // distancia torre→punto de referencia.
+      // NIVEL DE LA TORRE EN SU ZONA, en la base del objetivo (ronda 4B de la auditoría física,
+      // MED-3): LAeq ponderado A a plena potencia y sin trim, suma de energía de TODAS las
+      // posiciones de la torre (splEngine.sourceLevelAtPoint 'program' 'A': caja a caja por
+      // bandas de 1/3 oct, directividad, aire ISO 9613-1, público) − 12 dB de cresta, en el punto
+      // de referencia del delay y del trim (calculateTowerDelayMs: torre + 30 % del tramo hasta el
+      // fondo, mínimo 3 m; x de la posición más centrada). Antes se comparaba con el objetivo el
+      // nivel de PICO de catálogo con la energía a 2 kHz y sin ponderar (el del trim): con
+      // objetivo 120 dB(A) la torre de referencia daba 127.6 dB y no avisaba; su LAeq real en ese
+      // punto (4.3 m por debajo y 6 m por delante de la columna) es 111.5 dB(A).
+      // El trim sigue usando su propio nivel relativo a 2 kHz (gainTrimReference).
       const towerToRefM = Math.max(1, Math.hypot(refDepthM - horizontalDistM, heightM - 1.7));
-      const predictedSplAtTarget = trim
-        ? trim.towerLevelAtRefDb
-        : (towerModel?.spl || 130) + 20 * Math.log10(Math.max(1, t.boxCount)) - 20 * Math.log10(towerToRefM);
+      const towerSources = systemSources.filter(s => s.id.startsWith(`tower-${towerIndex}-`));
+      const refX = trim
+        ? trim.referencePoint.x
+        : towerSources.reduce((best, s) => Math.abs(s.position.x) < Math.abs(best) ? s.position.x : best, towerSources[0]?.position.x ?? 0);
+      const towerLeqAtRef = groupLaeqAtPoint(towerSources, { x: refX, y: refDepthM, z: 1.7 }, splEnv);
+      // Sin cajas (count o boxCount = 0) la torre no radia: 0 (n/d) y aviso.
+      const predictedSplAtTarget = towerLeqAtRef ?? 0;
       const loss = calculateAtmosphericLoss(towerToRefM, physics.tempK, currentState.humidity, physics.pressure);
 
       resultsTowers.push({
-        id: t.id, delayTime: delayTime, distanceMeters: horizontalDistM, slantDistanceMeters: slantDistM, splAtTarget: predictedSplAtTarget, headroomWarning: predictedSplAtTarget < currentState.targetSPL, atmosphericLoss: loss, gainTrim,
+        id: t.id, delayTime: delayTime, distanceMeters: horizontalDistM, slantDistanceMeters: slantDistM, splAtTarget: predictedSplAtTarget, headroomWarning: towerLeqAtRef === null || towerLeqAtRef < currentState.targetSPL, atmosphericLoss: loss, gainTrim,
         gainTrimReference: trim ? {
           depthM: trim.referencePoint.y,
           mainLevelDb: trim.mainLevelAtRefDb,

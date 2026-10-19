@@ -3,6 +3,9 @@ import {
     calculateBandHeatmaps,
     thirdOctaveSubFrequencies,
     bandTargetFromBroadband,
+    bandTargetFromBroadbandA,
+    HEATMAP_SPECTRUM_BAND_CENTRES_HZ,
+    HEATMAP_SPECTRUM_MEAN_A_WEIGHTING_DB,
     HEATMAP_SPECTRUM_BANDS,
     HEATMAP_SUBFREQUENCIES_PER_BAND,
     calculateComplexPressureAtPoint,
@@ -13,6 +16,7 @@ import {
     attenuationCoefficient,
     DEFAULT_CREST_FACTOR_DB
 } from '../../../utils/physics';
+import { aWeightingDb } from '../../../utils/physics/thirdOctave';
 import { findSpeakerModel } from '../../../constants';
 import { REFERENCE_STATE } from '../../fixtures/referenceProject';
 import { ArrayElement, BeamformingGrid, SpeakerModel } from '../../../types';
@@ -26,7 +30,12 @@ import { ArrayElement, BeamformingGrid, SpeakerModel } from '../../../types';
  * Ahora (bandHeatmap.ts): suma compleja en 5 subfrecuencias de la banda de 1/3 de
  * octava (IEC 61260-1), promedio en potencia, y
  *   L_banda = 10·log10(|p|²) − C − 10·log10(N_b),  C = 12 dB, N_b = 25 (63 Hz–16 kHz),
- * comparado con el objetivo por banda L_obj − 10·log10(N_b).
+ * comparado con el objetivo por banda. Ronda 4B (MED-2): el objetivo del proyecto es un LAeq en dB(A),
+ * así que el objetivo por banda es el nivel de banda de un programa rosa con ese LAeq:
+ * L_obj − 10·log10 Σ_b 10^(A_b/10) = L_obj − 11.88 dB (antes L_obj − 10·log10 25 = L_obj − 13.98 dB,
+ * objetivo plano: el mapa de 1 kHz quedaba 2.10 dB más optimista que el panel).
+ * Los mapas por banda muestran la CAPACIDAD (plena potencia) por banda; el panel y el mapa 3D, la
+ * operación al objetivo (MED-1).
  */
 
 const C = 343;
@@ -56,8 +65,21 @@ describe('Subfrecuencias y objetivo por banda', () => {
         f.forEach(v => { expect(v).toBeGreaterThan(lo); expect(v).toBeLessThan(hi); });
     });
 
-    it('objetivo por banda = objetivo LEQ − 10·log10(25) = 105 − 13.98 = 91.02 dB', () => {
+    it('objetivo plano (Z) por banda = objetivo LEQ − 10·log10(25) = 105 − 13.98 = 91.02 dB', () => {
         expect(bandTargetFromBroadband(105)).toBeCloseTo(91.02, 2);
+    });
+
+    it('objetivo por banda en ponderación A: 105 dB(A) − 10·log10 Σ 10^(A_b/10) = 105 − 11.88 = 93.12 dB, y un rosa a ese nivel da LAeq = 105', () => {
+        // IEC 61672-1:2013, Anexo E: ponderación A media de las 25 bandas de 62.5 Hz–16 kHz = −2.10 dB.
+        expect(HEATMAP_SPECTRUM_BAND_CENTRES_HZ).toHaveLength(25);
+        const sumA = HEATMAP_SPECTRUM_BAND_CENTRES_HZ.reduce((s, f) => s + 10 ** (aWeightingDb(f) / 10), 0);
+        expect(10 * Math.log10(sumA)).toBeCloseTo(11.88, 2);
+        expect(HEATMAP_SPECTRUM_MEAN_A_WEIGHTING_DB).toBeCloseTo(-2.10, 2);
+        const t = bandTargetFromBroadbandA(105);
+        expect(t).toBeCloseTo(93.12, 2);
+        // Identidad que define el objetivo: Σ_b 10^((L_b + A_b)/10) con L_b = t en todas las bandas = 105 dB(A)
+        const laeq = 10 * Math.log10(HEATMAP_SPECTRUM_BAND_CENTRES_HZ.reduce((s, f) => s + 10 ** ((t + aWeightingDb(f)) / 10), 0));
+        expect(laeq).toBeCloseTo(105, 9);
     });
 });
 
@@ -119,33 +141,42 @@ describe('Proyecto de referencia (12×K2 estéreo + 2 torres de 8×Kara II, obje
     it('1 kHz: máx. 114.9 dB y media 105.5 dB por banda (antes 141.1 / 131.4 dB de pico a una frecuencia)', () => {
         const h = at(1000);
         expect(h.levelType).toBe('band_leq');
-        expect(h.bandTargetSPL).toBeCloseTo(91.02, 2);
+        expect(h.bandTargetWeighting).toBe('A');
+        expect(h.bandTargetSPL).toBeCloseTo(93.12, 2); // 91.02 con el objetivo plano (antes de la ronda 4B)
         expect(h.maxSPL).toBeCloseTo(114.9, 1);
         expect(h.avgSPL).toBeCloseTo(105.5, 1);
         expect(h.maxSPL).toBeLessThan(130);
         // Mapa antiguo con los mismos elementos y rejilla, para dejar la diferencia medida:
         const old = calculateHeatmap(bf.elements, h.grid, 1000, 105, 20, 50, 0, 343.51);
         expect(old.maxSPL).toBeCloseTo(141.1, 1);
-        // Margen sobre el objetivo en el punto medio: antes 131.4 − 105 = 26.4 dB; ahora 105.5 − 91.0 = 14.5 dB
-        // (12 dB de factor de cresta menos, el resto por el promedio en banda).
-        expect((old.avgSPL - 105) - (h.avgSPL - h.bandTargetSPL!)).toBeCloseTo(11.9, 0);
+        // Margen sobre el objetivo en el punto medio: antes 131.4 − 105 = 26.4 dB; ahora 105.5 − 93.1 = 12.4 dB
+        // (12 dB de factor de cresta + 2.10 dB del objetivo en dB(A) − 0.1 dB del promedio en banda;
+        // con el objetivo plano de la ronda 3B la diferencia era 11.9 dB).
+        expect((old.avgSPL - 105) - (h.avgSPL - h.bandTargetSPL!)).toBeCloseTo(14.0, 1);
     });
 
-    it('cobertura −6 dB por banda: 100 % a 1 kHz, 93.0 % a 8 kHz y 31.4 % a 16 kHz (aire ISO 9613-1)', () => {
+    it('cobertura −6 dB por banda (capacidad, objetivo en dB(A)): 100 % a 1 kHz, 82.0 % a 8 kHz y 24.6 % a 16 kHz (aire ISO 9613-1)', () => {
         // JUSTIFICACIÓN: el sistema de referencia (24 K2 + 16 Kara II para 30 m) tiene ~15 dB de
         // margen LEQ a 1 kHz (systemHeadroom del motor = 15.6 dB en el punto objetivo, calculado
         // de forma independiente con splEngine); por eso la cobertura a 1 kHz sigue siendo total
         // aun restando 12 dB de cresta. Lo que cambia: el nivel deja de ser 26 dB optimista en
         // dominio (pico vs LEQ), y la cobertura cae donde la física lo dicta (16 kHz).
+        // Ronda 4B: con el objetivo por banda en dB(A) (+2.10 dB) 8 kHz pasa de 93.0 a 82.0 % y 16 kHz de
+        // 31.4 a 24.6 %.
         expect(at(1000).coverage6dB).toBeCloseTo(100, 0);
-        expect(at(8000).coverage6dB).toBeCloseTo(93.0, 0);
-        expect(at(16000).coverage6dB).toBeCloseTo(31.4, 0);
+        expect(at(8000).coverage6dB).toBeCloseTo(82.0, 0);
+        expect(at(16000).coverage6dB).toBeCloseTo(24.6, 0);
     });
 
-    it('la cobertura responde al objetivo: 120 dB LEQ → 91.0 % a 1 kHz', () => {
-        const h = calculateBandHeatmaps(bf.elements, at(1000).grid, [1000], 120, { temperature: 20, humidity: 50, altitude: 0, speedOfSound: 343.51 })[0];
-        expect(h.bandTargetSPL).toBeCloseTo(106.02, 2);
-        expect(h.coverage6dB).toBeCloseTo(91.0, 0);
+    it('la cobertura responde al objetivo: 120 dB(A) LEQ → 67.5 % a 1 kHz (91.0 % con el objetivo plano)', () => {
+        const env = { temperature: 20, humidity: 50, altitude: 0, speedOfSound: 343.51 };
+        const h = calculateBandHeatmaps(bf.elements, at(1000).grid, [1000], 120, env)[0];
+        expect(h.bandTargetSPL).toBeCloseTo(108.12, 2);
+        expect(h.coverage6dB).toBeCloseTo(67.5, 0);
+        // El objetivo plano anterior sigue disponible y da el valor que fijaba este test (106.02 dB, 91.0 %)
+        const z = calculateBandHeatmaps(bf.elements, at(1000).grid, [1000], 120, env, { targetWeighting: 'Z' })[0];
+        expect(z.bandTargetSPL).toBeCloseTo(106.02, 2);
+        expect(z.coverage6dB).toBeCloseTo(91.0, 0);
     });
 
     it('sin nulos de una sola frecuencia: salto p95 entre celdas vecinas 3.8 dB (antes 13.5 dB) a 1 kHz', () => {

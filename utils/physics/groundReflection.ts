@@ -23,6 +23,13 @@
  *
  * Suelo rígido (σ → ∞): β = 0 → R_p = 1 → Q = 1 exactamente (sin inversión de fase).
  *
+ * CONVENCIÓN TEMPORAL (ronda 4B, LOW-5). Q está definido con e^{−iωt} (la onda que se aleja es
+ * e^{+ikr}). coupling.calculateComplexPressureAtPoint usa la fase +ω·τ (e^{+ikr}) y aplica Q tal cual.
+ * splEngine, en cambio, suma e^{−jkr} (convención e^{+jωt}); si algún día se añade el suelo a
+ * splEngine hay que usar el conjugado: Q_(+jωt) = conj(Q) (reflectionCoefficientForConvention). El
+ * módulo |p| no depende de la convención si se usa la pareja correcta; mezclarlas desplaza la fase de
+ * la reflexión en −2·arg Q (test en groundSoftLayers.test.ts).
+ *
  * Resistividades (tabla GROUND_FLOW_RESISTIVITY): clases de impedancia de Nord2000
  * (Plovsing, "Nord2000. Comprehensive Outdoor Sound Propagation Model", DELTA AV 1849/00,
  * 2006; Harmonoise WP2): A 12.5, B 31.5, C 80, D 200, E 500, F 2000, G 20 000, H 200 000
@@ -121,12 +128,41 @@ export interface GroundImpedanceSpec {
  */
 export const GROUND_FLOW_RESISTIVITY: Record<string, GroundImpedanceSpec> = {
     grass: { flowResistivityKPa: 200, nord2000Class: 'D', source: 'Nord2000 clase D (suelo normal no compactado, pradera); Embleton et al. 1983: hierba 150–300', estimated: false },
+    // Ronda 4B (LOW-5): césped pisado o compactado (parque, recinto de festival tras el montaje).
+    'grass-compacted': { flowResistivityKPa: 500, nord2000Class: 'E', source: 'Nord2000 clase E (campo compactado, césped de parque; recinto de festival pisado)', estimated: false },
     concrete: { flowResistivityKPa: 200000, nord2000Class: 'H', source: 'Nord2000 clase H (asfalto denso, hormigón, agua)', estimated: false },
     sand: { flowResistivityKPa: 200, nord2000Class: 'D', source: 'Estimación: arena suelta seca de grano 0.3 mm, Kozeny–Carman σ = 180·μ·(1−φ)²/(φ³·d²) ≈ 204 kPa·s/m² con φ = 0.4 → clase D', estimated: true },
     wood: { flowResistivityKPa: 20000, nord2000Class: 'G', source: 'Estimación: tarima o escenario de madera no porosa → clase G (superficie dura)', estimated: true },
     carpet: { flowResistivityKPa: 20000, nord2000Class: 'G', source: 'Estimación: moqueta fina sobre soporte rígido; por debajo de ~1 kHz domina el soporte → clase G (sin modelo de capa)', estimated: true },
-    crowd: { flowResistivityKPa: 12.5, nord2000Class: 'A', source: 'Estimación: el público no es un suelo poroso; se toma la clase más blanda de Nord2000 (A) para representar el bloqueo y la dispersión de la reflexión especular', estimated: true }
+    crowd: { flowResistivityKPa: 12.5, nord2000Class: 'A', source: 'Estimación: el público no es un suelo poroso; por encima de ~250 Hz se toma la clase más blanda de Nord2000 (A) para representar el bloqueo y la dispersión de la reflexión especular; por debajo, el suelo de debajo (crowdEffectiveFlowResistivity)', estimated: true }
 };
+
+/**
+ * Frecuencia de transición del público (Hz): por debajo, la longitud de onda (≥ 1.4 m) supera el
+ * tamaño de las personas, el sonido se difracta alrededor de ellas y refleja en el SUELO de debajo;
+ * por encima, el público dispersa y absorbe la reflexión rasante (atenuación por público y "seat dip":
+ * Sessler & West, JASA 36(9):1725, 1964; Schultz & Watters, JASA 36(5):885, 1964). Ronda 4B, LOW-4.
+ * La transición se reparte en ±½ octava alrededor de 250 Hz (interpolación lineal de log σ) para que
+ * Q sea continuo en frecuencia. ESTIMACIÓN declarada: el valor exacto depende de la densidad y del
+ * tipo de público.
+ */
+export const CROWD_TRANSITION_HZ = 250;
+
+/** σ efectiva (kPa·s/m²) del público a la frecuencia f sobre un suelo de σ_suelo (null = rígido). */
+export const crowdEffectiveFlowResistivity = (frequency: number, floorFlowResistivityKPa: number | null): number | null => {
+    const crowd = GROUND_FLOW_RESISTIVITY.crowd.flowResistivityKPa as number;
+    const lo = CROWD_TRANSITION_HZ / Math.SQRT2, hi = CROWD_TRANSITION_HZ * Math.SQRT2;
+    if (frequency >= hi) return crowd;
+    // Suelo rígido: se representa con σ = 2·10^7 (Q = 1 a 1e-4) para poder interpolar en log σ.
+    const floor = floorFlowResistivityKPa === null ? 2e7 : floorFlowResistivityKPa;
+    if (frequency <= lo) return floorFlowResistivityKPa;
+    const t = Math.log(frequency / lo) / Math.log(hi / lo);
+    return Math.exp((1 - t) * Math.log(floor) + t * Math.log(crowd));
+};
+
+/** Q en la convención temporal pedida: Q tal cual en e^{−iωt}; conj(Q) en e^{+jωt} (splEngine). */
+export const reflectionCoefficientForConvention = (q: Complex, convention: 'e^{-iωt}' | 'e^{+jωt}'): Complex =>
+    convention === 'e^{-iωt}' ? q : c(q.re, -q.im);
 
 /** Suelo de respaldo si el tipo no está en la tabla: hierba (clase D), marcado como estimación. */
 export const resolveGroundImpedance = (groundType: string | undefined): GroundImpedanceSpec => {

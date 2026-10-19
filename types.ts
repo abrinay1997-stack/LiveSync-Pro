@@ -10,8 +10,10 @@ export interface AcousticAnalysis {
   // depthDb con signo: negativo = cancelación (null), positivo = refuerzo (peak)
   groundEffect: {
     notches: { freq: number; depthDb: number; kind: 'null' | 'peak' }[];
-    /** |Q| (coeficiente de reflexión de onda esférica) en el primer nulo; 1 = suelo rígido. */
-    reflectionCoeff: number;
+    /** |Q| (coeficiente de reflexión de onda esférica) en el primer nulo; 1 = suelo rígido; null = sin nulo en 20 Hz–20 kHz. */
+    reflectionCoeff: number | null;
+    /** Altura (m) de la fuente puntual equivalente: centro acústico de la cadena (caja que apunta al oyente; ronda 4B). */
+    sourceHeightM?: number;
     /** Suelo usado (groundReflection.ts): resistividad efectiva, clase Nord2000 y si es estimación. */
     ground?: {
       type: string;
@@ -19,6 +21,9 @@ export interface AcousticAnalysis {
       nord2000Class: string;
       estimated: boolean;
       source: string;
+      /** Público: σ del suelo de debajo, que refleja por debajo de transitionHz (ronda 4B). */
+      underlyingFlowResistivityKPa?: number | null;
+      transitionHz?: number;
     };
   } | null;
 
@@ -89,7 +94,7 @@ export interface AcousticAnalysis {
   lfCouplingGain: number; // Coupling gain @ 1kHz (dB)
   hfCouplingGain: number; // Coupling gain @ 8kHz (dB)
   lfCouplingEfficiency: number; // Porcentaje de eficiencia LF (0-100%)
-  hfCouplingEfficiency: number; // Porcentaje de eficiencia HF (0-100%)
+  hfCouplingEfficiency: number; // % de eficiencia HF frente a N_ef,D = Σ D_i (cajas que apuntan al oyente; ronda 4B), informativo
   gratingLobeAnalysis: {
     hasGratingLobes: boolean;
     firstGratingLobeFreq: number;
@@ -284,6 +289,11 @@ export interface CalculationResult {
     delayTime: number;
     distanceMeters: number;
     slantDistanceMeters: number; // NEW: Actual hypotenuse distance
+    /**
+     * LAeq predicho (dB(A)) de la fuente sola en su zona, a plena potencia y sin trim (ronda 4B,
+     * MED-3): torres en el punto de referencia del delay/trim, front fill a 3 m; splEngine por
+     * bandas ponderado A − 12 dB de cresta, la base del objetivo. 0 en la fila del Main PA.
+     */
     splAtTarget: number;
     /** Trim recomendado (dB) = L_main(ref) + Δ − L_tower(ref) (alignment.calculateTowerGainTrim). */
     gainTrim: number;
@@ -298,6 +308,7 @@ export interface CalculationResult {
       /** Δ aplicado (dB): +3 dentro de la ventana de Haas, 0 fuera. */
       levelOffsetDb: number;
     };
+    /** splAtTarget < objetivo (dB(A) LEQ): la fuente sola no alcanza el objetivo en su zona. */
     headroomWarning: boolean;
     atmosphericLoss: { [freq: number]: number };
   }[];
@@ -493,7 +504,7 @@ export interface AppState {
   windFromBearingDeg?: number;
   venueType: 'outdoor' | 'indoor' | 'semi-outdoor';
   stageLayout: StageLayout; 
-  groundType: 'grass' | 'concrete' | 'crowd' | 'sand' | 'wood' | 'carpet';
+  groundType: 'grass' | 'grass-compacted' | 'concrete' | 'crowd' | 'sand' | 'wood' | 'carpet';
   roomDimensions?: RoomDimensions;
   expectedAttendees?: number; // User-defined expected number of attendees (overrides calculated capacity)
   venueOccupancy: number; // Percentage 0-100 of venue occupancy for acoustic correction
@@ -815,8 +826,14 @@ export interface HeatmapData {
    * Ausente o 'peak_single_frequency': suma coherente del pico de catálogo a una frecuencia.
    */
   levelType?: 'band_leq' | 'peak_single_frequency';
-  /** Objetivo por banda (dB) = targetSPL − 10·log10(spectrumBands); referencia de coverage6dB en mapas por banda. */
+  /**
+   * Objetivo por banda (dB, nivel de banda sin ponderar); referencia de coverage6dB en mapas por banda.
+   * 'A' (por defecto desde la ronda 4B): targetSPL − 10·log10 Σ_b 10^(A_b/10) = targetSPL − 11.88 dB
+   * con 25 bandas; 'Z': targetSPL − 10·log10(spectrumBands).
+   */
   bandTargetSPL?: number;
+  /** Ponderación del objetivo de banda ancha del que sale bandTargetSPL. */
+  bandTargetWeighting?: 'A' | 'Z';
   /** Factor de cresta restado al SPL de pico de catálogo (dB). */
   crestFactorDb?: number;
   /** Bandas de 1/3 de octava del espectro rosa de referencia. */

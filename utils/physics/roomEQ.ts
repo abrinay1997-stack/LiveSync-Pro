@@ -46,7 +46,7 @@ export const generateRoomEQCorrection = (
     rt60: number,
     modes: RoomMode[],
     reflections: ImageSourceReflection[],
-    groundEffect: { notches: { freq: number; depthDb: number; kind: 'null' | 'peak' }[]; reflectionCoeff: number } | null,
+    groundEffect: { notches: { freq: number; depthDb: number; kind: 'null' | 'peak' }[]; reflectionCoeff: number | null } | null,
     criticalDistance: number
 ): RoomEQCorrection | null => {
     // Only for indoor venues
