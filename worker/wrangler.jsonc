@@ -18,6 +18,10 @@
 
   "observability": { "enabled": true },
 
+  // Sin URLs de vista previa por versión (*-<versión>.workers.dev): cada versión antigua quedaría
+  // accesible públicamente con sus datos de staging. Solo la URL del entorno.
+  "preview_urls": false,
+
   // Mantenimiento diario: limpia sesiones expiradas y ventanas de rate limit.
   "triggers": { "crons": ["17 4 * * *"] },
 
@@ -86,6 +90,7 @@
       "name": "livesync-pro-staging",
       "routes": [],
       "workers_dev": true,
+      "preview_urls": false,
       "d1_databases": [
         {
           "binding": "DB",
@@ -101,7 +106,9 @@
         "STRIPE_PRICE_PARTNER": "price_1SwwYRRZDFOe5umEeBJmAoBQ",
         "STRIPE_PRICE_CORPORATE": "price_1SwwZkRZDFOe5umEc0eM3ln6",
         "AI_DAILY_BUDGET_USD": "0.50",
-        "AI_DEFAULT_PROVIDER": "anthropic"
+        "AI_DEFAULT_PROVIDER": "anthropic",
+        // Las vars no se heredan entre entornos. En staging el tope global de la IA gratuita es menor.
+        "AI_FREE_DAILY_USD": "1"
       }
     }
   }
