@@ -314,7 +314,9 @@ export const aiRoutes = new Hono<AppEnv>()
           provider: result.provider,
           model: result.model,
           inputTokens: result.usage.inputTokens,
-          outputTokens: result.usage.outputTokens,
+          // Plan Gratis: una respuesta sin texto visible no gasta una pregunta de bienvenida (el coste sí se
+          // registra y cuenta para el tope global). AI_QUESTIONS_USED_SQL cuenta filas con output_tokens > 0.
+          outputTokens: isFree && outChars === 0 ? 0 : result.usage.outputTokens,
           cacheRead: result.usage.cacheReadTokens ?? 0,
           cacheWrite: result.usage.cacheWriteTokens ?? 0,
           cost,

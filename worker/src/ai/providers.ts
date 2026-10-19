@@ -28,11 +28,13 @@ export const MODELS: Record<ProviderId, string> = {
 };
 
 /**
- * Tope de tokens de salida por proveedor (coincide con max_tokens de cada llamada). 4.000 tokens dan
- * respuestas técnicas largas; con 16.000 la reserva previa de Opus (~0.34 USD) limitaba a un usuario Pro
- * a 4–5 preguntas al día con el presupuesto de 0.50 USD (docs/ESTRATEGIA_CRECIMIENTO.md §9).
+ * Tope de tokens de salida por proveedor (coincide con max_tokens de cada llamada). Claude Opus 5.5 razona
+ * siempre (no se puede desactivar) y ese razonamiento cuenta dentro de max_tokens: con 4.000 podía agotarlo
+ * pensando y no responder nada (staging, 2026-10-19). 8.000 deja sitio a razonamiento + respuesta con una
+ * reserva previa de ~0.16 USD; 16.000 (~0.34 USD) limitaba a un usuario Pro a 4–5 preguntas al día con el
+ * presupuesto de 0.50 USD (docs/ESTRATEGIA_CRECIMIENTO.md §9).
  */
-export const MAX_OUTPUT_TOKENS: Record<ProviderId, number> = { anthropic: 4000, openai: 4000, meta: 4000, muse: 4000 };
+export const MAX_OUTPUT_TOKENS: Record<ProviderId, number> = { anthropic: 8000, openai: 4000, meta: 4000, muse: 4000 };
 
 /** Plan Gratis (preguntas de bienvenida): modelo y salida más económicos. */
 export const FREE_MODELS: Record<ProviderId, string> = {
@@ -84,22 +86,39 @@ async function streamAnthropic(env: Env, messages: ChatMessage[], onText: (t: st
   const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY });
   const model = opts.model;
   const fallback = opts.allowFallback === false ? {} : { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' as const };
-  const stream = client.beta.messages.stream({
-    model,
-    max_tokens: opts.maxTokens,
-    ...fallback,
-    output_config: { effort: 'medium' },
-    system: [{ type: 'text', text: SYSTEM_PROMPT, cache_control: { type: 'ephemeral' } }],
-    messages,
-  });
+  // Los modelos Claude 5.x razonan por defecto y ese razonamiento cuenta dentro de max_tokens. En Sonnet 5.5
+  // (preguntas de bienvenida, 2.000 tokens) se desactiva con 'between_tools' para que todo el límite vaya a la
+  // respuesta: con razonamiento, la primera prueba en staging agotó el límite sin escribir nada. Opus 5.5 no
+  // admite desactivarlo; su límite es mayor (MAX_OUTPUT_TOKENS).
+  const thinking = model.startsWith('claude-sonnet-5') ? { thinking: { type: 'between_tools' as const } } : {};
+  const stream = client.beta.messages.stream(
+    {
+      model,
+      max_tokens: opts.maxTokens,
+      ...fallback,
+      ...thinking,
+      output_config: { effort: 'medium' },
+      system: [{ type: 'text', text: SYSTEM_PROMPT, cache_control: { type: 'ephemeral' } }],
+      messages,
+    },
+    { timeout: PROVIDER_TIMEOUT_MS, maxRetries: 1 },
+  );
+  let wroteText = false;
   for await (const event of stream) {
-    if (event.type === 'content_block_delta' && event.delta.type === 'text_delta') onText(event.delta.text);
+    if (event.type === 'content_block_delta' && event.delta.type === 'text_delta') {
+      wroteText = true;
+      onText(event.delta.text);
+    }
   }
   const final = await stream.finalMessage();
   if (final.stop_reason === 'refusal') {
     onText('\n\n[El modelo declinó responder esta consulta. Reformúlala con más contexto técnico.]');
   } else if (final.stop_reason === 'max_tokens') {
-    onText('\n\n[Respuesta truncada por longitud. Pide que continúe.]');
+    onText(
+      wroteText
+        ? '\n\n[Respuesta truncada por longitud. Pide que continúe.]'
+        : '[El modelo agotó su límite razonando y no llegó a responder. Haz una pregunta más concreta.]',
+    );
   }
   return {
     provider: 'anthropic',
@@ -144,6 +163,25 @@ async function* sseData(body: ReadableStream<Uint8Array>): AsyncGenerator<string
 
 const approxTokens = (s: string) => Math.ceil(s.length / 4);
 
+/** Tiempo máximo hasta la primera respuesta del proveedor y entre fragmentos del stream. Sin él, un proveedor
+ *  que no contesta deja el panel cargando indefinidamente (Muse Spark en staging, 2026-10-19). */
+export const PROVIDER_TIMEOUT_MS = 60_000;
+
+/** Error del proveedor para la interfaz: código HTTP y un extracto de su mensaje (nunca cabeceras ni claves). */
+async function providerError(provider: string, res: Response): Promise<ApiError> {
+  const raw = await res.text().catch(() => '');
+  console.error(`[ai/${provider}] error`, res.status, raw.slice(0, 500));
+  let detail = '';
+  try {
+    const j = JSON.parse(raw);
+    detail = String(j?.error?.message ?? j?.message ?? j?.detail ?? '');
+  } catch {
+    detail = '';
+  }
+  detail = detail.replace(/\s+/g, ' ').slice(0, 160);
+  return new ApiError(502, 'AI_PROVIDER_ERROR', `El proveedor de IA respondió ${res.status}${detail ? `: ${detail}` : ''}`);
+}
+
 // ---------------------------------------------------------------------------
 // Chat Completions compatible con OpenAI, con streaming (fetch directo; la API key nunca sale del
 // Worker). Lo usan OpenAI y la Meta Model API (Muse Spark, https://api.meta.ai/v1).
@@ -163,9 +201,17 @@ async function streamOpenAICompatible(
   opts: ChatOptions,
 ): Promise<ProviderResult> {
   const model = opts.model;
-  const request = (withUsageOption: boolean) =>
-    fetch(target.url, {
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const arm = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => controller.abort(), PROVIDER_TIMEOUT_MS);
+  };
+  const request = (withUsageOption: boolean) => {
+    arm();
+    return fetch(target.url, {
       method: 'POST',
+      signal: controller.signal,
       headers: { Authorization: `Bearer ${target.apiKey}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({
         model,
@@ -175,17 +221,60 @@ async function streamOpenAICompatible(
         messages: [{ role: 'system', content: SYSTEM_PROMPT }, ...messages],
       }),
     });
+  };
+  try {
+    return await readCompatibleResponse(target, model, messages, onText, request, arm);
+  } catch (e) {
+    if (controller.signal.aborted) {
+      console.error(`[ai/${target.provider}] timeout`);
+      throw new ApiError(504, 'AI_TIMEOUT', `El proveedor de IA no respondió en ${PROVIDER_TIMEOUT_MS / 1000} s. Prueba otro modelo o inténtalo más tarde.`);
+    }
+    throw e;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function readCompatibleResponse(
+  target: CompatTarget,
+  model: string,
+  messages: ChatMessage[],
+  onText: (t: string) => void,
+  request: (withUsageOption: boolean) => Promise<Response>,
+  arm: () => void,
+): Promise<ProviderResult> {
   let res = await request(true);
   // Algunos servidores compatibles rechazan stream_options: un reintento sin él (el uso se aproxima abajo).
   if (res.status === 400 && target.provider !== 'openai') res = await request(false);
-  if (!res.ok || !res.body) {
-    console.error(`[ai/${target.provider}] error`, res.status, (await res.text().catch(() => '')).slice(0, 500));
-    throw new ApiError(502, 'AI_PROVIDER_ERROR', 'El proveedor de IA no respondió correctamente');
+  if (!res.ok || !res.body) throw await providerError(target.provider, res);
+
+  // Un proveedor que ignora stream:true devuelve la respuesta completa en JSON.
+  if ((res.headers.get('content-type') ?? '').includes('application/json')) {
+    const raw = await res.text();
+    let j: any;
+    try {
+      j = JSON.parse(raw);
+    } catch {
+      console.error(`[ai/${target.provider}] respuesta no reconocida`, raw.slice(0, 300));
+      throw new ApiError(502, 'AI_PROVIDER_ERROR', 'El proveedor de IA devolvió una respuesta en un formato no reconocido');
+    }
+    const text = typeof j?.choices?.[0]?.message?.content === 'string' ? j.choices[0].message.content : '';
+    if (text) onText(text);
+    const cached = j?.usage?.prompt_tokens_details?.cached_tokens ?? 0;
+    return {
+      provider: target.provider,
+      model,
+      stopReason: j?.choices?.[0]?.finish_reason ?? 'unknown',
+      usage: j?.usage
+        ? { inputTokens: (j.usage.prompt_tokens ?? 0) - cached, outputTokens: j.usage.completion_tokens ?? 0, cacheReadTokens: cached }
+        : { inputTokens: approxTokens([SYSTEM_PROMPT, ...messages.map((m) => m.content)].join('\n')), outputTokens: approxTokens(text) },
+    };
   }
   let usage: Usage = { inputTokens: 0, outputTokens: 0 };
   let stopReason = 'unknown';
   let outText = '';
   for await (const data of sseData(res.body)) {
+    arm(); // cada fragmento reinicia el tiempo máximo de espera
     let chunk: any;
     try {
       chunk = JSON.parse(data);

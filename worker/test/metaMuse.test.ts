@@ -101,3 +101,77 @@ describe('Meta Muse Spark', () => {
     expect(JSON.stringify(body)).not.toContain('mk-secret');
   });
 });
+
+describe('robustez de los proveedores (staging, 2026-10-19)', () => {
+  it('Muse Spark sin respuesta: corta a los 60 s con AI_TIMEOUT (antes el panel cargaba sin fin)', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.stubGlobal('fetch', (_url: string, init: RequestInit) =>
+        new Promise((_resolve, reject) => {
+          init.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));
+        }),
+      );
+      const p = streamChat({ ...t.env, META_API_KEY: 'mk' }, 'muse', [{ role: 'user', content: 'hola' }], () => {}, { model: 'muse-spark-1.3', maxTokens: 100 });
+      const assertion = expect(p).rejects.toMatchObject({ code: 'AI_TIMEOUT' });
+      await vi.advanceTimersByTimeAsync(60_001);
+      await assertion;
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('respuesta JSON sin streaming: se muestra el texto completo', async () => {
+    vi.stubGlobal('fetch', async () =>
+      new Response(JSON.stringify({ choices: [{ message: { content: 'Respuesta completa' }, finish_reason: 'stop' }], usage: { prompt_tokens: 50, completion_tokens: 3 } }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      }),
+    );
+    let text = '';
+    const r = await streamChat({ ...t.env, META_API_KEY: 'mk' }, 'muse', [{ role: 'user', content: 'hola' }], (d) => (text += d), { model: 'muse-spark-1.3', maxTokens: 100 });
+    vi.unstubAllGlobals();
+    expect(text).toBe('Respuesta completa');
+    expect(r.usage).toMatchObject({ inputTokens: 50, outputTokens: 3 });
+  });
+
+  it('error del proveedor: el mensaje lleva el código HTTP y su explicación (sin la clave)', async () => {
+    vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ error: { message: 'Region not supported' } }), { status: 403 }));
+    const p = streamChat({ ...t.env, META_API_KEY: 'mk-secreta' }, 'muse', [{ role: 'user', content: 'hola' }], () => {}, { model: 'muse-spark-1.3', maxTokens: 100 });
+    await expect(p).rejects.toMatchObject({ code: 'AI_PROVIDER_ERROR', message: 'El proveedor de IA respondió 403: Region not supported' });
+    vi.unstubAllGlobals();
+  });
+
+  it('Claude: Sonnet 5.5 (preguntas gratis) va sin razonamiento; Opus 5.5 no lo admite y no se envía', async () => {
+    const bodies: any[] = [];
+    const sseMsg = (model: string) =>
+      [
+        `event: message_start\ndata: {"type":"message_start","message":{"id":"msg_1","type":"message","role":"assistant","model":"${model}","content":[],"stop_reason":null,"stop_sequence":null,"usage":{"input_tokens":10,"output_tokens":1}}}\n\n`,
+        'event: content_block_start\ndata: {"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}\n\n',
+        'event: content_block_delta\ndata: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Hola"}}\n\n',
+        'event: content_block_stop\ndata: {"type":"content_block_stop","index":0}\n\n',
+        'event: message_delta\ndata: {"type":"message_delta","delta":{"stop_reason":"end_turn","stop_sequence":null},"usage":{"output_tokens":5}}\n\n',
+        'event: message_stop\ndata: {"type":"message_stop"}\n\n',
+      ].join('');
+    vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
+      const b = JSON.parse(String(init.body));
+      bodies.push(b);
+      return new Response(sseMsg(b.model), { status: 200, headers: { 'content-type': 'text/event-stream' } });
+    });
+    let text = '';
+    await streamChat({ ...t.env, ANTHROPIC_API_KEY: 'sk-ant-test' }, 'anthropic', [{ role: 'user', content: 'hola' }], (d) => (text += d), {
+      model: 'claude-sonnet-5-5',
+      maxTokens: 2000,
+      allowFallback: false,
+    });
+    await streamChat({ ...t.env, ANTHROPIC_API_KEY: 'sk-ant-test' }, 'anthropic', [{ role: 'user', content: 'hola' }], () => {}, {
+      model: 'claude-opus-5-5',
+      maxTokens: 8000,
+    });
+    vi.unstubAllGlobals();
+    expect(text).toBe('Hola');
+    expect(bodies[0]).toMatchObject({ model: 'claude-sonnet-5-5', max_tokens: 2000, thinking: { type: 'between_tools' } });
+    expect(bodies[1].thinking).toBeUndefined();
+    expect(bodies[1].max_tokens).toBe(8000);
+  });
+});
