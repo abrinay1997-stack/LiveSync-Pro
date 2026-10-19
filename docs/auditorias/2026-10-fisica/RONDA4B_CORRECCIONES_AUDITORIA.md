@@ -14,6 +14,7 @@ su propio commit, con la referencia en el código, un test numérico y, si cambi
 | MED-2b | Objetivo por banda del mapa por bandas en ponderación plana (objetivo del proyecto en dB(A)) | Objetivo por banda 91.02 → **93.12 dB** (105 dB(A) − 10·log10 Σ10^(A_b/10)); cobertura 8 kHz 93.1 → **82.0 %**, 16 kHz 31.1 → **24.6 %**; 1 kHz con 120 dB(A) 91.0 → **67.5 %** | `bandHeatmap.test.ts` (+1 nuevo, 4 actualizados); snapshot de cobertura por banda |
 | MED-2c | El PDF solo daba el mapa de 1 kHz por banda (con 120 dB(A): 91.3 % frente al 50.2 % del panel) | Tabla nueva "COBERTURA DEL SISTEMA (LAeq)" con las métricas del panel (93.6 % / 50.2 %, capacidad, headroom, trim) y mapa de 1 kHz rotulado "por banda, capacidad" | `pdfSystemMetrics.test.ts` (3, nuevo) |
 | MED-4 | Avisos HF de campo lejano contra 20·log N ("EFICIENCIA HF BAJA" en todo arreglo; falso "grating lobes" con splays 0…8,8,8,8) | Avisos retirados (la cobertura HF la vigila el mapa por bandas); eficiencia frente a N_ef,D = Σ D_i: referencia 16.4 → **40.5 %** | `hfWarnings.test.ts` (5, nuevo) |
+| LOW-2 | φ de Molloy sumaba el ángulo de sitio `splays[0]` | Sala de referencia: φ 46° → **45°**, Q 13.90 → **14.20**, Dc 14.49 → **14.64 m**, STI 0.476 → 0.476 (sin cambio a 3 decimales) | `molloyQ.test.ts` (1 actualizado, 1 nuevo) |
 
 ---
 
@@ -266,3 +267,30 @@ bandas sigue avisando con 120 dB(A).
 arreglo de K2 (f = c/h, el espaciado entre centros, sin tener en cuenta que la guía de onda de cada caja
 produce un frente continuo: factor de llenado de WST ≥ 80 %). No estaba en esta auditoría; conviene
 reformularlo con el criterio de llenado de Urban, Heil & Bauman (2003).
+
+---
+
+## LOW-2 — Molloy sin el ángulo de sitio
+
+**Hallazgo.** `acoustics.ts:783-796` tomaba φ = V_el + Σ splays, incluido `splays[0]`, que en el modelo de
+datos es el ángulo de sitio (bumper → caja 1; `arrayGeometry`, `calculateAngles`): gira todo el arreglo y
+no lo abre. Un sitio de −3° cerraba la cobertura 3°.
+
+**Corrección.** φ = V_el + Σ_{i=1}^{N−1} s_i (ángulo entre los ejes de la caja superior y la inferior más
+la guía de una caja), con φ ≥ V_el; solo cuentan los N − 1 ángulos entre cajas del arreglo. Molloy
+(JASA 20(4), 1948) sin cambios.
+
+**Antes → después (sala de referencia 30 × 20 × 10 m, 100 % de ocupación, 12 × K2 70° × 10°).**
+
+| Magnitud | Ronda 4 | Ronda 4B |
+|---|---|---|
+| φ | 10 + 36 = 46° | **10 + 35 = 45°** |
+| Q | 13.90 | **14.20** (14.1961) |
+| Dc = 0.057·√(Q·V/T) | 14.49 m | **14.64 m** |
+| STI de la sala (motor completo) | 0.476 | 0.476 (0.48 redondeado; sensibilidad baja a Q en ese rango) |
+| Sitio −3° / +5° | Q 15.17 / 12.83 | 14.20 / 14.20 |
+
+El proyecto de referencia es exterior (STI de campo libre): el snapshot no cambia.
+
+**Tests.** `molloyQ.test.ts`: Q = 14.20 (fórmula de Molloy con 70° × 45° recalculada en el test) y
+Dc = 14.64 m; el sitio (−3°, 1°, 5°) no cambia Q; splays entre cajas negativos → φ = V_el.

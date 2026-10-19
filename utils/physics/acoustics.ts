@@ -782,12 +782,18 @@ export const calculateRoomAcoustics = (state: AppState, boxCount: number = 8, sp
     const horizontalDispersion = resolveHorizontalDirectivity(paModel).deg;
     const elementVertical = paModel?.verticalDispersion || 10;
 
-    // Estimate total vertical coverage
+    // Cobertura vertical del arreglo curvo: φ = V_el + Σ_{i≥1} s_i (ángulo entre los ejes de la caja
+    // superior y la inferior más la guía de una caja), con φ ≥ V_el. splays[0] es el ángulo de SITIO
+    // (bumper → caja 1, convención de arrayGeometry/calculateAngles): gira todo el arreglo y no lo
+    // abre, así que no entra (ronda 4B de la auditoría física, LOW-2; antes φ = V_el + Σ_{i≥0} s_i:
+    // 46° en lugar de 45° en el proyecto de referencia, y un sitio de −3° cerraba la cobertura 3°).
+    // Solo cuentan los N − 1 ángulos entre cajas del arreglo.
     let verticalDispersion = elementVertical;
     if (splayAngles) {
         const angles = splayAngles.split(',').map(s => parseFloat(s.trim())).filter(n => !isNaN(n));
-        const totalSplay = angles.reduce((a, b) => a + b, 0);
-        verticalDispersion += totalSplay;
+        const interBox = angles.slice(1, Math.max(1, boxCount));
+        const totalSplay = interBox.reduce((a, b) => a + b, 0);
+        verticalDispersion = Math.max(elementVertical, elementVertical + totalSplay);
     } else {
         // Sin splays: estimación lineal heredada (1.5° por caja), sin fuente; se conserva
         verticalDispersion = boxCount * 1.5;
