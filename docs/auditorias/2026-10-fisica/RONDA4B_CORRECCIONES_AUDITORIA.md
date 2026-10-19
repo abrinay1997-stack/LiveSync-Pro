@@ -16,6 +16,7 @@ su propio commit, con la referencia en el código, un test numérico y, si cambi
 | MED-4 | Avisos HF de campo lejano contra 20·log N ("EFICIENCIA HF BAJA" en todo arreglo; falso "grating lobes" con splays 0…8,8,8,8) | Avisos retirados (la cobertura HF la vigila el mapa por bandas); eficiencia frente a N_ef,D = Σ D_i: referencia 16.4 → **40.5 %** | `hfWarnings.test.ts` (5, nuevo) |
 | LOW-2 | φ de Molloy sumaba el ángulo de sitio `splays[0]` | Sala de referencia: φ 46° → **45°**, Q 13.90 → **14.20**, Dc 14.49 → **14.64 m**, STI 0.476 → 0.476 (sin cambio a 3 decimales) | `molloyQ.test.ts` (1 actualizado, 1 nuevo) |
 | LOW-3 | Tarjeta "Efecto Suelo" con la fuente en la caja superior | Fuente en el centro acústico (caja que apunta al oyente): 6.00 → **4.95 m**; primer nulo 218 Hz −11.3 dB → **250 Hz −10.1 dB**; error RMS frente al arreglo real 2.70 → **1.07 dB** | `groundSourceHeight.test.ts` (3, nuevo) |
+| LOW-6 | Ayuda RES_GROUND "−10 a −15 dB a menos de 10 m"; `reflectionCoeff` = 1 sin nulo; imports sin uso en `alignment.ts` | Ayuda con los valores del modelo (hormigón −11/−15/−17 dB, hierba −10/−13/−14 dB a 5/8/10 m); `reflectionCoeff` **null** sin nulo; imports retirados | `groundHelpAndNulls.test.ts` (2, nuevo) |
 
 ---
 
@@ -334,3 +335,22 @@ omnidireccional"; queda como mejora (ver pendientes).
 **Tests.** `groundSourceHeight.test.ts` (3, nuevo): altura recalculada desde la cadena (4.95 m); RMS
 frente al arreglo real 1.07 dB (caja superior 2.70 dB); la tarjeta del motor usa esa altura y su primer
 nulo pasa de 218 Hz / −11.3 dB a 250 Hz / −10.1 dB.
+
+---
+
+## LOW-6 — Ayuda del efecto suelo, |Q| sin nulo e imports
+
+- **Ayuda `RES_GROUND`** (`components/HelpSystem.tsx`): decía "−10 a −15 dB a menos de 10 m", pero el
+  modelo da −17.2 dB a 10 m sobre hormigón. Ahora cita las profundidades del primer nulo del modelo con
+  la fuente a 6 m: hormigón −11 / −15 / −17 dB y hierba −10 / −13 / −14 dB a 5 / 8 / 10 m, que se
+  acercan a la cancelación total al alejarse, y que la fuente se coloca en el centro acústico (LOW-3).
+- **`reflectionCoeff`** (`calculateGroundEffect`): devolvía 1 ("suelo rígido") cuando no había nulo en
+  20 Hz–20 kHz; ahora `null` (tipo `number | null` en `types.ts` y `roomEQ.ts`, que no lo usa para
+  calcular). Con la guarda Δr > 1 cm del modelo, un suelo real siempre tiene un primer nulo por debajo
+  de 20 kHz; el caso se prueba con un barrido plano simulado.
+- **`alignment.ts:10`**: fuera `buildSystemSources` y `systemLevelAtPoint`, importados y sin uso
+  (queda `import type { SplEnv }`).
+
+**Tests.** `groundHelpAndNulls.test.ts` (2, nuevo): el texto de la ayuda contiene las profundidades que
+devuelve el modelo (redondeadas) y no el rango antiguo; |Q| = 0.9995 en el primer nulo sobre hormigón a
+10 m y `null` sin extremos.

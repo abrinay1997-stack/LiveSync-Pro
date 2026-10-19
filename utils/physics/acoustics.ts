@@ -914,12 +914,13 @@ export const calculateGroundEffect = (
         notches.push({ freq: f, depthDb: ea(f), kind: isMin ? 'null' : 'peak' });
     }
 
-    // |Q| en el primer nulo (informativo: 1 = suelo rígido)
+    // |Q| en el primer nulo (informativo: 1 = suelo rígido). null si no hay nulo en 20 Hz–20 kHz
+    // (ronda 4B, LOW-6: antes devolvía 1, que se leía como "suelo rígido" sin haberse calculado).
     const firstNull = notches.find(n => n.kind === 'null');
     const g = groundPathGeometry(hs, hr, d);
-    const reflectionCoeff = firstNull
+    const reflectionCoeff: number | null = firstNull
         ? cabs(sphericalReflectionCoefficient(firstNull.freq, g.r2, g.cosTheta, sigma, speedOfSound))
-        : 1;
+        : null;
 
     return {
         notches,

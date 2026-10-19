@@ -7,7 +7,7 @@ import { getFilterRelativePhaseDeg, getFilterGroupDelayMs, filterRequiresPolarit
 import { calculatePhysics, coherentSummationGainDb } from './helpers';
 import { calculateTowerDelayMs } from './delays';
 import { toMeters } from './units';
-import { buildSystemSources, systemLevelAtPoint, SplEnv } from './splEngine';
+import type { SplEnv } from './splEngine';
 import { findSpeakerModel } from '../../constants';
 import { buildArrayElements, GENERIC_PA_MODEL } from './arrayElements';
 import { elementsEnergyLevelAtPoint } from './coupling';

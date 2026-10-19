@@ -10,8 +10,8 @@ export interface AcousticAnalysis {
   // depthDb con signo: negativo = cancelación (null), positivo = refuerzo (peak)
   groundEffect: {
     notches: { freq: number; depthDb: number; kind: 'null' | 'peak' }[];
-    /** |Q| (coeficiente de reflexión de onda esférica) en el primer nulo; 1 = suelo rígido. */
-    reflectionCoeff: number;
+    /** |Q| (coeficiente de reflexión de onda esférica) en el primer nulo; 1 = suelo rígido; null = sin nulo en 20 Hz–20 kHz. */
+    reflectionCoeff: number | null;
     /** Altura (m) de la fuente puntual equivalente: centro acústico de la cadena (caja que apunta al oyente; ronda 4B). */
     sourceHeightM?: number;
     /** Suelo usado (groundReflection.ts): resistividad efectiva, clase Nord2000 y si es estimación. */
