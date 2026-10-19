@@ -61,10 +61,12 @@
     <li><strong>Cloudflare</strong> (alojamiento de la aplicación, base de datos y red de entrega).</li>
     <li><strong>Google</strong> (inicio de sesión).</li>
     <li><strong>Stripe</strong> (pagos y portal de facturación).</li>
-    <li><strong>Proveedores de IA</strong>, solo si usas el Ingeniero IA y según el modelo elegido: Anthropic (Claude), OpenAI (GPT)
-      o Meta Llama ejecutado dentro de Cloudflare (Workers AI). Reciben tu pregunta y el resumen técnico del proyecto, no tu
-      correo ni tu nombre. Según sus condiciones de API publicadas, Anthropic y OpenAI no usan por defecto los datos recibidos
-      por API para entrenar sus modelos.</li>
+    <li><strong>Proveedores de IA</strong>, solo si usas el Ingeniero IA y según el modelo elegido: Anthropic (Claude), OpenAI (GPT),
+      Meta (Muse Spark, mediante la Meta Model API) o Meta Llama ejecutado dentro de Cloudflare (Workers AI). Reciben tu pregunta
+      y el resumen técnico del proyecto, no tu correo ni tu nombre. Según sus condiciones de API publicadas, Anthropic y OpenAI no
+      usan por defecto los datos recibidos por API para entrenar sus modelos. <strong>Muse Spark en su modalidad «contributor»
+      permite a Meta usar las preguntas y respuestas para mejorar sus modelos</strong>: la aplicación lo indica junto al selector
+      de modelo y puedes elegir otro.</li>
     <li><strong>Resend</strong> (envío de correos de servicio, si se activan).</li>
     <li><strong>Open-Meteo</strong>: si usas los datos meteorológicos, tu navegador consulta este servicio con las coordenadas
       que introduces para el recinto.</li>

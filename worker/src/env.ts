@@ -20,6 +20,8 @@ export interface Env {
   LAUNCH_PROMO_PERCENT?: string;
   LAUNCH_PROMO_ENDS?: string;
   AI_DEFAULT_PROVIDER?: string;
+  /** Modelo de la Meta Model API (p. ej. 'muse-spark-1.3' o 'muse-spark-1.3-contributor'). */
+  META_MODEL?: string;
 
   // Secretos
   SESSION_SECRET: string;
@@ -30,6 +32,8 @@ export interface Env {
   RESEND_API_KEY?: string;
   ANTHROPIC_API_KEY?: string;
   OPENAI_API_KEY?: string;
+  /** Meta Model API (Muse Spark). */
+  META_API_KEY?: string;
 }
 
 export interface UserRow {

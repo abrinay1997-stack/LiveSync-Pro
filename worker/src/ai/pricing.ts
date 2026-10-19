@@ -17,6 +17,10 @@ export const PRICES: Record<string, Price> = {
   // Referencias a verificar:
   'gpt-5': { input: 1.25, output: 10, cacheRead: 0.125 },
   '@cf/meta/llama-4-scout-17b-16e-instruct': { input: 0.27, output: 0.85 },
+  // Meta Model API (2026-10-19; Meta for Developers anunció 0.10/0.20 USD para el tier contributor de
+  // Muse Spark 1.3; el standard, 1.25/4.25 con caché 0.15, según guías de terceros — VERIFICAR en dev.meta.ai).
+  'muse-spark-1.3': { input: 1.25, output: 4.25, cacheRead: 0.15 },
+  'muse-spark-1.3-contributor': { input: 0.1, output: 0.2 },
 };
 
 const FALLBACK_PRICE: Price = { input: 5, output: 25 }; // conservador si el modelo no está en la tabla

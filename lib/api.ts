@@ -80,7 +80,7 @@ export interface AiStatus {
   ai?: 'full' | 'trial';
   /** Plan Gratis: preguntas de bienvenida que quedan. */
   trial_remaining?: number;
-  providers: { id: 'anthropic' | 'openai' | 'meta'; model: string }[];
+  providers: { id: 'anthropic' | 'openai' | 'meta' | 'muse'; model: string; /** El proveedor puede usar las conversaciones para entrenar (Meta, tier contributor). */ trains_on_data?: boolean }[];
   default_provider: string | null;
   spent_today_usd: number;
   daily_budget_usd: number;

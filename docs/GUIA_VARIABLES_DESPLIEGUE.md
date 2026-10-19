@@ -125,7 +125,12 @@ Los cambios en Google pueden tardar desde 5 minutos hasta unas horas en aplicars
 
 Opcional:
 - **OpenAI** (segundo proveedor): <https://platform.openai.com> → *API keys* → *Create new secret key* →
-  secreto `OPENAI_API_KEY`. También con límite de gasto.
+  secreto `OPENAI_API_KEY` (las claves de OpenAI empiezan por `sk-`; otra clave aquí se ignora). También con
+  límite de gasto.
+- **Meta Muse Spark** (Meta Model API, <https://dev.meta.ai>): secreto **`META_API_KEY`** (no en
+  `OPENAI_API_KEY`). El modelo se elige en `worker/wrangler.jsonc` (`META_MODEL`): `muse-spark-1.3-contributor`
+  cuesta 0,10/0,20 USD por millón de tokens pero **Meta puede usar las conversaciones para entrenar** (la app
+  lo avisa); `muse-spark-1.3` no tiene ese uso y cuesta más.
 - **Meta Llama** funciona sin clave: corre dentro de Cloudflare (Workers AI, con cuota gratuita diaria).
 
 ### Paso 5 — Publicar y abrir la app
@@ -233,7 +238,8 @@ Solo cuando staging esté verificado. Resumen (detalle en `docs/MIGRACION_CLOUDF
 | `GOOGLE_CLIENT_ID` | Secreto del repositorio | 1 | Sí (para entrar) | Entrar con Google |
 | `GOOGLE_CLIENT_SECRET` | Secreto del repositorio | 1 | Sí (para entrar) | Entrar con Google |
 | `ANTHROPIC_API_KEY` | Secreto del repositorio | 1 | Recomendado | Ingeniero IA (Claude) |
-| `OPENAI_API_KEY` | Secreto del repositorio | 1 | No | IA alternativa (GPT) |
+| `OPENAI_API_KEY` | Secreto del repositorio | 1 | No | IA alternativa (GPT); solo claves `sk-…` |
+| `META_API_KEY` | Secreto del repositorio | 1 | No | IA de Meta (Muse Spark) |
 | `STRIPE_PRICE_CORE` / `_PARTNER` / `_CORPORATE` | **Variables** del entorno `staging` | 2 | Para pagos de prueba | Precios de prueba |
 | `STRIPE_SECRET_KEY` | Secreto del entorno (`staging`: prueba; `production`: real) | 2 / 3 | Para pagos | Cobrar |
 | `STRIPE_WEBHOOK_SECRET` | Secreto del entorno (igual que el anterior) | 2 / 3 | Para pagos | Activar Pro tras el pago |

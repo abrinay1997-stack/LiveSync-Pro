@@ -7,9 +7,9 @@ import { clientIp, enforceRateLimit } from '../lib/rateLimit';
 import {
   availableProviders,
   FREE_MAX_OUTPUT_TOKENS,
-  FREE_MODELS,
   MAX_OUTPUT_TOKENS,
-  MODELS,
+  modelFor,
+  sharesDataForTraining,
   streamChat,
   type ChatMessage,
   type ProviderId,
@@ -147,7 +147,7 @@ export function parseConversation(
     throw badRequest('VALIDATION', 'La conversación debe empezar y terminar con un mensaje del usuario');
   }
   const provider = body.provider as ProviderId | undefined;
-  if (provider !== undefined && !['anthropic', 'openai', 'meta'].includes(provider)) {
+  if (provider !== undefined && !['anthropic', 'openai', 'meta', 'muse'].includes(provider)) {
     throw badRequest('VALIDATION', 'Proveedor inválido');
   }
   return { provider, messages, context: body.context };
@@ -164,7 +164,10 @@ export const aiRoutes = new Hono<AppEnv>()
       plan: planFor(access),
       ai: access.hasAccess ? 'full' : 'trial',
       trial_remaining: access.hasAccess ? 0 : Math.max(0, AI_TRIAL_QUESTIONS - used),
-      providers: providers.map((p) => ({ id: p, model: MODELS[p] })),
+      providers: providers.map((p) => {
+        const model = modelFor(c.env, p);
+        return { id: p, model, trains_on_data: sharesDataForTraining(model) };
+      }),
       default_provider: providers.includes((c.env.AI_DEFAULT_PROVIDER ?? 'anthropic') as ProviderId)
         ? c.env.AI_DEFAULT_PROVIDER ?? 'anthropic'
         : providers[0] ?? null,
@@ -219,7 +222,7 @@ export const aiRoutes = new Hono<AppEnv>()
     }
 
     // Reserva del costo máximo posible antes de llamar al proveedor (sin carreras entre peticiones).
-    const model = isFree ? FREE_MODELS[provider] : MODELS[provider];
+    const model = modelFor(c.env, provider, isFree);
     const maxTokens = isFree ? FREE_MAX_OUTPUT_TOKENS : MAX_OUTPUT_TOKENS[provider];
     const inputChars = SYSTEM_PROMPT.length + messages.reduce((n, m) => n + m.content.length, 0);
     const estInputTokens = tokensFromChars(inputChars);

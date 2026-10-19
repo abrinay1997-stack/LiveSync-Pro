@@ -149,8 +149,10 @@ físicamente correcto y cita la referencia en el test.
 
 ### 4.3 Asistente de IA (`worker/src/ai/`, `/api/ai/*`)
 Claude Opus 5.5 por defecto (`claude-opus-5-5`, SDK oficial, streaming, prompt caching del system
-prompt, `fallbacks: "default"` ante rechazos), OpenAI (`gpt-5`, configurable) y Meta Llama 4
-vía Workers AI. Presupuesto diario por usuario (`AI_DAILY_BUDGET_USD`, por defecto 0.50) y costo
+prompt, `fallbacks: "default"` ante rechazos), OpenAI (`gpt-5`, solo con claves `sk-…`), **Meta Muse Spark**
+(Meta Model API `https://api.meta.ai/v1`, compatible con OpenAI; secreto `META_API_KEY`, modelo en la var
+`META_MODEL`; el tier `-contributor` permite a Meta entrenar con las conversaciones y la UI lo avisa) y Meta
+Llama 4 vía Workers AI. Presupuesto diario por usuario (`AI_DAILY_BUDGET_USD`, por defecto 0.50) y costo
 registrado en `ai_usage` con **reserva atómica** del costo máximo (máx. 2 peticiones en curso por
 usuario). El contexto del proyecto viaja en `<project_context>` (con `<` escapado) dentro del mensaje
 del usuario (nunca en el system prompt, para no romper la caché). **Base de conocimiento:**

@@ -4,7 +4,7 @@ import { ApiError } from '../lib/http';
 import type { Usage } from './pricing';
 import { SYSTEM_PROMPT } from './systemPrompt';
 
-export type ProviderId = 'anthropic' | 'openai' | 'meta';
+export type ProviderId = 'anthropic' | 'openai' | 'meta' | 'muse';
 
 export interface ChatMessage {
   role: 'user' | 'assistant';
@@ -22,6 +22,9 @@ export const MODELS: Record<ProviderId, string> = {
   anthropic: 'claude-opus-5-5',
   openai: 'gpt-5',
   meta: '@cf/meta/llama-4-scout-17b-16e-instruct',
+  // Meta Model API (Muse Spark). El tier se elige con META_MODEL (wrangler vars): '-contributor' es más
+  // barato pero Meta puede usar las conversaciones para entrenar (se avisa en la UI y en /privacidad/).
+  muse: 'muse-spark-1.3',
 };
 
 /**
@@ -29,15 +32,28 @@ export const MODELS: Record<ProviderId, string> = {
  * respuestas técnicas largas; con 16.000 la reserva previa de Opus (~0.34 USD) limitaba a un usuario Pro
  * a 4–5 preguntas al día con el presupuesto de 0.50 USD (docs/ESTRATEGIA_CRECIMIENTO.md §9).
  */
-export const MAX_OUTPUT_TOKENS: Record<ProviderId, number> = { anthropic: 4000, openai: 4000, meta: 4000 };
+export const MAX_OUTPUT_TOKENS: Record<ProviderId, number> = { anthropic: 4000, openai: 4000, meta: 4000, muse: 4000 };
 
 /** Plan Gratis (preguntas de bienvenida): modelo y salida más económicos. */
 export const FREE_MODELS: Record<ProviderId, string> = {
   anthropic: 'claude-sonnet-5-5',
   openai: 'gpt-5',
   meta: '@cf/meta/llama-4-scout-17b-16e-instruct',
+  muse: 'muse-spark-1.3',
 };
 export const FREE_MAX_OUTPUT_TOKENS = 2000;
+
+/** Modelo efectivo de un proveedor: Muse Spark admite elegir versión y tier con META_MODEL. */
+export function modelFor(env: Env, provider: ProviderId, free = false): string {
+  if (provider === 'muse') {
+    const m = env.META_MODEL?.trim();
+    if (m && /^muse-[a-z0-9.-]+$/.test(m)) return m;
+  }
+  return free ? FREE_MODELS[provider] : MODELS[provider];
+}
+
+/** El tier contributor de Meta permite a Meta usar prompts y respuestas para mejorar sus modelos. */
+export const sharesDataForTraining = (model: string) => model.endsWith('-contributor');
 
 /** Modelo y salida máxima de una llamada concreta (por defecto, los del plan de pago). */
 export interface ChatOptions {
@@ -53,7 +69,9 @@ export interface ChatOptions {
 export function availableProviders(env: Env): ProviderId[] {
   const out: ProviderId[] = [];
   if (env.ANTHROPIC_API_KEY) out.push('anthropic');
-  if (env.OPENAI_API_KEY) out.push('openai');
+  // Una clave que no es de OpenAI (p. ej. de Meta) nunca se envía a api.openai.com.
+  if (env.OPENAI_API_KEY?.startsWith('sk-')) out.push('openai');
+  if (env.META_API_KEY) out.push('muse');
   if (env.AI) out.push('meta');
   return out;
 }
@@ -127,23 +145,41 @@ async function* sseData(body: ReadableStream<Uint8Array>): AsyncGenerator<string
 const approxTokens = (s: string) => Math.ceil(s.length / 4);
 
 // ---------------------------------------------------------------------------
-// OpenAI — Chat Completions con streaming (fetch directo; la API key nunca sale del Worker).
+// Chat Completions compatible con OpenAI, con streaming (fetch directo; la API key nunca sale del
+// Worker). Lo usan OpenAI y la Meta Model API (Muse Spark, https://api.meta.ai/v1).
 // ---------------------------------------------------------------------------
-async function streamOpenAI(env: Env, messages: ChatMessage[], onText: (t: string) => void, opts: ChatOptions): Promise<ProviderResult> {
+interface CompatTarget {
+  provider: 'openai' | 'muse';
+  url: string;
+  apiKey: string;
+  /** Nombre del límite de salida que acepta el proveedor. */
+  maxTokensParam: 'max_completion_tokens' | 'max_tokens';
+}
+
+async function streamOpenAICompatible(
+  target: CompatTarget,
+  messages: ChatMessage[],
+  onText: (t: string) => void,
+  opts: ChatOptions,
+): Promise<ProviderResult> {
   const model = opts.model;
-  const res = await fetch('https://api.openai.com/v1/chat/completions', {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${env.OPENAI_API_KEY}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      model,
-      stream: true,
-      stream_options: { include_usage: true },
-      max_completion_tokens: opts.maxTokens,
-      messages: [{ role: 'system', content: SYSTEM_PROMPT }, ...messages],
-    }),
-  });
+  const request = (withUsageOption: boolean) =>
+    fetch(target.url, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${target.apiKey}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model,
+        stream: true,
+        ...(withUsageOption ? { stream_options: { include_usage: true } } : {}),
+        [target.maxTokensParam]: opts.maxTokens,
+        messages: [{ role: 'system', content: SYSTEM_PROMPT }, ...messages],
+      }),
+    });
+  let res = await request(true);
+  // Algunos servidores compatibles rechazan stream_options: un reintento sin él (el uso se aproxima abajo).
+  if (res.status === 400 && target.provider !== 'openai') res = await request(false);
   if (!res.ok || !res.body) {
-    console.error('[ai/openai] error', res.status, await res.text().catch(() => ''));
+    console.error(`[ai/${target.provider}] error`, res.status, (await res.text().catch(() => '')).slice(0, 500));
     throw new ApiError(502, 'AI_PROVIDER_ERROR', 'El proveedor de IA no respondió correctamente');
   }
   let usage: Usage = { inputTokens: 0, outputTokens: 0 };
@@ -179,7 +215,7 @@ async function streamOpenAI(env: Env, messages: ChatMessage[], onText: (t: strin
       outputTokens: approxTokens(outText),
     };
   }
-  return { provider: 'openai', model, usage, stopReason };
+  return { provider: target.provider, model, usage, stopReason };
 }
 
 // ---------------------------------------------------------------------------
@@ -228,8 +264,17 @@ export async function streamChat(
       if (!env.ANTHROPIC_API_KEY) throw new ApiError(503, 'AI_NOT_CONFIGURED', 'Claude no está configurado');
       return streamAnthropic(env, messages, onText, opts);
     case 'openai':
-      if (!env.OPENAI_API_KEY) throw new ApiError(503, 'AI_NOT_CONFIGURED', 'OpenAI no está configurado');
-      return streamOpenAI(env, messages, onText, opts);
+      if (!env.OPENAI_API_KEY?.startsWith('sk-')) throw new ApiError(503, 'AI_NOT_CONFIGURED', 'OpenAI no está configurado');
+      return streamOpenAICompatible(
+        { provider: 'openai', url: 'https://api.openai.com/v1/chat/completions', apiKey: env.OPENAI_API_KEY, maxTokensParam: 'max_completion_tokens' },
+        messages, onText, opts,
+      );
+    case 'muse':
+      if (!env.META_API_KEY) throw new ApiError(503, 'AI_NOT_CONFIGURED', 'Meta Muse Spark no está configurado');
+      return streamOpenAICompatible(
+        { provider: 'muse', url: 'https://api.meta.ai/v1/chat/completions', apiKey: env.META_API_KEY, maxTokensParam: 'max_tokens' },
+        messages, onText, opts,
+      );
     case 'meta':
       return streamMeta(env, messages, onText, opts);
   }

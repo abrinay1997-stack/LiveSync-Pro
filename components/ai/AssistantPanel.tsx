@@ -58,7 +58,8 @@ const BLOCK_BY_CODE: Record<string, BlockReason> = {
 const PROVIDER_LABEL: Record<string, string> = {
   anthropic: 'Claude (Anthropic)',
   openai: 'OpenAI',
-  meta: 'Llama (Meta)',
+  meta: 'Llama (Meta, en Cloudflare)',
+  muse: 'Muse Spark (Meta)',
 };
 
 const SUGGESTIONS = [
@@ -283,6 +284,12 @@ export const AssistantPanel: React.FC<AssistantPanelProps> = ({ projectName, sta
                 ))}
               </select>
             </div>
+          )}
+          {status?.providers.find((p) => p.id === provider)?.trains_on_data && (
+            <p className="px-4 py-1.5 border-b border-white/5 text-[10px] text-amber-400/90">
+              Con este modelo, Meta puede usar tus preguntas y el resumen del proyecto para mejorar sus modelos
+              (<a href="/privacidad/" className="underline">privacidad</a>). Elige otro modelo si el proyecto es confidencial.
+            </p>
           )}
 
           <div className="flex-1 overflow-y-auto px-4 py-4 space-y-4 text-sm">

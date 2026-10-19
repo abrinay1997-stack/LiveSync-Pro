@@ -7,7 +7,8 @@
  * 2. Escribe su database_id en wrangler.jsonc (solo en el checkout de CI, no se commitea).
  * 3. Si el Worker no tiene SESSION_SECRET, genera uno aleatorio (256 bits).
  * 4. Sube como secretos del Worker las claves presentes en el entorno del job
- *    (GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, STRIPE_*, RESEND_API_KEY, ANTHROPIC_API_KEY, OPENAI_API_KEY).
+ *    (GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, STRIPE_*, RESEND_API_KEY, ANTHROPIC_API_KEY, OPENAI_API_KEY,
+ *    META_API_KEY). Una OPENAI_API_KEY que no es de OpenAI no se sube (y se borra si ya estaba).
  *    Las ausentes se dejan como estén en Cloudflare (pueden cargarse desde el dashboard).
  *    Una clave de Stripe del modo equivocado (live en staging, test en producción) NO se sube.
  * 5. Calcula la URL pública del entorno (staging: subdominio workers.dev de la cuenta) y la deja
@@ -69,9 +70,21 @@ for (const key of [
   'RESEND_API_KEY',
   'ANTHROPIC_API_KEY',
   'OPENAI_API_KEY',
+  'META_API_KEY',
 ]) {
   if (process.env[key]) secrets[key] = process.env[key];
 }
+// Una clave que no es de OpenAI (las de OpenAI empiezan por "sk-") no se envía a api.openai.com: no se
+// sube y, si una versión anterior la subió, se borra del Worker. Para Meta Muse Spark: META_API_KEY.
+if (secrets.OPENAI_API_KEY && !secrets.OPENAI_API_KEY.startsWith('sk-')) {
+  console.log('::warning::OPENAI_API_KEY no parece una clave de OpenAI (no empieza por "sk-"): no se sube. Si es de Meta, guárdala como META_API_KEY.');
+  delete secrets.OPENAI_API_KEY;
+  if (existing.includes('OPENAI_API_KEY')) {
+    wrangler(['secret', 'delete', 'OPENAI_API_KEY', ...envArgs]);
+    console.log('OPENAI_API_KEY anterior borrada del Worker.');
+  }
+}
+
 // Staging nunca cobra de verdad y producción nunca usa el modo de prueba.
 const stripeKey = secrets.STRIPE_SECRET_KEY;
 const wrongMode = target === 'staging' ? /^(sk|rk)_live_/ : /^(sk|rk)_test_/;
