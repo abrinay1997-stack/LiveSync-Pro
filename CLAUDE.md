@@ -186,11 +186,18 @@ nube (`FREE_PROJECT_LIMIT`, inserción atómica; los proyectos que ya existían 
 mapa por bandas solo a 1 kHz, PDF con pie y **3 preguntas de bienvenida** al Ingeniero IA de por vida
 (Sonnet 5.5, ≤ 2.000 tokens, reserva atómica con tope global diario `AI_FREE_DAILY_USD`, filas
 `ai_usage.plan = 'free'`, migración 0004; conversación corta, reserva con cota superior en bytes, tope de
-0.10 USD por pregunta y 10 por IP/día; `AI_FREE_DAILY_USD="0"` la apaga). **Pro** (Core 97 USD/año) desbloquea exportación DXF y PDF sin
+0.10 USD por pregunta y 10 por IP/día; `AI_FREE_DAILY_USD="0"` la apaga). **Pro** desbloquea exportación DXF y PDF sin
 marca, nube ilimitada, todas las bandas e IA completa (salida máx. 4.000 tokens). El servidor publica
 `plan` y `features` en `/api/auth/me` (`lib/entitlements.ts: planFor, featuresFor`); `has_access`
 sigue siendo "plan de pago vigente". Oferta "Fundadores": código promocional de Stripe +
 `LAUNCH_PROMO_*` → `GET /api/public/promo`. Tests: `worker/test/freemium.test.ts`.
+**Precios (decisión del dueño, 20-oct): los tres planes en mensual y anual** — Pro 20 USD/mes o 199/año, Partner
+25 o 249, Corporativo PRO (hasta 10 personas) 99 o 990; el anual ≈ 2 meses gratis. Importes en una sola fuente
+(`lib/plan.ts: PLAN_PRICES`, selector `components/billing/IntervalToggle.tsx` en landing, Planes, paywall,
+Directorio y Project Hub). Servidor: `STRIPE_PRICE_<PLAN>_MONTHLY` / `_ANNUAL` (los únicos que se venden; checkout
+con `interval`) y los anteriores `STRIPE_PRICE_<PLAN>` (anuales de 97/199/499) solo reconocidos para quien ya los
+paga (`lib/stripe.ts: tierForPrice`). Tests: `worker/test/billing-intervals.test.ts`. Pendiente del dueño: tope
+mensual de IA (propuesta 5 USD/mes; hoy solo hay tope diario de 0.50).
 
 ### 4.4 Plataforma unificada (`/manual/`, `/ciencia/`)
 El manual y la base científica se **compilan dentro de `dist/`** de la app y los sirve el mismo
@@ -242,7 +249,7 @@ redirige a `/manual/` (307 de Workers Assets, conserva el hash). Caché inmutabl
 
 ## 7. Estado actual y próximos pasos (actualizar en cada sesión)
 
-Última actualización: **2026-10-19**. Informe de estado y hoja de ruta para el dueño: `docs/ESTADO_PROYECTO.md`
+Última actualización: **2026-10-20**. Informe de estado y hoja de ruta para el dueño: `docs/ESTADO_PROYECTO.md`
 (programación ≈ 90 %, operación ≈ 35 %, total ≈ 75–80 %). Staging en línea y probado por el dueño:
 `https://livesync-pro-staging.abrinay1997.workers.dev` (login Google, Claude, Muse Spark, Llama).
 
@@ -265,8 +272,9 @@ En curso / siguiente:
 - [ ] 👤 Dueño: seguir `docs/GUIA_VARIABLES_DESPLIEGUE.md` — fase 1 (token y Account ID de Cloudflare,
       subdominio workers.dev, Google OAuth con las URIs de staging/apex/www, Anthropic) → primer staging;
       fase 2 (Stripe en modo prueba por environment `staging`); fase 3 (producción, con el corte).
-- [ ] 👤 Dueño: decidir asientos del plan Corporativo — la landing dice "5 licencias incluidas" y el
-      servidor (como el legado) permite 10 (`teams.max_members`).
+- [x] Asientos del Corporativo: 10 personas en toda la UI, como el servidor (`teams.max_members`) y el manual.
+- [x] Planes mensual y anual en los tres planes (§4.5); falta que el dueño cree los 6 precios en Stripe
+      (guía, fase 2) y decida el tope mensual de IA.
 - [ ] Revisar a mano las licencias marcadas `REVISAR` por `supabase-to-d1.ts` antes del corte.
 - [ ] 👤 Dueño: trasladar el DNS de livesyncpro.com a Cloudflare sin cambiar destinos (guía paso a paso
       y registros a conservar en `docs/DNS_CLOUDFLARE.md`; ojo con MX/TXT del correo y con DNSSEC).

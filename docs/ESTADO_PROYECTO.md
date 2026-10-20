@@ -51,7 +51,7 @@ apagados tras un periodo de seguridad.
 |---|---|---|---|
 | 1 | Probar la versión de prueba y mandarme capturas de lo raro | 👤 Tú → yo corrijo | Continuo |
 | 2 | Verificar las dos correcciones de IA de hoy (Claude sin respuesta, Muse colgado) | 👤 Tú | 5 min |
-| 3 | **Stripe en modo prueba** (fase 2 de la guía): productos, clave `sk_test_`, webhook; pagar con 4242… | 👤 Tú | 20 min |
+| 3 | **Stripe en modo prueba** (fase 2 de la guía): 3 productos con precio mensual y anual (6 precios), clave `sk_test_`, webhook; pagar con 4242… | 👤 Tú | 25 min |
 | 4 | **Copia de datos a la versión de prueba**: proceso en GitHub ya construido (`import-data.yml`); falta el secreto `SUPABASE_DB_URL` (guía, "Copia de tus datos reales") | 👤 tú pones 1 secreto · yo lo lanzo | 10 min |
 | 5 | Revisar las licencias marcadas `REVISAR` por la herramienta de migración | Yo + 👤 tú decides | 15 min |
 | 6 | **Mover el DNS de livesyncpro.com a Cloudflare** sin cambiar destinos (guía `docs/DNS_CLOUDFLARE.md`; ojo con el correo MX/TXT) | 👤 Tú | 20 min + espera |
@@ -64,9 +64,11 @@ apagados tras un periodo de seguridad.
 
 1. **Correo de soporte**: la app usa `support@livesync.pro` (otro dominio). ¿Es tuyo? Si no, ¿cuál?
 2. **Titular legal y país** para Privacidad y Términos (antes ponía "Live Sync Audio"). Conviene que un abogado los revise.
-3. **Asientos del plan Corporativo**: la landing dice 5 y el servidor permite 10.
+3. ~~Asientos del plan Corporativo~~: 10 personas en toda la app, como el servidor y el manual.
 4. **Muse Spark**: modo `contributor` (muy barato; Meta puede entrenar con las preguntas) o normal (privado, algo más caro).
-5. **Cupón Fundadores** (30 %, 100 canjes, 60 días) y revisión de precios.
+5. **Cupón Fundadores** (30 %, 100 canjes, 60 días). Precios ya decididos e implementados: los tres planes en
+   mensual y anual (Pro 20/199, Partner 25/249, Corporativo 99/990 USD). Falta el **tope mensual de IA**
+   (propuesta: 5 USD/mes por usuario de pago).
 6. **Redes sociales**: enlaces de Facebook, YouTube y X, si existen.
 
 ## 4. Cabos sueltos técnicos (no bloquean la entrega)

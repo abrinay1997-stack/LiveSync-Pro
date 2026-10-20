@@ -28,7 +28,7 @@ en un solo sitio, con cada fórmula citada y un ingeniero IA a tu lado."
 
 ## 3. Planes
 
-| | **Gratis** (para siempre, sin tarjeta) | **Pro** (Core, 97 USD/año) |
+| | **Gratis** (para siempre, sin tarjeta) | **Pro** (20 USD/mes o 199 USD/año) |
 |---|---|---|
 | Motor físico completo (alineación, delays, subs, torres, acústica, atmósfera, eléctrica, rigging, 3D) | ✅ | ✅ |
 | Proyectos en la nube | **3** | Ilimitados (tope técnico 500) |
@@ -37,7 +37,7 @@ en un solo sitio, con cada fórmula citada y un ingeniero IA a tu lado."
 | Exportación CAD (DXF) | — | ✅ |
 | Ingeniero IA (con contexto del proyecto y fuentes citadas) | **3 preguntas de bienvenida** (una vez) | Completo, con presupuesto diario |
 | Manual y base científica | ✅ | ✅ |
-| Equipos / Directorio | — | Corporativo (499 USD) / Partner (199 USD) |
+| Equipos / Directorio | — | Partner (25 USD/mes o 249 USD/año) / Corporativo PRO, hasta 10 personas (99 USD/mes o 990 USD/año) |
 
 Por qué así:
 - **La física gratis** da tiempo-a-valor inmediato y compite con las herramientas gratuitas de
@@ -57,7 +57,7 @@ Por qué así:
 3. Elegir una banda distinta de 1 kHz en el mapa de cobertura.
 4. Hacer la 4.ª pregunta al Ingeniero IA.
 
-Cada paywall dice exactamente qué desbloquea, muestra el precio (97 USD/año ≈ 8 USD/mes) y el
+Cada paywall dice exactamente qué desbloquea, muestra el precio (20 USD/mes, o 199 USD/año ≈ 16,58 USD/mes) con el selector Mensual/Anual y el
 botón de pago directo (Stripe Checkout). Si hay oferta de lanzamiento activa, se muestra.
 
 ## 5. Viralidad incorporada
@@ -125,3 +125,25 @@ features: {
 `has_access` sigue significando "plan de pago vigente". Errores nuevos: `403 FREE_PROJECT_LIMIT` (4.º
 proyecto propio), `403 AI_TRIAL_USED` (sin preguntas de bienvenida), `429 AI_FREE_CAPACITY` (tope global
 del plan gratuito agotado). `GET /api/public/promo` devuelve la oferta de lanzamiento activa o `null`.
+
+## Precios mensual y anual (decisión del dueño, 2026-10-20)
+
+Los tres planes se venden en **mensual y anual**; el anual sale por ≈ 2 meses gratis (17 %) y el plan más grande
+cuesta menos por persona. Importes en una sola fuente, `lib/plan.ts` (`PLAN_PRICES`), y en Stripe con 6 precios
+(`STRIPE_PRICE_<PLAN>_MONTHLY` / `_ANNUAL`):
+
+| Plan | Mensual | Anual | Por persona y mes (anual) |
+|---|---|---|---|
+| Pro | 20 USD | 199 USD | 16,58 USD |
+| Partner (Pro + ficha en el Directorio) | 25 USD | 249 USD | 20,75 USD |
+| Corporativo PRO (hasta 10 personas) | 99 USD | 990 USD | 8,25 USD |
+
+- **Clientes actuales**: conservan su precio anterior (anual de 97/199/499 USD) mientras renueven; el servidor
+  sigue reconociendo esos precios (`STRIPE_PRICE_<PLAN>`).
+- **Economía por usuario Pro mensual**: Stripe ≈ 1,0–1,5 USD por cobro (2,9 % + 0,30 + 0,7 % de Billing; más con
+  tarjeta extranjera); Cloudflare, céntimos. El riesgo es la IA: con el presupuesto diario actual (0,50 USD/día)
+  un usuario intensivo podría costar hasta ≈ 15 USD/mes. **Pendiente de decisión del dueño**: tope mensual de IA
+  (propuesta: 5 USD/mes por usuario de pago).
+- **Riesgo**: bajas en temporada baja con el mensual (lo compensa el anual) y sensibilidad al precio en
+  Latinoamérica (más adelante: precios en moneda local con Stripe).
+- **Fundadores** (30 %): Pro a 14 USD/mes o 139,30 USD/año.
