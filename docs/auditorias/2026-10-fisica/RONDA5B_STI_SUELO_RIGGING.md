@@ -13,6 +13,7 @@ concreta) o **por verificar**.
 |---|---|---|---|
 | 1 | STI frente a IEC 60268-16 ed. 4 | Tablas y método confirmados contra una implementación publicada (pyrato 1.1.0) a 1e-6; procedencia corregida: el espectro de voz **no** es el de la ed. 5 (el código decía que sí) | `stiReference.test.ts` (24) |
 | 2 | Resistividades de las clases de Nord2000 | Los 8 valores (A 12.5 … H 200 000 kPa·s/m²) **confirmados** (CNOSSOS-EU Tabla 2.5.a, Embleton 1983); tabla única de clases y sensibilidad documentada; sin cambio numérico | `nord2000Classes.test.ts` (6) |
+| 3 | Rigging: CdG, motores y eslabones | Antes: reparto igual entre puntos, sin CdG ni eslabones. Ahora: sólido rígido 2D con la cadena real. 12 × K2 de referencia: CdG 0.486 m detrás / 1.748 m bajo la bisagra frontal; con puntos en 0 y 1.2 m, motores **484/484 → 576/392 kg**; eslabón bumper–caja 1: 840 kg debajo, trasero **1112 kg** | `arrayMechanics.test.ts` (13) |
 
 ---
 
@@ -165,3 +166,108 @@ suelos duros (G frente a H) solo cambia la profundidad del nulo, que la turbulen
 - Arena, madera, moqueta y público siguen siendo estimaciones.
 - UI (fuera de alcance): separar "Concreto" (H) y "Asfalto poroso/envejecido" (G); añadir "Grava / suelo
   compactado denso" (F) y "Suelo suelto / césped blando" (C).
+
+---
+
+## 3. Rigging: centro de gravedad, motores y eslabones — `utils/physics/rigging.ts`
+
+### Antes
+
+- `loadPerPoint = √((W·1.25)² + F_viento²)/n`: el peso se repartía a partes iguales entre los puntos.
+- Sin centro de gravedad (CdG), sin el efecto del ángulo de sitio ni de la curvatura en J, sin pickpoint y
+  sin la carga de los eslabones entre cajas (la propia cabecera de `calculateRiggingVectors` lo declaraba).
+
+### Después: `calculateArrayMechanics` (sólido rígido plano)
+
+- **Geometría:** la cadena real de `computeLineArrayChain` (arrayGeometry.ts, misma que la acústica),
+  con la bisagra frontal superior de la caja 1 en el origen; paso = alto frontal de la hoja técnica
+  (`dimensionsMm.heightFront`, K2 0.354 m) y fondo `dimensionsMm.depth` (K2 0.400 m).
+- **CdG:** de cada caja en el centro de su sección lateral h × d (**estimación**: las fichas no publican el
+  CdG; ArrayCalc y Soundvision usan el medido); bumper y cableado en su punto (por defecto d/2 detrás de la
+  bisagra, sobre el plano superior de la caja 1).
+- **Pickpoint único:** el sólido gira hasta que el CdG queda en la vertical del punto; para el sitio pedido
+  θ₀, x* = −Y_G/cos θ₀ detrás de la bisagra frontal.
+- **Dos motores verticales** (si se conocen los puntos del bumper, `AppState.bumperPickPointsM`):
+  F_t = W·(Y_G − Y_d)/(Y_t − Y_d), F_d = W − F_t, con factor dinámico 1.25 (el mismo de la carga por punto).
+  Si un motor sale negativo, el array no mantiene el sitio con cadenas verticales: aviso y estado crítico.
+  El motor más cargado se compara con la capacidad por punto (antes solo la media).
+- **Eslabones:** eslabón k (k = 0 es bumper–caja 1) con las cajas k…N−1 debajo; momentos respecto del
+  pasador frontal: T = W_b·(H_k,y − Y_b)/d_r (+ tracción, − compresión) y F_pasador = (0, W_b) + T·u(θ_k).
+  Por lado = mitad. Con WLL de la ficha (`linkWllKgPerSide`, `linkWllSafetyFactor`) se informa la utilización
+  y el factor logrado; el catálogo no los trae: resultado marcado como estimación.
+- **Motor (index.ts):** `riggingAnalysis.arrayMechanics` con el resultado (o `null` si el modelo no tiene
+  fondo publicado, p. ej. Kara II); avisos `ARRAY:` solo si hay un problema (motor sin carga, motor por
+  encima de la capacidad, eslabón sobrecargado o trasero en compresión). El proyecto de referencia no
+  recibe avisos nuevos y `loadPerPoint` no cambia (484 kg sin viento).
+
+### Referencias
+
+- Estática del sólido rígido en el plano, ΣF = 0 y ΣM = 0: Beer & Johnston, *Vector Mechanics for Engineers:
+  Statics*, cap. 4.
+- Geometría de la cadena: Ureda, JAES 52(5) (2004); Urban, Heil & Bauman, JAES 51(10) (2003) (ya en
+  arrayGeometry.ts).
+- Guías de rigging de fabricantes (L-Acoustics, d&b ArrayCalc; el manual de rigging de la serie V de d&b
+  cita DIN EN ISO 12100 y BGV C1 y exige suspensión secundaria independiente): solo como verificación de
+  método (CdG → reparto entre puntos y tablas de carga por configuración). No se copió texto ni datos.
+- Factores de seguridad: EN 17206 y DGUV V17/V18 (antes BGV C1). **No se pudieron leer**; las fuentes
+  secundarias encontradas dan cifras dispares (5:1 a 10:1 según el elemento y la jurisdicción). Por eso el
+  factor exigido para los eslabones no se fija en el código: se informa la carga y, si se da el WLL de la
+  ficha, la utilización y el factor logrado. El bridle sigue con su SF 5/7/10 elegido por el usuario.
+
+### Casos resueltos (tests)
+
+**A mano** (2 cajas de 50 kg, h 0.4 m, d 0.5 m, sitio 0°, splay 10°, motores en 0 y 0.5 m; aritmética
+completa en el comentario del test):
+
+| Magnitud | Valor |
+|---|---|
+| CdG (y, z) | (−0.265466, −0.376775) m |
+| Pickpoint único | 0.265466 m detrás de la bisagra frontal |
+| Motor delantero / trasero | 46.907 / 53.093 kg |
+| Eslabón bumper–caja 1 (100 kg debajo) | trasero 53.093 kg, pasador 46.907 kg |
+| Eslabón caja 1–caja 2 (50 kg debajo) | trasero 28.093 kg, pasador 22.860 kg (vertical 22.334) |
+
+**12 × K2 del proyecto de referencia** (56 kg, splays 1,1,2,2,3,3,4,4,5,5,6 con 1° de sitio, bumper 100 kg +
+cable 2.4 kg, factor dinámico 1.25), igual a la referencia independiente en Python a 1e-6
+(`scripts/ronda5b_rigging_ref.py`: polígonos girados con matrices de rotación, centroide por la fórmula del
+polígono y sistemas lineales con momentos respecto del origen):
+
+| Magnitud | Antes | Después |
+|---|---|---|
+| CdG | — | 0.486 m detrás y 1.748 m por debajo de la bisagra frontal de la caja 1 |
+| Pickpoint único para 1° de sitio | — | 0.486 m detrás de la bisagra frontal |
+| Motores en 0 y 1.2 m | 484 / 484 kg (reparto igual) | **575.8 / 392.2 kg** |
+| Motores en 0 y 0.4 m | 484 / 484 kg | **delantero negativo**: el CdG queda detrás del punto trasero (aviso "MOTOR DELANTERO SIN CARGA") |
+| Eslabón bumper–caja 1 | — | 840 kg debajo; trasero **1112.5 kg** (tracción, 556 kg por lado), pasador 273 kg a compresión |
+| Eslabón caja 11–caja 12 | — | trasero 46.5 kg, pasador 42.4 kg |
+
+En un J tan curvado el CdG de las cajas de debajo queda **detrás** del eslabón trasero (0.53 m frente a
+0.40 m): ese eslabón lleva más que todo el peso colgado (×1.32) y el pasador frontal trabaja a compresión.
+Es la razón física de que los fabricantes publiquen tablas de carga por configuración y no solo por número
+de cajas.
+
+### Límites (declarados en `assumptions` del resultado)
+
+- Modelo plano de sólido rígido: sin torsión lateral ni cajas desalineadas, sin dinámica ni oscilación,
+  sin elongación ni holgura de los eslabones (el ángulo real puede abrirse algo bajo carga).
+- CdG de caja supuesto en el centro de su sección; CdG del bumper supuesto a d/2; masa del bumper de
+  `SAFETY_CONSTANTS` (100/45 kg, valor heredado sin fuente de fabricante).
+- Eslabón trasero a d_r = d detrás del pasador y paralelo a la cara: la posición real del herraje cambia
+  T en proporción 1/d_r.
+- Sin viento en el reparto entre motores (el viento sigue en la carga por punto y en el bridle).
+- Sin geometría del bumper en el estado no se calcula el reparto (no se inventa); falta la UI para
+  introducir los puntos.
+
+### Cambios de UI que hacen falta (los integra el coordinador)
+
+- Panel de rigging (`ResultsVisualizer.tsx`) y PDF: mostrar `riggingAnalysis.arrayMechanics`:
+  - "CdG: X m detrás / Z m bajo la bisagra frontal de la caja 1" y "Pickpoint único: x* m" (rótulo
+    "estimación, sólido rígido 2D").
+  - Tabla de eslabones (al menos el superior y el más cargado): carga debajo, trasero (tracción/compresión),
+    pasador, por lado; utilización y SF si hay WLL.
+  - Motores delantero/trasero si se dieron los puntos.
+  - `assumptions` como nota al pie.
+- Configuración (`EnvironmentalControls.tsx` o la sección de rigging): campos opcionales "punto delantero"
+  y "punto trasero" del bumper (m detrás de la bisagra frontal) → `AppState.bumperPickPointsM`; solo con
+  2 puntos por array.
+- Opcional en el catálogo: `linkWllKgPerSide` y `linkWllSafetyFactor` por modelo, con su fuente.

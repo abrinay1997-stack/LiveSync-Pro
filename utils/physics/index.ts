@@ -5,7 +5,7 @@ import { LogisticsReport, AppState, AcousticAnalysis, SpeakerModel, DriftAnalysi
 import { analyzeRoomModes, RoomModeAnalysis, calculateImageSourceReflections, analyzeWSTCriteria, calculateRefraction, calculateSystemSTI, DEFAULT_BACKGROUND_NOISE_DBA, calculateRoomAcoustics, calculateOccupancyCorrection, calculateGroundEffect, analyzeArrayCoupling, lineArrayGroundSourceHeight } from './acoustics';
 import { calculateComplexAlignment, calculateSubMainAlignment, SUB_ACOUSTIC_CENTRE_HEIGHT_M } from './alignment';
 import { calculateElectricalDynamics, generateElectricalDistribution, inrushMultiplierForTopology, amplifierMainsPower, estimateThirdHarmonicFraction, neutralCurrentWithHarmonics } from './electrical';
-import { calculateRiggingVectors, calculateWindForce, speakerFrontAreaM2 } from './rigging';
+import { calculateRiggingVectors, calculateWindForce, speakerFrontAreaM2, calculateArrayMechanics } from './rigging';
 import { calculateLineSourceDirectivity, curvedArrayHfPenalty, getLayoutMultiplier, getZoneLabel, getElementHeight } from './helpers';
 import { attenuationCoefficient, calculateAtmosphericLoss } from './atmospheric';
 import { generateRoomEQCorrection } from './roomEQ';
@@ -1025,6 +1025,39 @@ export const generateLogisticsReport = (
         if (bridleResult) riggingWarnings.push(...bridleResult.alerts.map(a => `BRIDLE: ${a}`));
     }
 
+    // CdG, pickpoint, reparto entre motores y carga por eslabón (ronda 5B, rigging.ts):
+    // sólido rígido 2D con la cadena real (computeLineArrayChain). Necesita el alto
+    // frontal y el fondo de la hoja técnica; sin fondo no se calcula (null).
+    const rigModel = findSpeakerModel(state.paModel, { category: 'top' })?.model;
+    const rigDims = rigModel?.dimensionsMm;
+    const arrayMechanics = rigModel && rigDims?.depth && state.paBoxCount > 0
+        ? calculateArrayMechanics({
+            boxCount: state.paBoxCount,
+            boxMassKg: rigModel.weight,
+            splays: (state.splayAngles || '').split(',').map(s => parseFloat(s.trim())).filter(n => !isNaN(n)),
+            boxHeightM: rigDims.heightFront / 1000,
+            boxDepthM: rigDims.depth / 1000,
+            bumperMassKg: bumperWeight,
+            extraMassKg: mainCableWeight,
+            pickPointsM: state.riggingPointsPerArray === 2 ? state.bumperPickPointsM : undefined,
+            dynamicFactor: DYNAMIC_LOAD_FACTOR
+        })
+        : null;
+    if (arrayMechanics) {
+        riggingWarnings.push(...arrayMechanics.warnings.map(w => `ARRAY: ${w}`));
+        const m = arrayMechanics.motors;
+        if (m) {
+            // El reparto igual (loadPerPoint) subestima el motor más cargado si el CdG no
+            // está a mitad de camino entre los puntos: se comprueba el más cargado.
+            const worst = Math.max(m.frontKg, m.rearKg);
+            if (worst > capacity) {
+                safetyStatus = 'critical';
+                riggingWarnings.push(`ARRAY: motor ${m.frontKg >= m.rearKg ? 'delantero' : 'trasero'} con ${Math.ceil(worst)} kg (CdG y factor dinámico ${DYNAMIC_LOAD_FACTOR}) > capacidad por punto ${capacity} kg.`);
+            }
+            if (m.status !== 'ok') safetyStatus = 'critical';
+        }
+    }
+
     // --- POWER ANALYSIS (CONSERVATIVE) ---
     // SAFETY-FIRST APPROACH: Use real amplifier data when available, conservative estimates otherwise
 
@@ -1260,7 +1293,8 @@ export const generateLogisticsReport = (
             windLoadKg: parseFloat(mainWind.forceKg.toFixed(1)),
             windAreaM2: parseFloat(arrayArea.toFixed(3)),
             windAreaSource: paFace.source,
-            warnings: riggingWarnings
+            warnings: riggingWarnings,
+            arrayMechanics
         },
         electricalAnalysis: {
             cableResistance: totalCableResistance,
