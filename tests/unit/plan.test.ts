@@ -2,7 +2,10 @@ import { describe, it, expect } from 'vitest';
 import {
   FREE_AI_TRIAL,
   FREE_PROJECT_LIMIT,
-  PRO_PRICE_USD_MONTH_APPROX,
+  PLAN_PRICES,
+  annualPerMonth,
+  annualSavingsPct,
+  priceLabel,
   activePromo,
   afterAiAnswer,
   aiTrialLabel,
@@ -179,8 +182,19 @@ describe('errores del servidor → paywall', () => {
 });
 
 describe('precio y oferta de lanzamiento', () => {
-  it('97 USD/año ≈ 8 USD/mes', () => {
-    expect(PRO_PRICE_USD_MONTH_APPROX).toBe(8); // 97 / 12 = 8,08
+  it('tres planes en mensual y anual: el anual ≈ 2 meses gratis y el plan grande cuesta menos por persona', () => {
+    expect(PLAN_PRICES.core).toMatchObject({ month: 20, year: 199 });
+    expect(priceLabel('core', 'month')).toBe('20 USD/mes');
+    expect(priceLabel('core', 'year')).toBe('199 USD/año');
+    expect(annualPerMonth('core')).toBe(16.58); // 199 / 12 = 16,583
+    for (const plan of ['core', 'partner', 'corporate'] as const) {
+      const { month, year } = PLAN_PRICES[plan];
+      expect(year).toBeLessThan(12 * month);
+      expect(year).toBeGreaterThanOrEqual(9.9 * month); // como mucho ≈ 2 meses gratis
+      expect(annualSavingsPct(plan)).toBe(17); // 199/240, 249/300, 990/1188 → 17 %
+    }
+    // Corporativo (10 personas) por persona y mes, en mensual, por debajo de Pro.
+    expect(PLAN_PRICES.corporate.month / 10).toBeLessThan(PLAN_PRICES.core.month);
   });
   it('precio con descuento porcentual, redondeado a céntimos', () => {
     expect(discountedPrice(97, 30)).toBe(67.9); // 97 × 0,70

@@ -4,7 +4,7 @@ import type { AppState, CalculationResult, PlanFeatures } from '../../types';
 import { api, ApiError, streamAiChat, type AiStatus, type ChatSource, type ChatTurn } from '../../lib/api';
 import { buildProjectContext, FREE_CONTEXT_CHARS } from './projectContext';
 import { useStripe } from '../../hooks/useStripe';
-import { FREE_AI_TRIAL, PRO_PRICE_USD_YEAR, aiTrialLabel, featuresFor, type UpgradeReason } from '../../lib/plan';
+import { FREE_AI_TRIAL, aiTrialLabel, featuresFor, priceLabel, type UpgradeReason } from '../../lib/plan';
 
 /** Solo enlaces https o las páginas internas de la plataforma: nunca javascript:, data:, etc. */
 function safeHref(u: string | null | undefined): string | null {
@@ -391,12 +391,12 @@ export const AssistantPanel: React.FC<AssistantPanelProps> = ({ projectName, sta
               </p>
               {checkoutError && <p className="text-[11px] text-red-400 mb-2" role="alert">{checkoutError.message}</p>}
               <button
-                onClick={() => createCheckout('core')}
+                onClick={() => createCheckout('core', 'month')}
                 disabled={checkoutLoading}
                 className="w-full py-2.5 rounded-lg bg-gradient-to-r from-cyan-500 to-purple-600 hover:from-cyan-400 hover:to-purple-500 text-white font-bold text-xs flex items-center justify-center gap-2 disabled:opacity-60"
               >
                 {checkoutLoading ? <Loader2 size={14} className="animate-spin" /> : <CreditCard size={14} />}
-                Desbloquear Pro · {PRO_PRICE_USD_YEAR} USD/año
+                Desbloquear Pro · {priceLabel('core', 'month')}
               </button>
               {onUpgrade && (
                 <button onClick={() => onUpgrade('ai')} className="w-full mt-2 text-[11px] text-slate-400 hover:text-white">

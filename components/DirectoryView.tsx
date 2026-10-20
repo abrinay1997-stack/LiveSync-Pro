@@ -4,7 +4,9 @@ import { X, Search, Mail, Phone, MapPin, Filter, Briefcase, Wrench, ChevronRight
 import { PROVIDERS_DB } from '../constants';
 import { BusinessModel, Specialty } from '../types';
 import { useStripe } from '../hooks/useStripe';
-import type { PlanKey } from '../lib/api';
+import type { BillingInterval, PlanKey } from '../lib/api';
+import { CORPORATE_SEATS, formatUsd, planPrice } from '../lib/plan';
+import { IntervalToggle } from './billing/IntervalToggle';
 
 interface DirectoryViewProps {
   onClose: () => void;
@@ -20,10 +22,11 @@ export const DirectoryView: React.FC<DirectoryViewProps> = ({ onClose, onLoginRe
   // identifica al usuario por su sesión y otorga el acceso desde el webhook firmado.
   const { createCheckout, loading: checkoutLoading, error: checkoutError } = useStripe();
   const [pendingPlan, setPendingPlan] = useState<PlanKey | null>(null);
+  const [interval, setInterval] = useState<BillingInterval>('month');
   const needsLogin = checkoutError?.code === 'UNAUTHENTICATED' || checkoutError?.code === 'UNAUTHORIZED';
   const subscribe = async (plan: PlanKey) => {
     setPendingPlan(plan);
-    await createCheckout(plan);
+    await createCheckout(plan, interval);
     setPendingPlan(null);
   };
   const [searchTerm, setSearchTerm] = useState('');
@@ -212,13 +215,14 @@ export const DirectoryView: React.FC<DirectoryViewProps> = ({ onClose, onLoginRe
                               </div>
                           </div>
                           <div className="lg:col-span-3 p-4 md:p-6 lg:p-10 bg-black/40">
+                              <IntervalToggle value={interval} onChange={setInterval} className="mb-4 max-w-xs mx-auto" />
                               <div className="grid grid-cols-1 md:grid-cols-2 gap-4 lg:gap-6 h-full items-start md:items-center">
                                   <div className="bg-slate-900/40 border border-white/5 rounded-2xl p-5 md:p-6 flex flex-col hover:border-white/10 transition-all">
-                                      <div className="mb-4"><h3 className="text-sm font-bold text-slate-300 uppercase tracking-widest">Estándar</h3><div className="flex items-baseline gap-1 mt-2"><span className="text-2xl font-bold text-white">$199</span><span className="text-xs text-slate-500">/ año</span></div><p className="text-[10px] text-slate-500 mt-1">Para Freelancers y Pymes</p></div>
+                                      <div className="mb-4"><h3 className="text-sm font-bold text-slate-300 uppercase tracking-widest">Estándar</h3><div className="flex items-baseline gap-1 mt-2"><span className="text-2xl font-bold text-white">${formatUsd(planPrice('partner', interval))}</span><span className="text-xs text-slate-500">/ {interval === 'month' ? 'mes' : 'año'}</span></div><p className="text-[10px] text-slate-500 mt-1">Para Freelancers y Pymes</p></div>
                                       <ul className="space-y-3 mb-6 flex-1">
                                           <li className="flex items-center gap-2 text-xs text-slate-300"><CheckCircle2 size={14} className="text-slate-500"/> Ficha de Empresa Básica</li>
                                           <li className="flex items-center gap-2 text-xs text-slate-300"><CheckCircle2 size={14} className="text-slate-500"/> Búsqueda por Ciudad</li>
-                                          <li className="flex items-center gap-2 text-xs font-bold text-emerald-400"><Zap size={14} /> BONUS: 1 Licencia Pro</li>
+                                          <li className="flex items-center gap-2 text-xs font-bold text-emerald-400"><Zap size={14} /> Incluye 1 licencia Pro</li>
                                       </ul>
                                       <button
                                           onClick={() => subscribe('partner')}
@@ -230,11 +234,11 @@ export const DirectoryView: React.FC<DirectoryViewProps> = ({ onClose, onLoginRe
                                   </div>
                                   <div className="bg-slate-900/80 border border-cyan-500/30 rounded-2xl p-5 md:p-6 flex flex-col relative shadow-[0_0_30px_rgba(6,182,212,0.1)] transform md:-translate-y-2 mt-4 md:mt-0">
                                       <div className="absolute top-0 right-0 bg-cyan-500 text-black text-[9px] font-bold px-2 py-1 rounded-bl-lg rounded-tr-lg uppercase">Recomendado</div>
-                                      <div className="mb-4"><h3 className="text-sm font-bold text-cyan-400 uppercase tracking-widest">Corporativo PRO</h3><div className="flex items-baseline gap-1 mt-2"><span className="text-3xl font-bold text-white">$499</span><span className="text-xs text-slate-500">/ año</span></div><p className="text-[10px] text-slate-500 mt-1">Máxima Visibilidad & Herramientas</p></div>
+                                      <div className="mb-4"><h3 className="text-sm font-bold text-cyan-400 uppercase tracking-widest">Corporativo PRO</h3><div className="flex items-baseline gap-1 mt-2"><span className="text-3xl font-bold text-white">${formatUsd(planPrice('corporate', interval))}</span><span className="text-xs text-slate-500">/ {interval === 'month' ? 'mes' : 'año'}</span></div><p className="text-[10px] text-slate-500 mt-1">Máxima Visibilidad & Herramientas</p></div>
                                       <ul className="space-y-3 mb-6 flex-1">
                                           <li className="flex items-center gap-2 text-xs text-white font-medium"><Star size={14} className="text-yellow-400"/> Posicionamiento TOP</li>
                                           <li className="flex items-center gap-2 text-xs text-slate-300"><ShieldCheck size={14} className="text-cyan-500"/> Perfil Verificado & Logo</li>
-                                          <li className="flex items-center gap-2 text-xs font-bold text-emerald-400"><Zap size={14} /> BONUS: 5 Licencias Pro</li>
+                                          <li className="flex items-center gap-2 text-xs font-bold text-emerald-400"><Zap size={14} /> Equipo de hasta {CORPORATE_SEATS} personas</li>
                                       </ul>
                                       <button
                                           onClick={() => subscribe('corporate')}

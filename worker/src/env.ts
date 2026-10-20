@@ -9,9 +9,23 @@ export interface Env {
 
   // Variables públicas (wrangler.jsonc → vars)
   APP_ORIGIN: string;
-  STRIPE_PRICE_CORE: string;
-  STRIPE_PRICE_PARTNER: string;
-  STRIPE_PRICE_CORPORATE: string;
+  /**
+   * Precios VIGENTES de Stripe (2026-10): cada plan en mensual y anual. Son los únicos que se venden.
+   * Opcionales: un intervalo sin precio responde PRICE_NOT_CONFIGURED en el checkout.
+   */
+  STRIPE_PRICE_CORE_MONTHLY?: string;
+  STRIPE_PRICE_CORE_ANNUAL?: string;
+  STRIPE_PRICE_PARTNER_MONTHLY?: string;
+  STRIPE_PRICE_PARTNER_ANNUAL?: string;
+  STRIPE_PRICE_CORPORATE_MONTHLY?: string;
+  STRIPE_PRICE_CORPORATE_ANNUAL?: string;
+  /**
+   * Precios ANTERIORES (anuales de 97/199/499 USD): ya no se venden, pero se reconocen para que quien
+   * los paga conserve su plan y su precio en cada renovación.
+   */
+  STRIPE_PRICE_CORE?: string;
+  STRIPE_PRICE_PARTNER?: string;
+  STRIPE_PRICE_CORPORATE?: string;
   AI_DAILY_BUDGET_USD?: string;
   /** Tope global diario (USD) de la IA del plan Gratis, sumando todos los usuarios. Por defecto 5. */
   AI_FREE_DAILY_USD?: string;

@@ -7,6 +7,7 @@
  * con acceso → funciones de pago; sin acceso → plan Gratis.
  */
 import type { LaunchPromo, PlanFeatures, PlanId, Project, UserProfile } from '../types';
+import type { BillingInterval, PlanKey } from './api';
 
 /** Proyectos propios en la nube del plan Gratis. */
 export const FREE_PROJECT_LIMIT = 3;
@@ -14,10 +15,34 @@ export const FREE_PROJECT_LIMIT = 3;
 export const FREE_AI_TRIAL = 3;
 /** Única banda del mapa de cobertura disponible en Gratis (Hz). */
 export const FREE_BAND_HZ = 1000;
-/** Precio del plan Pro (Core), en USD por año; lo cobra Stripe con el precio configurado en el servidor. */
-export const PRO_PRICE_USD_YEAR = 97;
-/** 97 / 12 = 8,08 → "≈ 8 USD/mes". */
-export const PRO_PRICE_USD_MONTH_APPROX = Math.round(PRO_PRICE_USD_YEAR / 12);
+/** Intervalo de facturación: los tres planes se venden en mensual y en anual. */
+export type { BillingInterval } from './api';
+
+/**
+ * Precios de lista en USD (decisión del dueño, 2026-10: Pro a 20 USD/mes; los tres planes en mensual y
+ * anual; el anual sale por ≈ 2 meses gratis y el plan más grande cuesta menos por persona). Los cobra
+ * Stripe con los precios del servidor (STRIPE_PRICE_<PLAN>_MONTHLY / _ANNUAL): si cambian aquí, hay que
+ * crear los precios equivalentes en Stripe (docs/GUIA_VARIABLES_DESPLIEGUE.md, fase 2).
+ */
+export const PLAN_PRICES: Record<PlanKey, { label: string; month: number; year: number }> = {
+  core: { label: 'Pro', month: 20, year: 199 },
+  partner: { label: 'Partner', month: 25, year: 249 },
+  corporate: { label: 'Corporativo PRO', month: 99, year: 990 },
+};
+/** Miembros de un equipo Corporativo, incluido el Owner (teams.max_members en el servidor). */
+export const CORPORATE_SEATS = 10;
+
+export const planPrice = (plan: PlanKey, interval: BillingInterval): number => PLAN_PRICES[plan][interval];
+/** Ahorro del anual frente a pagar 12 meses (%): Pro 199 frente a 240 → 17 %. */
+export const annualSavingsPct = (plan: PlanKey): number =>
+  Math.round((1 - PLAN_PRICES[plan].year / (12 * PLAN_PRICES[plan].month)) * 100);
+/** Equivalente mensual del pago anual (USD): Pro 199 / 12 = 16,58. */
+export const annualPerMonth = (plan: PlanKey): number => Math.round((PLAN_PRICES[plan].year / 12) * 100) / 100;
+/** "USD/mes" o "USD/año". */
+export const intervalUnit = (interval: BillingInterval): string => (interval === 'month' ? 'USD/mes' : 'USD/año');
+/** "20 USD/mes" / "199 USD/año". */
+export const priceLabel = (plan: PlanKey, interval: BillingInterval): string =>
+  `${formatUsd(planPrice(plan, interval))} ${intervalUnit(interval)}`;
 
 /** Pie de cada página del PDF del plan Gratis (§5). */
 export const FREE_PDF_FOOTER = 'Calculado con LiveSync Pro (plan Gratis) · livesyncpro.com';

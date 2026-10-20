@@ -6,13 +6,16 @@ import type { UserProfile } from '../../types';
 import { useStripe } from '../../hooks/useStripe';
 import { usePromo } from '../../hooks/usePromo';
 import { PromoBanner } from './PromoBanner';
-import { FREE_AI_TRIAL, FREE_PROJECT_LIMIT, PRO_PRICE_USD_MONTH_APPROX, PRO_PRICE_USD_YEAR, planFor } from '../../lib/plan';
-import type { PlanKey } from '../../lib/api';
+import { IntervalToggle } from './IntervalToggle';
+import { CORPORATE_SEATS, FREE_AI_TRIAL, FREE_PROJECT_LIMIT, PLAN_PRICES, annualPerMonth, formatUsd, planFor, priceLabel } from '../../lib/plan';
+import type { BillingInterval, PlanKey } from '../../lib/api';
 
 interface PlansViewProps {
   currentUser: UserProfile | null;
   /** Plan elegido en la landing antes de iniciar sesión (se resalta). */
   pendingPlan?: PlanKey | null;
+  /** Periodo elegido en la landing (por defecto, mensual). */
+  initialInterval?: BillingInterval;
   onClose: () => void;
   onLogout: () => void;
   onRedeemLicense: (code: string) => Promise<boolean>;
@@ -31,18 +34,23 @@ const PLAN_LABEL: Record<string, string> = {
  * (el plan Gratis entra siempre); conserva el canje de licencias, el código de equipo, el pago con
  * Stripe de los tres planes, la verificación del pago y el contacto con soporte.
  */
-export const PlansView: React.FC<PlansViewProps> = ({ currentUser, pendingPlan, onClose, onLogout, onRedeemLicense, onJoinTeam }) => {
+export const PlansView: React.FC<PlansViewProps> = ({ currentUser, pendingPlan, initialInterval, onClose, onLogout, onRedeemLicense, onJoinTeam }) => {
   const { createCheckout, loading, error, clearError } = useStripe();
   const promo = usePromo();
   const [licenseKey, setLicenseKey] = useState('');
   const [teamCode, setTeamCode] = useState('');
   const [redeeming, setRedeeming] = useState(false);
+  const [interval, setInterval] = useState<BillingInterval>(initialInterval ?? 'month');
   const plan = planFor(currentUser);
 
   const checkout = async (key: PlanKey) => {
     clearError();
-    await createCheckout(key);
+    await createCheckout(key, interval);
   };
+  /** "Pro · 20 USD/mes" o "Pro · 199 USD/año (≈ 16,58 USD/mes)". */
+  const buttonLabel = (key: PlanKey) =>
+    `${PLAN_PRICES[key].label} · ${priceLabel(key, interval)}${interval === 'year' ? ` (≈ ${formatUsd(annualPerMonth(key))} USD/mes)` : ''}`;
+  const perSeat = formatUsd(Math.round((PLAN_PRICES.corporate[interval] / (interval === 'year' ? 12 : 1) / CORPORATE_SEATS) * 100) / 100);
 
   const redeem = async () => {
     if (!licenseKey.trim()) return;
@@ -97,15 +105,17 @@ export const PlansView: React.FC<PlansViewProps> = ({ currentUser, pendingPlan, 
                 <p className="text-xs text-red-400">{error.message}</p>
               </div>
             )}
+            <IntervalToggle value={interval} onChange={setInterval} className="mb-3" />
             <div className="grid grid-cols-1 gap-2">
-              {planButton('core', `Pro (Core) · ${PRO_PRICE_USD_YEAR} USD/año (≈ ${PRO_PRICE_USD_MONTH_APPROX} USD/mes)`, <ShoppingCart size={14} />)}
-              {planButton('partner', 'Partner Estándar · 199 USD/año', <ShoppingCart size={14} />)}
-              {planButton('corporate', 'Corporativo PRO · 499 USD/año', <Crown size={14} />)}
+              {planButton('core', buttonLabel('core'), <ShoppingCart size={14} />)}
+              {planButton('partner', buttonLabel('partner'), <ShoppingCart size={14} />)}
+              {planButton('corporate', buttonLabel('corporate'), <Crown size={14} />)}
             </div>
             <ul className="mt-3 space-y-1 text-[10px] text-slate-400">
               <li className="flex gap-1.5"><Check size={11} className="text-cyan-400 shrink-0 mt-px" /> Pro: exportación DXF y PDF sin marca, nube ilimitada, todas las bandas e Ingeniero IA completo.</li>
-              <li className="flex gap-1.5"><Check size={11} className="text-cyan-400 shrink-0 mt-px" /> Partner: ficha en el Directorio + 1 licencia Pro.</li>
-              <li className="flex gap-1.5"><Check size={11} className="text-cyan-400 shrink-0 mt-px" /> Corporativo: gestión de equipos y posicionamiento destacado en el Directorio.</li>
+              <li className="flex gap-1.5"><Check size={11} className="text-cyan-400 shrink-0 mt-px" /> Partner: todo Pro + ficha en el Directorio.</li>
+              <li className="flex gap-1.5"><Check size={11} className="text-cyan-400 shrink-0 mt-px" /> Corporativo: equipo de hasta {CORPORATE_SEATS} personas ({perSeat} USD por persona al mes) y posicionamiento destacado en el Directorio.</li>
+              <li className="flex gap-1.5"><Check size={11} className="text-cyan-400 shrink-0 mt-px" /> Mensual: cancelas cuando quieras. Anual: ≈ 2 meses gratis.</li>
             </ul>
             <p className="text-[9px] text-slate-500 text-center mt-3">Pago seguro con tarjeta vía Stripe</p>
           </div>

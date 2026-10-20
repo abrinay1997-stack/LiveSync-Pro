@@ -2,7 +2,7 @@ import React, { useState, useCallback, useEffect, useMemo, lazy, Suspense } from
 import { RefreshCw, LogOut, Database, Loader2, AlertTriangle } from 'lucide-react';
 import { AppState, Tab, DelayTower, CalculationResult, MonitorConfig } from './types';
 import type { UpgradeReason } from './lib/plan';
-import type { PlanKey } from './lib/api';
+import type { BillingInterval, PlanKey } from './lib/api';
 import { PlanProvider, type PlanContextValue } from './components/billing/PlanContext';
 import { DEFAULT_SPEAKER_MODELS } from './constants';
 import { HelpModal, HelpTopicKey } from './components/HelpSystem';
@@ -79,18 +79,23 @@ const App: React.FC = () => {
   // Plan elegido en la landing antes de iniciar sesión: se retoma al entrar a la app (tras el
   // redirect de Google), no antes, para que no se pierda en la recarga.
   const [pendingPlan, setPendingPlan] = useState<PlanKey | null>(null);
+  const [pendingInterval, setPendingInterval] = useState<BillingInterval | undefined>(undefined);
 
   useEffect(() => {
     if (viewMode !== 'app') return;
     let savedPlan: PlanKey | null = null;
+    let savedInterval: string | null = null;
     try {
       savedPlan = sessionStorage.getItem('livesync_selected_plan') as PlanKey | null;
-      if (savedPlan) sessionStorage.removeItem('livesync_selected_plan');
+      savedInterval = sessionStorage.getItem('livesync_selected_interval');
+      sessionStorage.removeItem('livesync_selected_plan');
+      sessionStorage.removeItem('livesync_selected_interval');
     } catch {
       /* sessionStorage no disponible */
     }
     if (!savedPlan || !['core', 'partner', 'corporate'].includes(savedPlan)) return;
     setPendingPlan(savedPlan);
+    if (savedInterval === 'month' || savedInterval === 'year') setPendingInterval(savedInterval);
     if (isFree) {
       if (savedPlan === 'core') setUpgradeReason('generic');
       else setShowPlans(true);
@@ -361,6 +366,7 @@ ${JSON.stringify(result, null, 2)}
           <PlansView
             currentUser={currentUser}
             pendingPlan={pendingPlan}
+            initialInterval={pendingInterval}
             onClose={() => setShowPlans(false)}
             onLogout={() => { setShowPlans(false); handleLogout(); }}
             onRedeemLicense={actions.redeemLicense}
@@ -370,6 +376,7 @@ ${JSON.stringify(result, null, 2)}
         {upgradeReason && (
           <UpgradeModal
             reason={upgradeReason}
+            initialInterval={pendingInterval}
             onClose={() => setUpgradeReason(null)}
             onRedeemLicense={actions.redeemLicense}
             onShowPlans={() => { setUpgradeReason(null); setShowPlans(true); }}

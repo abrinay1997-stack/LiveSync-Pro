@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Gift, Copy, Check } from 'lucide-react';
 import type { LaunchPromo } from '../../types';
-import { PRO_PRICE_USD_YEAR, discountedPrice, formatUsd, promoEndLabel } from '../../lib/plan';
+import { discountedPrice, formatUsd, planPrice, promoEndLabel } from '../../lib/plan';
 
 interface PromoBannerProps {
   promo: LaunchPromo;
@@ -18,7 +18,8 @@ interface PromoBannerProps {
 export const PromoBanner: React.FC<PromoBannerProps> = ({ promo, compact = false, className = '' }) => {
   const [copied, setCopied] = useState(false);
   const end = promoEndLabel(promo);
-  const price = discountedPrice(PRO_PRICE_USD_YEAR, promo.percent);
+  const monthly = planPrice('core', 'month');
+  const yearly = planPrice('core', 'year');
 
   const copy = async () => {
     try {
@@ -62,7 +63,8 @@ export const PromoBanner: React.FC<PromoBannerProps> = ({ promo, compact = false
         <div className="text-xs text-amber-100 leading-relaxed">
           <p>
             <strong className="text-amber-300">Oferta Fundadores:</strong> {promo.percent} % de descuento con el código {codeChip}{' '}
-            al pagar: <strong className="text-white">{formatUsd(price)} USD/año</strong> en lugar de {PRO_PRICE_USD_YEAR}.
+            al pagar: Pro a <strong className="text-white">{formatUsd(discountedPrice(monthly, promo.percent))} USD/mes</strong> en lugar de {monthly}, o{' '}
+            <strong className="text-white">{formatUsd(discountedPrice(yearly, promo.percent))} USD/año</strong> en lugar de {yearly}.
           </p>
           <p className="text-amber-200/70 mt-1">
             El precio con descuento se mantiene mientras tu suscripción siga activa.{end ? ` Disponible hasta el ${end}.` : ''}

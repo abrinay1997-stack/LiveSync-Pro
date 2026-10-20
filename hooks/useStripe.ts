@@ -6,7 +6,7 @@
  */
 
 import { useState, useCallback } from 'react';
-import { api, ApiError, type PlanKey } from '../lib/api';
+import { api, ApiError, type BillingInterval, type PlanKey } from '../lib/api';
 
 export type StripePriceKey = PlanKey;
 
@@ -17,7 +17,7 @@ interface StripeError {
 
 interface UseStripeReturn {
   /** Crea una sesión de Stripe Checkout y redirige al pago */
-  createCheckout: (priceKey: StripePriceKey) => Promise<void>;
+  createCheckout: (priceKey: StripePriceKey, interval: BillingInterval) => Promise<void>;
   /** Abre el portal de cliente de Stripe */
   openCustomerPortal: () => Promise<void>;
   loading: boolean;
@@ -38,11 +38,11 @@ export function useStripe(): UseStripeReturn {
 
   const clearError = useCallback(() => setError(null), []);
 
-  const createCheckout = useCallback(async (priceKey: StripePriceKey) => {
+  const createCheckout = useCallback(async (priceKey: StripePriceKey, interval: BillingInterval) => {
     setLoading(true);
     setError(null);
     try {
-      const { url } = await api.checkout(priceKey);
+      const { url } = await api.checkout(priceKey, interval);
       if (!url) throw new Error('No checkout URL returned');
       window.location.href = url;
     } catch (err) {

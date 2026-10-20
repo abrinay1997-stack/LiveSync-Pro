@@ -1,7 +1,9 @@
 
 import React, { useState, useEffect } from 'react';
 import { Project, AppState, UserProfile, PlanFeatures } from '../types';
-import { canCreateProject, type UpgradeReason } from '../lib/plan';
+import { CORPORATE_SEATS, annualPerMonth, canCreateProject, formatUsd, priceLabel, type UpgradeReason } from '../lib/plan';
+import { IntervalToggle } from './billing/IntervalToggle';
+import type { BillingInterval } from '../lib/api';
 import { FolderOpen, Plus, Trash2, Calendar, MapPin, Speaker, Mic2, Search, Edit2, Copy, MoreVertical, Layout, Box, AlertTriangle, RefreshCw, Loader2, Users, Crown, LogOut, Lock, Star, ShieldCheck, UserMinus, Globe, Unlock, AlertOctagon, CreditCard, Settings } from 'lucide-react';
 import { useStripe } from '../hooks/useStripe';
 
@@ -68,11 +70,12 @@ export const ProjectHub: React.FC<ProjectHubProps> = ({
 
   // Stripe hook for upgrades
   const { createCheckout, openCustomerPortal, loading: stripeLoading, error: stripeError } = useStripe();
+  const [corporateInterval, setCorporateInterval] = useState<BillingInterval>('month');
 
   // Handle corporate upgrade via Stripe
   const handleCorporateUpgrade = async () => {
     if (!currentUser) return;
-    await createCheckout('corporate');
+    await createCheckout('corporate', corporateInterval);
   };
 
   // Handle opening Stripe portal for subscription management
@@ -444,14 +447,16 @@ export const ProjectHub: React.FC<ProjectHubProps> = ({
                              <div className="p-2 bg-purple-500/10 rounded-lg text-purple-400 mt-1"><Users size={18}/></div>
                              <div>
                                  <h4 className="text-white font-bold text-sm">Invita a tu Equipo</h4>
-                                 <p className="text-[11px] text-slate-500 leading-snug">5 Licencias incluidas para tus ingenieros y técnicos.</p>
+                                 <p className="text-[11px] text-slate-500 leading-snug">Hasta {CORPORATE_SEATS} personas (contigo incluido) para tus ingenieros y técnicos.</p>
                              </div>
                          </div>
                      </div>
 
                      <div className="w-full flex flex-col gap-3">
+                         <IntervalToggle value={corporateInterval} onChange={setCorporateInterval} />
                          <div className="text-xs text-center text-cyan-400 font-bold uppercase tracking-widest mb-1 flex items-center justify-center gap-2">
-                             <Star size={12} className="fill-cyan-400"/> Suscripción Anual ($499)
+                             <Star size={12} className="fill-cyan-400"/> {priceLabel('corporate', corporateInterval)}
+                             {corporateInterval === 'year' && <span className="normal-case tracking-normal font-normal text-slate-400">(≈ {formatUsd(annualPerMonth('corporate'))} USD/mes)</span>}
                          </div>
                          {stripeError && (
                            <div className="bg-red-500/10 border border-red-500/20 rounded-lg p-2 mb-2">

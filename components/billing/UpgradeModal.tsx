@@ -5,9 +5,11 @@ import {
 import { useStripe } from '../../hooks/useStripe';
 import { usePromo } from '../../hooks/usePromo';
 import { PromoBanner } from './PromoBanner';
+import { IntervalToggle } from './IntervalToggle';
 import {
-  FREE_AI_TRIAL, FREE_PROJECT_LIMIT, PRO_PRICE_USD_MONTH_APPROX, PRO_PRICE_USD_YEAR, type UpgradeReason,
+  FREE_AI_TRIAL, FREE_PROJECT_LIMIT, annualPerMonth, annualSavingsPct, formatUsd, planPrice, type UpgradeReason,
 } from '../../lib/plan';
+import type { BillingInterval } from '../../lib/api';
 
 interface UpgradeModalProps {
   reason: UpgradeReason;
@@ -16,6 +18,8 @@ interface UpgradeModalProps {
   onRedeemLicense?: (code: string) => Promise<boolean>;
   /** Abre la vista de planes (Partner, Corporativo, código de equipo, soporte). */
   onShowPlans?: () => void;
+  /** Periodo elegido en la landing (por defecto, mensual). */
+  initialInterval?: BillingInterval;
 }
 
 type RowKey = 'engine' | 'projects' | 'bands' | 'pdf' | 'cad' | 'ai' | 'docs';
@@ -86,11 +90,12 @@ function Cell({ value, pro }: { value: React.ReactNode; pro?: boolean }) {
  * Paywall en el momento de la intención (docs/ESTRATEGIA_CRECIMIENTO.md §4): dice qué desbloquea,
  * muestra el precio y lleva directo a Stripe Checkout. Nunca bloquea lo que ya funciona en Gratis.
  */
-export const UpgradeModal: React.FC<UpgradeModalProps> = ({ reason, onClose, onRedeemLicense, onShowPlans }) => {
+export const UpgradeModal: React.FC<UpgradeModalProps> = ({ reason, onClose, onRedeemLicense, onShowPlans, initialInterval }) => {
   const { createCheckout, loading, error, clearError } = useStripe();
   const promo = usePromo();
   const [licenseKey, setLicenseKey] = useState('');
   const [redeeming, setRedeeming] = useState(false);
+  const [interval, setInterval] = useState<BillingInterval>(initialInterval ?? 'month');
   const copy = COPY[reason];
 
   useEffect(() => {
@@ -103,7 +108,7 @@ export const UpgradeModal: React.FC<UpgradeModalProps> = ({ reason, onClose, onR
 
   const unlock = async () => {
     clearError();
-    await createCheckout('core');
+    await createCheckout('core', interval);
   };
 
   const redeem = async () => {
@@ -176,13 +181,20 @@ export const UpgradeModal: React.FC<UpgradeModalProps> = ({ reason, onClose, onR
 
             {promo && <PromoBanner promo={promo} className="mb-4" />}
 
+            <IntervalToggle value={interval} onChange={setInterval} className="mb-3 sm:max-w-xs" />
             <div className="flex flex-col sm:flex-row sm:items-center gap-4 mb-2">
               <div className="flex-1">
                 <div className="text-2xl font-bold text-white">
-                  {PRO_PRICE_USD_YEAR} USD<span className="text-sm font-normal text-slate-400">/año</span>
-                  <span className="ml-2 text-sm font-normal text-slate-400">(≈ {PRO_PRICE_USD_MONTH_APPROX} USD/mes)</span>
+                  {formatUsd(planPrice('core', interval))} USD<span className="text-sm font-normal text-slate-400">/{interval === 'month' ? 'mes' : 'año'}</span>
+                  {interval === 'year' && (
+                    <span className="ml-2 text-sm font-normal text-slate-400">(≈ {formatUsd(annualPerMonth('core'))} USD/mes)</span>
+                  )}
                 </div>
-                <p className="text-[11px] text-slate-500 mt-0.5">Plan Pro (Core) · renovación anual · cancelas cuando quieras</p>
+                <p className="text-[11px] text-slate-500 mt-0.5">
+                  {interval === 'month'
+                    ? `Plan Pro · renovación mensual · cancelas cuando quieras · en anual ahorras ${annualSavingsPct('core')} %`
+                    : `Plan Pro · renovación anual (≈ 2 meses gratis) · cancelas cuando quieras`}
+                </p>
               </div>
               <button
                 onClick={unlock}

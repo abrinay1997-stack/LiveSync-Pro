@@ -3,7 +3,9 @@ import React, { useState, useEffect, useRef } from 'react';
 import { LOGO_URL, MANUAL_URL, SCIENCE_URL } from '../lib/brand';
 import { usePromo } from '../hooks/usePromo';
 import { PromoBanner } from './billing/PromoBanner';
-import { FREE_AI_TRIAL, FREE_PROJECT_LIMIT, PRO_PRICE_USD_MONTH_APPROX, PRO_PRICE_USD_YEAR } from '../lib/plan';
+import { CORPORATE_SEATS, FREE_AI_TRIAL, FREE_PROJECT_LIMIT, annualPerMonth, annualSavingsPct, formatUsd, planPrice, priceLabel } from '../lib/plan';
+import { IntervalToggle } from './billing/IntervalToggle';
+import type { BillingInterval } from '../lib/api';
 import {
     Waves, Thermometer, Zap, PenTool, ShieldCheck, FileText, Activity,
     ChevronRight, ChevronLeft, CheckCircle2, Menu, X, ArrowRight,
@@ -100,10 +102,10 @@ const compatibleBrands = [
 ];
 
 const faqs = [
-    { question: "¿Qué incluye el plan gratis?", answer: `El motor físico completo (alineación, delays, subwoofers, torres, acústica, atmósfera, eléctrica, rigging y vista 3D), ${FREE_PROJECT_LIMIT} proyectos en la nube, el mapa de cobertura en la banda de 1 kHz, el informe PDF con el pie "Calculado con LiveSync Pro", ${FREE_AI_TRIAL} preguntas de bienvenida al Ingeniero IA y el acceso al manual y a la base científica. Sin tarjeta y sin fecha de caducidad. Pro (${PRO_PRICE_USD_YEAR} USD/año) añade exportación DXF y PDF sin marca, proyectos ilimitados, todas las bandas del mapa y el Ingeniero IA completo.` },
+    { question: "¿Qué incluye el plan gratis?", answer: `El motor físico completo (alineación, delays, subwoofers, torres, acústica, atmósfera, eléctrica, rigging y vista 3D), ${FREE_PROJECT_LIMIT} proyectos en la nube, el mapa de cobertura en la banda de 1 kHz, el informe PDF con el pie "Calculado con LiveSync Pro", ${FREE_AI_TRIAL} preguntas de bienvenida al Ingeniero IA y el acceso al manual y a la base científica. Sin tarjeta y sin fecha de caducidad. Pro (desde ${priceLabel('core', 'month')}) añade exportación DXF y PDF sin marca, proyectos ilimitados, todas las bandas del mapa y el Ingeniero IA completo.` },
     { question: "¿Funciona en Windows y Mac?", answer: "Sí. LiveSync PRO es una aplicación web: funciona en cualquier navegador moderno (Chrome, Safari, Edge) en Windows, Mac, iPad y tablets Android. No requiere instalación." },
     { question: "¿Necesito internet para usarlo?", answer: "Para iniciar sesión y sincronizar tus proyectos, sí. Los cálculos se ejecutan en tu dispositivo: si la red se cae en pleno show, la app abierta sigue calculando y tus cambios se suben solos a la nube cuando vuelve la conexión." },
-    { question: "¿Cómo funciona la suscripción anual?", answer: "Tu suscripción Pro se renueva automáticamente cada año por 97 USD. Incluye todas las actualizaciones, nuevas funciones y soporte técnico durante el período activo. Puedes cancelar en cualquier momento; si lo haces, tu cuenta vuelve al plan Gratis y conservas tus proyectos." },
+    { question: "¿Pago mensual o anual?", answer: `Los tres planes se pagan como prefieras: Pro ${priceLabel('core', 'month')} o ${priceLabel('core', 'year')}; Partner ${priceLabel('partner', 'month')} o ${priceLabel('partner', 'year')}; Corporativo PRO ${priceLabel('corporate', 'month')} o ${priceLabel('corporate', 'year')} para equipos de hasta ${CORPORATE_SEATS} personas. Con el pago anual ahorras un ${annualSavingsPct('core')} % (unos 2 meses gratis). La suscripción se renueva automáticamente al final de cada periodo e incluye todas las actualizaciones y nuevas funciones. Puedes cancelar en cualquier momento; si lo haces, tu cuenta vuelve al plan Gratis al final del periodo pagado y conservas tus proyectos.` },
     { question: "¿Puedo exportar mis diseños?", answer: "Sí. En Gratis generas el informe PDF técnico completo con el pie \"Calculado con LiveSync Pro\". Con Pro lo entregas sin marca y exportas a DXF (compatible con AutoCAD, Vectorworks y SketchUp) para tu equipo de montaje y producción." },
     { question: "¿La suscripción incluye actualizaciones?", answer: "Sí. Tu suscripción activa incluye todas las actualizaciones de software, parches de seguridad y nuevas funcionalidades sin costo adicional mientras mantengas la suscripción vigente." },
     { question: "¿Tienen política de reembolso?", answer: "Ofrecemos garantía de satisfacción de 7 días. Si el software no cumple con las funciones descritas, te devolvemos el 100% de tu pago sin preguntas." },
@@ -300,6 +302,11 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLoginClick, onOpenDi
     const [activePolicy, setActivePolicy] = useState<string | null>(null);
     const [showPartners, setShowPartners] = useState(false);
     const [showLicense, setShowLicense] = useState(false);
+    // Periodo de facturación de los planes de pago (los tres planes en mensual y anual).
+    const [billingInterval, setBillingInterval] = useState<BillingInterval>('month');
+    const perMonthNote = (plan: 'core' | 'partner' | 'corporate') =>
+        billingInterval === 'year' ? `≈ ${formatUsd(annualPerMonth(plan))} USD/mes · renovación anual` : `renovación mensual · en anual ahorras ${annualSavingsPct(plan)} %`;
+    const unit = billingInterval === 'month' ? 'mes' : 'año';
     const [faqOpen, setFaqOpen] = useState<number | null>(null);
     const [currentFeatureIndex, setCurrentFeatureIndex] = useState(0);
     const [activeTab, setActiveTab] = useState<'features' | 'comparison'>('features');
@@ -342,6 +349,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLoginClick, onOpenDi
     const handleSelectPlan = (plan: 'core' | 'partner' | 'corporate') => {
         // Store selected plan in sessionStorage for after login
         sessionStorage.setItem('livesync_selected_plan', plan);
+        sessionStorage.setItem('livesync_selected_interval', billingInterval);
         // Close any open modals
         setShowLicense(false);
         setShowPartners(false);
@@ -478,11 +486,12 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLoginClick, onOpenDi
                                 <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-cyan-500 via-purple-500 to-cyan-500 opacity-50"></div>
                                 <div className="mb-6 mt-2">
                                     <p className="text-xs font-bold text-purple-400 uppercase tracking-widest mb-2">Plan Pro</p>
+                                    <IntervalToggle value={billingInterval} onChange={setBillingInterval} className="mb-3" />
                                     <div className="flex items-baseline gap-2">
-                                        <span className="text-4xl font-bold text-white">$97</span>
-                                        <span className="text-sm text-slate-500">/ año</span>
+                                        <span className="text-4xl font-bold text-white">${formatUsd(planPrice('core', billingInterval))}</span>
+                                        <span className="text-sm text-slate-500">/ {unit}</span>
                                     </div>
-                                    <p className="text-[#666] text-xs mt-1">Suscripción anual (≈ {PRO_PRICE_USD_MONTH_APPROX} USD/mes, renovación automática)</p>
+                                    <p className="text-[#666] text-xs mt-1">{perMonthNote('core')} · cancelas cuando quieras</p>
                                     {promo && <PromoBanner promo={promo} className="mt-3" />}
                                 </div>
                                 <div className="space-y-4 mb-8 flex-1 overflow-y-auto max-h-[200px] md:max-h-none custom-scrollbar">
@@ -551,16 +560,17 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLoginClick, onOpenDi
                                 </div>
 
                                 <div className="lg:col-span-3 p-4 md:p-6 lg:p-10 bg-black/40">
+                                    <IntervalToggle value={billingInterval} onChange={setBillingInterval} className="mb-4 max-w-xs mx-auto" />
                                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4 lg:gap-6 h-full items-start md:items-center">
                                         <div className="bg-slate-900/40 border border-white/5 rounded-2xl p-5 md:p-6 flex flex-col hover:border-white/10 transition-all">
                                             <div className="mb-4">
                                                 <h3 className="text-sm font-bold text-slate-300 uppercase tracking-widest">Partner Estándar</h3>
-                                                <div className="flex items-baseline gap-1 mt-2"><span className="text-2xl font-bold text-white">$199</span><span className="text-xs text-slate-500">/ año</span></div>
-                                                <p className="text-[10px] text-slate-500 mt-1">Visibilidad Básica</p>
+                                                <div className="flex items-baseline gap-1 mt-2"><span className="text-2xl font-bold text-white">${formatUsd(planPrice('partner', billingInterval))}</span><span className="text-xs text-slate-500">/ {unit}</span></div>
+                                                <p className="text-[10px] text-slate-500 mt-1">Visibilidad en el Directorio · {perMonthNote('partner')}</p>
                                             </div>
                                             <ul className="space-y-3 mb-6 flex-1">
                                                 {["Ficha en Directorio", "Búsqueda por Ciudad", "Contacto Directo"].map((item, i) => (<li key={i} className="flex items-center gap-2 text-xs text-slate-300"><CheckCircle2 size={14} className="text-slate-500"/> {item}</li>))}
-                                                <li className="flex items-center gap-2 text-xs font-bold text-emerald-400"><Zap size={14} /> BONUS: 1 Licencia Pro</li>
+                                                <li className="flex items-center gap-2 text-xs font-bold text-emerald-400"><Zap size={14} /> Incluye 1 licencia Pro</li>
                                             </ul>
                                             <button
                                                 onClick={() => handleSelectPlan('partner')}
@@ -569,7 +579,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLoginClick, onOpenDi
                                                            flex items-center justify-center gap-2"
                                             >
                                                 <ShoppingCart size={16} />
-                                                Suscribirse - $199/año
+                                                Suscribirse · {priceLabel('partner', billingInterval)}
                                             </button>
                                         </div>
 
@@ -579,14 +589,14 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLoginClick, onOpenDi
                                             </div>
                                             <div className="mb-4">
                                                 <h3 className="text-sm font-bold text-purple-400 uppercase tracking-widest">Corporativo PRO</h3>
-                                                <div className="flex items-baseline gap-1 mt-2"><span className="text-3xl font-bold text-white">$499</span><span className="text-xs text-slate-500">/ año</span></div>
-                                                <p className="text-[10px] text-slate-500 mt-1">Software de Flota & Visibilidad</p>
+                                                <div className="flex items-baseline gap-1 mt-2"><span className="text-3xl font-bold text-white">${formatUsd(planPrice('corporate', billingInterval))}</span><span className="text-xs text-slate-500">/ {unit}</span></div>
+                                                <p className="text-[10px] text-slate-500 mt-1">Software de flota & visibilidad · {perMonthNote('corporate')}</p>
                                             </div>
                                             <ul className="space-y-3 mb-6 flex-1">
                                                 <li className="flex items-center gap-2 text-xs text-white font-medium"><Users size={14} className="text-cyan-400"/> Gestión de Equipos (Teams)</li>
                                                 <li className="flex items-center gap-2 text-xs text-white font-medium"><Star size={14} className="text-yellow-400"/> Posicionamiento TOP en Directorio</li>
                                                 <li className="flex items-center gap-2 text-xs text-slate-300"><ShieldCheck size={14} className="text-purple-500"/> Perfil Verificado & Badges</li>
-                                                <li className="flex items-center gap-2 text-xs font-bold text-emerald-400"><Zap size={14} /> 5 Licencias Incluidas</li>
+                                                <li className="flex items-center gap-2 text-xs font-bold text-emerald-400"><Zap size={14} /> Equipo de hasta {CORPORATE_SEATS} personas ({formatUsd(Math.round(planPrice('corporate', billingInterval) / (billingInterval === 'year' ? 12 : 1) / CORPORATE_SEATS * 100) / 100)} USD por persona al mes)</li>
                                             </ul>
                                             <button
                                                 onClick={() => handleSelectPlan('corporate')}
@@ -597,7 +607,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLoginClick, onOpenDi
                                                            flex items-center justify-center gap-2"
                                             >
                                                 <ShoppingCart size={16} />
-                                                Suscribirse - $499/año
+                                                Suscribirse · {priceLabel('corporate', billingInterval)}
                                             </button>
                                         </div>
                                     </div>
@@ -689,7 +699,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLoginClick, onOpenDi
                             <button onClick={startFree} className="w-full sm:w-auto group relative px-8 py-4 bg-cyan-500 text-black rounded-full font-bold text-sm uppercase tracking-widest overflow-hidden transition-all hover:scale-105 hover:shadow-[0_0_30px_rgba(6,182,212,0.6)]"><span className="relative z-10 flex items-center justify-center gap-3">Empieza gratis — sin tarjeta <ArrowRight size={18}/></span></button>
                             <button onClick={() => scrollTo('pricing')} className="w-full sm:w-auto px-8 py-4 rounded-full text-slate-300 hover:text-white text-sm font-medium border border-white/10 hover:bg-white/5 hover:border-white/20 transition-all flex items-center justify-center gap-2">Ver planes</button>
                         </div>
-                        <p className="text-xs text-slate-500">Motor físico completo gratis, con cuenta de Google. Pro desde {PRO_PRICE_USD_YEAR} USD/año cuando lo necesites.</p>
+                        <p className="text-xs text-slate-500">Motor físico completo gratis, con cuenta de Google. Pro desde {priceLabel('core', 'month')} cuando lo necesites.</p>
                     </div>
                 </section>
 
@@ -862,6 +872,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLoginClick, onOpenDi
                         <div className="text-center mb-14">
                             <h2 className="text-3xl md:text-5xl font-light text-white mb-6 tracking-tight">La física es <span className="font-medium text-cyan-400">gratis</span>.</h2>
                             <p className="text-slate-300 max-w-xl mx-auto font-light">Diseña y alinea con el motor completo sin pagar. Pasa a Pro cuando necesites entregar el trabajo: exportación profesional, nube ilimitada, todas las bandas e Ingeniero IA completo.</p>
+                            <IntervalToggle value={billingInterval} onChange={setBillingInterval} className="mt-8 max-w-xs mx-auto" />
                         </div>
 
                         <div className="grid md:grid-cols-2 gap-6 items-stretch">
@@ -891,10 +902,10 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLoginClick, onOpenDi
                             {/* PRO */}
                             <div className="relative rounded-3xl border border-cyan-500/40 bg-gradient-to-b from-cyan-500/10 to-purple-500/10 p-8 flex flex-col shadow-[0_0_50px_-10px_rgba(6,182,212,0.35)]">
                                 <div className="absolute -top-3 left-8 bg-cyan-500 text-black text-[10px] font-bold uppercase tracking-widest px-3 py-1 rounded-full">Para trabajar en serio</div>
-                                <div className="text-[11px] font-bold uppercase tracking-[0.2em] text-cyan-300 mb-3">Freelance · suscripción anual</div>
+                                <div className="text-[11px] font-bold uppercase tracking-[0.2em] text-cyan-300 mb-3">Freelance · mensual o anual</div>
                                 <h3 className="text-2xl font-bold text-white">Pro</h3>
-                                <div className="flex items-baseline gap-2 mt-3 mb-1"><span className="text-5xl font-bold text-white">{PRO_PRICE_USD_YEAR}</span><span className="text-sm text-slate-400">USD/año</span></div>
-                                <p className="text-xs text-slate-400 mb-6">≈ {PRO_PRICE_USD_MONTH_APPROX} USD/mes · renovación anual · cancelas cuando quieras</p>
+                                <div className="flex items-baseline gap-2 mt-3 mb-1"><span className="text-5xl font-bold text-white">{formatUsd(planPrice('core', billingInterval))}</span><span className="text-sm text-slate-400">USD/{unit}</span></div>
+                                <p className="text-xs text-slate-400 mb-6">{perMonthNote('core')} · cancelas cuando quieras</p>
                                 <p className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-3">Todo lo de Gratis, más:</p>
                                 <ul className="space-y-3 text-sm text-slate-200 flex-1">
                                     <li className="flex gap-3"><Sparkles size={16} className="text-cyan-400 shrink-0 mt-0.5" /> <span><strong className="text-white">Ingeniero IA completo</strong>: responde con el contexto de tu proyecto y cita sus fuentes, con presupuesto diario.</span></li>
@@ -921,7 +932,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLoginClick, onOpenDi
                         <div className="mt-6 rounded-2xl border border-purple-500/20 bg-purple-500/5 p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
                             <div>
                                 <h3 className="text-white font-bold flex items-center gap-2"><Store size={18} className="text-purple-400" /> ¿Rental o empresa de producción?</h3>
-                                <p className="text-sm text-slate-400 mt-1"><strong className="text-slate-200">Partner Estándar</strong> (199 USD/año): ficha en el Directorio + 1 licencia Pro. <strong className="text-slate-200">Corporativo PRO</strong> (499 USD/año): gestión de equipos y posicionamiento destacado en el Directorio.</p>
+                                <p className="text-sm text-slate-400 mt-1"><strong className="text-slate-200">Partner</strong> ({priceLabel('partner', billingInterval)}): ficha en el Directorio + 1 licencia Pro. <strong className="text-slate-200">Corporativo PRO</strong> ({priceLabel('corporate', billingInterval)}): equipo de hasta {CORPORATE_SEATS} personas y posicionamiento destacado en el Directorio.</p>
                             </div>
                             <button onClick={() => setShowPartners(true)} className="shrink-0 px-5 py-3 rounded-xl border border-purple-500/40 text-purple-200 hover:bg-purple-500/10 font-bold text-sm flex items-center justify-center gap-2">
                                 <Users size={16} /> Planes para empresas

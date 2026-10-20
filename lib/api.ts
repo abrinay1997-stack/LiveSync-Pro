@@ -87,6 +87,7 @@ export interface AiStatus {
 }
 
 export type PlanKey = 'core' | 'partner' | 'corporate';
+export type BillingInterval = 'month' | 'year';
 
 export interface PublicPromoResponse {
   promo: LaunchPromo | null;
@@ -122,7 +123,7 @@ export const api = {
   redeemLicense: (code: string) => request<{ ok: true; message: string; team_code?: string }>('POST', '/licenses/redeem', { code }),
 
   // Pagos (el usuario lo determina la sesión, nunca el cliente)
-  checkout: (plan: PlanKey) => request<{ url: string }>('POST', '/billing/checkout', { plan }),
+  checkout: (plan: PlanKey, interval: BillingInterval) => request<{ url: string }>('POST', '/billing/checkout', { plan, interval }),
   portal: () => request<{ url: string }>('POST', '/billing/portal'),
 
   // IA

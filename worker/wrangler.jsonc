@@ -45,6 +45,9 @@
   //   ANTHROPIC_API_KEY, OPENAI_API_KEY
   "vars": {
     "APP_ORIGIN": "https://livesyncpro.com",
+    // Precios ANTERIORES (anuales de 97/199/499 USD): solo se reconocen para quien ya los paga.
+    // Los vigentes (STRIPE_PRICE_<PLAN>_MONTHLY / _ANNUAL) llegan como --var desde las variables del
+    // environment de GitHub (deploy-cloudflare.yml; guía: docs/GUIA_VARIABLES_DESPLIEGUE.md).
     "STRIPE_PRICE_CORE": "price_1SwwXORZDFOe5umEGH70HM6C",
     "STRIPE_PRICE_PARTNER": "price_1SwwYRRZDFOe5umEeBJmAoBQ",
     "STRIPE_PRICE_CORPORATE": "price_1SwwZkRZDFOe5umEc0eM3ln6",
