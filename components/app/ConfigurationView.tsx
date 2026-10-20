@@ -578,6 +578,25 @@ export const ConfigurationView: React.FC<ConfigurationViewProps> = ({
               <div className="bg-slate-900/50 rounded-2xl p-4 md:p-6 border border-red-500/20">
                    <div className="flex items-center gap-3 mb-6 border-b border-white/5 pb-3"><div className="p-2 bg-red-500/20 rounded-lg text-red-400"><Activity size={18}/></div><div><h4 className="text-sm font-bold uppercase text-white tracking-widest">Rigging y Carga</h4><p className="text-[10px] text-slate-500">Límites estructurales del recinto</p></div></div>
                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6 md:gap-8"><InputGroup label="Capacidad Máx. por Punto (SWL)"><div className="relative"><StyledInput type="number" step="10" value={state.riggingCapPerPoint} onChange={(e) => actions.updateProjectData({ riggingCapPerPoint: parseFloat(e.target.value) })} /><span className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-500 text-xs font-bold">kg</span></div><div className="text-[10px] text-slate-500 mt-1">Dato provisto por el Venue/Rigger.</div></InputGroup><InputGroup label="Motores por Array (Main)"><div className="flex gap-4 mt-1">{[1, 2].map(num => (<button key={num} onClick={() => actions.updateProjectData({ riggingPointsPerArray: num as 1|2 })} className={`flex-1 py-3 rounded-xl border text-xs font-bold transition-all ${state.riggingPointsPerArray === num ? 'bg-cyan-500 text-white border-cyan-500' : 'bg-black/20 border-white/10 text-slate-500 hover:bg-white/5'}`}>{num} Motor{num > 1 ? 'es' : ''}</button>))}</div></InputGroup></div>
+                   {state.riggingPointsPerArray === 2 && (() => {
+                       // Puntos del bumper para el reparto entre motores (rigging.ts, calculateArrayMechanics).
+                       // Vacíos = no se calcula el reparto; el motor ignora pares incompletos o rear ≤ front.
+                       const pick = state.bumperPickPointsM;
+                       const setPick = (key: 'front' | 'rear', raw: string) => {
+                           const next = { front: pick?.front ?? NaN, rear: pick?.rear ?? NaN, [key]: parseFloat(raw) };
+                           actions.updateProjectData({ bumperPickPointsM: Number.isNaN(next.front) && Number.isNaN(next.rear) ? undefined : next });
+                       };
+                       const shown = (v?: number) => (v !== undefined && Number.isFinite(v) ? v : '');
+                       return (
+                           <div className="mt-6">
+                               <div className="grid grid-cols-1 md:grid-cols-2 gap-6 md:gap-8">
+                                   <InputGroup label="Punto Delantero del Bumper"><div className="relative"><StyledInput type="number" step="0.05" min="0" value={shown(pick?.front)} onChange={(e) => setPick('front', e.target.value)} /><span className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-500 text-xs font-bold">m</span></div></InputGroup>
+                                   <InputGroup label="Punto Trasero del Bumper"><div className="relative"><StyledInput type="number" step="0.05" min="0" value={shown(pick?.rear)} onChange={(e) => setPick('rear', e.target.value)} /><span className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-500 text-xs font-bold">m</span></div></InputGroup>
+                               </div>
+                               <div className="text-[10px] text-slate-500 mt-1">Distancia de cada punto detrás de la bisagra frontal de la primera caja, medida sobre el bumper (hoja del fabricante). Con ambos datos se calcula la carga real de cada motor según el centro de gravedad; si los dejas vacíos, se supone reparto igual.</div>
+                           </div>
+                       );
+                   })()}
               </div>
          </div>
       </AccordionSection>

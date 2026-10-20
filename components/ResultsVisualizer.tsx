@@ -165,7 +165,7 @@ export const ResultsVisualizer: React.FC<Props> = ({ result, state, onOpenHelp }
                 />
                  <MetricCard label="Distancia Crítica (Dc)" value={acousticAnalysis.criticalDistance.toFixed(1)} unit="m" colorClass="text-cyan-400" subtext="50% Direct / 50% Reverb" />
                  <MetricCard label="STI (Inteligibilidad)" value={acousticAnalysis.sti.toFixed(2)} unit="" colorClass={acousticAnalysis.sti > 0.6 ? "text-emerald-400" : "text-orange-400"} subtext={acousticAnalysis.stiDetails
-                    ? `Estimación IEC 60268-16 · voz ${acousticAnalysis.stiDetails.speechLevelDbA.toFixed(0)} dB(A) · ruido ${acousticAnalysis.stiDetails.backgroundNoiseDbA.toFixed(0)} dB(A)${acousticAnalysis.stiDetails.noiseIsDefault ? ' (supuesto, editable en Recinto)' : ''}`
+                    ? `Estimación IEC 60268-16:2011 (ed. 4) · voz ${acousticAnalysis.stiDetails.speechLevelDbA.toFixed(0)} dB(A) · ruido ${acousticAnalysis.stiDetails.backgroundNoiseDbA.toFixed(0)} dB(A)${acousticAnalysis.stiDetails.noiseIsDefault ? ' (supuesto, editable en Recinto)' : ''}`
                     : "Speech Transmission Index"} />
                  <div className="col-span-1 bg-white/5 rounded-xl p-4 border border-white/5">
                      <div className="text-[10px] uppercase text-slate-500 font-bold mb-2">Interpretación</div>
@@ -994,6 +994,46 @@ export const ResultsVisualizer: React.FC<Props> = ({ result, state, onOpenHelp }
                          <span className={`text-[10px] font-bold uppercase ${logistics.networkAnalysis.linkStatus === '100Mbps OK' ? 'text-emerald-400' : 'text-orange-400'}`}>{logistics.networkAnalysis.linkStatus}</span>
                      </div>
                 </div>
+
+                {/* MECÁNICA DEL ARRAY (ronda 5B: rigging.ts, calculateArrayMechanics) */}
+                {logistics.riggingAnalysis.arrayMechanics && (() => {
+                    const am = logistics.riggingAnalysis.arrayMechanics;
+                    const linkMax = (l: typeof am.links[number]) => Math.max(Math.abs(l.rearLinkKgPerSide), l.frontPinKgPerSide);
+                    const top = am.links[0];
+                    const worst = am.links.reduce((a, b) => (linkMax(b) > linkMax(a) ? b : a), top);
+                    const linkText = (l: typeof top) =>
+                        `trasero ${Math.abs(l.rearLinkKgPerSide).toFixed(0)} kg/lado (${l.rearLinkKg < 0 ? 'compresión' : 'tracción'}) · pasador ${l.frontPinKgPerSide.toFixed(0)} kg/lado`;
+                    return (
+                        <div className="bg-black/40 rounded-2xl p-4 border border-white/5 space-y-2">
+                            <h4 className="text-[10px] uppercase text-slate-500 font-bold tracking-widest flex items-center gap-2"><Anchor size={12}/> Mecánica del array</h4>
+                            <div className="text-[10px] text-amber-400/80">Estimación · sólido rígido 2D · factor dinámico {am.dynamicFactor}</div>
+                            <div className="flex justify-between items-center gap-3">
+                                <span className="text-[10px] text-slate-400">Centro de gravedad</span>
+                                <span className="text-[11px] font-mono text-white text-right">{am.cogBehindFrontHingeM.toFixed(2)} m detrás · {Math.abs(am.cog.z).toFixed(2)} m debajo</span>
+                            </div>
+                            {am.singlePickPointM !== null && (
+                                <div className="flex justify-between items-center gap-3">
+                                    <span className="text-[10px] text-slate-400">Pickpoint único</span>
+                                    <span className="text-[11px] font-mono text-white text-right">{am.singlePickPointM.toFixed(2)} m detrás</span>
+                                </div>
+                            )}
+                            {am.motors && (
+                                <div className="flex justify-between items-center gap-3">
+                                    <span className="text-[10px] text-slate-400">Motores (del. / tras.)</span>
+                                    <span className={`text-[11px] font-mono text-right ${am.motors.status === 'ok' ? 'text-white' : 'text-red-400 font-bold'}`}>{am.motors.frontKg.toFixed(0)} / {am.motors.rearKg.toFixed(0)} kg</span>
+                                </div>
+                            )}
+                            <div className="text-[10px] text-slate-400">Eslabón {top.label}: <span className="font-mono text-slate-200">{top.loadBelowKg.toFixed(0)} kg debajo · {linkText(top)}</span></div>
+                            {worst !== top && (
+                                <div className="text-[10px] text-slate-400">Más cargado, {worst.label}: <span className="font-mono text-slate-200">{linkText(worst)}</span></div>
+                            )}
+                            <details className="text-[10px] text-slate-500">
+                                <summary className="cursor-pointer">Supuestos del cálculo</summary>
+                                <ul className="mt-1 space-y-1 list-disc ml-4">{am.assumptions.map((a, i) => <li key={i}>{a}</li>)}</ul>
+                            </details>
+                        </div>
+                    );
+                })()}
 
                 <div className="grid grid-cols-2 gap-4">
                     <div className="bg-white/5 p-4 rounded-2xl text-center border border-white/5 relative group">

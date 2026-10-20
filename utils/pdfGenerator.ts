@@ -5,6 +5,7 @@ import { AppState, Project, CalculationResult } from '../types';
 import { pdfSafe } from './pdfText';
 import { stampFreePlanFooter } from './pdfWatermark';
 import { computeSystemLevelMetrics, SystemLevelMetrics } from './physics/systemLevelMetrics';
+import type { ArrayMechanicsResult } from './physics/rigging';
 
 /**
  * Filas de la tabla "COBERTURA DEL SISTEMA (LAeq)" del informe: las MISMAS métricas que el panel de
@@ -31,6 +32,31 @@ export const systemLevelReportRows = (m: SystemLevelMetrics, targetDistanceM: nu
         ['Operación', `${m.operatingOffsetDb.toFixed(1)} dB`, operating],
         ['Base (estimación)', `${m.sampleCount} puntos`, `Bandas 1/3 oct, ponderación A, -${m.crestFactorDb} dB de cresta; área ${m.area.depthMinM}-${m.area.depthMaxM.toFixed(0)} m x ${m.area.widthM.toFixed(0)} m`]
     ];
+};
+
+/**
+ * Filas de "Mecánica del array" (ronda 5B, rigging.ts: calculateArrayMechanics): CdG, pickpoint,
+ * reparto entre motores y eslabones (el superior y el más cargado). Es una estimación de sólido
+ * rígido 2D; los supuestos van en la última fila.
+ */
+export const arrayMechanicsRows = (am: ArrayMechanicsResult | null | undefined): string[][] => {
+    if (!am) return [];
+    const linkMax = (l: ArrayMechanicsResult['links'][number]) => Math.max(Math.abs(l.rearLinkKgPerSide), l.frontPinKgPerSide);
+    const top = am.links[0];
+    const worst = am.links.reduce((a, b) => (linkMax(b) > linkMax(a) ? b : a), top);
+    const linkText = (l: typeof top) =>
+        `trasero ${Math.abs(l.rearLinkKgPerSide).toFixed(0)} kg/lado (${l.rearLinkKg < 0 ? 'compresión' : 'tracción'}), pasador ${l.frontPinKgPerSide.toFixed(0)} kg/lado`;
+    const rows: string[][] = [
+        ['Centro de gravedad (estimación 2D)', `${am.cogBehindFrontHingeM.toFixed(2)} m detrás y ${Math.abs(am.cog.z).toFixed(2)} m debajo de la bisagra frontal de la caja 1`]
+    ];
+    if (am.singlePickPointM !== null) rows.push(['Pickpoint único', `${am.singlePickPointM.toFixed(2)} m detrás de la bisagra frontal`]);
+    if (am.motors) {
+        rows.push(['Motores (delantero / trasero)', `${am.motors.frontKg.toFixed(0)} / ${am.motors.rearKg.toFixed(0)} kg (factor dinámico ${am.dynamicFactor}x)${am.motors.status === 'ok' ? '' : ' [!] un motor sin carga'}`]);
+    }
+    if (top) rows.push([`Eslabón ${top.label}`, `${top.loadBelowKg.toFixed(0)} kg debajo; ${linkText(top)}`]);
+    if (worst && worst !== top) rows.push([`Eslabón más cargado (${worst.label})`, linkText(worst)]);
+    rows.push(['Supuestos', am.assumptions.join(' ')]);
+    return rows;
 };
 
 /** autoTable con el texto de cada celda pasado por pdfSafe. */
@@ -424,6 +450,7 @@ export const generateSystemReportPDF = async (state: AppState, activeProject: Pr
             ['Peso Total', `${logistics.totalWeight} kg (Incluye cableado y bumpers)`],
             ['Carga por Punto', `${logistics.riggingAnalysis.loadPerPoint} kg (Factor Dinámico 1.25x${(logistics.riggingAnalysis.windLoadKg ?? 0) > 0 ? ` + viento ${logistics.riggingAnalysis.windLoadKg} kg/array, EN 1991-1-4` : ''})`],
             ['Seguridad Rigging', `Margen usado: ${logistics.riggingAnalysis.safetyMargin}% (${logistics.riggingAnalysis.safetyStatus.toUpperCase()})`],
+            ...arrayMechanicsRows(logistics.riggingAnalysis.arrayMechanics),
             ['Red Audio', `${state.networkConfig.protocol.toUpperCase()} @ ${state.networkConfig.sampleRate}Hz`],
             ['Ancho de Banda', `${logistics.networkAnalysis.bandwidthMbps} Mbps (${logistics.networkAnalysis.linkStatus})`]
         ],

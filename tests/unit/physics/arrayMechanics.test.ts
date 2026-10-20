@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { calculateArrayMechanics } from '../../../utils/physics/rigging';
+import { arrayMechanicsRows } from '../../../utils/pdfGenerator';
 import { runSystemSimulation } from '../../../utils/systemEngine';
 import { REFERENCE_STATE } from '../../fixtures/referenceProject';
 import { SAFETY_CONSTANTS } from '../../../constants';
@@ -149,6 +150,32 @@ describe('Integración en el motor (logística)', () => {
         expect(rig.loadPerPoint).toBe(484);
         expect(rig.safetyStatus).toBe('critical');
         expect(rig.warnings!.some(w => w.includes('motor delantero con 576 kg'))).toBe(true);
+    });
+
+    it('par de puntos incompleto (campo vacío → NaN, o null tras guardar en JSON): no se inventa el reparto', () => {
+        for (const pick of [{ front: NaN, rear: 1.2 }, { front: null, rear: 1.2 }]) {
+            const state = { ...REFERENCE_STATE, bumperPickPointsM: pick } as unknown as AppState;
+            const rig = runSystemSimulation(state).logistics.riggingAnalysis;
+            expect(rig.arrayMechanics!.motors).toBeUndefined();
+            expect(rig.loadPerPoint).toBe(484);
+        }
+    });
+
+    it('filas del PDF: CdG, pickpoint, motores, eslabones y supuestos', () => {
+        const r = calculateArrayMechanics({
+            boxCount: 2, boxMassKg: 50, splays: [0, 10], boxHeightM: 0.4, boxDepthM: 0.5,
+            pickPointsM: { front: 0, rear: 0.5 }
+        })!;
+        const rows = arrayMechanicsRows(r);
+        const val = (label: string) => rows.find(x => x[0] === label)?.[1];
+        expect(val('Centro de gravedad (estimación 2D)')).toBe('0.27 m detrás y 0.38 m debajo de la bisagra frontal de la caja 1');
+        expect(val('Pickpoint único')).toBe('0.27 m detrás de la bisagra frontal');
+        expect(val('Motores (delantero / trasero)')).toBe('47 / 53 kg (factor dinámico 1x)');
+        // Eslabón superior: T = 53.093 kg → 26.5 kg/lado; pasador 46.907 kg → 23.5 kg/lado
+        expect(val('Eslabón bumper–caja 1')).toBe('100 kg debajo; trasero 27 kg/lado (tracción), pasador 23 kg/lado');
+        expect(rows.some(x => x[0].startsWith('Eslabón más cargado'))).toBe(false);
+        expect(rows[rows.length - 1][0]).toBe('Supuestos');
+        expect(arrayMechanicsRows(null)).toEqual([]);
     });
 
     it('modelo sin fondo publicado (Kara II): arrayMechanics null', () => {

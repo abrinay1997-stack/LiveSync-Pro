@@ -1039,7 +1039,10 @@ export const generateLogisticsReport = (
             boxDepthM: rigDims.depth / 1000,
             bumperMassKg: bumperWeight,
             extraMassKg: mainCableWeight,
-            pickPointsM: state.riggingPointsPerArray === 2 ? state.bumperPickPointsM : undefined,
+            // Solo un par completo (los campos vacíos se guardan como NaN/null en el proyecto).
+            pickPointsM: state.riggingPointsPerArray === 2
+                && Number.isFinite(state.bumperPickPointsM?.front) && Number.isFinite(state.bumperPickPointsM?.rear)
+                ? state.bumperPickPointsM : undefined,
             dynamicFactor: DYNAMIC_LOAD_FACTOR
         })
         : null;
