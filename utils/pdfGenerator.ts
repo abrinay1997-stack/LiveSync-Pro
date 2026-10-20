@@ -45,7 +45,7 @@ export const arrayMechanicsRows = (am: ArrayMechanicsResult | null | undefined):
     const top = am.links[0];
     const worst = am.links.reduce((a, b) => (linkMax(b) > linkMax(a) ? b : a), top);
     const linkText = (l: typeof top) =>
-        `trasero ${Math.abs(l.rearLinkKgPerSide).toFixed(0)} kg/lado (${l.rearLinkKg < 0 ? 'compresión' : 'tracción'}), pasador ${l.frontPinKgPerSide.toFixed(0)} kg/lado`;
+        `trasero ${Math.abs(l.rearLinkKgPerSide).toFixed(0)} kg/lado (${l.rearLinkKg < 0 ? 'compresión' : 'tracción'}), pasador ${l.frontPinKgPerSide.toFixed(0)} kg/lado${l.frontPinVerticalKg < 0 ? ' (compresión)' : ''}`;
     const rows: string[][] = [
         ['Centro de gravedad (estimación 2D)', `${am.cogBehindFrontHingeM.toFixed(2)} m detrás y ${Math.abs(am.cog.z).toFixed(2)} m debajo de la bisagra frontal de la caja 1`]
     ];

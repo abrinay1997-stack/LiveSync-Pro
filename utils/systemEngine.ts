@@ -65,11 +65,17 @@ export const runSystemSimulation = (inputState: AppState): CalculationResult => 
     const subMainAlignment = calculateSubMainAlignment(currentState, physics.speedOfSound);
     const subAlignmentDelay = subMainAlignment.subDelayMs;
     const subPolarityInvert = subMainAlignment.polarityInvert;
+    // Si el sub llega DESPUÉS (subs detrás del PA o end-fire, cuyo centro acústico equivalente está
+    // (N−1)·d detrás de la caja frontal) lo que se retrasa es el main. Las torres y el front fill se
+    // alinean con la llegada del main, así que heredan ese retardo; sin sumarlo, con un end-fire de
+    // 12 cajas la torre de referencia llegaba 31 ms ANTES que el main retrasado (precedencia invertida;
+    // auditoría de la ronda 5, A1).
+    const mainAlignmentDelay = subMainAlignment.mainDelayMs;
 
 
     resultsTowers.push({
       id: `Main PA (${currentState.stageLayout === 'proscenium' ? (currentState.mainPASetup === 'stereo' ? 'L/R' : 'Mono') : currentState.stageLayout.toUpperCase()})`,
-      delayTime: 0, distanceMeters: 0, slantDistanceMeters: 0, splAtTarget: 0, headroomWarning: false, atmosphericLoss: {}, gainTrim: 0
+      delayTime: mainAlignmentDelay, distanceMeters: 0, slantDistanceMeters: 0, splAtTarget: 0, headroomWarning: false, atmosphericLoss: {}, gainTrim: 0
     });
 
     // Entorno de la suma del sistema (splEngine) para el trim y el LAeq de torres y fills: misma
@@ -106,7 +112,7 @@ export const runSystemSimulation = (inputState: AppState): CalculationResult => 
 
         resultsTowers.push({
             id: 'Frontfill Zone',
-            delayTime: delayMs + (currentState.precedenceMs || 0), 
+            delayTime: delayMs + (currentState.precedenceMs || 0) + mainAlignmentDelay,
             distanceMeters: listenerDist,
             slantDistanceMeters: ffPath,
             splAtTarget: predictedSpl,
@@ -177,7 +183,7 @@ export const runSystemSimulation = (inputState: AppState): CalculationResult => 
       const loss = calculateAtmosphericLoss(towerToRefM, physics.tempK, currentState.humidity, physics.pressure);
 
       resultsTowers.push({
-        id: t.id, delayTime: delayTime, distanceMeters: horizontalDistM, slantDistanceMeters: slantDistM, splAtTarget: predictedSplAtTarget, headroomWarning: towerLeqAtRef === null || towerLeqAtRef < currentState.targetSPL, atmosphericLoss: loss, gainTrim,
+        id: t.id, delayTime: delayTime + mainAlignmentDelay, distanceMeters: horizontalDistM, slantDistanceMeters: slantDistM, splAtTarget: predictedSplAtTarget, headroomWarning: towerLeqAtRef === null || towerLeqAtRef < currentState.targetSPL, atmosphericLoss: loss, gainTrim,
         gainTrimReference: trim ? {
           depthM: trim.referencePoint.y,
           mainLevelDb: trim.mainLevelAtRefDb,

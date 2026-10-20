@@ -3,7 +3,7 @@ import { LogisticsReport, AppState, AcousticAnalysis, SpeakerModel, DriftAnalysi
 
 // --- SUB-MODULE IMPORTS ---
 import { analyzeRoomModes, RoomModeAnalysis, calculateImageSourceReflections, analyzeWSTCriteria, calculateRefraction, calculateSystemSTI, DEFAULT_BACKGROUND_NOISE_DBA, calculateRoomAcoustics, calculateOccupancyCorrection, calculateGroundEffect, analyzeArrayCoupling, lineArrayGroundSourceHeight } from './acoustics';
-import { calculateComplexAlignment, calculateSubMainAlignment, SUB_ACOUSTIC_CENTRE_HEIGHT_M } from './alignment';
+import { calculateComplexAlignment, calculateSubMainAlignment, endFireDepthM, SUB_ACOUSTIC_CENTRE_HEIGHT_M } from './alignment';
 import { calculateElectricalDynamics, generateElectricalDistribution, inrushMultiplierForTopology, amplifierMainsPower, estimateThirdHarmonicFraction, neutralCurrentWithHarmonics } from './electrical';
 import { calculateRiggingVectors, calculateWindForce, speakerFrontAreaM2, calculateArrayMechanics } from './rigging';
 import { calculateLineSourceDirectivity, curvedArrayHfPenalty, getLayoutMultiplier, getZoneLabel, getElementHeight } from './helpers';
@@ -671,7 +671,8 @@ export const calculateAcousticAnalysis = (
     // el sub está MÁS CERCA del punto de audiencia, no más lejos. La versión
     // anterior sumaba (targetDistance + subDistance), desplazando la llegada del
     // sub en el sentido opuesto al resto de módulos.
-    const subHorizontal = Math.max(0, state.targetDistance - state.subDistance);
+    // End-fire: llegada equivalente desde (N−1)·d detrás de la caja frontal (alignment.endFireDepthM).
+    const subHorizontal = Math.max(0, state.targetDistance - (state.subDistance - endFireDepthM(state)));
     const subSlant = Math.sqrt(Math.pow(subHorizontal, 2) + Math.pow(SUB_ACOUSTIC_CENTRE_HEIGHT_M - hr, 2));
 
     // Llegada de TODAS las torres (F3.8, antes solo towers[0]). Cada torre se

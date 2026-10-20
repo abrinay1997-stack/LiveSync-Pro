@@ -37,7 +37,7 @@ Hecho para manual y ciencia (§4.4); los demás sitios pueden sumarse igual.
 - Frontend: React 18 + TypeScript + Vite 5, Tailwind 3 compilado en el build (`tailwind.config.js`,
   `index.css`, + `tailwindcss-animate`), Three.js, Recharts, jsPDF. Cabeceras de seguridad de la SPA en
   `public/_headers`.
-- Tests: Vitest 1.6 + jsdom. La suite de física (`tests/`) debe pasar siempre (543+ tests).
+- Tests: Vitest 1.6 + jsdom. La suite de física (`tests/`) debe pasar siempre (546+ tests).
 - Node 22.
 
 ```bash
@@ -124,11 +124,13 @@ y end-fire en el `splEngine` (`subwoofer/subArrayLayout.ts`, fuente única de la
 LAeq por bandas en A, lóbulos de rejilla por vía con el ARF de WST (`lineArraySampling.ts`; fin del falso
 "CRÍTICO 983 Hz" en K2), delay sub↔main del end-fire desde su centro acústico equivalente, STI cotejado con
 pyrato (IEC 60268-16), clases Nord2000 confirmadas y mecánica del array (`rigging.calculateArrayMechanics`:
-CdG, pickpoint, motores, eslabones; UI con los puntos del bumper). Suite: 543 tests.
+CdG, pickpoint, motores, eslabones; UI con los puntos del bumper); auditoría independiente (`AUDITORIA_RONDA5.md`):
+el retardo del main (subs detrás o end-fire) pasa a torres, front fill y preset (corrección 44). Suite: 546 tests.
 **Abiertos:** mapa por bandas con 5 subfrecuencias (p95 1.5–3 dB por celda; modo `subFrequencies: 'adaptive'`
 disponible pero ~8× más lento), texto oficial del STI (espectro 250/500 Hz, ed. 5), torres sin inclinación,
 WLL de eslabón y factores EN 17206/DGUV, disposiciones de subs de `subArrayStats`/DXF/`SubPolarPlot` distintas
-de la configurada, `splReferenceSpace` por modelo y datos medidos GLL/CLF por modelo (lista completa al final
+de la configurada, CSA con filas sin equilibrar (M1: falta el preset de la caja trasera), geometría de vías de
+las columnas (B4), `splReferenceSpace` por modelo y datos medidos GLL/CLF por modelo (lista completa al final
 del INFORME).
 Auditorías previas: `INFORME_AUDITORIA_CALCULOS.md`, `CORRECCIONES_APLICADAS.md`, `AUDITORIA_RECTIFICACION.md`.
 Algunos tests **fijan comportamiento erróneo**: al corregir la física, actualiza el test con el valor

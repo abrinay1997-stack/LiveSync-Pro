@@ -531,7 +531,8 @@ function generateEnrichedPreset(
   sourceSettings.push({
     sourceId: 'main-pa',
     sourceName: 'PA Principal',
-    delay: 0,
+    // Retardo del main cuando el sub llega después (subs detrás o end-fire); las torres ya lo incluyen.
+    delay: calcResult.subMainAlignment?.mainDelayMs ?? 0,
     gain: 0,
     polarity: 'normal',
     hpf: state.crossoverFreq

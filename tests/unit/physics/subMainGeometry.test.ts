@@ -6,6 +6,8 @@ import {
     LISTENER_EAR_HEIGHT_M
 } from '../../../utils/physics/alignment';
 import { runSystemSimulation } from '../../../utils/systemEngine';
+import { enrichAnalysisWithExistingData } from '../../../utils/physics/unifiedAnalysis/resultIntegrator';
+import type { UnifiedAnalysisResult } from '../../../utils/physics/unifiedAnalysis/types';
 import { REFERENCE_STATE } from '../../fixtures/referenceProject';
 import { AppState } from '../../../types';
 
@@ -151,5 +153,42 @@ describe('End-fire: centro acústico equivalente (integración de la ronda 5, pe
         const extraMs = omni.arrivalDifferenceMs - ef.arrivalDifferenceMs;
         expect(extraMs).toBeGreaterThan(47.5);
         expect(extraMs).toBeLessThan(11 * 1.5 / C * 1000 + 1e-9); // ≤ (N−1)·d/c (el desnivel acorta un poco)
+    });
+});
+
+describe('Main retrasado (end-fire): torres, front fill y preset lo heredan (auditoría ronda 5, A1)', () => {
+    // Con un end-fire de 12 cajas el sub llega ≈ 46 ms después que el main en FOH → se retrasa el main.
+    // Las torres se alinean con la llegada del main: si el main se retrasa y la torre no, la torre
+    // llega ANTES que el main en su zona (precedencia invertida). Referencia independiente del auditor:
+    // Delay 1 = 185.82 + 46.04 = 231.86 ms.
+    const ef = { ...REFERENCE_STATE, subArrayMode: 'end-fire', frontFill: { ...REFERENCE_STATE.frontFill, enabled: true } } as AppState;
+    const omni = { ...ef, subArrayMode: 'omni' } as AppState;
+    const rEf = runSystemSimulation(ef);
+    const rOmni = runSystemSimulation(omni);
+    const mainDelay = rEf.subMainAlignment!.mainDelayMs;
+
+    it('el main se retrasa ≈ 46 ms y la fila del Main PA lo muestra', () => {
+        expect(mainDelay).toBeCloseTo(46.04, 1);
+        expect(rEf.subAlignmentDelay).toBe(0);
+        expect(rEf.towers[0].id).toContain('Main PA');
+        expect(rEf.towers[0].delayTime).toBeCloseTo(mainDelay, 9);
+        expect(rOmni.towers[0].delayTime).toBe(rOmni.subMainAlignment!.mainDelayMs);
+    });
+
+    it('cada torre y el front fill suman el retardo del main', () => {
+        const byId = (r: typeof rEf, id: string) => r.towers.find(t => t.id === id)!;
+        expect(byId(rEf, 'Delay 1').delayTime).toBeCloseTo(231.86, 1);
+        for (const t of rOmni.towers.slice(1)) {
+            expect(byId(rEf, t.id).delayTime - t.delayTime).toBeCloseTo(mainDelay - rOmni.subMainAlignment!.mainDelayMs, 9);
+        }
+        expect(rOmni.towers.some(t => t.id === 'Frontfill Zone')).toBe(true);
+    });
+
+    it('preset del procesador: main con su retardo, subs a 0 ms, torres con el total', () => {
+        const base = { metrics: {}, warnings: [], recommendations: [], summary: { categoryScores: {}, oneLiner: '', paragraph: '' }, processorPreset: {} } as unknown as UnifiedAnalysisResult;
+        const preset = enrichAnalysisWithExistingData(base, rEf, ef).processorPreset.sourceSettings;
+        expect(preset.find(s => s.sourceId === 'main-pa')!.delay).toBeCloseTo(mainDelay, 9);
+        expect(preset.find(s => s.sourceId === 'subwoofers')!.delay).toBe(0);
+        expect(preset.find(s => s.sourceName === 'Delay 1')!.delay).toBeCloseTo(231.86, 1);
     });
 });

@@ -241,4 +241,22 @@ bumper y del resultado `arrayMechanics`, en resultados y PDF, quedó integrada e
 
 UI integrada (765c0a7, 37924b2): mecánica del array en resultados y PDF (CdG, pickpoint, motores, eslabón superior y
 más cargado, supuestos), campos de los puntos del bumper (solo con 2 motores; un par incompleto no inventa el
-reparto), STI rotulado "IEC 60268-16:2011 (ed. 4)" y tooltip del trim de torres en dB(A). Suite: **543 tests**.
+reparto), STI rotulado "IEC 60268-16:2011 (ed. 4)" y tooltip del trim de torres en dB(A). Suite: 543 tests.
+
+**Auditoría independiente de la ronda 5** (`AUDITORIA_RONDA5.md`): física correcta dentro de sus supuestos
+(reimplementación independiente: subs ≤ 0.007 dB, trim +1.373 dB, sinc de WST, STI a 1e-6, rigging exacto,
+centro equivalente del end-fire exacto en el eje). Hallazgos y estado:
+
+| # | Sev | Hallazgo | Estado |
+|---|---|---|---|
+| 44 (A1) | HIGH | Con el main retrasado (subs detrás o end-fire: 46.04 ms en la referencia con end-fire de 12) el retardo no llegaba a torres, front fill ni preset: la torre llegaba 31 ms ANTES que el main | **Corregido**: fila del Main PA, torres, front fill y preset suman `mainDelayMs` (Delay 1 = 231.86 ms). `subMainGeometry.test.ts` (3) |
+| M1 | MED | CSA con monopolos a 0 dB y filas 8+4 sin equilibrar: rechazo 10.2 dB a 30 m; con la fila trasera equilibrada (+6.02 dB) serían 21.1 dB | Abierto (conservador): falta la ganancia/EQ del preset de la caja trasera de cada fabricante; no se inventa |
+| B1 | LOW | Respuesta al impulso sin la profundidad del end-fire (sub a 87.3 ms en vez de ≈ 135.2 ms) | **Corregido** (`index.ts`, `endFireDepthM`) |
+| B2 | LOW | CSA alineado con su fila frontal; la suma del arreglo va −22° a 80 Hz (−0.33 dB en el cruce) | Abierto (documentado) |
+| B3 | LOW | Rechazo del end-fire medido desde la caja frontal (18.25 dB); desde el centro del arreglo, 24.30 dB | Abierto (convención de referencia, documentada) |
+| B4 | LOW | Columnas (MAUI 44 G2, WRX-843, Vertus, L1) heredan ARF 0.8 → "sin lóbulos (ESTIMACIÓN)" | Abierto: falta la geometría de sus vías |
+| B5 | LOW | Pasador frontal en compresión sin indicar (12 × K2: eslabones 0–8) | **Corregido**: resultados y PDF marcan "(compresión)" |
+| B6 | LOW | CNOSSOS-EU Tabla 2.5.a podría asignar "grass, turf" a la clase C (el código usa D, como los casos de prueba de Nord2000) | Por verificar contra el texto de la tabla |
+| B7 | LOW | Alto del K2: 0.354 m en rigging y 0.35 m en acústica (dos fuentes) | Abierto (efecto despreciable) |
+
+Suite tras la auditoría: **546 tests**.

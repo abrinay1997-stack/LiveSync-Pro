@@ -1002,7 +1002,7 @@ export const ResultsVisualizer: React.FC<Props> = ({ result, state, onOpenHelp }
                     const top = am.links[0];
                     const worst = am.links.reduce((a, b) => (linkMax(b) > linkMax(a) ? b : a), top);
                     const linkText = (l: typeof top) =>
-                        `trasero ${Math.abs(l.rearLinkKgPerSide).toFixed(0)} kg/lado (${l.rearLinkKg < 0 ? 'compresión' : 'tracción'}) · pasador ${l.frontPinKgPerSide.toFixed(0)} kg/lado`;
+                        `trasero ${Math.abs(l.rearLinkKgPerSide).toFixed(0)} kg/lado (${l.rearLinkKg < 0 ? 'compresión' : 'tracción'}) · pasador ${l.frontPinKgPerSide.toFixed(0)} kg/lado${l.frontPinVerticalKg < 0 ? ' (compresión)' : ''}`;
                     return (
                         <div className="bg-black/40 rounded-2xl p-4 border border-white/5 space-y-2">
                             <h4 className="text-[10px] uppercase text-slate-500 font-bold tracking-widest flex items-center gap-2"><Anchor size={12}/> Mecánica del array</h4>
