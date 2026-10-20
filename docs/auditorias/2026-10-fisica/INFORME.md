@@ -199,3 +199,23 @@ STI 0.72, delays, trim −4.0 dB, coupling y niveles de los mapas por banda.
 - Del listado anterior: resistividades Nord2000 por cotejar con el informe DELTA, trim de torres por bandas,
   subs del splEngine sin cardioide, tablas del STI, `splReferenceSpace` por modelo, datos GLL/CLF.
 
+
+### Ronda 5A (2026-10-20) — detalle en `RONDA5A_SUBS_TORRES_LOBULOS.md`
+
+Suite: 478 → **496 tests** en verde; `tsc` y `npm run build` limpios en cada commit.
+
+| # | Sev | Corrección | Antes → después (proyecto o caso de referencia) | Test |
+|---|---|---|---|---|
+| 40 | MED | Subs del `splEngine` con la geometría, retardos y polaridades del arreglo configurado (fuente única `subwoofer/subArrayLayout.ts`, la del motor de subgraves); suma compleja por bandas con e^{−j(kr + ωτ)} y polaridad | CSA 8 + 4 a 30 m: 110.63 dB(A) delante y detrás → **109.73 / 102.22**; end-fire 12 → **110.51 / 101.81**; campo lejano CSA 2+1 a λ/4 **9.54 dB**, end-fire 4 a λ/6 **12.04 dB** (= ronda 3A); omni sin cambios | `subArraySplEngine.test.ts` (10) |
+| 41 | MED | Trim de torres = LAeq_main + Δ − LAeq_torre por bandas de 1/3 oct en A (base del panel), mismo punto del delay y mismo Δ de Haas | Trim **−3.97 → +1.37 dB** (main 120.62 dB → 109.88 dB(A), torre 127.59 dB → 111.51 dB(A)) | `gainShading.test.ts` (7 reescrito, 10 nuevo), `towerLaeq`, `fabricatedOutputs`, `speakerModels` |
+| 42 | MED | Lóbulos de rejilla por vía con el factor de llenado de WST (L_GL = 20·log10\|sinc(m·ARF)\|; sin lóbulos si s ≤ λ/2 o ARF ≥ 0.8), declaración WST por modelo con fuente y supuestos rotulados | K2: "CRÍTICO 983 Hz" → **sin aviso**; columna de fuentes puntuales → CRÍTICO (estimación); HF paso 0.5 m, ARF 0.5 → CRÍTICO (−3.92 dB) | `gratingLobesWst.test.ts` (7) |
+
+Snapshot del proyecto de referencia: `gainTrim` de "Delay 1" −4.0 → **+1.4 dB**. Sin cambios: niveles, delays,
+headroom 12.0, STI 0.72, mapas.
+
+**Siguen abiertos tras la ronda 5A:** latencia del end-fire ((N−1)·d/c ≈ 48 ms con 12 cajas) en la alineación
+sub↔main; `subArrayStats` (`index.ts`), `appStateAdapter`, `dxfGenerator` y `SubPolarPlot` con disposiciones de subs
+distintas de la configurada; torres sin inclinación ni curvatura (el trim por bandas penaliza la columna recta);
+cruces y geometría por vía de cada modelo y criterio de curvatura de WST por modelo; texto del trim en
+`ResultsVisualizer.tsx`. Del listado anterior: resistividades Nord2000, tablas del STI, `splReferenceSpace` por
+modelo, datos GLL/CLF.

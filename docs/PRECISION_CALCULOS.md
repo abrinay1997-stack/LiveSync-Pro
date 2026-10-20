@@ -67,7 +67,7 @@ datos medidos de directividad de cada caja.
 | Eléctrica | IEC 60364-5-52/54, Anexo E | **Alta** en la norma; **media** donde falta el consumo medido del amplificador |
 | Rigging y viento | EN 1991-1-4, estática de brida | **Media** (área real en 11 modelos; sin cargas por eslabón ni centro de gravedad) |
 | **Line arrays (SPL y cobertura)** | Directividad por caja: pistón lineal + ensanche de Keele con **coberturas nominales** | **Media**: es el mayor límite frente a ArrayCalc o Soundvision |
-| Subgraves | Suma compleja + fuentes imagen (SBIR) | **Media** (en `splEngine` aún sin cardioide) |
+| Subgraves | Suma compleja + fuentes imagen (SBIR); cardioide y end-fire con su geometría, retardos y polaridad (ronda 5A) | **Media** (monopolos; paso entre cajas supuesto: el proyecto no guarda la geometría real) |
 
 Las verificaciones de rigging y eléctrica son de **asistencia**: la responsabilidad final es de un técnico
 certificado (consta en los Términos).
@@ -84,9 +84,10 @@ público, ganancias reales, unidades de fabricación. Lo que distingue a las her
    punto. Requiere que alguien con esas herramientas exporte sus predicciones.
 3. **Campaña de medición en campo**: un evento real con micrófono calibrado (Smaart o similar) en puntos conocidos,
    y publicar el error (mediana y percentil 95). Pocos lo publican: sería un diferenciador.
-4. **Cerrar los pendientes conocidos**: cardioide de subs en `splEngine`, trim de torres por bandas, falso
-   "grating lobes CRÍTICO" en K2, tablas del STI frente al texto oficial de la norma, resistividades Nord2000,
-   cargas por eslabón y centro de gravedad en rigging.
+4. **Cerrar los pendientes conocidos**: tablas del STI frente al texto oficial de la norma, resistividades
+   Nord2000, cargas por eslabón y centro de gravedad en rigging, latencia del end-fire en la alineación
+   sub↔main, inclinación de las torres. (Cerrados en la ronda 5A: cardioide de subs en `splEngine`, trim de
+   torres por bandas y falso "grating lobes CRÍTICO" en K2.)
 
 ## Sensibilidad útil para el usuario (calculada)
 
