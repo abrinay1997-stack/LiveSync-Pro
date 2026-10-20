@@ -23,7 +23,7 @@
  * mismas (sin directividad). Ahora, para cada agrupación con cajas i y cada banda b
  * de 1/3 de octava (IEC 61260-1, centros exactos en base 2):
  *
- *   |p_b|² = (1/n)·Σ_j |Σ_i D_i(f_b)·e^{−j·k_j·r_i}·e^{−a_j·r_i}/r_i|²    (n = 5 subfrecuencias, thirdOctave.ts)
+ *   |p_b|² = (1/n)·Σ_j |Σ_i s_i·g_i·D_i(f_b)·e^{−j·(k_j·r_i + ω_j·τ_i)}·e^{−a_j·r_i}/r_i|²   (n = 5 subfrecuencias, thirdOctave.ts)
  *   L      = L_1m + G + 10·log10( (1/N_b)·Σ_b |p_b|² )                     ('program')
  *
  *   L_1m  SPL de PICO de catálogo de UNA caja a 1 m (ruido rosa).
@@ -32,6 +32,10 @@
  *   D_i   directividad del elemento (elementDirectivity.ts) con su inclinación (cadena
  *         de arrayGeometry.computeLineArrayChain para el PA); null = omni (subs).
  *   a_j   absorción del aire ISO 9613-1 en amplitud (Np/m) a cada subfrecuencia.
+ *   τ_i, s_i, g_i  retardo electrónico (s), polaridad (±1) y ganancia lineal 10^(G_i/20) de la caja i
+ *         (ronda 5A: la caja invertida y retardada de un cardioide, los retardos de un end-fire;
+ *         0 / +1 / 1 en el resto). Convención e^{+jωt}: un retardo τ multiplica por e^{−jωτ}, la
+ *         misma que la propagación e^{−jkr} (ω_j·τ_i = k_j·c·τ_i).
  *   N_b   bandas entre las que el ruido rosa del ensayo reparte su energía a partes
  *         iguales: 25 bandas de 63 Hz a 16 kHz en cajas de rango completo (como
  *         bandHeatmap.HEATMAP_SPECTRUM_BANDS) y 6 de 31.5 a 100 Hz en subgraves
@@ -45,11 +49,20 @@
  * Entre agrupaciones la suma es de ENERGÍA (programas decorrelacionados en banda
  * ancha; no se modela la interferencia L/R ni sub/main).
  *
+ * RONDA 5A (subgraves). Antes los subs eran una línea omnidireccional sin retardos ni
+ * polaridades aunque el proyecto fuera cardioide o end-fire. Ahora la agrupación 'subs' usa la
+ * geometría y el procesado del arreglo CONFIGURADO, de la fuente única
+ * subwoofer/subArrayLayout.buildConfiguredSubArray (la misma del motor de subgraves): en un CSA la
+ * fila trasera invertida y retardada d/c, en un end-fire la columna con retardos i·d/c. La suma
+ * compleja por bandas da así el rechazo trasero y la pérdida frontal reales del arreglo.
+ *
  * Límites: espectro rosa ideal y factor de cresta fijo; sin respuesta en frecuencia
  * propia de cada caja ni filtros de DSP (subs y cajas de rango completo reparten su
  * energía en sus bandas supuestas, sin cruce); los hangs multizona miran todos
  * hacia +y; los fills sin ángulo; sin reflexión de suelo para las cajas elevadas
- * (los subs, apoyados en el suelo, usan su dato de semiespacio).
+ * (los subs, apoyados en el suelo, usan su dato de semiespacio); subgraves como
+ * monopolos (sin la directividad propia de la caja trasera de un CSA) con el paso
+ * supuesto del motor de subgraves (SUB_ARRAY_SPACING_M = 1.5 m).
  *
  * Convención de ejes (unificada, F1.7a): {x: ancho, y: profundidad (0 = línea
  * de escenario, + hacia público), z: altura}.
@@ -66,6 +79,7 @@ import { elementDirectivityDb, ElementDirectivityParams, resolveHorizontalDirect
 import { thirdOctaveBandCentres, thirdOctaveSubFrequencies, DEFAULT_SUBFREQUENCIES_PER_BAND, aWeightingDb } from './thirdOctave';
 import { calculateCrowdAttenuation } from './coupling';
 import { resolveSplReferenceSpace, HALF_SPACE_GAIN_DB } from './subwoofer/subwooferPhysics';
+import { buildConfiguredSubArray, SUB_ARRAY_SPACING_M } from './subwoofer/subArrayLayout';
 
 // ============================================================================
 // GANANCIA DE ARRAY — LÍMITES DE FORMA CERRADA (F2.2)
@@ -103,8 +117,8 @@ export const TOP_SPECTRUM_RANGE_HZ: readonly [number, number] = [63, 16000];
  * 1/3 oct de 31.5 a 100 Hz (SUPUESTO declarado; sustituir por el de cada hoja de datos).
  */
 export const SUB_SPECTRUM_RANGE_HZ: readonly [number, number] = [31.5, 100];
-/** Separación entre subgraves en línea (m): la del motor de subgraves (subwoofer/index.ts). */
-export const SUB_LINE_SPACING_M = 1.5;
+/** Separación entre subgraves en línea (m): la del motor de subgraves (subwoofer/subArrayLayout.ts). */
+export const SUB_LINE_SPACING_M = SUB_ARRAY_SPACING_M;
 
 // ============================================================================
 // FUENTES DEL SISTEMA
@@ -120,6 +134,12 @@ export interface SystemSourceElement {
     tiltDeg: number;
     /** Directividad del elemento (elementDirectivity.ts); null = omnidireccional. */
     directivity: ElementDirectivityParams | null;
+    /** Retardo electrónico propio de la caja (ms; 0 si falta). Ronda 5A: cardioide / end-fire. */
+    delayMs?: number;
+    /** Polaridad de la caja: −1 invertida, +1 normal (si falta). */
+    polarity?: 1 | -1;
+    /** Ganancia relativa de la caja (dB; 0 si falta). */
+    gainDb?: number;
 }
 
 export interface SystemSource {
@@ -187,6 +207,44 @@ const makeLineArray = (
 };
 
 /**
+ * Agrupación de subgraves del proyecto: el arreglo CONFIGURADO (omni / cardioide / end-fire) en el
+ * suelo, con la fila frontal en y = subDistance. Geometría, retardos, polaridades y ganancias de la
+ * fuente única subwoofer/subArrayLayout.buildConfiguredSubArray (la del motor de subgraves).
+ * Ronda 5A de la auditoría física: antes, línea omnidireccional sin procesado en todos los modos.
+ * `spacingM` solo para estudios y tests (por defecto, el paso del motor de subgraves, 1.5 m).
+ */
+export const buildSubwooferSource = (
+    state: Pick<AppState, 'subBoxCount' | 'subArrayMode' | 'crossoverFreq' | 'subDistance'>,
+    subModel: SpeakerModel,
+    speedOfSound: number,
+    options: { spacingM?: number } = {}
+): SystemSource => {
+    // Dato de semiespacio (supuesto por defecto en subgraves) = fuente sobre el suelo
+    // rígido con su imagen coincidente; si el dato es de campo libre, el suelo suma 6.02 dB.
+    const groundGain = resolveSplReferenceSpace({ ...subModel, category: 'sub' }) === 'full-space' ? HALF_SPACE_GAIN_DB : 0;
+    const y = state.subDistance || 0;
+    const layout = buildConfiguredSubArray(state, subModel, speedOfSound, options);
+    return {
+        id: 'subs',
+        kind: 'sub',
+        position: { x: 0, y, z: 0 },
+        nominalSPL: subModel.spl,
+        boxCount: layout.elements.length,
+        delayMs: 0,
+        gainDb: groundGain,
+        elements: layout.elements.map(e => ({
+            position: { x: e.position.x, y: y + e.position.y, z: e.position.z },
+            tiltDeg: 0,
+            directivity: null,
+            delayMs: e.delayMs,
+            polarity: e.polarity === 'inverted' ? -1 : 1,
+            gainDb: e.gainDb
+        })),
+        bandCentresHz: SUB_BANDS
+    };
+};
+
+/**
  * Construye TODAS las fuentes del sistema desde el AppState:
  * PA (L/R, mono o multi-zona), subs, torres (× posiciones) y fills.
  * Cada agrupación lleva sus cajas (suma compleja por bandas dentro de ella);
@@ -218,29 +276,9 @@ export const buildSystemSources = (state: AppState, speedOfSound: number): Syste
         }
     }
 
-    // --- SUBS: línea en el suelo al frente del escenario, omnidireccionales ---
+    // --- SUBS: arreglo configurado (omni / cardioide / end-fire), ronda 5A ---
     if (state.subBoxCount > 0) {
-        const subModel = findModel(state.subModel, 135);
-        // Dato de semiespacio (supuesto por defecto en subgraves) = fuente sobre el suelo
-        // rígido con su imagen coincidente; si el dato es de campo libre, el suelo suma 6.02 dB.
-        const groundGain = resolveSplReferenceSpace({ ...subModel, category: 'sub' }) === 'full-space' ? HALF_SPACE_GAIN_DB : 0;
-        const y = state.subDistance || 0;
-        const n = state.subBoxCount;
-        sources.push({
-            id: 'subs',
-            kind: 'sub',
-            position: { x: 0, y, z: 0 },
-            nominalSPL: subModel.spl,
-            boxCount: n,
-            delayMs: 0,
-            gainDb: groundGain,
-            elements: Array.from({ length: n }, (_, i) => ({
-                position: { x: (i - (n - 1) / 2) * SUB_LINE_SPACING_M, y, z: 0 },
-                tiltDeg: 0,
-                directivity: null
-            })),
-            bandCentresHz: SUB_BANDS
-        });
+        sources.push(buildSubwooferSource(state, findModel(state.subModel, 135), speedOfSound));
     }
 
     // --- TORRES DE DELAY (una fuente por posición física: columna recta) ---
@@ -391,8 +429,12 @@ export const sourceBandPowerAtPoint = (
     if (nE === 0) return out;
     // Geometría por elemento (independiente de la banda)
     const r = new Float64Array(nE), az = new Float64Array(nE), el = new Float64Array(nE), horiz = new Float64Array(nE);
+    // Procesado por caja (ronda 5A): camino eléctrico equivalente c·τ_i (m), polaridad y ganancia.
+    const extraPath = new Float64Array(nE), sign = new Float64Array(nE);
     for (let i = 0; i < nE; i++) {
         const e = els[i];
+        extraPath[i] = ((e.delayMs || 0) / 1000) * env.speedOfSound;
+        sign[i] = (e.polarity === -1 ? -1 : 1) * (e.gainDb ? Math.pow(10, e.gainDb / 20) : 1);
         const dx = point.x - e.position.x, dy = point.y - e.position.y, dz = point.z - e.position.z;
         horiz[i] = Math.sqrt(dx * dx + dy * dy);
         r[i] = Math.max(Math.sqrt(horiz[i] * horiz[i] + dz * dz), 0.1);
@@ -404,8 +446,13 @@ export const sourceBandPowerAtPoint = (
     // calculateElementContribution y bandHeatmap, para que la suma coincida con el mapa.
     const crowd = source.kind === 'tower' && point.z < 2.0;
     const amp = new Float64Array(nE);
+    // Dispersión de caminos para el modo adaptativo: distancia + camino eléctrico del retardo.
     let rMin = Infinity, rMax = -Infinity;
-    for (let i = 0; i < nE; i++) { if (r[i] < rMin) rMin = r[i]; if (r[i] > rMax) rMax = r[i]; }
+    for (let i = 0; i < nE; i++) {
+        const re = r[i] + extraPath[i];
+        if (re < rMin) rMin = re;
+        if (re > rMax) rMax = re;
+    }
     for (let b = 0; b < nB; b++) {
         const fc = source.bandCentresHz[b];
         let kb: number[], ab: number[];
@@ -424,7 +471,7 @@ export const sourceBandPowerAtPoint = (
             if (crowd && els[i].position.z < 5 && horiz[i] > 10) {
                 a *= Math.pow(10, -(calculateCrowdAttenuation(horiz[i] - 10, fc, 2.0) * 0.5) / 20);
             }
-            amp[i] = a / r[i];
+            amp[i] = (a / r[i]) * sign[i];
         }
         let p2 = 0;
         for (let j = 0; j < nS; j++) {
@@ -432,9 +479,10 @@ export const sourceBandPowerAtPoint = (
             for (let i = 0; i < nE; i++) {
                 const a = amp[i] * Math.exp(-ab[j] * r[i]);
                 if (mode === 'peak') {
-                    re += a;
+                    // Techo coherente: Σ|p_i| (la polaridad no cuenta).
+                    re += Math.abs(a);
                 } else {
-                    const ph = kb[j] * r[i];
+                    const ph = kb[j] * (r[i] + extraPath[i]);
                     re += a * Math.cos(ph);
                     im -= a * Math.sin(ph);
                 }

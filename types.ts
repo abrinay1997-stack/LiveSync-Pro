@@ -303,9 +303,9 @@ export interface CalculationResult {
     gainTrimReference?: {
       /** Profundidad del punto de referencia (m desde la línea de escenario). */
       depthM: number;
-      /** Nivel del main en el punto (dB SPL, programa). */
+      /** LAeq del main en el punto, a plena potencia (dB(A), por bandas; ronda 5A). */
       mainLevelDb: number;
-      /** Nivel de la torre sin trim en el punto (dB SPL, programa). */
+      /** LAeq de la torre sin trim en el punto, a plena potencia (dB(A), por bandas; ronda 5A). */
       towerLevelDb: number;
       /** Δ aplicado (dB): +3 dentro de la ventana de Haas, 0 fuera. */
       levelOffsetDb: number;

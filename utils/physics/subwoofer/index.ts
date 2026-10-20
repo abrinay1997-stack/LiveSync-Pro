@@ -52,6 +52,16 @@ export {
   generateProcessorRecommendations
 } from './crossoverAnalysis';
 
+// Geometría del arreglo configurado (fuente única, también para splEngine)
+export {
+  SUB_ARRAY_SPACING_M,
+  CSA_FRONT_FRACTION,
+  buildSubwooferElements,
+  buildConfiguredSubArray,
+  mapStateToArrayMode
+} from './subArrayLayout';
+export type { DrivenSubElement, ConfiguredSubArray } from './subArrayLayout';
+
 // LF Heatmap
 export {
   LF_ANALYSIS_FREQUENCIES,
@@ -79,12 +89,9 @@ import {
   Position3D,
   BoundaryCoupling
 } from './types';
-import {
-  calculateBoundaryCoupling,
-  calculateArrayMutualCoupling,
-  resolveSplReferenceSpace
-} from './subwooferPhysics';
+import { calculateArrayMutualCoupling } from './subwooferPhysics';
 import { buildArrayConfiguration } from './arrayModes';
+import { buildSubwooferElements, mapStateToArrayMode } from './subArrayLayout';
 import { analyzeCrossoverRegion } from './crossoverAnalysis';
 import {
   LF_ANALYSIS_FREQUENCIES,
@@ -299,147 +306,6 @@ export const calculateSubwooferAnalysis = (
 // ============================================================================
 // HELPER FUNCTIONS
 // ============================================================================
-
-/**
- * Construye los elementos de subwoofer desde el state
- */
-const buildSubwooferElements = (
-  state: AppState,
-  subModelData: SpeakerModel,
-  speedOfSound: number
-): SubwooferElement[] => {
-  const elements: SubwooferElement[] = [];
-  const count = state.subBoxCount;
-
-  // Determinar layout basado en el modo
-  const isCardioid = state.subArrayMode === 'cardioid';
-  const isEndfire = state.subArrayMode === 'end-fire';
-
-  // Spacing entre subs (típico: 1-2m)
-  const spacing = 1.5;
-
-  // Posición base (centro, frente del escenario)
-  const baseY = 0;
-
-  if (isCardioid) {
-    // Configuración CSA: front + rear
-    const frontCount = Math.ceil(count * 0.6);
-    const rearCount = count - frontCount;
-
-    // Front subs
-    for (let i = 0; i < frontCount; i++) {
-      const x = (i - (frontCount - 1) / 2) * spacing;
-      elements.push(createSubElement(
-        `SUB-F${i + 1}`,
-        { x, y: baseY, z: 0 },
-        subModelData,
-        'front',
-        i,
-        speedOfSound
-      ));
-    }
-
-    // Rear subs
-    for (let i = 0; i < rearCount; i++) {
-      const x = (i - (rearCount - 1) / 2) * spacing;
-      elements.push(createSubElement(
-        `SUB-R${i + 1}`,
-        { x, y: baseY - spacing, z: 0 },
-        subModelData,
-        'rear',
-        i,
-        speedOfSound
-      ));
-    }
-  } else if (isEndfire) {
-    // End-fire: línea perpendicular a la audiencia (audiencia en +y).
-    // calculateEndFireDelays asigna delay = índice·(spacing/c), es decir el
-    // ÍNDICE 0 dispara primero. Para radiar HACIA ADELANTE (+y), el índice 0
-    // debe ser el sub MÁS TRASERO: su frente de onda viaja hacia +y y llega al
-    // siguiente sub justo cuando este dispara. (Antes se colocaba el índice 0
-    // al frente → el array disparaba hacia el escenario: rechazo invertido.)
-    for (let i = 0; i < count; i++) {
-      const y = baseY - (count - 1 - i) * spacing; // i=0 → más atrás; i=count-1 → frente (y=0)
-      elements.push(createSubElement(
-        `SUB-EF${i + 1}`,
-        { x: 0, y, z: 0 },
-        subModelData,
-        'front', // En end-fire todos son "front" conceptualmente
-        i,
-        speedOfSound
-      ));
-    }
-  } else {
-    // Omnidireccional: línea horizontal
-    for (let i = 0; i < count; i++) {
-      const x = (i - (count - 1) / 2) * spacing;
-      elements.push(createSubElement(
-        `SUB-${i + 1}`,
-        { x, y: baseY, z: 0 },
-        subModelData,
-        'single',
-        i,
-        speedOfSound
-      ));
-    }
-  }
-
-  return elements;
-};
-
-/**
- * Crea un elemento de subwoofer individual
- */
-const createSubElement = (
-  id: string,
-  position: Position3D,
-  modelData: SpeakerModel,
-  role: SubwooferElement['role'],
-  groupIndex: number,
-  speedOfSound: number
-): SubwooferElement => {
-  // Contornos: sub apoyado en el suelo (imagen coincidente), sin paredes
-  // conocidas. El suelo se modela como fuente imagen en la suma de presiones.
-  const boundaryCoupling = calculateBoundaryCoupling(
-    0, // En suelo
-    null, // Sin pared trasera conocida
-    null, // Sin pared lateral conocida
-    80, // Frecuencia de referencia (solo para la ganancia informativa)
-    speedOfSound
-  );
-
-  return {
-    id,
-    position,
-    orientation: 0,
-    model: modelData.name,
-    nominalSPL: modelData.spl || 135,
-    // Espacio de referencia del dato (semiespacio por defecto en subgraves):
-    // evita sumar +6 dB de suelo a un SPL que ya lo incluye.
-    splReferenceSpace: resolveSplReferenceSpace(modelData),
-    delay: 0,
-    polarity: 'normal',
-    gain: 0,
-    boundaryCoupling,
-    mutualCouplingFactor: 1.0,
-    role,
-    groupIndex
-  };
-};
-
-/**
- * Mapea el modo del state al tipo de array
- */
-const mapStateToArrayMode = (stateMode: string): 'omnidirectional' | 'cardioid-front-back' | 'cardioid-gradient' | 'endfire' | 'arc' | 'left-right-mono' => {
-  switch (stateMode) {
-    case 'cardioid':
-      return 'cardioid-front-back';
-    case 'end-fire':
-      return 'endfire';
-    default:
-      return 'omnidirectional';
-  }
-};
 
 /**
  * Genera advertencias basadas en el análisis

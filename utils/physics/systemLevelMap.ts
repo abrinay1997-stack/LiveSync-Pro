@@ -29,8 +29,10 @@
  * exacta en las 16 384 celdas y el tiempo están en RONDA4B_CORRECCIONES_AUDITORIA.md (MED-2).
  *
  * Límites (estimación, se declara en la UI): los del motor de splEngine (espectro rosa ideal,
- * cresta fija, subs en línea omnidireccional sin cardioide/end-fire, sin reflexión de suelo de las
- * cajas elevadas, hangs multizona mirando a +y) más el error de interpolación.
+ * cresta fija, subs como monopolos con la geometría y el procesado del arreglo configurado —ronda
+ * 5A—, sin reflexión de suelo de las cajas elevadas, hangs multizona mirando a +y) más el error de
+ * interpolación (la forma fina de los subs es energética: el patrón cardioide/end-fire llega por
+ * la corrección interpolada, que varía despacio en LF).
  */
 
 import type { AppState } from '../../types';

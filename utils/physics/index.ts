@@ -379,7 +379,8 @@ export const calculateAcousticAnalysis = (
         totalPABoxes,
         getElementHeight(paModelData),
         state.splayAngles,
-        speedOfSound
+        speedOfSound,
+        { model: paModelData } // ronda 5A: criterio por vía con el factor de llenado WST del modelo
     );
 
     // Calcular eficiencia de coupling (qué tan bien mantiene coherencia)

@@ -67,9 +67,10 @@ describe('Torres: LAeq ponderado A en su zona (la base del objetivo)', () => {
         const indep = independentTowerLaeq([-8, 8], 60, 6, 8, { x: -8, y: 66, z: 1.7 }, ref.soundSpeed);
         expect(tower.splAtTarget).toBeCloseTo(indep, 6);
         expect(tower.splAtTarget).toBeCloseTo(111.51, 2);
-        // El trim conserva su nivel relativo a 2 kHz (pico, sin ponderar): 127.6 dB, 16 dB por encima
-        // del LAeq. Antes ese 127.6 era el que se comparaba con el objetivo.
-        expect(tower.gainTrimReference!.towerLevelDb).toBeCloseTo(127.6, 1);
+        // Ronda 5A: el trim usa esta MISMA base (LAeq por bandas en A), así que su nivel de torre es
+        // el splAtTarget. Antes (rondas 3B–4B) el trim usaba la energía a 2 kHz sin ponderar: 127.6 dB,
+        // 16 dB por encima del LAeq (gainShading.test.ts, caso 7).
+        expect(tower.gainTrimReference!.towerLevelDb).toBeCloseTo(tower.splAtTarget, 9);
         expect(tower.gainTrimReference!.depthM).toBeCloseTo(66, 6);
     });
 
@@ -89,7 +90,7 @@ describe('Torres: LAeq ponderado A en su zona (la base del objetivo)', () => {
         const tw = r.towers.find(x => x.id === 'Delay 1')!;
         expect(tw.splAtTarget).toBeCloseTo(independentTowerLaeq([-8, 8], 60, 6, 2, { x: -8, y: 66, z: 1.7 }, r.soundSpeed), 6);
         expect(tw.splAtTarget).toBeCloseTo(107.32, 2);
-        expect(tw.gainTrimReference!.towerLevelDb).toBeCloseTo(119.5, 1);
+        expect(tw.gainTrimReference!.towerLevelDb).toBeCloseTo(107.32, 2); // ronda 5A: misma base (antes 119.5 dB a 2 kHz)
         expect(tw.headroomWarning).toBe(false);
         expect(runSystemSimulation({ ...st, targetSPL: 108 } as AppState).towers.find(x => x.id === 'Delay 1')!.headroomWarning).toBe(true);
     });
