@@ -213,11 +213,11 @@ Suite: 478 → **496 tests** en verde; `tsc` y `npm run build` limpios en cada c
 Snapshot del proyecto de referencia: `gainTrim` de "Delay 1" −4.0 → **+1.4 dB**. Sin cambios: niveles, delays,
 headroom 12.0, STI 0.72, mapas.
 
-**Siguen abiertos tras la ronda 5A:** latencia del end-fire ((N−1)·d/c ≈ 48 ms con 12 cajas) en la alineación
-sub↔main; `subArrayStats` (`index.ts`), `appStateAdapter`, `dxfGenerator` y `SubPolarPlot` con disposiciones de subs
+**Siguen abiertos tras la ronda 5A:** ~~latencia del end-fire ((N−1)·d/c ≈ 48 ms con 12 cajas) en la alineación
+sub↔main~~ (corrección 43, abajo); `subArrayStats` (`index.ts`), `appStateAdapter`, `dxfGenerator` y `SubPolarPlot` con disposiciones de subs
 distintas de la configurada; torres sin inclinación ni curvatura (el trim por bandas penaliza la columna recta);
-cruces y geometría por vía de cada modelo y criterio de curvatura de WST por modelo; texto del trim en
-`ResultsVisualizer.tsx`. Del listado anterior: resistividades Nord2000, tablas del STI, `splReferenceSpace` por
+cruces y geometría por vía de cada modelo y criterio de curvatura de WST por modelo; ~~texto del trim en
+`ResultsVisualizer.tsx`~~ (hecho en 37924b2). Del listado anterior: resistividades Nord2000, tablas del STI, `splReferenceSpace` por
 modelo, datos GLL/CLF.
 
 ### Ronda 5B (2026-10-20) — STI, suelo Nord2000 y rigging; detalle en `RONDA5B_STI_SUELO_RIGGING.md`
@@ -232,3 +232,13 @@ modelo, datos GLL/CLF.
 tablas) y espectro de la ed. 5; descripción textual de las clases C/D de Nord2000; factores de seguridad de
 EN 17206 / DGUV V17-V18 para eslabones; WLL de eslabón y CdG medidos por modelo. (La UI de los puntos del
 bumper y del resultado `arrayMechanics`, en resultados y PDF, quedó integrada en 765c0a7.)
+
+### Integración de la ronda 5 (2026-10-20)
+
+| # | Sev | Corrección | Antes → después | Test |
+|---|---|---|---|---|
+| 43 | HIGH | Delay sub↔main de un end-fire medido desde su centro acústico equivalente: la caja frontal lleva (N−1)·d/c y todas llegan hacia el público con la más trasera sin retardo (t_i = (L − y_frontal + (N−1)·d)/c para todo i). `alignment.endFireDepthM` | 12 cajas a 1.5 m: el sub llegaba ≈ 48 ms antes de lo calculado → delay sub↔main ≈ 48 ms corto; 4 cajas: 13.1 ms. CSA y omni sin cambio | `subMainGeometry.test.ts` (2) |
+
+UI integrada (765c0a7, 37924b2): mecánica del array en resultados y PDF (CdG, pickpoint, motores, eslabón superior y
+más cargado, supuestos), campos de los puntos del bumper (solo con 2 motores; un par incompleto no inventa el
+reparto), STI rotulado "IEC 60268-16:2011 (ed. 4)" y tooltip del trim de torres en dB(A). Suite: **543 tests**.

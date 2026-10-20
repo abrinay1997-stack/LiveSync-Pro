@@ -37,7 +37,7 @@ Hecho para manual y ciencia (§4.4); los demás sitios pueden sumarse igual.
 - Frontend: React 18 + TypeScript + Vite 5, Tailwind 3 compilado en el build (`tailwind.config.js`,
   `index.css`, + `tailwindcss-animate`), Three.js, Recharts, jsPDF. Cabeceras de seguridad de la SPA en
   `public/_headers`.
-- Tests: Vitest 1.6 + jsdom. La suite de física (`tests/`) debe pasar siempre (478+ tests).
+- Tests: Vitest 1.6 + jsdom. La suite de física (`tests/`) debe pasar siempre (543+ tests).
 - Node 22.
 
 ```bash
@@ -119,11 +119,17 @@ aparte; panel, PDF y mapa 3D coinciden), torres y front fill en LAeq dB(A), mapa
 (nodos exactos + corrección interpolada), objetivo por banda ponderado A, avisos de HF sin el falso
 "grating lobes", Molloy sin el ángulo de sitio, efecto suelo desde el centro acústico, público sobre el
 suelo de debajo en graves y opción "césped compactado". Suite: 478 tests.
-**Abiertos:** resistividades Nord2000 por cotejar, mapa por bandas con 5 subfrecuencias (p95 1.5–3 dB por
-celda; modo `subFrequencies: 'adaptive'` disponible pero ~8× más lento), trim de torres a 2 kHz, subs del
-`splEngine` sin cardioide, `analyzeGratingLobes` marca "CRÍTICO 983 Hz" en todo K2, tablas del STI contra
-la norma, `splReferenceSpace` por modelo y datos medidos GLL/CLF por modelo (lista completa al final del
-INFORME).
+Ronda 5 del 20-oct (correcciones 40–43 y 5B-1…5B-3; informes `RONDA5A_*.md`, `RONDA5B_*.md`): subs cardioide
+y end-fire en el `splEngine` (`subwoofer/subArrayLayout.ts`, fuente única de la geometría), trim de torres con
+LAeq por bandas en A, lóbulos de rejilla por vía con el ARF de WST (`lineArraySampling.ts`; fin del falso
+"CRÍTICO 983 Hz" en K2), delay sub↔main del end-fire desde su centro acústico equivalente, STI cotejado con
+pyrato (IEC 60268-16), clases Nord2000 confirmadas y mecánica del array (`rigging.calculateArrayMechanics`:
+CdG, pickpoint, motores, eslabones; UI con los puntos del bumper). Suite: 543 tests.
+**Abiertos:** mapa por bandas con 5 subfrecuencias (p95 1.5–3 dB por celda; modo `subFrequencies: 'adaptive'`
+disponible pero ~8× más lento), texto oficial del STI (espectro 250/500 Hz, ed. 5), torres sin inclinación,
+WLL de eslabón y factores EN 17206/DGUV, disposiciones de subs de `subArrayStats`/DXF/`SubPolarPlot` distintas
+de la configurada, `splReferenceSpace` por modelo y datos medidos GLL/CLF por modelo (lista completa al final
+del INFORME).
 Auditorías previas: `INFORME_AUDITORIA_CALCULOS.md`, `CORRECCIONES_APLICADAS.md`, `AUDITORIA_RECTIFICACION.md`.
 Algunos tests **fijan comportamiento erróneo**: al corregir la física, actualiza el test con el valor
 físicamente correcto y cita la referencia en el test.

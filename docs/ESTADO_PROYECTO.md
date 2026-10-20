@@ -32,9 +32,9 @@ apagados tras un periodo de seguridad.
 - Cabeceras de seguridad y CSP en modo informe; claves solo en Cloudflare/GitHub; sin datos personales en git.
 
 **Motor físico (la "verdad física")**
-- 39 correcciones auditadas y verificadas numéricamente: splay, eléctrica por norma IEC, RT60, STI según
+- 46 correcciones auditadas y verificadas numéricamente: splay, eléctrica por norma IEC, RT60, STI según
   IEC 60268-16, viento y rigging, directividad por caja, mapas por bandas, suma de línea, efecto suelo, etc.
-- 478 pruebas automáticas del motor; cada fórmula con su norma o paper.
+- 543 pruebas automáticas del motor; cada fórmula con su norma o paper.
 - Cálculo en segundo plano: la app ya no se congela. El resultado pesa 2,8 MB en lugar de 55 MB.
 
 **Producto y negocio**
@@ -72,10 +72,11 @@ apagados tras un periodo de seguridad.
 ## 4. Cabos sueltos técnicos (no bloquean la entrega)
 
 - **IA**: precios de Meta y OpenAI por confirmar en sus páginas oficiales. La primera llamada real a Muse Spark está por verificar.
-- **Física**: el aviso "grating lobes CRÍTICO 983 Hz" sale en todo arreglo K2 (falso positivo, pendiente).
-  También: resistividades de suelo Nord2000 por cotejar, subs sin cardioide en `splEngine`, mapa por
-  bandas con 5 subfrecuencias (modo preciso disponible pero 8× más lento), tablas del STI frente a la norma
-  y datos medidos (GLL/CLF) por modelo. Lista completa en `docs/auditorias/2026-10-fisica/INFORME.md`.
+- **Física**: la ronda 5 (20-oct) cerró el falso "grating lobes CRÍTICO" del K2, los subs cardioide y end-fire
+  en la suma del sistema, el trim de torres por bandas, el delay del end-fire, el STI cotejado, el suelo
+  Nord2000 y el centro de gravedad y las cargas por eslabón del rigging. Quedan: mapa por bandas con
+  5 subfrecuencias (modo preciso 8× más lento), texto oficial del STI, torres inclinadas y datos medidos
+  (GLL/CLF) por modelo. Lista completa en `docs/auditorias/2026-10-fisica/INFORME.md`.
 - **Manual**: documentar la opción nueva de suelo "Césped compactado" y el modelo de público.
 - **Base científica**: 6 fuentes por verificar (lista en su CLAUDE.md).
 - **GitHub Actions**: aviso de Node 20 obsoleto en las acciones (actualizar versiones; sin impacto hoy).

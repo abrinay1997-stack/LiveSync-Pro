@@ -1,7 +1,7 @@
 # ¿Qué tan precisos son los cálculos de LiveSync Pro?
 
-Fecha: 2026-10-19. Basado en la auditoría verificada numéricamente (`docs/auditorias/2026-10-fisica/`,
-correcciones 1–39, 478 pruebas automáticas). Para el dueño y para no afirmar en público más de lo demostrado.
+Fecha: 2026-10-20. Basado en la auditoría verificada numéricamente (`docs/auditorias/2026-10-fisica/`,
+correcciones 1–43 y 5B-1…5B-3, 543 pruebas automáticas). Para el dueño y para no afirmar en público más de lo demostrado.
 
 ## La respuesta corta
 
@@ -62,12 +62,12 @@ datos medidos de directividad de cada caja.
 | Velocidad del sonido y delays | Cramer (1993); viento uniforme por trayecto; geometría real | **Alta** |
 | Suma de fuentes e interferencia | Suma compleja de presiones (superposición) | **Alta** |
 | Ponderación y niveles LAeq | IEC 61672-1; factor de cresta 12 dB (supuesto declarado) | **Alta** (el factor de cresta es una estimación) |
-| Reflexión de suelo | Chien–Soroka + Delany–Bazley, clases Nord2000 | **Media-alta** (resistividades parcialmente estimadas) |
-| Acústica de sala | Eyring/Sabine con público y aire, modos con Schroeder, STI IEC 60268-16 ed. 4 | **Media** (modelo estadístico, sin geometría 3D ni trazado de rayos) |
+| Reflexión de suelo | Chien–Soroka + Delany–Bazley, clases Nord2000 (A–H confirmadas con CNOSSOS-EU y Embleton, ronda 5B) | **Media-alta** (arena, madera y moqueta estimadas; público como estimación declarada) |
+| Acústica de sala | Eyring/Sabine con público y aire, modos con Schroeder, STI IEC 60268-16 ed. 4 (cotejado con la implementación publicada pyrato a 1e-6, ronda 5B) | **Media** (modelo estadístico, sin geometría 3D ni trazado de rayos) |
 | Eléctrica | IEC 60364-5-52/54, Anexo E | **Alta** en la norma; **media** donde falta el consumo medido del amplificador |
-| Rigging y viento | EN 1991-1-4, estática de brida | **Media** (área real en 11 modelos; sin cargas por eslabón ni centro de gravedad) |
+| Rigging y viento | EN 1991-1-4, estática de brida; centro de gravedad, pickpoint, reparto entre motores y carga por eslabón (sólido rígido 2D, ronda 5B) | **Media** (área real en 11 modelos; CdG de caja supuesto; sin WLL de eslabón ni factores EN 17206/DGUV del fabricante) |
 | **Line arrays (SPL y cobertura)** | Directividad por caja: pistón lineal + ensanche de Keele con **coberturas nominales** | **Media**: es el mayor límite frente a ArrayCalc o Soundvision |
-| Subgraves | Suma compleja + fuentes imagen (SBIR); cardioide y end-fire con su geometría, retardos y polaridad (ronda 5A) | **Media** (monopolos; paso entre cajas supuesto: el proyecto no guarda la geometría real) |
+| Subgraves | Suma compleja + fuentes imagen (SBIR); cardioide y end-fire con su geometría, retardos y polaridad (ronda 5A); delay sub↔main del end-fire desde su centro acústico equivalente | **Media** (monopolos; paso entre cajas supuesto: el proyecto no guarda la geometría real) |
 
 Las verificaciones de rigging y eléctrica son de **asistencia**: la responsabilidad final es de un técnico
 certificado (consta en los Términos).
@@ -84,10 +84,12 @@ público, ganancias reales, unidades de fabricación. Lo que distingue a las her
    punto. Requiere que alguien con esas herramientas exporte sus predicciones.
 3. **Campaña de medición en campo**: un evento real con micrófono calibrado (Smaart o similar) en puntos conocidos,
    y publicar el error (mediana y percentil 95). Pocos lo publican: sería un diferenciador.
-4. **Cerrar los pendientes conocidos**: tablas del STI frente al texto oficial de la norma, resistividades
-   Nord2000, cargas por eslabón y centro de gravedad en rigging, latencia del end-fire en la alineación
-   sub↔main, inclinación de las torres. (Cerrados en la ronda 5A: cardioide de subs en `splEngine`, trim de
-   torres por bandas y falso "grating lobes CRÍTICO" en K2.)
+4. **Cerrar los pendientes conocidos**: texto oficial de IEC 60268-16 (espectro en 250/500 Hz) y espectro de la
+   ed. 5, inclinación de las torres, WLL de eslabón y factores de seguridad del fabricante, disposiciones de subs
+   del DXF y del gráfico polar iguales a la configurada. (Cerrados en la ronda 5: cardioide de subs en
+   `splEngine`, trim de torres por bandas, falso "grating lobes CRÍTICO" en K2, latencia del end-fire en la
+   alineación sub↔main, tablas del STI cotejadas con una implementación publicada, resistividades Nord2000,
+   centro de gravedad y cargas por eslabón como estimación 2D.)
 
 ## Sensibilidad útil para el usuario (calculada)
 
