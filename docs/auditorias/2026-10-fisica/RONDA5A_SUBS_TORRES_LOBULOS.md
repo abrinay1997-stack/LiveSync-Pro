@@ -10,6 +10,7 @@ objetivo 105 dB(A) LEQ a 30 m; c = 343.99 m/s).
 |---|---|---|---|
 | 1 | Subs del `splEngine` como línea omnidireccional en todos los modos | Geometría, retardos y polaridades del arreglo configurado (fuente única `subwoofer/subArrayLayout.ts`). Referencia en CSA: 110.63 dB(A) delante y detrás → **109.73 delante / 102.22 detrás** (30 m); end-fire 110.63/110.63 → **110.51 / 101.81** | `subArraySplEngine.test.ts` (10, nuevo) |
 | 2 | Trim de torres en energía a 2 kHz sin ponderar | LAeq por bandas de 1/3 oct en A (base del panel), mismo punto y mismo Δ de Haas. Referencia: trim **−3.97 → +1.37 dB**; main 120.62 dB → **109.88 dB(A)**, torre 127.59 dB → **111.51 dB(A)** (= `splAtTarget`) | `gainShading.test.ts` (caso 7 reescrito, caso 10 nuevo), `towerLaeq`, `fabricatedOutputs`, `speakerModels`; snapshot `gainTrim` −4.0 → 1.4 |
+| 3 | `analyzeGratingLobes`: "CRÍTICO: grating lobes a 983 Hz" en todo K2 (f = c/h, caja = fuente puntual) | Por vía, con el factor de llenado de WST (ARF) y la banda: K2 **severe → none** (sin aviso); columna de cajas de fuente puntual → **CRÍTICO (estimación)**; HF con paso 0.5 m y ARF 0.5 → **CRÍTICO** (−3.92 dB) | `gratingLobesWst.test.ts` (7, nuevo); `elementHeight.test.ts` sin cambios |
 
 ---
 
@@ -198,3 +199,118 @@ inclinación): … el main da X dB y la torre sin trim Y dB". Propuesta: "Estima
 1/3 oct, ponderado A, suma compleja caja a caja con directividad nominal del elemento; torre recta sin
 inclinación): a {depthM} m el main da {mainLevelDb} dB(A) y la torre sin trim {towerLevelDb} dB(A);
 objetivo torre = main {±levelOffsetDb} dB (precedencia de Haas)."
+
+---
+
+## 3. Lóbulos de rejilla (`coupling.analyzeGratingLobes`) con el criterio de llenado de WST
+
+**Hallazgo.** `analyzeGratingLobes` calculaba f = c/h con h la ALTURA de la caja y marcaba "CRÍTICO" si
+f < 4 kHz: toda caja de más de 8.6 cm de alto daba CRÍTICO. En el proyecto de referencia (K2, h = 0.35 m)
+el motor publicaba "GRATING LOBES: CRÍTICO: Grating lobes aparecen a 983 Hz" en todo cálculo. Trataba cada
+caja como una fuente PUNTUAL a todas las frecuencias, sin la guía de onda de HF (que produce un frente plano
+casi continuo) ni la banda de cada vía.
+
+**Física** (`utils/physics/lineArraySampling.ts`):
+- Teorema del producto (Kinsler et al., *Fundamentals of Acoustics*, 4.ª ed., §7.4; Olson, *Acoustical
+  Engineering*, 1957): presión = factor de elemento × factor de array. La línea recta de paso s tiene
+  lóbulos de rejilla en sin θ_m = m·λ/s: el primero entra en el espacio visible con s = λ (f = c/s); con
+  apuntado o curvatura, antes; con s ≤ λ/2 (f ≤ c/2s) no hay lóbulos con ningún apuntado.
+- Factor de elemento de un frente plano isofásico de altura ARF·s: en el lóbulo m vale sinc(m·ARF), así
+  que **L_GL = 20·log10|sin(π·m·ARF)/(π·m·ARF)|** respecto al lóbulo principal (ARF = 1: nulos exactos,
+  línea continua; ARF = 0: fuentes puntuales, 0 dB).
+- Primer criterio WST (Urban, Heil & Bauman, "Wavefront Sculpture Technology", JAES 51(10), 2003): la
+  línea discreta equivale a una continua si s ≤ λ/2 o si los frentes planos llenan ≥ 80 % de la superficie
+  (ARF ≥ 0.8; Schultz, Straube & Spors, AES 2015, dan 0.82 para la línea recta uniforme). Con ARF = 0.8 el
+  residuo es 20·log10|sinc(0.8)| = **−12.62 dB** (calculado con la fórmula).
+
+**Criterio por vía** (banda [f_lo, f_hi], paso s, ARF):
+
+| Condición | Severidad |
+|---|---|
+| f_hi ≤ c/(2s) (paso ≤ λ/2 en toda la banda) | none |
+| L_GL ≤ −12.62 dB (ARF ≥ 0.8, WST) | none |
+| f_hi ≤ c/s (paso entre λ/2 y λ: lóbulos solo con curvatura o apuntado) | minor |
+| L_GL > −6.02 dB (el lóbulo cae dentro del propio criterio de cobertura) | severe ("CRÍTICO") |
+| resto | moderate ("ADVERTENCIA") |
+
+**Datos por modelo.** El catálogo no guarda las frecuencias de cruce ni la geometría de los radiadores de
+cada vía (las hojas consultadas de K2 y J8 no publican los cruces). Se usa, por orden:
+1. vías explícitas (`options.ways`: banda, paso entre radiadores, ARF y fuente), para datos del fabricante
+   o medidos;
+2. declaración WST del fabricante con guía de onda (`WST_DECLARED_MODELS`, con la fuente): K2 ("3-way
+   full-range active WST enclosure", 2×12" LF, 4×6.5" MF, 2×3" HF en guías DOSC) y Kiva II ("WST modular
+   line source", guía DOSC) → banda completa con ARF = 0.8;
+3. otras cajas de line array del catálogo → el mismo supuesto, rotulado **ESTIMACIÓN**;
+4. cajas de fuente puntual apiladas (`point_source_single`) → sin guía WST, ARF desconocido, se toma 0
+   (cota conservadora) → **CRÍTICO (ESTIMACIÓN)** por encima de c/h;
+5. sin modelo del catálogo → no evaluable (sin aviso), ESTIMACIÓN.
+
+`firstGratingLobeFreq` conserva su definición geométrica c/h (primer lóbulo de una línea de fuentes
+PUNTUALES con ese paso); si hay o no lóbulo real lo dicen `severity`/`hasGratingLobes`. El resultado añade
+`ways` (detalle por vía), `dataBasis` y `estimated`. `utils/physics/index.ts` pasa el modelo del PA (un
+argumento más en la llamada).
+
+**Antes → después.**
+
+| Caso | Antes | Después |
+|---|---|---|
+| Referencia, 2 × 12 K2 | severe, "GRATING LOBES: CRÍTICO: Grating lobes aparecen a 983 Hz" | **none**, sin aviso (declarado WST); `firstGratingLobeFreq` 983 Hz (geométrico) |
+| 12 × Kara II / 12 × J8 | severe (1376 / 905 Hz) | **none**, ESTIMACIÓN (supuesto WST) |
+| 4 × Yamaha DZR315 apiladas (paso 0.30 m) | severe | **severe**: "CRÍTICO (ESTIMACIÓN): lóbulos de rejilla desde 1147 Hz … lóbulo a 0.0 dB" |
+| HF 1–20 kHz, paso 0.5 m, ARF 0.5 / 0.7 / 0.85 | (no modelable) | **severe** (−3.92 dB desde 1 kHz) / **moderate** (−8.69 dB) / **none** |
+| MF 200–480 Hz, paso 0.35 m, ARF 0 | (no modelable) | **none** (paso ≤ λ/2 hasta el cruce) |
+| MF 200–900 Hz / 200–1500 Hz, paso 0.35 m, ARF 0.4 | (no modelable) | **minor** desde 490 Hz / **severe** (−2.42 dB) desde 980 Hz |
+
+El snapshot no cambia (no incluye los avisos estructurales).
+
+**Tests** (`gratingLobesWst.test.ts`, 7 nuevos): L_GL = 20·log10|sinc(m·ARF)| frente a un cálculo
+independiente (0.8 → −12.62, 0.7 → −8.69, 0.6 → −5.94, 0.5 → −3.92, 0 → 0 dB; m = 2 con 0.8 → −14.46 dB);
+K2 sin lóbulos y sin aviso en el motor (antes CRÍTICO a 983 Hz); Kara II y J8 sin aviso con ESTIMACIÓN;
+columna de fuentes puntuales CRÍTICO con el aviso del motor; vías explícitas mal espaciadas (severo,
+moderado, sin lóbulos); la banda de la vía cuenta (MF continuo bajo el cruce, 'minor' entre λ/2 y λ,
+severo por encima de λ); sin modelo y una sola caja. `elementHeight.test.ts` (c/h geométrico por modelo)
+sigue igual.
+
+**Límites.**
+- Línea recta sin apuntar; en un J la curvatura adelanta la aparición (lo cubre 'minor' solo cuando hay
+  datos por vía). No se evalúa el criterio de curvatura de WST (ángulo entre cajas frente al máximo del
+  fabricante) ni el de planitud del frente (λ/4): antes había un ajuste "ángulos > 10° → moderado" sin
+  fuente que se retira (el límite de splay por modelo es un pendiente de `acoustics.ts`, archivo del otro
+  agente).
+- Para los modelos sin declaración, el "sin lóbulos" es un supuesto (ESTIMACIÓN): faltan los cruces y la
+  geometría de los radiadores por vía, que deberían venir de la hoja técnica o de los datos GLL/CLF.
+- En cajas de fuente puntual el paso es la altura estimada de `getElementHeight` (0.30 m por defecto, el
+  real suele ser mayor): la frecuencia de aparición es indicativa.
+
+**Cambio de UI opcional.** `ResultsVisualizer.tsx` solo pasa `severity` al visor de beamforming; si se
+quiere, mostrar `recommendation` (incluye "ESTIMACIÓN" cuando procede) junto a ese indicador.
+
+---
+
+## Resumen de la ronda 5A
+
+Suite: 478 → **496 tests** (63 archivos) en verde; `npx tsc --noEmit`, `npx vitest run` y `npm run build`
+limpios antes de cada commit. Snapshot de regresión: solo `gainTrim` de "Delay 1", −4.0 → **+1.4 dB**
+(punto 2). El proyecto de referencia es omni (punto 1 sin cambios) y el snapshot no incluye los avisos
+(punto 3).
+
+Archivos no tocados por acuerdo y cambios que les corresponden:
+- `components/ResultsVisualizer.tsx` (~l. 544): `title` del trim de torres con la nueva base (texto
+  propuesto en el punto 2: "LAeq por bandas de 1/3 oct, ponderado A … dB(A)"). Opcional: mostrar
+  `gratingLobeAnalysis.recommendation` junto al indicador de lóbulos.
+- `utils/physics/index.ts`: solo se añadió el modelo del PA en la llamada a `analyzeGratingLobes`.
+  Pendiente (ver punto 1): `subArrayStats` debería salir de `buildConfiguredSubArray`.
+- `types.ts`: solo los comentarios de `gainTrimReference.mainLevelDb/towerLevelDb` (ahora dB(A) LAeq).
+
+Pendientes y dudas:
+- **Latencia del end-fire en la alineación sub↔main** (≈ 48 ms con 12 cajas a 1.5 m): el delay sub↔main
+  no la incluye (punto 1). Es un cambio de `alignment.calculateSubMainAlignment` que conviene hacer en un
+  commit propio.
+- Geometría de subs del estado: el paso (1.5 m) y el reparto del CSA son supuestos del motor de subgraves;
+  `appStateAdapter`, `dxfGenerator` y `SubPolarPlot` usan otras disposiciones.
+- Torres rectas sin inclinación: el trim por bandas penaliza la columna recta en el punto del delay
+  (35° bajo su eje); con torres inclinadas o en J el trim bajaría. Falta un campo de sitio/curvatura de
+  torres.
+- Lóbulos de rejilla: faltan los cruces y la geometría por vía de cada modelo (solo K2 y Kiva II tienen
+  declaración WST con fuente); criterio de curvatura de WST por modelo (ángulo máximo entre cajas) en
+  `acoustics.ts`.

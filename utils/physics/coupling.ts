@@ -22,6 +22,7 @@ import { elementDirectivityDb, ElementDirectivityParams, FALLBACK_HORIZONTAL_CON
 import { computeLineArrayChain } from './arrayGeometry';
 import { thirdOctaveSubFrequencies, DEFAULT_SUBFREQUENCIES_PER_BAND } from './thirdOctave';
 import { groundPathGeometry, sphericalReflectionCoefficient, cabs } from './groundReflection';
+import { evaluateWay, resolveLineArrayWays, worstSeverity, LineArrayWay, WayGratingLobeResult, WST_MIN_ACTIVE_RADIATING_FACTOR, WST_RESIDUAL_LOBE_DB } from './lineArraySampling';
 
 /** Altura de caja por defecto (m) cuando el elemento no la trae: la de helpers.getElementHeight sin tipo. */
 const DEFAULT_ELEMENT_HEIGHT_M = 0.3;
@@ -305,74 +306,94 @@ export const calculateCouplingCurve = (
 };
 
 /**
- * Detecta la presencia de grating lobes (lóbulos espurios).
+ * Lóbulos de rejilla (grating lobes) del line array, por vía y con el factor de llenado de WST
+ * (ronda 5A de la auditoría física 2026-10; física, criterio y datos en lineArraySampling.ts).
  *
- * Los grating lobes aparecen cuando el espaciado entre elementos
- * es mayor que λ/2, causando radiación en ángulos no deseados.
+ * Antes: f = c/h con h la altura de la caja y CRÍTICO si f < 4 kHz, así que todo arreglo de K2
+ * (h = 0.35 m) daba "CRÍTICO: Grating lobes aparecen a 983 Hz": trataba cada caja como una fuente
+ * puntual a todas las frecuencias. Ahora cada vía se evalúa en su banda con su paso y su factor de
+ * llenado (ARF): sin lóbulos si el paso es ≤ λ/2 en toda la banda o si ARF ≥ 0.8 (primer criterio
+ * WST, Urban, Heil & Bauman, JAES 51(10), 2003: residuo ≤ 20·log10|sinc(0.8)| = −12.62 dB); severo
+ * si el lóbulo queda a menos de 6 dB del principal.
  *
- * @returns Objeto con análisis de grating lobes
+ * `firstGratingLobeFreq` conserva su definición GEOMÉTRICA, c/h (el paso entre cajas iguala λ: primer
+ * lóbulo de una línea recta de fuentes PUNTUALES con ese paso); que haya o no lóbulo real lo deciden
+ * `severity`/`hasGratingLobes` con el factor de llenado.
+ *
+ * @param options.model  modelo de caja del catálogo (id y tipo), para usar sus datos o su supuesto
+ * @param options.ways   vías explícitas (dato del fabricante o medido); sustituyen al modelo
  */
 export const analyzeGratingLobes = (
     boxCount: number,
     elementHeight: number,
     splayAngles: string,
-    speedOfSound: number = 343
+    speedOfSound: number = 343,
+    options: { model?: Pick<SpeakerModel, 'id' | 'type'> | null; ways?: LineArrayWay[] } = {}
 ): {
     hasGratingLobes: boolean;
     firstGratingLobeFreq: number;
     criticalFrequencies: number[];
     severity: 'none' | 'minor' | 'moderate' | 'severe';
     recommendation: string;
+    /** Detalle por vía (paso, ARF, banda, nivel del lóbulo, procedencia). */
+    ways: WayGratingLobeResult[];
+    /** Origen del dato: vías explícitas, declaración WST del fabricante, supuesto por tipo, fuente puntual o sin modelo. */
+    dataBasis: 'data' | 'declared' | 'assumed' | 'point-source' | 'unknown';
+    /** true si el resultado descansa en un supuesto (se declara en el texto). */
+    estimated: boolean;
 } => {
-    // 1. Frecuencia donde aparece el primer grating lobe
-    // f_grating = c / d (cuando d = λ)
+    // Primer lóbulo GEOMÉTRICO de la línea recta de fuentes puntuales con paso h (λ = h).
     const firstGratingLobeFreq = speedOfSound / elementHeight;
 
-    // 2. Verificar si está en rango audible (20Hz - 20kHz)
-    const hasGratingLobes = firstGratingLobeFreq < 20000;
+    const resolved = options.ways && options.ways.length > 0
+        ? { ways: options.ways, compliance: 'data' as const }
+        : resolveLineArrayWays(options.model, elementHeight);
+    const results = boxCount >= 2 ? resolved.ways.map(w => evaluateWay(w, speedOfSound)) : [];
+    const severity = worstSeverity(results.map(r => r.severity));
+    const estimated = resolved.compliance === 'unknown' || results.some(r => r.estimated);
+    const hasGratingLobes = severity !== 'none';
 
-    // 3. Frecuencias críticas (donde hay riesgo de lobing)
+    // Frecuencias críticas: m·c/s dentro de la banda de las vías con lóbulos (máx. 3).
     const criticalFrequencies: number[] = [];
-    if (hasGratingLobes) {
-        // Múltiplos de la frecuencia fundamental de grating
-        for (let n = 1; n * firstGratingLobeFreq < 20000; n++) {
-            criticalFrequencies.push(n * firstGratingLobeFreq);
+    for (const r of results) {
+        if (r.severity === 'none' || r.onsetHz === null) continue;
+        if (r.severity === 'minor') { criticalFrequencies.push(r.onsetHz); continue; }
+        for (let m = 1; m * r.fullWavelengthStepHz <= r.bandHz[1] && criticalFrequencies.length < 3; m++) {
+            const f = m * r.fullWavelengthStepHz;
+            if (f >= r.bandHz[0]) criticalFrequencies.push(f);
         }
     }
+    criticalFrequencies.sort((a, b) => a - b);
 
-    // 4. Evaluar severidad
-    let severity: 'none' | 'minor' | 'moderate' | 'severe' = 'none';
-    let recommendation = "Espaciado óptimo. No hay riesgo de grating lobes.";
-
-    if (firstGratingLobeFreq < 4000) {
-        severity = 'severe';
-        recommendation = `CRÍTICO: Grating lobes aparecen a ${firstGratingLobeFreq.toFixed(0)}Hz. Reducir espaciado o usar elementos más pequeños.`;
-    } else if (firstGratingLobeFreq < 8000) {
-        severity = 'moderate';
-        recommendation = `ADVERTENCIA: Grating lobes en ${firstGratingLobeFreq.toFixed(0)}Hz afectan presencia vocal. Considerar optimizar splay angles.`;
-    } else if (firstGratingLobeFreq < 16000) {
-        severity = 'minor';
-        recommendation = `Grating lobes presentes en HF extremo (${firstGratingLobeFreq.toFixed(0)}Hz). Impacto menor en inteligibilidad.`;
-    }
-
-    // 5. Analizar progresión de splay angles
-    if (splayAngles && splayAngles.trim().length > 0) {
-        const angles = splayAngles.split(',').map(s => parseFloat(s.trim())).filter(n => !isNaN(n));
-        const maxAngle = Math.max(...angles);
-
-        // Si hay ángulos muy grandes, empeorar la evaluación
-        if (maxAngle > 10 && severity === 'minor') {
-            severity = 'moderate';
-            recommendation += ` Ángulos de splay grandes (>${maxAngle.toFixed(1)}°) rompen coherencia WST.`;
-        }
+    const tag = estimated ? ' (ESTIMACIÓN)' : '';
+    const worst = results.find(r => r.severity === severity);
+    let recommendation: string;
+    if (boxCount < 2) {
+        recommendation = 'Una sola caja: sin lóbulos de rejilla.';
+    } else if (resolved.compliance === 'unknown') {
+        recommendation = 'Lóbulos de rejilla no evaluables: modelo de caja sin datos en el catálogo (ESTIMACIÓN).';
+    } else if (severity === 'none') {
+        recommendation = resolved.compliance === 'declared'
+            ? `Sin lóbulos de rejilla relevantes: elemento WST declarado por el fabricante (frente plano con ARF ≥ ${WST_MIN_ACTIVE_RADIATING_FACTOR}, residuo ≤ ${WST_RESIDUAL_LOBE_DB.toFixed(1)} dB). El paso de ${elementHeight.toFixed(2)} m solo crearía lóbulos con fuentes puntuales (c/h = ${firstGratingLobeFreq.toFixed(0)} Hz).`
+            : `Sin lóbulos de rejilla relevantes${tag}: ${worst?.source ?? 'vías con paso ≤ λ/2 o ARF ≥ 0.8'}.`;
+    } else if (severity === 'minor' && worst) {
+        recommendation = `Lóbulos de rejilla solo con curvatura o apuntado${tag}: vía ${worst.name}, paso ${worst.stepM.toFixed(2)} m entre λ/2 y λ desde ${worst.onsetHz!.toFixed(0)} Hz (ARF ${worst.activeRadiatingFactor.toFixed(2)}, lóbulo hasta ${worst.lobeLevelDb!.toFixed(1)} dB).`;
+    } else if (worst) {
+        const head = severity === 'severe' ? 'CRÍTICO' : 'ADVERTENCIA';
+        recommendation = `${head}${tag}: lóbulos de rejilla desde ${worst.onsetHz!.toFixed(0)} Hz en la vía ${worst.name} (paso ${worst.stepM.toFixed(2)} m > λ, ARF ${worst.activeRadiatingFactor.toFixed(2)}: lóbulo a ${worst.lobeLevelDb!.toFixed(1)} dB del principal; WST pide ARF ≥ ${WST_MIN_ACTIVE_RADIATING_FACTOR}). Usar cajas de line array con guía de onda o reducir el paso entre radiadores. Origen: ${worst.source}.`;
+    } else {
+        recommendation = 'Sin lóbulos de rejilla relevantes.';
     }
 
     return {
         hasGratingLobes,
         firstGratingLobeFreq,
-        criticalFrequencies: criticalFrequencies.slice(0, 3), // Limitar a 3 frecuencias
+        criticalFrequencies: criticalFrequencies.slice(0, 3),
         severity,
-        recommendation
+        recommendation,
+        ways: results,
+        dataBasis: resolved.compliance,
+        estimated
     };
 };
 
