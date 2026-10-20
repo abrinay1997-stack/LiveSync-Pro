@@ -7,10 +7,8 @@ import { getFilterRelativePhaseDeg, getFilterGroupDelayMs, filterRequiresPolarit
 import { calculatePhysics, coherentSummationGainDb } from './helpers';
 import { calculateTowerDelayMs } from './delays';
 import { toMeters } from './units';
-import type { SplEnv } from './splEngine';
-import { findSpeakerModel } from '../../constants';
-import { buildArrayElements, GENERIC_PA_MODEL } from './arrayElements';
-import { elementsEnergyLevelAtPoint } from './coupling';
+import { buildSystemSources, sourceLevelAtPoint, DEFAULT_CREST_FACTOR_DB } from './splEngine';
+import type { SplEnv, SystemSource } from './splEngine';
 
 // --- Temporal Drift Calculation (Time Alignment Stability) ---
 export const calculateTemporalDrift = (
@@ -334,9 +332,10 @@ export const HAAS_FUSION_WINDOW_MS = { min: 5, max: 30 } as const;
 export const TOWER_PRECEDENCE_LEVEL_OFFSET_DB = 3;
 
 /**
- * Frecuencia representativa del trim de banda ancha (Hz): la misma banda de 2 kHz
- * que usaba la suma 'program' de splEngine para la absorción del aire (centro de
- * la zona de inteligibilidad, IEC 60268-16 pondera 1–4 kHz).
+ * Frecuencia (Hz) con la que el trim de torres evaluaba el nivel de banda ancha hasta la ronda 4B
+ * (energía caja a caja a 2 kHz). Desde la ronda 5A el trim usa el LAeq por bandas
+ * (calculateTowerGainTrim) y esta constante solo fija la frecuencia de la forma fina del mapa 3D
+ * (systemLevelMap.SYSTEM_MAP_TOP_FREQUENCY_HZ), que se corrige con la suma por bandas en los nodos.
  */
 export const TOWER_TRIM_REFERENCE_FREQUENCY_HZ = 2000;
 
@@ -377,35 +376,55 @@ export interface TowerGainTrimResult {
   trimDb: number;
   /** Punto de referencia (m) {x, y, z}: el mismo de calculateTowerDelayMs, en línea con la torre. */
   referencePoint: Point3D;
-  /** Nivel del main (todos los hangs) en el punto (dB SPL, programa). */
+  /** LAeq del main (todos los hangs) en el punto, a plena potencia (dB(A); ronda 5A). */
   mainLevelAtRefDb: number;
-  /** Nivel de la torre (todas sus posiciones, sin trim) en el punto (dB SPL, programa). */
+  /** LAeq de la torre (todas sus posiciones, sin trim) en el punto, a plena potencia (dB(A); ronda 5A). */
   towerLevelAtRefDb: number;
   /** Δ aplicado (dB). */
   levelOffsetDb: number;
 }
 
 /**
- * Trim de la torre `towerIndex` del proyecto.
- * - Punto de referencia: profundidad de calculateTowerDelayMs (torre + 30 % del
- *   tramo hasta el fondo, mínimo 3 m), a la altura de oído, en línea con la
- *   posición de la torre más cercana al eje (la torre cubre ese punto).
- * - Niveles = suma de ENERGÍA caja a caja (coupling.elementsEnergyLevelAtPoint)
- *   con los MISMOS elementos del mapa (arrayElements.buildArrayElements): cada
- *   caja en su posición de cadena, con su inclinación y la directividad del
- *   elemento (elementDirectivity.ts: línea de altura h en vertical, cobertura
- *   publicada en horizontal), 1/r y aire ISO 9613-1, a la frecuencia
- *   representativa TOWER_TRIM_REFERENCE_FREQUENCY_HZ (2 kHz, la misma banda que
- *   usaba el modo 'program'). Main = todas las cajas de todos los hangs; torre =
- *   todas las cajas de todas las posiciones de ESTA torre con trim 0.
- *   Antes (ronda 3A) cada agrupación era una fuente puntual con 10·log10 N, sin
- *   directividad: el punto de referencia, 3.4 m por debajo y 6 m detrás de la
- *   torre (~30° bajo su eje), contaba como si estuviera en eje y las cajas
- *   inferiores del main (36° hacia abajo) sumaban en un punto a 66 m.
- * Límites: la torre es una columna recta sin inclinación (no hay campo de sitio
- * para torres; si se inclina hacia su zona, el trim recomendado baja); sin
- * reflexión de suelo; trim de banda ancha evaluado a 2 kHz. Estimación de
- * partida a verificar con medición.
+ * LAeq (dB(A)) de un conjunto de agrupaciones de splEngine en un punto, a plena potencia: suma de
+ * energía de sourceLevelAtPoint(…, 'program', 'A') − factor de cresta. Es la base del panel
+ * (systemLevelMetrics.ts), del objetivo y del `splAtTarget` de las torres (ronda 4B, MED-3).
+ */
+export const groupLaeqAtPoint = (
+  sources: SystemSource[],
+  point: Point3D,
+  env: SplEnv,
+  crestFactorDb: number = DEFAULT_CREST_FACTOR_DB
+): number | null => {
+  let power = 0;
+  for (const s of sources) {
+    if (s.elements.length === 0) continue;
+    power += Math.pow(10, sourceLevelAtPoint(s, point, env, 'program', 'A') / 10);
+  }
+  return power > 0 ? 10 * Math.log10(power) - crestFactorDb : null;
+};
+
+/**
+ * Trim de la torre `towerIndex` del proyecto:  trim = LAeq_main(ref) + Δ − LAeq_torre(ref).
+ * - Punto de referencia (sin cambios): profundidad de calculateTowerDelayMs (torre + 30 % del tramo
+ *   hasta el fondo, mínimo 3 m), a la altura de oído, en línea con la posición de la torre más
+ *   cercana al eje (la torre cubre ese punto). Es el punto donde se alinea el delay.
+ * - Δ (sin cambios): +3 dB dentro de la ventana de fusión de Haas (towerLevelOffsetDb).
+ * - Niveles (ronda 5A de la auditoría física 2026-10): LAeq ponderado A por bandas de 1/3 de
+ *   octava, la MISMA base que el panel (systemLevelMetrics.ts), el objetivo (LEQ en dB(A)) y el
+ *   `splAtTarget` de la torre: splEngine.sourceLevelAtPoint(…, 'program', 'A') de cada agrupación
+ *   (suma COMPLEJA caja a caja dentro de cada hang/posición en 25 bandas de 63 Hz a 16 kHz con 5
+ *   subfrecuencias, directividad del elemento por banda, aire ISO 9613-1 por subfrecuencia,
+ *   término de público de las torres y ponderación A de IEC 61672-1:2013), energía entre
+ *   agrupaciones y − 12 dB de cresta (se cancela en la diferencia; se informa en LAeq). Main =
+ *   todos los hangs del PA; torre = todas las posiciones de ESTA torre con trim 0 (se ignora el
+ *   `level` del usuario: la recomendación es absoluta).
+ *   Antes (rondas 3B–4B) cada caja se sumaba en ENERGÍA a una sola frecuencia (2 kHz) y sin
+ *   ponderar: igualaba torre y main en 2 kHz aunque el oído (y el objetivo) juzgan el LAeq de banda
+ *   ancha, donde pesan las bandas de 1–4 kHz y caen más las de 8–16 kHz bajo el eje de la torre.
+ * Límites: la torre es una columna recta sin inclinación (no hay campo de sitio para torres; si se
+ * inclina hacia su zona, el trim recomendado baja); sin reflexión de suelo; espectro rosa ideal en
+ * ambos sistemas (mismo programa); un modelo de torre que no está en el catálogo usa el genérico de
+ * splEngine (y se avisa en `modelWarnings`). Estimación de partida a verificar con medición.
  */
 export const calculateTowerGainTrim = (
   state: AppState,
@@ -425,19 +444,18 @@ export const calculateTowerGainTrim = (
     speedOfSound
   });
 
-  const paModel = findSpeakerModel(state.paModel, { category: 'top' })?.model ?? GENERIC_PA_MODEL;
-  const elements = buildArrayElements(state, paModel, speedOfSound);
-  const mainElements = elements.filter(e => e.group?.startsWith('pa-'));
-  const towerElements = elements
-    .filter(e => e.group?.startsWith(`tower-${towerIndex}-`))
-    .map(e => ({ ...e, gain: 0 }));
-  if (mainElements.length === 0 || towerElements.length === 0) return null;
+  const sources = buildSystemSources(state, speedOfSound);
+  const mainSources = sources.filter(s => s.kind === 'pa' && s.elements.length > 0);
+  const towerSources = sources
+    .filter(s => s.kind === 'tower' && s.id.startsWith(`tower-${towerIndex}-`) && s.elements.length > 0)
+    .map(s => ({ ...s, gainDb: 0 }));
+  if (mainSources.length === 0 || towerSources.length === 0) return null;
 
-  const nearestX = towerElements.reduce((best, e) => Math.abs(e.position.x) < Math.abs(best) ? e.position.x : best, towerElements[0].position.x);
+  const nearestX = towerSources.reduce((best, s) => Math.abs(s.position.x) < Math.abs(best) ? s.position.x : best, towerSources[0].position.x);
   const referencePoint: Point3D = { x: nearestX, y: referenceDepth, z: LISTENER_EAR_HEIGHT_M };
 
-  const mainLevelAtRefDb = elementsEnergyLevelAtPoint(mainElements, referencePoint, TOWER_TRIM_REFERENCE_FREQUENCY_HZ, env);
-  const towerLevelAtRefDb = elementsEnergyLevelAtPoint(towerElements, referencePoint, TOWER_TRIM_REFERENCE_FREQUENCY_HZ, env);
+  const mainLevelAtRefDb = groupLaeqAtPoint(mainSources, referencePoint, env)!;
+  const towerLevelAtRefDb = groupLaeqAtPoint(towerSources, referencePoint, env)!;
   const levelOffsetDb = towerLevelOffsetDb(state.precedenceMs || 0);
 
   return {

@@ -200,10 +200,12 @@ describe('systemEngine: torres y outfills', () => {
     // ponderar; ronda 3B) es 127.6 dB; como fuente puntual omni eran 134.3 dB. Desde la ronda 4B
     // (MED-3) `splAtTarget` ya no es ese nivel relativo sino el LAeq ponderado A en el mismo punto
     // (splEngine por bandas − 12 dB de cresta), la base del objetivo: 111.51 dB(A)
-    // (referencia independiente en towerLaeq.test.ts).
+    // (referencia independiente en towerLaeq.test.ts). Desde la ronda 5A el trim usa esa MISMA
+    // base (LAeq por bandas en A): gainTrimReference.towerLevelDb pasa de 127.6 dB (energía a
+    // 2 kHz, pico sin ponderar) a 111.51 dB(A) = splAtTarget (gainShading.test.ts, caso 7).
     it('nivel de la torre en su punto de referencia (66 m) y no a la distancia escenario→torre (124.5 dB)', () => {
         const t = runSystemSimulation(REFERENCE_STATE as AppState).towers.find(x => x.id === 'Delay 1')!;
-        expect(t.gainTrimReference!.towerLevelDb).toBeCloseTo(127.6, 1);
+        expect(t.gainTrimReference!.towerLevelDb).toBeCloseTo(111.51, 2);
         expect(t.splAtTarget).toBeCloseTo(111.51, 2);
         expect(t.gainTrimReference!.depthM).toBeCloseTo(66, 6);
     });

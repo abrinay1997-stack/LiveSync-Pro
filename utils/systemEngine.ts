@@ -13,29 +13,15 @@ import {
   calculateAcousticAnalysis,
   generateLogisticsReport,
   calculateTemporalDrift,
-  calculateTowerDelayMs
+  calculateTowerDelayMs,
+  groupLaeqAtPoint
 } from './physics';
 import { normalizeStateUnits, toMeters } from './physics/units';
-import { buildSystemSources, sourceLevelAtPoint, DEFAULT_CREST_FACTOR_DB, SystemSource, SplEnv } from './physics/splEngine';
+import { buildSystemSources, DEFAULT_CREST_FACTOR_DB } from './physics/splEngine';
 
-/**
- * LAeq (dB(A)) de un conjunto de agrupaciones de splEngine en un punto, a plena potencia y
- * sin trim: suma de energía de sourceLevelAtPoint(…, 'program', 'A') − factor de cresta.
- * Misma base que el panel de análisis (systemLevelMetrics.ts) y que el objetivo del proyecto
- * (LEQ en dB(A)). Ronda 4B de la auditoría física, MED-3. Devuelve null si no hay cajas.
- */
-const groupLaeqAtPoint = (
-    sources: SystemSource[],
-    point: { x: number; y: number; z: number },
-    env: SplEnv
-): number | null => {
-    let power = 0;
-    for (const s of sources) {
-        if (s.elements.length === 0) continue;
-        power += Math.pow(10, sourceLevelAtPoint(s, point, env, 'program', 'A') / 10);
-    }
-    return power > 0 ? 10 * Math.log10(power) - DEFAULT_CREST_FACTOR_DB : null;
-};
+// groupLaeqAtPoint (alignment.ts): LAeq (dB(A)) de agrupaciones de splEngine en un punto, a plena
+// potencia: energía de sourceLevelAtPoint(…, 'program', 'A') − cresta. Base del panel
+// (systemLevelMetrics.ts), del objetivo y, desde la ronda 5A, también del trim de torres.
 
 export const runSystemSimulation = (inputState: AppState): CalculationResult => {
     // Unidades normalizadas UNA vez a la entrada (torres en ft → m, altitud en ft → m;
@@ -162,10 +148,10 @@ export const runSystemSimulation = (inputState: AppState): CalculationResult => 
       rawBoxWeight += towerWeight;
       totalBoxes += (t.boxCount * effectiveCount);
       
-      // Trim = L_main(ref) + Δ − L_tower(ref) en el MISMO punto de referencia que
-      // el delay (calculateTowerDelayMs). Antes: nivel del main en la torre contra
-      // el de la torre a 1 m (+3 dB) → −24.1 dB en el proyecto de referencia, la
-      // torre quedaba ~20 dB por debajo del main en su zona (auditoría 2026-10).
+      // Trim = LAeq_main(ref) + Δ − LAeq_tower(ref) en el MISMO punto de referencia que
+      // el delay (calculateTowerDelayMs), por bandas de 1/3 oct en A (ronda 5A; antes energía
+      // a 2 kHz). Antes de la auditoría: nivel del main en la torre contra el de la torre a 1 m
+      // (+3 dB) → −24.1 dB en el proyecto de referencia (auditoría 2026-10).
       const trim = calculateTowerGainTrim(currentState, towerIndex, physics.speedOfSound, splEnv);
       const gainTrim = trim ? trim.trimDb : 0;
 
@@ -178,7 +164,8 @@ export const runSystemSimulation = (inputState: AppState): CalculationResult => 
       // nivel de PICO de catálogo con la energía a 2 kHz y sin ponderar (el del trim): con
       // objetivo 120 dB(A) la torre de referencia daba 127.6 dB y no avisaba; su LAeq real en ese
       // punto (4.3 m por debajo y 6 m por delante de la columna) es 111.5 dB(A).
-      // El trim sigue usando su propio nivel relativo a 2 kHz (gainTrimReference).
+      // Desde la ronda 5A el trim usa esta MISMA base (gainTrimReference.towerLevelDb = este LAeq
+      // cuando la torre no tiene `level` del usuario).
       const towerToRefM = Math.max(1, Math.hypot(refDepthM - horizontalDistM, heightM - 1.7));
       const towerSources = systemSources.filter(s => s.id.startsWith(`tower-${towerIndex}-`));
       const refX = trim
