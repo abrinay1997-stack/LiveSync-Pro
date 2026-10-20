@@ -12,6 +12,7 @@ concreta) o **por verificar**.
 | # | Punto | Antes → después | Test |
 |---|---|---|---|
 | 1 | STI frente a IEC 60268-16 ed. 4 | Tablas y método confirmados contra una implementación publicada (pyrato 1.1.0) a 1e-6; procedencia corregida: el espectro de voz **no** es el de la ed. 5 (el código decía que sí) | `stiReference.test.ts` (24) |
+| 2 | Resistividades de las clases de Nord2000 | Los 8 valores (A 12.5 … H 200 000 kPa·s/m²) **confirmados** (CNOSSOS-EU Tabla 2.5.a, Embleton 1983); tabla única de clases y sensibilidad documentada; sin cambio numérico | `nord2000Classes.test.ts` (6) |
 
 ---
 
@@ -91,3 +92,76 @@ No hay cambio numérico en el motor: el proyecto de referencia sigue en STI 0.72
 - Siguen los límites de la ronda 3C: ruido con el espectro de la voz, fuente única equivalente, sin ecos.
 - UI fuera de alcance (`ResultsVisualizer.tsx`): la tarjeta dice "Estimación IEC 60268-16"; conviene
   "Estimación IEC 60268-16:2011 (ed. 4)".
+
+---
+
+## 2. Resistividades de las clases de suelo de Nord2000 — `utils/physics/groundReflection.ts`
+
+### Fuentes
+
+- Plovsing & Kragh, "Nord2000. Comprehensive Outdoor Sound Propagation Model. Part 1", DELTA AV 1849/00
+  (2000, rev. 2006): origen de las 8 clases de impedancia (no se pudo leer el PDF; tampoco el AV 1106/07).
+- **CNOSSOS-EU**, Directiva (UE) 2015/996, Anexo II, **Tabla 2.5.a**: reproduce las mismas clases A–H con
+  12.5, 31.5, 80, 200, 500, 2000, 20 000 y 200 000 kPa·s/m² y el factor G = 1, 1, 1, 1, 0.7, 0.3, 0, 0
+  (confirmado en reproducciones secundarias de la tabla; EUR-Lex bloqueado desde el entorno).
+- Nord2000 en estudios de propagación: la lista {12.5, 31.5, 80, 200, 500, 2000, 20 000, 200 000} kPa·s/m²
+  como clases de resistividad (p. ej. "Multi-input model uncertainty analysis for long-range wind farm noise
+  predictions", arXiv 2205.13695, que atribuye la clasificación a Plovsing & Kragh 2000).
+- Plovsing, "Test cases for railway noise — Nord2000" (DELTA / Agencia Danesa de Medio Ambiente, 2011):
+  suelo con hierba = **clase D**.
+- Embleton, Piercy & Daigle, JASA 74(4):1239–1244 (1983), resumen: nieve recién caída 10–30, **hierba
+  150–300**, **asfalto maduro 30 000**, superficies más duras e impermeables 10⁵–10⁶ rayl cgs (= kPa·s/m²).
+- Delany & Bazley (1970) y Attenborough et al., "Predicting Outdoor Sound" (2007): el modelo de impedancia
+  ya implementado (sin cambios).
+
+### Contraste
+
+| Tipo (UI) | Clase | σ (kPa·s/m²) | Fuente que lo respalda | Estado |
+|---|---|---|---|---|
+| Césped | D | 200 | Valor de clase: CNOSSOS/Nord2000. Medida: Embleton 150–300. Hierba = D en los casos de prueba ferroviarios de Nord2000 | **Confirmado** |
+| Césped compactado (festival) | E | 500 | Valor de clase: CNOSSOS/Nord2000 ("campo compactado, césped de parque") | **Valor confirmado**; la redacción exacta de la descripción, por verificar |
+| Concreto / Asfalto | H | 200 000 | Valor de clase; Embleton: superficies duras e impermeables 10⁵–10⁶ | **Confirmado** para hormigón y asfalto denso. Asfalto envejecido y poroso ≈ 30 000 (entre G y H) |
+| Arena | D | 200 | Kozeny–Carman (grano 0.3 mm, φ = 0.4 → 204) | **Estimación** declarada (Nord2000 no tabula la arena) |
+| Madera / moqueta | G | 20 000 | Superficie dura / soporte rígido | **Estimación** declarada |
+| Público | A desde 354 Hz; suelo de debajo hasta 177 Hz | 12.5 / σ del suelo | Ronda 4B (LOW-4): difracción alrededor de las personas en graves; dispersión de la reflexión especular en agudos (Sessler & West 1964; Schultz & Watters 1964) | **Estimación** declarada (se mantiene) |
+
+**Antes → después.** Sin cambio numérico: los valores ya eran los de la norma. Cambia la estructura y la
+procedencia:
+- tabla única `NORD2000_CLASS_FLOW_RESISTIVITY_KPA` (A–H); cada tipo de suelo toma su σ de su clase (antes
+  el número se repetía en cada entrada y podía desalinearse de la clase declarada);
+- cita completa: Plovsing & Kragh (AV 1849/00), CNOSSOS-EU Tabla 2.5.a, Embleton 1983 con sus rangos y el
+  caso de prueba de Nord2000 para hierba;
+- textos de procedencia que ve el usuario (`ground.source`): hierba con su medida, hormigón con el rango
+  de Embleton y la nota del asfalto poroso, arena "Nord2000 no tabula la arena".
+
+**Sensibilidad** (fuente a 6 m, oyente a 1.7 m, `scripts/ronda5b_ground_classes.ts`):
+
+| Distancia | Rígido | H | G | F | E | D | C |
+|---|---|---|---|---|---|---|---|
+| 5 m | −11.00 dB (66 Hz) | −11.00 | −10.98 | −10.85 | −10.61 | −10.25 | −9.63 |
+| 10 m | −17.23 (99 Hz) | −17.20 | −17.10 | −16.56 | −15.56 | −14.28 | −12.36 |
+| 30 m | −33.34 (258 Hz) | −32.37 | −29.57 (256 Hz) | −21.90 | −15.49 (236 Hz) | −11.34 (218 Hz) | −7.97 (189 Hz) |
+
+Una clase de error en el suelo blando (C frente a D) mueve el primer nulo a 30 m unos 3.4 dB y 30 Hz; en
+suelos duros (G frente a H) solo cambia la profundidad del nulo, que la turbulencia rellena en la práctica.
+
+### Revisión de "público" y "césped compactado"
+
+- **Público (LOW-4).** Se mantiene: por debajo de ~177 Hz la longitud de onda (≥ 1.9 m) supera el tamaño de
+  las personas y manda el suelo de debajo; por encima de ~354 Hz la clase A representa el bloqueo de la
+  reflexión rasante. Es la parte más incierta del modelo: un público denso es una capa rugosa a esas
+  longitudes de onda y la reflexión pasa a ser incoherente; una suma en energía (|Q|²) por encima de
+  ~1 kHz sería más fiel que el Q coherente de un suelo poroso liso. No hay una medida publicada que fije σ
+  para un público de pie: queda como estimación declarada (la UI ya lo marca).
+- **Césped compactado (clase E).** El valor 500 coincide con la clase E de Nord2000/CNOSSOS. Que un recinto
+  de festival pisado sea E y no F (2000, "suelo compactado denso, camino de grava") depende del estado del
+  terreno: en un aparcamiento o camino de grava conviene F. Se documenta en el informe; no hay opción F en
+  la UI.
+
+### Límites y pendientes del suelo
+
+- Por verificar con el texto de Nord2000/CNOSSOS: la redacción exacta de las descripciones de las clases
+  (sobre todo C y D, que se reparten "césped" y "pradera").
+- Arena, madera, moqueta y público siguen siendo estimaciones.
+- UI (fuera de alcance): separar "Concreto" (H) y "Asfalto poroso/envejecido" (G); añadir "Grava / suelo
+  compactado denso" (F) y "Suelo suelto / césped blando" (C).
