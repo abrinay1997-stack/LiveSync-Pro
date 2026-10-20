@@ -199,3 +199,16 @@ STI 0.72, delays, trim −4.0 dB, coupling y niveles de los mapas por banda.
 - Del listado anterior: resistividades Nord2000 por cotejar con el informe DELTA, trim de torres por bandas,
   subs del splEngine sin cardioide, tablas del STI, `splReferenceSpace` por modelo, datos GLL/CLF.
 
+
+### Ronda 5B (2026-10-20) — STI, suelo Nord2000 y rigging; detalle en `RONDA5B_STI_SUELO_RIGGING.md`
+
+| # | Sev | Corrección | Antes → después (proyecto o caso de referencia) | Test |
+|---|---|---|---|---|
+| 5B-1 | LOW | STI cotejado con la implementación publicada pyrato 1.1.0 (IEC 60268-16:2020): α/β, F, TI, umbral, amdB; procedencia del espectro corregida (es el de la ed. 4; la ed. 5 rebajó 125/250 Hz) | Sin cambio numérico (STI 0.72); campo difuso T = 0.5/1/2/4 s: 0.736/0.588/0.437/0.303 = pyrato a 1e-6 | `stiReference.test.ts` (24) |
+| 5B-2 | LOW | Resistividades de Nord2000 confirmadas (CNOSSOS-EU Tabla 2.5.a, Embleton 1983) y tabla única de clases | Sin cambio numérico; sensibilidad a 30 m: H/G −32.4/−29.6 dB, D/C −11.3/−8.0 dB | `nord2000Classes.test.ts` (6) |
+| 5B-3 | MED | Rigging: CdG con la cadena real, pickpoint, reparto delantero/trasero y carga por eslabón (sólido rígido 2D) | 12 × K2, puntos en 0 y 1.2 m: motores 484/484 → 575.8/392.2 kg; eslabón superior: trasero 1112.5 kg con 840 kg debajo | `arrayMechanics.test.ts` (13) |
+
+**Siguen abiertos tras la ronda 5B:** texto oficial de IEC 60268-16 (espectro en 250/500 Hz, numeración de
+tablas) y espectro de la ed. 5; descripción textual de las clases C/D de Nord2000; factores de seguridad de
+EN 17206 / DGUV V17-V18 para eslabones; WLL de eslabón y CdG medidos por modelo; UI de los puntos del bumper
+y del resultado `arrayMechanics`.

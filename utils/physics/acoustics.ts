@@ -357,12 +357,29 @@ export const calculateRefraction = (
 // TI = (SNR_ef + 15)/30, MTI_k = media de TI en las 14 frecuencias F.
 //   STI = Σ α_k·MTI_k − Σ β_k·√(MTI_k·MTI_(k+1))   (voz masculina; Σα − Σβ = 1)
 //
-// NOTA de procedencia: las tablas de α/β, del espectro de voz, del
-// enmascaramiento y del umbral son las de IEC 60268-16:2011 (ed. 4), Anexo A y
-// Tabla 3 (mismos valores en la ed. 5, 2020). Se transcribieron sin acceso al
-// texto oficial desde el entorno de trabajo; se comprueban por consistencia
-// interna en tests/unit/physics/sti.test.ts (Σα − Σβ = 1, continuidad de amdB,
-// espectro de voz = 0 dB(A)). PENDIENTE: cotejar la numeración de tablas.
+// NOTA de procedencia (ronda 5B, 2026-10-20; detalle en
+// docs/auditorias/2026-10-fisica/RONDA5B_STI_SUELO_RIGGING.md §1). El texto de la
+// IEC es de pago y no se pudo leer; se cotejó con fuentes abiertas:
+//  - CONFIRMADO con la implementación publicada pyrato 1.1.0 (pyfar, PyPI;
+//    pyrato/parameters.py, `_sti_calc` y `_ambient_noise_correction`, que citan
+//    IEC 60268-16:2020): α/β de voz masculina, las 14 F, TI con recorte ±15 dB,
+//    STI = Σα·MTI − Σβ·√(MTI_k·MTI_k+1) recortado a 1, I_k = voz + ruido, umbral de
+//    recepción [46, 27, 12, 6.5, 7.5, 8, 12] dB y los tramos de amdB (63/67/100 dB,
+//    pendientes 0.5/1.8/0.5). Sin enmascaramiento, pyrato reproduce nuestros STI a
+//    1e-6 (tests/unit/physics/stiReference.test.ts).
+//  - amdB es función del nivel de la banda ENMASCARADORA k−1 (dispersión ascendente
+//    del enmascaramiento: Steeneken & Houtgast, "Past, present and future of the
+//    STI", TNO 2002; pendientes de Carter & Kryter, de −40 dB/oct a 46–55 dB a
+//    −10 dB/oct a ≥ 96 dB). pyrato evalúa amdB con el nivel de la banda k y, por
+//    encima de 100 dB, usa L − 10 en lugar de −10 dB: ambas cosas se apartan de esa
+//    física y no se adoptan (diferencias en el informe).
+//  - Espectro de voz masculina: es el de la ed. 4 (ruido rosa hasta 250 Hz y
+//    −6 dB/oct desde 500 Hz; descrito así por NTi Audio y por Mapp, y reproducido
+//    en la nota de aplicación de ODEON). La ed. 5 (2020) lo CAMBIÓ: rebaja las
+//    bandas de 125 y 250 Hz (propuesta de Leembruggen et al.: −6 y −3 dB). Antes
+//    este comentario decía "mismos valores en la ed. 5": era falso para el
+//    espectro. VERIFICAR contra el texto oficial: el salto de 3.7 dB entre 250 y
+//    500 Hz y la numeración de tablas (ed. 4: Tabla A.1 = enmascaramiento).
 
 /** Bandas de octava del STI (Hz). */
 export const STI_BANDS = [125, 250, 500, 1000, 2000, 4000, 8000];
@@ -374,8 +391,9 @@ export const STI_MALE_BETA = [0.085, 0.078, 0.065, 0.011, 0.047, 0.095];
 export const STI_MOD_FREQS = [0.63, 0.8, 1, 1.25, 1.6, 2, 2.5, 3.15, 4, 5, 6.3, 8, 10, 12.5];
 /**
  * Espectro de la señal de voz masculina normalizada: nivel de cada banda de
- * octava (dB) relativo al nivel global ponderado A (IEC 60268-16:2011, Tabla 3).
- * Comprobación: la suma ponderada A de estas bandas es 0.05 dB(A).
+ * octava (dB) relativo al nivel global ponderado A, IEC 60268-16:2011 (ED. 4).
+ * La ed. 5 (2020) rebajó las bandas de 125 y 250 Hz: este espectro NO es el de
+ * la ed. 5. Comprobación: la suma ponderada A de estas bandas es 0.05 dB(A).
  */
 export const STI_MALE_SPEECH_SPECTRUM_DB: Record<number, number> = {
     125: 2.9, 250: 2.9, 500: -0.8, 1000: -6.8, 2000: -12.8, 4000: -18.8, 8000: -24.8
@@ -387,8 +405,9 @@ export const STI_RECEPTION_THRESHOLD_DB: Record<number, number> = {
 
 /**
  * Factor de enmascaramiento auditivo amdB (dB) en función del nivel L (dB SPL)
- * de la banda de octava inferior (IEC 60268-16:2011, Anexo A, enmascaramiento
- * dependiente del nivel). Tramos continuos en 63 y 67 dB.
+ * de la banda de octava inferior k−1, la que enmascara (IEC 60268-16:2011,
+ * Anexo A, enmascaramiento dependiente del nivel). Tramos continuos en 63 y
+ * 67 dB; constante −10 dB desde 100 dB (no L − 10).
  */
 export const auditoryMaskingDb = (bandLevelDb: number): number => {
     if (bandLevelDb < 63) return 0.5 * bandLevelDb - 65;

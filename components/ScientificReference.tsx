@@ -199,14 +199,14 @@ export const SCIENTIFIC_REFERENCES: ScientificReference[] = [
     category: 'room',
     name: 'STI - Speech Transmission Index',
     description: 'Métrica objetiva de inteligibilidad del habla (0 = ininteligible, 1 = perfecto).',
-    formula: 'STI = f(MTF, SNR, RT60)',
-    formulaExplanation: 'Función de Transferencia de Modulación ponderada. STI > 0.6 = Bueno, > 0.75 = Excelente.',
-    standard: 'IEC 60268-16',
+    formula: 'STI = Σ α_k·MTI_k − Σ β_k·√(MTI_k·MTI_k+1)',
+    formulaExplanation: 'MTI_k = media de TI = (SNR_ef + 15)/30 en 14 frecuencias de modulación (0.63–12.5 Hz) y 7 octavas (125 Hz–8 kHz), con reverberación, campo directo, ruido, enmascaramiento y umbral de recepción. Pesos de voz masculina y espectro de la ed. 4. STI > 0.6 = Bueno, > 0.75 = Excelente (ISO 9921).',
+    standard: 'IEC 60268-16:2011 (ed. 4), Anexo A',
     source: 'International Electrotechnical Commission',
     variables: {
-      'MTF': 'Modulation Transfer Function',
-      'SNR': 'Signal-to-Noise Ratio',
-      'RT60': 'Reverb Time'
+      'MTI_k': 'Índice de transmisión de modulación de la octava k (0–1)',
+      'α_k, β_k': 'Pesos de octava y de redundancia entre octavas adyacentes (voz masculina)',
+      'SNR_ef': 'Relación señal/ruido efectiva 10·log(m/(1−m)), recortada a ±15 dB'
     }
   },
 

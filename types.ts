@@ -193,6 +193,8 @@ export interface LogisticsReport {
     windAreaSource?: 'datasheet' | 'fallback';
     /** Avisos del análisis de rigging (área de viento estimada, hipótesis de ráfaga…). */
     warnings?: string[];
+    /** CdG, pickpoint, motores y carga por eslabón del array principal (ronda 5B; null sin fondo de caja). */
+    arrayMechanics?: import('./utils/physics/rigging').ArrayMechanicsResult | null;
   };
   electricalAnalysis: {
     cableResistance: number;
@@ -550,7 +552,9 @@ export interface AppState {
   precedenceMs: number; 
   riggingCapPerPoint: number; 
   riggingPointsPerArray: 1 | 2;
-  bridleConfig?: BridleConfig; 
+  /** Puntos delantero y trasero del bumper (m detrás de la bisagra frontal de la caja 1), si se conocen (ronda 5B). */
+  bumperPickPointsM?: { front: number; rear: number };
+  bridleConfig?: BridleConfig;
   powerVoltage: number;
   powerPhase: 'single' | 'three';
   powerGroundCheck: boolean;

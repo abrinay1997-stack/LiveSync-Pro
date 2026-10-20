@@ -30,11 +30,17 @@
  * módulo |p| no depende de la convención si se usa la pareja correcta; mezclarlas desplaza la fase de
  * la reflexión en −2·arg Q (test en groundSoftLayers.test.ts).
  *
- * Resistividades (tabla GROUND_FLOW_RESISTIVITY): clases de impedancia de Nord2000
- * (Plovsing, "Nord2000. Comprehensive Outdoor Sound Propagation Model", DELTA AV 1849/00,
- * 2006; Harmonoise WP2): A 12.5, B 31.5, C 80, D 200, E 500, F 2000, G 20 000, H 200 000
- * kPa·s/m². Contraste: Embleton, Piercy & Daigle, JASA 74(4):1239, 1983 (nieve 10–30, hierba
- * 150–300, asfalto maduro 30 000).
+ * Resistividades (NORD2000_CLASS_FLOW_RESISTIVITY_KPA y GROUND_FLOW_RESISTIVITY): clases de
+ * impedancia de Nord2000 (Plovsing & Kragh, "Nord2000. Comprehensive Outdoor Sound Propagation
+ * Model. Part 1", DELTA AV 1849/00, 2000, rev. 2006): A 12.5, B 31.5, C 80, D 200, E 500,
+ * F 2000, G 20 000, H 200 000 kPa·s/m² (= kN·s/m⁴ = rayl cgs).
+ * Cotejo (ronda 5B, RONDA5B_STI_SUELO_RIGGING.md §2): los 8 valores CONFIRMADOS en fuentes abiertas
+ * que reproducen la tabla: CNOSSOS-EU, Directiva (UE) 2015/996, Anexo II, Tabla 2.5.a (mismas clases
+ * A–H, con G = 1/1/1/1/0.7/0.3/0/0), y Nord2000 en estudios de propagación (p. ej. arXiv 2205.13695).
+ * Contraste con medidas: Embleton, Piercy & Daigle, JASA 74(4):1239–1244, 1983 (resumen: nieve
+ * recién caída 10–30 ≈ clase A; hierba 150–300 ≈ clase D; asfalto maduro 30 000, entre G y H;
+ * superficies duras e impermeables 10⁵–10⁶ ≈ clase H). Hierba → clase D también en los casos de
+ * prueba de Nord2000 para ferrocarril (Plovsing, DELTA / Agencia Danesa de Medio Ambiente, 2011).
  *
  * Validez y límites: Delany–Bazley se ajustó para 0.01 < ρ₀f/σ < 1; en exteriores se usa
  * fuera de ese rango con σ efectivo ajustado a medidas (práctica estándar, Attenborough
@@ -123,18 +129,37 @@ export interface GroundImpedanceSpec {
 }
 
 /**
+ * Resistividad representativa de cada clase de impedancia de Nord2000, kPa·s/m² (Plovsing &
+ * Kragh, DELTA AV 1849/00; los mismos valores en CNOSSOS-EU, Directiva (UE) 2015/996, Anexo II,
+ * Tabla 2.5.a). Confirmados en la ronda 5B (ver cabecera). Rango de uso: impedancia de
+ * Delany–Bazley de un suelo poroso semiinfinito de reacción local.
+ */
+export const NORD2000_CLASS_FLOW_RESISTIVITY_KPA = {
+    A: 12.5, B: 31.5, C: 80, D: 200, E: 500, F: 2000, G: 20000, H: 200000
+} as const;
+
+const nord = (cls: keyof typeof NORD2000_CLASS_FLOW_RESISTIVITY_KPA, source: string, estimated: boolean): GroundImpedanceSpec =>
+    ({ flowResistivityKPa: NORD2000_CLASS_FLOW_RESISTIVITY_KPA[cls], nord2000Class: cls, source, estimated });
+
+/**
  * Suelo por tipo de AppState.groundType (σ en kPa·s/m², clases de Nord2000).
- * Directos: hierba (D) y hormigón (H). Estimaciones declaradas: arena, madera, moqueta y público.
+ * Con clase y medida publicadas: hierba (D), césped compactado (E) y hormigón/asfalto (H).
+ * Estimaciones declaradas: arena, madera, moqueta y público.
+ * Sensibilidad (ronda 5B, fuente a 6 m, oyente a 1.7 m, 30 m): primer nulo H −32.4 dB / G −29.6 dB;
+ * D −11.3 dB a 218 Hz / C −8.0 dB a 189 Hz (scripts/ronda5b_ground_classes.ts).
  */
 export const GROUND_FLOW_RESISTIVITY: Record<string, GroundImpedanceSpec> = {
-    grass: { flowResistivityKPa: 200, nord2000Class: 'D', source: 'Nord2000 clase D (suelo normal no compactado, pradera); Embleton et al. 1983: hierba 150–300', estimated: false },
+    grass: nord('D', 'Nord2000 clase D (suelo normal no compactado, pradera); medido: hierba 150–300 kPa·s/m² (Embleton, Piercy & Daigle 1983); hierba = clase D en los casos de prueba de Nord2000 (Plovsing 2011)', false),
     // Ronda 4B (LOW-5): césped pisado o compactado (parque, recinto de festival tras el montaje).
-    'grass-compacted': { flowResistivityKPa: 500, nord2000Class: 'E', source: 'Nord2000 clase E (campo compactado, césped de parque; recinto de festival pisado)', estimated: false },
-    concrete: { flowResistivityKPa: 200000, nord2000Class: 'H', source: 'Nord2000 clase H (asfalto denso, hormigón, agua)', estimated: false },
-    sand: { flowResistivityKPa: 200, nord2000Class: 'D', source: 'Estimación: arena suelta seca de grano 0.3 mm, Kozeny–Carman σ = 180·μ·(1−φ)²/(φ³·d²) ≈ 204 kPa·s/m² con φ = 0.4 → clase D', estimated: true },
-    wood: { flowResistivityKPa: 20000, nord2000Class: 'G', source: 'Estimación: tarima o escenario de madera no porosa → clase G (superficie dura)', estimated: true },
-    carpet: { flowResistivityKPa: 20000, nord2000Class: 'G', source: 'Estimación: moqueta fina sobre soporte rígido; por debajo de ~1 kHz domina el soporte → clase G (sin modelo de capa)', estimated: true },
-    crowd: { flowResistivityKPa: 12.5, nord2000Class: 'A', source: 'Estimación: el público no es un suelo poroso; por encima de ~250 Hz se toma la clase más blanda de Nord2000 (A) para representar el bloqueo y la dispersión de la reflexión especular; por debajo, el suelo de debajo (crowdEffectiveFlowResistivity)', estimated: true }
+    'grass-compacted': nord('E', 'Nord2000 / CNOSSOS-EU clase E (campo compactado, césped de parque; recinto de festival pisado)', false),
+    // "Concreto / Asfalto": H para hormigón y asfalto denso (Embleton: superficies duras 10⁵–10⁶).
+    // El asfalto envejecido y poroso mide ~30 000 (Embleton), más cerca de la clase G: con G el primer
+    // nulo a 30 m sale 2.8 dB menos profundo. Diferencia despreciable por debajo de ~10 m.
+    concrete: nord('H', 'Nord2000 / CNOSSOS-EU clase H (asfalto denso, hormigón, agua); Embleton et al. 1983: superficies duras e impermeables 10⁵–10⁶ kPa·s/m². El asfalto poroso o envejecido (~30 000) está entre G y H', false),
+    sand: nord('D', 'Estimación: arena suelta seca de grano 0.3 mm, Kozeny–Carman σ = 180·μ·(1−φ)²/(φ³·d²) ≈ 204 kPa·s/m² con φ = 0.4 → clase D (Nord2000 no tabula la arena)', true),
+    wood: nord('G', 'Estimación: tarima o escenario de madera no porosa → clase G (superficie dura)', true),
+    carpet: nord('G', 'Estimación: moqueta fina sobre soporte rígido; por debajo de ~1 kHz domina el soporte → clase G (sin modelo de capa)', true),
+    crowd: nord('A', 'Estimación: el público no es un suelo poroso; por encima de ~250 Hz se toma la clase más blanda de Nord2000 (A) para representar el bloqueo y la dispersión de la reflexión especular; por debajo, el suelo de debajo (crowdEffectiveFlowResistivity)', true)
 };
 
 /**

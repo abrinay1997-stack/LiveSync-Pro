@@ -1,4 +1,5 @@
 import { AppState, RiggingVectorResult, SpeakerModel } from '../../types';
+import { computeLineArrayChain } from './arrayGeometry';
 
 // --- PROFESSIONAL RIGGING MATERIAL DATABASE ---
 // Based on industry standards: BGV-C1 (German), EN 13157 (European), ASME B30.22 (American)
@@ -356,9 +357,10 @@ export const speakerFrontAreaM2 = (model: SpeakerModel | null | undefined): Fron
  * cumple las dos condiciones, el estado es crítico.
  *
  * Unidades: pesos y tensiones en kg-fuerza, viento en m/s, área en m².
- * Límites: dos patas simétricas, nudo puntual y barras rígidas. No se resuelven
- * el centro de gravedad del array ni las cargas de los motores delantero y trasero
- * (pull-back), y la oscilación dinámica por ráfagas no se modela.
+ * Límites: dos patas simétricas, nudo puntual y barras rígidas; la oscilación
+ * dinámica por ráfagas no se modela. El centro de gravedad del array, el reparto
+ * entre motores delantero y trasero y la carga por eslabón están en
+ * calculateArrayMechanics (abajo, ronda 5B).
  */
 export const calculateRiggingVectors = (
     weightKg: number,
@@ -485,5 +487,246 @@ export const calculateRiggingVectors = (
         requiredBreakingStrength: parseFloat(requiredBreakingStrength.toFixed(1)),
         achievedSafetyFactor: recommendedComponent ? parseFloat((recommendedComponent.breakingStrength / legTension).toFixed(2)) : undefined,
         recommendedComponent: recommendedComponent?.name
+    };
+};
+
+// ============================================================================
+// CENTRO DE GRAVEDAD, REPARTO ENTRE MOTORES Y CARGA POR ESLABÓN (ronda 5B)
+// ============================================================================
+//
+// Antes: el peso del array se repartía a partes iguales entre los puntos
+// (`loadPerPoint = |R|/n`), sin centro de gravedad (CdG), sin el efecto del ángulo
+// de sitio ni de la curvatura en J, y sin la carga de los eslabones entre cajas.
+//
+// MODELO: cuerpo rígido plano (plano vertical y–z del array). Con los ángulos
+// fijados por los herrajes, bumper + cajas forman un sólido rígido. Geometría de
+// la cadena: computeLineArrayChain (arrayGeometry.ts), con la bisagra frontal
+// superior de la caja 1 en el origen, y = + hacia el público, z = + arriba.
+//   u(θ) = (−sin θ, −cos θ)  dirección de la cara frontal (de arriba abajo)
+//   n(θ) = ( cos θ, −sin θ)  normal frontal (hacia donde apunta la caja)
+//   CdG de la caja i: G_i = H_i + (h/2)·u(θ_i) − (d/2)·n(θ_i)
+//     (centro del rectángulo lateral h × d: ESTIMACIÓN; la ficha no publica el
+//      CdG real, que suele estar algo más adelante por los motores y la guía)
+//   Puntos del bumper a una distancia x detrás de la bisagra frontal, sobre el
+//   plano superior de la caja 1: P(x) = x·(−n(θ_0)) → Y(x) = −x·cos θ_0.
+//
+// Estática (Beer & Johnston, Vector Mechanics for Engineers: Statics, cap. 4,
+// equilibrio del sólido rígido en el plano: ΣF = 0, ΣM = 0):
+//  - Un punto (pickpoint): el sólido gira hasta que el CdG queda en la vertical
+//    del punto. Para el ángulo de sitio deseado θ_0 el punto debe estar en
+//    x* = −Y_G / cos θ_0 detrás de la bisagra frontal.
+//  - Dos motores verticales en x_f < x_r: F_r = W·(Y_G − Y_f)/(Y_r − Y_f),
+//    F_f = W − F_r. F < 0 = ese motor tendría que empujar: el array no mantiene el
+//    sitio con cadenas verticales (hace falta pull-back o mover los puntos).
+//  - Eslabón k (encima de la caja k; k = 0 es bumper–caja 1) con el conjunto de
+//    las cajas k…N−1 de peso W_b y CdG Y_b, pasador frontal en H_k y eslabón
+//    trasero a d_r detrás, paralelo a la cara. Momentos respecto de H_k:
+//      T = W_b·(H_k,y − Y_b)/d_r      (+ = tracción, − = compresión)
+//      F_pasador = (0, W_b) + T·u(θ_k)   (sobre el conjunto inferior)
+//    El eslabón superior lleva todas las cajas de debajo y la componente del
+//    ángulo aparece como el momento W_b·(H_k,y − Y_b).
+//
+// Factores de seguridad: si se conoce la carga de trabajo (WLL) del eslabón por
+// lado y el factor de la ficha, se informa la utilización y el factor logrado;
+// el catálogo no trae esos datos, así que el resultado se marca como estimación
+// y debe compararse con la tabla de carga del fabricante (las guías de L-Acoustics
+// y d&b la publican por configuración). Normas de referencia para el factor:
+// EN 17206 (maquinaria escénica) y DGUV V17/V18 (antes BGV C1); no se pudieron
+// leer: el factor exigido no se fija aquí.
+//
+// Límites: 2D rígido (sin torsión lateral ni cajas desalineadas), sin dinámica ni
+// oscilación, sin elongación ni holgura de los eslabones (el ángulo real puede
+// abrirse algo bajo carga), sin viento en el reparto (el viento va aparte en la
+// carga por punto), puntos de colgado y CdG del bumper sobre el plano superior de
+// la caja 1 (altura del bumper despreciada), eslabón trasero paralelo a la cara.
+
+export interface ArrayMechanicsInput {
+    boxCount: number;
+    /** Masa de una caja (kg). */
+    boxMassKg: number;
+    /** s_0…s_{N−1} (°): s_0 = sitio (bumper→caja 1), como en computeLineArrayChain. */
+    splays: number[];
+    /** Alto frontal h de la caja (m): paso entre bisagras frontales. */
+    boxHeightM: number;
+    /** Fondo d de la caja (m). */
+    boxDepthM: number;
+    /** Masa del bumper (kg); su CdG a `bumperCogM` detrás de la bisagra frontal (por defecto d/2). */
+    bumperMassKg?: number;
+    bumperCogM?: number;
+    /** Otras masas colgadas del bumper (cableado, kg), en el CdG del bumper. */
+    extraMassKg?: number;
+    /** Puntos de colgado del bumper (m detrás de la bisagra frontal, a lo largo del bumper). */
+    pickPointsM?: { front: number; rear: number };
+    /** Factor dinámico de izado aplicado a motores y eslabones (por defecto 1). */
+    dynamicFactor?: number;
+    /** Distancia del eslabón trasero detrás del pasador frontal (m). Por defecto d. */
+    rearLinkOffsetM?: number;
+    /** WLL del eslabón POR LADO (kg) y factor de seguridad de la ficha (MBS/WLL), si se conocen. */
+    linkWllKgPerSide?: number;
+    linkWllSafetyFactor?: number;
+}
+
+export interface ArrayLinkLoad {
+    /** 0 = bumper–caja 1; k = entre la caja k y la k+1 (numeración desde 1 para la UI). */
+    index: number;
+    label: string;
+    /** Peso de las cajas que cuelgan del eslabón (kg, con factor dinámico). */
+    loadBelowKg: number;
+    /** Eslabón trasero, total de los dos lados (kg): + tracción, − compresión. */
+    rearLinkKg: number;
+    /** Pasador frontal, módulo total de los dos lados (kg). */
+    frontPinKg: number;
+    /**
+     * Componente vertical del pasador frontal (kg): + = la caja de arriba sostiene (tracción),
+     * − = empuja hacia abajo (compresión; ocurre cuando el CdG de debajo queda detrás del eslabón
+     * trasero y este lleva más que todo el peso, típico de un J muy curvado).
+     */
+    frontPinVerticalKg: number;
+    /** Lo mismo por lado (2 lados). */
+    rearLinkKgPerSide: number;
+    frontPinKgPerSide: number;
+    /** max(|trasero|, frontal) por lado / WLL por lado, si se conoce. */
+    utilization?: number;
+    /** WLL·SF_ficha / carga por lado, si se conocen WLL y SF de la ficha. */
+    achievedSafetyFactor?: number;
+}
+
+export interface ArrayMechanicsResult {
+    /** Masa total colgada (kg, sin factor dinámico): cajas + bumper + extra. */
+    totalMassKg: number;
+    /** CdG respecto de la bisagra frontal superior de la caja 1 (m): y < 0 = detrás, z < 0 = debajo. */
+    cog: { y: number; z: number };
+    /** Distancia horizontal del CdG detrás de la bisagra frontal (m). */
+    cogBehindFrontHingeM: number;
+    /** Posición del pickpoint único (m detrás de la bisagra frontal, sobre el bumper) para el sitio pedido. */
+    singlePickPointM: number | null;
+    /** Reparto entre motor delantero y trasero (kg, con factor dinámico), si se dan los puntos. */
+    motors?: {
+        frontPointM: number;
+        rearPointM: number;
+        frontKg: number;
+        rearKg: number;
+        /** 'front-slack' = el delantero tendría que empujar (CdG detrás del trasero); 'rear-slack' al revés. */
+        status: 'ok' | 'front-slack' | 'rear-slack';
+    };
+    /** Eslabones de arriba abajo: links[0] = bumper–caja 1 (lleva todas las cajas). */
+    links: ArrayLinkLoad[];
+    dynamicFactor: number;
+    /** true: CdG de caja supuesto y sin WLL de eslabón en la ficha. */
+    estimated: boolean;
+    warnings: string[];
+    assumptions: string[];
+}
+
+/**
+ * CdG del array colgado, pickpoint para el sitio pedido, reparto entre motores y
+ * carga de cada eslabón (modelo y referencias en el bloque de arriba).
+ * Unidades: m, kg (kg-fuerza para cargas), grados.
+ */
+export const calculateArrayMechanics = (p: ArrayMechanicsInput): ArrayMechanicsResult | null => {
+    const n = Math.max(0, Math.floor(p.boxCount));
+    const h = p.boxHeightM, d = p.boxDepthM;
+    if (n === 0 || !(h > 0) || !(d > 0) || !(p.boxMassKg > 0)) return null;
+    const rad = Math.PI / 180;
+    const fd = p.dynamicFactor ?? 1;
+    const dr = p.rearLinkOffsetM ?? d;
+    const s0 = Number.isFinite(p.splays[0]) ? p.splays[0] : 0;
+    // Bisagra frontal superior de la caja 1 en el origen: C_0 = (h/2)·u(θ_0).
+    const chain = computeLineArrayChain(n, p.splays, h, { y: -(h / 2) * Math.sin(s0 * rad), z: -(h / 2) * Math.cos(s0 * rad) });
+    const u = (t: number) => ({ y: -Math.sin(t * rad), z: -Math.cos(t * rad) });
+    const nrm = (t: number) => ({ y: Math.cos(t * rad), z: -Math.sin(t * rad) });
+
+    const boxCog = chain.centres.map((c, i) => {
+        const nn = nrm(chain.tilts[i]);
+        return { y: c.y - (d / 2) * nn.y, z: c.z - (d / 2) * nn.z };
+    });
+    const theta0 = chain.tilts[0];
+    const bumperMass = (p.bumperMassKg ?? 0) + (p.extraMassKg ?? 0);
+    const xb = p.bumperCogM ?? d / 2;
+    const bumperPt = { y: -xb * Math.cos(theta0 * rad), z: xb * Math.sin(theta0 * rad) };
+
+    const m = p.boxMassKg;
+    const totalMass = n * m + bumperMass;
+    let sy = bumperMass * bumperPt.y, sz = bumperMass * bumperPt.z;
+    for (const g of boxCog) { sy += m * g.y; sz += m * g.z; }
+    const cog = { y: sy / totalMass, z: sz / totalMass };
+
+    const cos0 = Math.cos(theta0 * rad);
+    const singlePickPointM = Math.abs(cos0) > 1e-6 ? -cog.y / cos0 : null;
+
+    const warnings: string[] = [];
+    const W = totalMass * fd;
+    let motors: ArrayMechanicsResult['motors'];
+    if (p.pickPointsM && p.pickPointsM.rear > p.pickPointsM.front) {
+        const yf = -p.pickPointsM.front * cos0, yr = -p.pickPointsM.rear * cos0;
+        const rearKg = (W * (cog.y - yf)) / (yr - yf);
+        const frontKg = W - rearKg;
+        const status = frontKg < 0 ? 'front-slack' : rearKg < 0 ? 'rear-slack' : 'ok';
+        motors = { frontPointM: p.pickPointsM.front, rearPointM: p.pickPointsM.rear, frontKg, rearKg, status };
+        if (status === 'front-slack') warnings.push(`MOTOR DELANTERO SIN CARGA: el CdG queda ${(singlePickPointM ?? 0).toFixed(2)} m detrás de la bisagra frontal, más atrás que el punto trasero (${p.pickPointsM.rear.toFixed(2)} m). Con dos cadenas verticales el array no mantiene el sitio: retrasar el punto trasero o usar pull-back.`);
+        if (status === 'rear-slack') warnings.push(`MOTOR TRASERO SIN CARGA: el CdG queda delante del punto delantero (${p.pickPointsM.front.toFixed(2)} m). Adelantar el punto delantero o usar pull-back.`);
+    }
+
+    // Eslabones: conjunto de las cajas k…N−1 colgando del eslabón k.
+    const suffix: Array<{ mass: number; y: number }> = new Array(n);
+    let wy = 0, wmass = 0;
+    for (let k = n - 1; k >= 0; k--) {
+        wmass += m; wy += m * boxCog[k].y;
+        suffix[k] = { mass: wmass, y: wy / wmass };
+    }
+    const wll = p.linkWllKgPerSide;
+    const sfData = p.linkWllSafetyFactor;
+    const links: ArrayLinkLoad[] = [];
+    for (let k = 0; k < n; k++) {
+        const Wb = suffix[k].mass * fd;
+        const H = chain.hinges[k];
+        const T = (Wb * (H.y - suffix[k].y)) / dr;
+        const uk = u(chain.tilts[k]);
+        const pin = Math.hypot(T * uk.y, Wb + T * uk.z);
+        const perSideMax = Math.max(Math.abs(T), pin) / 2;
+        const link: ArrayLinkLoad = {
+            index: k,
+            label: k === 0 ? 'bumper–caja 1' : `caja ${k}–caja ${k + 1}`,
+            loadBelowKg: Wb,
+            rearLinkKg: T,
+            frontPinKg: pin,
+            frontPinVerticalKg: Wb + T * uk.z,
+            rearLinkKgPerSide: T / 2,
+            frontPinKgPerSide: pin / 2
+        };
+        if (wll && wll > 0) {
+            link.utilization = perSideMax / wll;
+            if (sfData && sfData > 0) link.achievedSafetyFactor = (wll * sfData) / perSideMax;
+        }
+        links.push(link);
+    }
+    if (wll && wll > 0) {
+        const worst = links.reduce((a, b) => ((b.utilization ?? 0) > (a.utilization ?? 0) ? b : a));
+        if ((worst.utilization ?? 0) > 1) warnings.push(`ESLABÓN SOBRECARGADO: ${worst.label} a ${((worst.utilization ?? 0) * 100).toFixed(0)} % de su WLL por lado.`);
+    }
+    const firstCompressed = links.find(l => l.rearLinkKg < 0);
+    if (firstCompressed) {
+        warnings.push(`ESLABÓN TRASERO EN COMPRESIÓN desde ${firstCompressed.label}: el CdG de las cajas de debajo queda delante del pasador frontal; verifique que el herraje admite compresión.`);
+    }
+
+    const assumptions = [
+        'Modelo plano de sólido rígido: sin torsión, dinámica, elongación ni holgura de los eslabones.',
+        'CdG de cada caja en el centro de su sección lateral h × d (la ficha no publica el CdG real).',
+        `CdG del bumper${(p.extraMassKg ?? 0) > 0 ? ' y del cableado' : ''} a ${xb.toFixed(2)} m detrás de la bisagra frontal; puntos de colgado sobre el plano superior de la caja 1.`,
+        `Eslabón trasero a ${dr.toFixed(2)} m detrás del pasador frontal, paralelo a la cara.`,
+        wll && wll > 0 ? `WLL del eslabón: ${wll} kg por lado.` : 'Sin WLL de eslabón en el catálogo: compare las cargas con la tabla del fabricante.'
+    ];
+
+    return {
+        totalMassKg: totalMass,
+        cog,
+        cogBehindFrontHingeM: -cog.y,
+        singlePickPointM,
+        motors,
+        links,
+        dynamicFactor: fd,
+        estimated: true,
+        warnings,
+        assumptions
     };
 };
