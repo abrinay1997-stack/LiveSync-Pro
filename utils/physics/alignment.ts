@@ -9,6 +9,7 @@ import { calculateTowerDelayMs } from './delays';
 import { toMeters } from './units';
 import { buildSystemSources, sourceLevelAtPoint, DEFAULT_CREST_FACTOR_DB } from './splEngine';
 import type { SplEnv, SystemSource } from './splEngine';
+import { SUB_ARRAY_SPACING_M } from './subwoofer/subArrayLayout';
 
 // --- Temporal Drift Calculation (Time Alignment Stability) ---
 export const calculateTemporalDrift = (
@@ -284,9 +285,22 @@ export const calculateSubMainArrivalAlignment = (p: SubMainArrivalParams): Omit<
  * - Subs: apoyados en el suelo en x = 0, y = `subDistance` (positivo hacia el
  *   público, convención F2.6), centro acústico a SUB_ACOUSTIC_CENTRE_HEIGHT_M.
  * - Oyente a LISTENER_EAR_HEIGHT_M.
+ * - End-fire (subArrayLayout.ts): la caja frontal está en `subDistance` y lleva el
+ *   mayor retardo, (N−1)·d/c; la caja i, en y_i = y_frontal − (N−1−i)·d, lleva i·d/c.
+ *   Hacia el público todas llegan a la vez que la caja MÁS TRASERA sin retardo:
+ *   t_i = (L − y_i)/c + i·d/c = (L − y_frontal + (N−1)·d)/c para todo i. El centro
+ *   acústico equivalente (para el tiempo de llegada) está (N−1)·d detrás de la caja
+ *   frontal. Exacto en el eje del arreglo (el oyente de referencia está prácticamente
+ *   en él). Antes se omitía: con 12 cajas el delay sub↔main quedaba ≈ 48 ms corto
+ *   (ronda 5A, pendiente; corregido en la integración de la ronda 5). En un CSA la fila
+ *   frontal va sin retardo y fija la fase hacia delante: sin cambio.
  * Antes (systemEngine) el delay era subDistance/c: ignoraba la altura del PA y
  * la posición del oyente (PA a 12 m, oyente a 20 m → 0 ms en vez de 7.2 ms).
  */
+/** Distancia (m) de la caja frontal de un end-fire a su centro acústico equivalente: (N−1)·d. 0 en otros modos. */
+export const endFireDepthM = (state: Pick<AppState, 'subArrayMode' | 'subBoxCount'>): number =>
+  state.subArrayMode === 'end-fire' ? Math.max(0, Math.floor(state.subBoxCount || 0) - 1) * SUB_ARRAY_SPACING_M : 0;
+
 export const calculateSubMainAlignment = (state: AppState, speedOfSound: number): SubMainAlignment => {
   const hasFoh = Number.isFinite(state.fohDistance) && state.fohDistance > 0;
   const depth = Number.isFinite(state.targetDistance) && state.targetDistance > 0 ? state.targetDistance : 0;
@@ -298,7 +312,7 @@ export const calculateSubMainAlignment = (state: AppState, speedOfSound: number)
 
   const r = calculateSubMainArrivalAlignment({
     mainPosition: { x: mainX, y: 0, z: state.paHeight },
-    subPosition: { x: 0, y: state.subDistance || 0, z: SUB_ACOUSTIC_CENTRE_HEIGHT_M },
+    subPosition: { x: 0, y: (state.subDistance || 0) - endFireDepthM(state), z: SUB_ACOUSTIC_CENTRE_HEIGHT_M },
     listener: { x: 0, y: referenceDistanceM, z: LISTENER_EAR_HEIGHT_M },
     crossoverFreq: state.crossoverFreq,
     speedOfSound,

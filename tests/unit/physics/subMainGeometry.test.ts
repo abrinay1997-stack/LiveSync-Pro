@@ -121,3 +121,35 @@ describe('Alineación sub↔main con geometría real', () => {
         expect(res.subPolarityInvert).toBe(false); // LR24
     });
 });
+
+describe('End-fire: centro acústico equivalente (integración de la ronda 5, pendiente de la 5A)', () => {
+    // subArrayLayout.ts: caja i (0 = la más trasera) en y_i = subDistance − (N−1−i)·d con retardo
+    // i·d/c. Hacia el público llegan todas a la vez que la caja trasera sin retardo, así que el
+    // delay sub↔main debe medirse desde (N−1)·d detrás de la caja frontal. Antes se tomaba la caja
+    // frontal sin su retardo de procesado: con 4 cajas, 13 ms cortos; con 12, ≈ 48 ms.
+    const base = { ...REFERENCE_STATE, mainPASetup: 'mono', paHeight: 12, fohDistance: 20, subDistance: 0, subBoxCount: 4 } as AppState;
+    const dz = LISTENER_EAR_HEIGHT_M - SUB_ACOUSTIC_CENTRE_HEIGHT_M;
+
+    it('llegada de cada caja (vuelo + retardo) = llegada de la caja trasera; el delay la incluye', () => {
+        const omni = calculateSubMainAlignment({ ...base, subArrayMode: 'omni' } as AppState, C);
+        const ef = calculateSubMainAlignment({ ...base, subArrayMode: 'end-fire' } as AppState, C);
+        const arrivalsMs = [0, 1, 2, 3].map(i => (Math.hypot(20 + (3 - i) * 1.5, dz) + i * 1.5) / C * 1000);
+        // Casi en el eje (oyente 1.2 m por encima del centro acústico, a 20 m): llegan juntas
+        expect(Math.max(...arrivalsMs) - Math.min(...arrivalsMs)).toBeLessThan(0.02);
+        // El sub llega más tarde exactamente lo que tarda la caja trasera frente a la frontal sin retardo
+        const frontUndelayedMs = Math.hypot(20, dz) / C * 1000;
+        expect(omni.arrivalDifferenceMs - ef.arrivalDifferenceMs).toBeCloseTo(arrivalsMs[0] - frontUndelayedMs, 6);
+        expect(omni.arrivalDifferenceMs - ef.arrivalDifferenceMs).toBeCloseTo(4.5 / C * 1000, 1); // ≈ 13.1 ms
+    });
+
+    it('12 cajas: ≈ 48 ms más de llegada del sub; CSA y omni sin cambio', () => {
+        const s12 = { ...base, subBoxCount: 12 } as AppState;
+        const omni = calculateSubMainAlignment({ ...s12, subArrayMode: 'omni' } as AppState, C);
+        const csa = calculateSubMainAlignment({ ...s12, subArrayMode: 'cardioid' } as AppState, C);
+        const ef = calculateSubMainAlignment({ ...s12, subArrayMode: 'end-fire' } as AppState, C);
+        expect(csa.arrivalDifferenceMs).toBe(omni.arrivalDifferenceMs);
+        const extraMs = omni.arrivalDifferenceMs - ef.arrivalDifferenceMs;
+        expect(extraMs).toBeGreaterThan(47.5);
+        expect(extraMs).toBeLessThan(11 * 1.5 / C * 1000 + 1e-9); // ≤ (N−1)·d/c (el desnivel acorta un poco)
+    });
+});
