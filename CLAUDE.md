@@ -73,7 +73,7 @@ SESSION_SECRET se genera solo; descarta una clave de Stripe del modo equivocado)
 entorno (staging: `livesync-pro-staging.<subdominio de la cuenta>.workers.dev`) → `wrangler deploy
 --var APP_ORIGIN:…` (+ `STRIPE_PRICE_*` desde las *variables* del environment de GitHub, para los
 precios de prueba de staging). Al final consulta `/api/health`, que publica solo booleanos de
-configuración (`configured.database`, `login_google`, `ai_providers`, `payments_stripe`…).
+configuración (`configured.database`, `login_google`, `ai`, `payments_stripe`…).
 **Guía para el dueño** (no programador) de qué secreto va dónde: `docs/GUIA_VARIABLES_DESPLIEGUE.md`.
 
 ## 4. Arquitectura
@@ -162,23 +162,35 @@ físicamente correcto y cita la referencia en el test.
   que espera `/api/*` y la app quedaría sin login. El corte es: desplegar el Worker en
   producción + importar datos + mover DNS, y recién entonces mergear.
 
-### 4.3 Asistente de IA (`worker/src/ai/`, `/api/ai/*`)
-Claude Opus 5.5 por defecto (`claude-opus-5-5`, SDK oficial, streaming, prompt caching del system
-prompt, `fallbacks: "default"` ante rechazos), OpenAI (`gpt-5`, solo con claves `sk-…`), **Meta Muse Spark**
-(Meta Model API `https://api.meta.ai/v1`, compatible con OpenAI; secreto `META_API_KEY`, modelo en la var
-`META_MODEL`; el tier `-contributor` permite a Meta entrenar con las conversaciones y la UI lo avisa) y Meta
-Llama 4 vía Workers AI. Los Claude 5.x razonan por defecto y el razonamiento cuenta en `max_tokens`: Sonnet
-5.5 (preguntas gratis) va con `thinking: between_tools` (sin razonamiento) y Opus 5.5 (no se puede desactivar)
-con 8.000 tokens. Proveedores compatibles con OpenAI: tiempo máximo de 60 s hasta la respuesta y entre
-fragmentos (`AI_TIMEOUT`), respuesta JSON sin streaming admitida y errores con el código HTTP del proveedor.
-Una respuesta sin texto no gasta pregunta gratis. Presupuesto diario por usuario (`AI_DAILY_BUDGET_USD`, por defecto 0.50) y costo
-registrado en `ai_usage` con **reserva atómica** del costo máximo (máx. 2 peticiones en curso por
-usuario). El contexto del proyecto viaja en `<project_context>` (con `<` escapado) dentro del mensaje
-del usuario (nunca en el system prompt, para no romper la caché). **Base de conocimiento:**
-`worker/knowledge/corpus.json` (44 secciones del manual + 136 conceptos científicos) con recuperación
-BM25 en memoria (`ai/knowledge.ts`); el modelo cita `[n]` y la UI muestra las fuentes. UI:
-`components/ai/AssistantPanel.tsx` ("Ingeniero IA"). Precios en `ai/pricing.ts` (verificar
-OpenAI/Workers AI antes de producción).
+### 4.3 Asistente de IA (`worker/src/ai/`, `/api/ai/*`, `/api/config-runs`)
+**Un solo proveedor activo, detrás de una capa interna** (decisión 2026-10-21, `docs/PLAN_IA_CONFIGURADOR.md`): la
+variable `AI_PROVIDERS` (por defecto `muse`) lista los proveedores que PUEDEN usarse y solo se usa el primero que
+además tenga credencial; sin `META_API_KEY` el asistente responde 503 `AI_NOT_CONFIGURED` y **nunca** recurre a otro en
+silencio. El activo es **Meta Muse Spark** (Meta Model API `https://api.meta.ai/v1`, compatible con OpenAI; secreto
+`META_API_KEY`; modelo `muse-spark-1.3-contributor`, sustituible con `META_MODEL`; el tier `-contributor` permite a Meta
+usar las conversaciones para mejorar sus modelos: la UI y `/privacidad/` lo avisan). Claude (`claude-opus-5-5`, SDK
+oficial), OpenAI (`gpt-5`, claves `sk-…`) y Llama 4 (Workers AI) siguen en `ai/providers.ts` pero **desactivados**:
+reactivarlos = añadir su id a `AI_PROVIDERS` en todos los entornos de `wrangler.jsonc` + su secreto (los Claude 5.x razonan
+y el razonamiento cuenta en `max_tokens`: Sonnet 5.5 con `thinking: between_tools`, Opus 5.5 con 8.000 tokens). La
+interfaz no elige proveedor ni modelo (la petición ignora `provider`); ni la API ni los mensajes al usuario los nombran
+(`/api/ai/status` → `{plan, ai, trial_remaining, available, shares_data, …}`; `/api/health` → `ai: boolean`). Errores
+neutros ("El asistente no pudo completar la solicitud (código 502)…", detalle solo en `console.error`), un reintento ante
+5xx o red solo si aún no se entregó texto, 60 s de tiempo máximo (`AI_TIMEOUT`), respuesta JSON sin streaming admitida.
+`ai/gateway.ts` es la capa única de `/chat` y `/configure`: selección de proveedor, plan Gratis (una pregunta de
+bienvenida cuenta igual en ambos), rate limit, **reserva atómica** del costo máximo en `ai_usage` (máx. 2 peticiones en
+curso por usuario), presupuesto diario (`AI_DAILY_BUDGET_USD`, 0.50) y SSE con **progreso real** (`shared/schema/progress.ts`:
+cada paso solo tras ejecutarse; en Workers el reloj solo avanza con E/S, así que los pasos de solo CPU miden ~0 ms).
+Identidad en `ai/systemPrompt.ts` (estable): "el asistente de IA de LiveSync Pro", sin afirmar autoría del modelo; en el chat
+no modifica el proyecto. **La IA propone, el código valida, el usuario decide:** `POST /api/ai/configure` (intents
+`prefill`/`review`) pide propuestas en NDJSON, el parser tolerante (`ai/configureParser.ts`) las extrae y cada una pasa por
+`validateProposal` (`shared/schema/validate.ts`) contra el inventario (`knowledge/app-inventory.json`, generado por
+`scripts/generate-app-inventory.ts`; `ai/inventory.ts`) y la configuración recibida; el servidor nunca escribe en el
+proyecto. **Registro de ejecuciones:** `/api/config-runs` (D1 `config_runs`, migración 0005; solo el propietario, redacta
+secretos y correos, ≤ 120 kB, 200 por usuario, 180 días). El contexto del proyecto viaja en `<project_context>` (con `<`
+escapado) dentro del mensaje del usuario (nunca en el system prompt, para no romper la caché). **Base de conocimiento:**
+`worker/knowledge/corpus.json` (44 secciones del manual + 136 conceptos científicos) con recuperación BM25 en memoria
+(`ai/knowledge.ts`, genérica); el modelo cita `[n]` y la UI muestra las fuentes. UI: `components/ai/AssistantPanel.tsx`.
+Precios en `ai/pricing.ts` (verificar antes de producción).
 
 ### 4.5 Planes: Gratis y Pro (`docs/ESTRATEGIA_CRECIMIENTO.md`)
 "La física es gratis": el plan **Gratis** (sin tarjeta) tiene el motor completo, 3 proyectos propios en la

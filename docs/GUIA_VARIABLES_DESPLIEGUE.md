@@ -114,24 +114,29 @@ repo → **Deploy Cloudflare**.
 
 Los cambios en Google pueden tardar desde 5 minutos hasta unas horas en aplicarse.
 
-### Paso 4 — Anthropic: el Ingeniero IA (5 min)
+### Paso 4 — Meta Model API: el asistente de IA (5 min)
 
-1. Entra en <https://console.anthropic.com> (Claude Platform) y crea la cuenta de la empresa.
-2. **Billing**: añade saldo (para empezar, 10–20 USD bastan) y en **Limits** pon un **límite de gasto
-   mensual**: es tu red de seguridad, además de los topes que ya tiene la app (0,50 USD/día por usuario
-   Pro y 5 USD/día para todo el plan Gratis).
-3. **API Keys** → **Create Key** → nombre `livesync-pro` → copia la clave (empieza por `sk-ant-`).
-4. En la caja fuerte: Name `ANTHROPIC_API_KEY`, Secret: la clave.
+Desde octubre de 2026 hay **un solo proveedor de IA activo: Meta Muse Spark** (la interfaz no muestra su nombre).
 
-Opcional:
-- **OpenAI** (segundo proveedor): <https://platform.openai.com> → *API keys* → *Create new secret key* →
-  secreto `OPENAI_API_KEY` (las claves de OpenAI empiezan por `sk-`; otra clave aquí se ignora). También con
-  límite de gasto.
-- **Meta Muse Spark** (Meta Model API, <https://dev.meta.ai>): secreto **`META_API_KEY`** (no en
-  `OPENAI_API_KEY`). El modelo se elige en `worker/wrangler.jsonc` (`META_MODEL`): `muse-spark-1.3-contributor`
-  cuesta 0,10/0,20 USD por millón de tokens pero **Meta puede usar las conversaciones para entrenar** (la app
-  lo avisa); `muse-spark-1.3` no tiene ese uso y cuesta más.
-- **Meta Llama** funciona sin clave: corre dentro de Cloudflare (Workers AI, con cuota gratuita diaria).
+1. Entra en <https://dev.meta.ai> (Meta Model API) y crea la cuenta de la empresa.
+2. **Facturación**: configura el método de pago y, si la consola de Meta lo ofrece, un **límite de gasto mensual**:
+   es tu red de seguridad, además de los topes que ya tiene la app (0,50 USD/día por usuario Pro y 5 USD/día para todo
+   el plan Gratis). (No he podido comprobar la consola de Meta desde el entorno de desarrollo: ajusta estos pasos a lo que veas.)
+3. Crea una **API key** y cópiala.
+4. En la caja fuerte: Name **`META_API_KEY`**, Secret: la clave. (No la pongas en `OPENAI_API_KEY`.)
+
+Sin `META_API_KEY` el asistente responde «no disponible» (el resto de la aplicación funciona igual): **no** usa
+ningún otro proveedor aunque haya otras claves.
+
+El modelo se elige en `worker/wrangler.jsonc` (`META_MODEL`): `muse-spark-1.3-contributor` (por defecto) cuesta 0,10/0,20 USD
+por millón de tokens pero **Meta puede usar las conversaciones para mejorar sus modelos** (la app y `/privacidad/` lo avisan);
+`muse-spark-1.3` no tiene ese uso y cuesta más.
+
+Opcional (**desactivados** por defecto; la variable `AI_PROVIDERS` de `worker/wrangler.jsonc` decide cuáles pueden usarse):
+- **Anthropic (Claude)**: <https://console.anthropic.com> → secreto `ANTHROPIC_API_KEY` y `AI_PROVIDERS` = `anthropic,muse`.
+- **OpenAI**: secreto `OPENAI_API_KEY` (empieza por `sk-`) y `openai` en `AI_PROVIDERS`.
+- **Meta Llama** (Workers AI, sin clave) y `meta` en `AI_PROVIDERS`.
+Solo se usa el primero de la lista que tenga credencial. Hay que cambiar `AI_PROVIDERS` en todos los entornos del archivo.
 
 ### Paso 5 — Publicar y abrir la app
 
@@ -146,7 +151,7 @@ Opcional:
 "configured": {
   "database": true,            ← la base de datos está lista
   "login_google": true,        ← el paso 3 funcionó
-  "ai_providers": ["anthropic", "meta"],  ← proveedores de IA activos
+  "ai": true,                  ← el asistente de IA está disponible (hay clave META_API_KEY)
   "payments_stripe": false,    ← normal en la fase 1
   "stripe_webhook": false,
   "email": false               ← correo: opcional
@@ -263,9 +268,9 @@ Solo cuando staging esté verificado. Resumen (detalle en `docs/MIGRACION_CLOUDF
 | `CLOUDFLARE_ACCOUNT_ID` | Secreto del repositorio | 1 | Sí | Saber en qué cuenta publicar |
 | `GOOGLE_CLIENT_ID` | Secreto del repositorio | 1 | Sí (para entrar) | Entrar con Google |
 | `GOOGLE_CLIENT_SECRET` | Secreto del repositorio | 1 | Sí (para entrar) | Entrar con Google |
-| `ANTHROPIC_API_KEY` | Secreto del repositorio | 1 | Recomendado | Ingeniero IA (Claude) |
-| `OPENAI_API_KEY` | Secreto del repositorio | 1 | No | IA alternativa (GPT); solo claves `sk-…` |
-| `META_API_KEY` | Secreto del repositorio | 1 | No | IA de Meta (Muse Spark) |
+| `ANTHROPIC_API_KEY` | Secreto del repositorio | 1 | No | Desactivado: solo se usa si `AI_PROVIDERS` en `worker/wrangler.jsonc` incluye `anthropic` |
+| `OPENAI_API_KEY` | Secreto del repositorio | 1 | No | Desactivado: solo si `AI_PROVIDERS` incluye `openai`; solo claves `sk-…` |
+| `META_API_KEY` | Secreto del repositorio | 1 | Sí (para la IA) | Asistente de IA (único proveedor activo: Meta Muse Spark). Sin ella el asistente responde «no disponible» |
 | `STRIPE_PRICE_CORE_MONTHLY` / `_ANNUAL`, `STRIPE_PRICE_PARTNER_MONTHLY` / `_ANNUAL`, `STRIPE_PRICE_CORPORATE_MONTHLY` / `_ANNUAL` | **Variables** del entorno (`staging`: prueba; `production`: reales) | 2 / 3 | Para cobrar | Los 6 precios que se venden (mensual y anual de cada plan) |
 | `STRIPE_PRICE_CORE` / `_PARTNER` / `_CORPORATE` | Ya en `worker/wrangler.jsonc` | — | No | Precios anuales antiguos: solo se reconocen para quien ya los paga |
 | `STRIPE_SECRET_KEY` | Secreto del entorno (`staging`: prueba; `production`: real) | 2 / 3 | Para pagos | Cobrar |

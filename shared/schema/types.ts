@@ -211,6 +211,11 @@ export interface RejectedProposal {
   value: unknown;
   reason: RejectionReason;
   message: string;
+  /**
+   * Solo con reason 'duplicate': id de la propuesta YA enviada que otra posterior (misma ruta) sustituye
+   * ("la última gana"). El cliente debe retirar esa propuesta; la posterior llega en su propio evento `proposal`.
+   */
+  proposalId?: string;
 }
 
 /** Propuesta que superó la validación determinista del Worker (el cliente la vuelve a validar al aplicarla). */
@@ -387,3 +392,32 @@ export interface ConfigRunRecord {
 
 /** Tamaño máximo de un registro al guardarlo en el servidor (bytes de JSON). */
 export const MAX_RUN_RECORD_BYTES = 120_000;
+
+/** Máximo de registros por usuario en el servidor (los más antiguos se borran al guardar uno nuevo). */
+export const MAX_RUNS_PER_USER = 200;
+/** Antigüedad máxima de un registro en el servidor, en días. */
+export const MAX_RUN_AGE_DAYS = 180;
+
+/** Resumen de un registro para listados (GET /api/config-runs). El registro completo se pide por id. */
+export interface ConfigRunSummary {
+  id: string;
+  /** Fecha de guardado en el servidor (ISO-8601). */
+  savedAt: string;
+  /** Epoch ms del registro (ConfigRunRecord.createdAt). */
+  createdAt: number;
+  projectId: string | null;
+  mode: RunMode;
+  /** Primeros 200 caracteres de la solicitud, si la hubo. */
+  request?: string;
+  proposals: number;
+  rejected: number;
+  decisions: number;
+  changes: number;
+  issues: number;
+  findings: number;
+  aiUsed: boolean;
+  engineRan: boolean;
+  totalMs: number;
+  /** Tamaño del registro guardado (bytes de JSON). */
+  bytes: number;
+}

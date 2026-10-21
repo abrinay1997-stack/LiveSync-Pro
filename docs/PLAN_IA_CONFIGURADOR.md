@@ -96,6 +96,30 @@ streamConfigure(req: ConfigureRequest, handlers: {
 api.saveConfigRun(record) · api.listConfigRuns(projectId) · api.getConfigRun(id) · api.deleteConfigRun(id)
 ```
 
+**Detalles implementados (Worker, 2026-10-21)** — lo que la interfaz debe saber:
+
+- **Proveedor:** nada de `provider`/`model` en la petición ni en las respuestas; `AiStatus = {plan, ai, trial_remaining?, available,
+  shares_data, spent_today_usd, daily_budget_usd}`. Si `available` es false, `/chat` y `/configure` dan 503 `AI_NOT_CONFIGURED`.
+  Si `shares_data` es true hay que avisar al usuario de que sus preguntas pueden usarse para mejorar el modelo del proveedor.
+- **Orden de eventos SSE:** `progress request` → `progress knowledge` → `sources` (si hubo fuentes) → `progress inventory` →
+  `progress context` (solo si hay configuración) → `progress model` start → `progress model` ok (al primer fragmento) →
+  `delta`/`summary`/`proposal`/`rejected`/`question` → `progress validate` (solo /configure; `start` al evaluar la primera
+  propuesta y estado final con `detail` "k de n propuestas válidas": ok / warn / fail) → `done {ms, stop_reason, cost_usd,
+  trial_remaining?}`. Los pasos previos al modelo llegan juntos al abrirse el flujo, ya medidos (`ms`); en Workers el reloj solo
+  avanza con E/S, así que los de solo CPU miden ~0. Si el modelo falla o no responde: `progress model` fail y `error`.
+- **`rejected` con `reason: 'duplicate'`** lleva `proposalId`: la propuesta ya enviada con ese id queda sustituida por otra
+  posterior con la misma ruta ("la última gana", que llega en su propio evento `proposal`). Una posterior inválida NO retira la
+  anterior válida. Los ids `p1, p2…` se asignan solo a las propuestas aceptadas.
+- **Errores del flujo:** `AI_BAD_FORMAT` (el modelo no devolvió nada utilizable; no gasta pregunta de bienvenida),
+  `AI_PROVIDER_ERROR`, `AI_TIMEOUT` (60 s). Antes del flujo, HTTP: 400 `VALIDATION`/`REQUEST_TOO_LONG` (solicitud > 2.000
+  caracteres)/`CONTEXT_TOO_LARGE` (config > 40.000; Gratis 12.000), 403 `AI_TRIAL_USED`, 429 `AI_BUDGET_EXCEEDED`/`AI_BUSY`/
+  `AI_FREE_CAPACITY`/`RATE_LIMITED`, 503 `AI_NOT_CONFIGURED`. /chat y /configure comparten límites y cupo (una pregunta de
+  bienvenida es una pregunta, venga de donde venga).
+- **Registro:** `POST /api/config-runs` devuelve `{id}` DEFINITIVO (usarlo siempre: difiere del enviado solo si ese id ya era de
+  otro usuario); guardar dos veces el mismo id actualiza. El servidor redacta claves sospechosas de secretos y correos, recorta
+  textos de más de 5.000 caracteres y conserva 200 registros por usuario durante 180 días. `GET ?project_id=` →
+  `{runs: ConfigRunSummary[]}`; `GET /:id` → `{run, saved_at}`; borrar un proyecto borra sus registros.
+
 ### Registro y validación (`shared/schema`, responsable: parte "inventario")
 
 ```ts

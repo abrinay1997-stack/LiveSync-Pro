@@ -28,16 +28,19 @@ const sse = (...events: string[]) => {
 };
 
 describe('Meta Muse Spark', () => {
+  // Cambio de diseño (2026-10-21): un solo proveedor activo. Una clave de OpenAI solo cuenta si AI_PROVIDERS lo habilita.
   it('una clave que no es de OpenAI nunca habilita OpenAI; META_API_KEY habilita Muse Spark', () => {
-    expect(availableProviders({ ...t.env, OPENAI_API_KEY: 'meta-key-123' })).not.toContain('openai');
-    expect(availableProviders({ ...t.env, OPENAI_API_KEY: 'sk-proj-abc' })).toContain('openai');
+    expect(availableProviders({ ...t.env, AI_PROVIDERS: 'openai', OPENAI_API_KEY: 'meta-key-123' })).not.toContain('openai');
+    expect(availableProviders({ ...t.env, AI_PROVIDERS: 'openai', OPENAI_API_KEY: 'sk-proj-abc' })).toContain('openai');
     expect(availableProviders({ ...t.env, META_API_KEY: 'mk' })).toContain('muse');
   });
 
-  it('META_MODEL elige versión y tier; valores raros caen al modelo estándar', () => {
+  it('META_MODEL elige versión y tier; por defecto y ante valores raros: el contributor', () => {
+    expect(modelFor({ ...t.env, META_MODEL: 'muse-spark-1.3' }, 'muse')).toBe('muse-spark-1.3');
     expect(modelFor({ ...t.env, META_MODEL: 'muse-spark-1.3-contributor' }, 'muse')).toBe('muse-spark-1.3-contributor');
-    expect(modelFor({ ...t.env, META_MODEL: 'gpt-5; drop' }, 'muse')).toBe('muse-spark-1.3');
-    expect(modelFor(t.env, 'muse')).toBe('muse-spark-1.3');
+    expect(modelFor({ ...t.env, META_MODEL: 'gpt-5; drop' }, 'muse')).toBe('muse-spark-1.3-contributor');
+    expect(modelFor(t.env, 'muse')).toBe('muse-spark-1.3-contributor');
+    expect(modelFor(t.env, 'muse', true)).toBe('muse-spark-1.3-contributor'); // plan Gratis: el mismo proveedor y modelo
     expect(sharesDataForTraining('muse-spark-1.3-contributor')).toBe(true);
     expect(sharesDataForTraining('muse-spark-1.3')).toBe(false);
   });
@@ -91,14 +94,19 @@ describe('Meta Muse Spark', () => {
     expect(r.usage.outputTokens).toBeGreaterThan(0);
   });
 
-  it('/api/ai/status publica Muse Spark con su modelo y el aviso de entrenamiento (sin la clave)', async () => {
+  it('/api/ai/status informa disponibilidad y aviso de entrenamiento, sin nombrar proveedor ni modelo ni la clave', async () => {
     const env = { ...t.env, META_API_KEY: 'mk-secret', META_MODEL: 'muse-spark-1.3-contributor' };
     const u = await createUser(t, { subscription_status: 'active', subscription_end_date: '2099-01-01T00:00:00Z' });
     const cookie = await sessionCookie(t, u);
     const res = await call({ ...t, env }, 'GET', '/api/ai/status', { cookie });
-    const body = (await res.json()) as { providers: { id: string; model: string; trains_on_data: boolean }[] };
-    expect(body.providers).toContainEqual({ id: 'muse', model: 'muse-spark-1.3-contributor', trains_on_data: true });
-    expect(JSON.stringify(body)).not.toContain('mk-secret');
+    const body = (await res.json()) as Record<string, unknown>;
+    expect(body).toMatchObject({ plan: 'core', ai: 'full', available: true, shares_data: true, spent_today_usd: 0, daily_budget_usd: 0.5 });
+    expect(Object.keys(body).sort()).toEqual(['ai', 'available', 'daily_budget_usd', 'plan', 'shares_data', 'spent_today_usd', 'trial_remaining']);
+    const text = JSON.stringify(body).toLowerCase();
+    for (const forbidden of ['mk-secret', 'muse', 'meta', 'anthropic', 'openai', 'claude', 'llama', 'provider']) expect(text).not.toContain(forbidden);
+    // Sin clave: no disponible (y sigue sin nombrar a nadie).
+    const off = (await (await call({ ...t, env: { ...t.env } }, 'GET', '/api/ai/status', { cookie })).json()) as Record<string, unknown>;
+    expect(off).toMatchObject({ available: false });
   });
 });
 
@@ -135,10 +143,17 @@ describe('robustez de los proveedores (staging, 2026-10-19)', () => {
     expect(r.usage).toMatchObject({ inputTokens: 50, outputTokens: 3 });
   });
 
-  it('error del proveedor: el mensaje lleva el código HTTP y su explicación (sin la clave)', async () => {
+  it('error del proveedor: mensaje NEUTRO con el código HTTP (sin nombrar proveedor, sin su detalle ni la clave)', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
     vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ error: { message: 'Region not supported' } }), { status: 403 }));
     const p = streamChat({ ...t.env, META_API_KEY: 'mk-secreta' }, 'muse', [{ role: 'user', content: 'hola' }], () => {}, { model: 'muse-spark-1.3', maxTokens: 100 });
-    await expect(p).rejects.toMatchObject({ code: 'AI_PROVIDER_ERROR', message: 'El proveedor de IA respondió 403: Region not supported' });
+    await expect(p).rejects.toMatchObject({
+      code: 'AI_PROVIDER_ERROR',
+      message: 'El asistente no pudo completar la solicitud (código 403). Inténtalo de nuevo.',
+    });
+    // El detalle del proveedor solo va a los registros.
+    expect(JSON.stringify(log.mock.calls)).toContain('Region not supported');
+    log.mockRestore();
     vi.unstubAllGlobals();
   });
 
@@ -159,12 +174,14 @@ describe('robustez de los proveedores (staging, 2026-10-19)', () => {
       return new Response(sseMsg(b.model), { status: 200, headers: { 'content-type': 'text/event-stream' } });
     });
     let text = '';
-    await streamChat({ ...t.env, ANTHROPIC_API_KEY: 'sk-ant-test' }, 'anthropic', [{ role: 'user', content: 'hola' }], (d) => (text += d), {
+    // Claude sigue en el código pero solo funciona si AI_PROVIDERS lo habilita (prueba del interruptor).
+    const claudeEnv = { ...t.env, AI_PROVIDERS: 'anthropic', ANTHROPIC_API_KEY: 'sk-ant-test' };
+    await streamChat(claudeEnv, 'anthropic', [{ role: 'user', content: 'hola' }], (d) => (text += d), {
       model: 'claude-sonnet-5-5',
       maxTokens: 2000,
       allowFallback: false,
     });
-    await streamChat({ ...t.env, ANTHROPIC_API_KEY: 'sk-ant-test' }, 'anthropic', [{ role: 'user', content: 'hola' }], () => {}, {
+    await streamChat(claudeEnv, 'anthropic', [{ role: 'user', content: 'hola' }], () => {}, {
       model: 'claude-opus-5-5',
       maxTokens: 8000,
     });

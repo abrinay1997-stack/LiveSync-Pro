@@ -2,15 +2,17 @@
  * Auditoría de seguridad 2026-10-16 — presupuesto diario de IA e inyección vía project_context.
  * Estos tests expresan el comportamiento SEGURO esperado: fallan mientras la vulnerabilidad exista.
  */
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { call, createUser, isoDaysFromNow, sessionCookie, setup, teardown, type TestCtx } from './helpers';
 import { projectContextBlock } from '../src/ai/systemPrompt';
+import { museStream, stubFetch, withMuse } from './aiHelpers';
 
 let t: TestCtx;
 beforeAll(async () => {
   t = await setup();
 });
 afterAll(async () => teardown(t));
+afterEach(() => vi.unstubAllGlobals());
 
 const enc = new TextEncoder();
 const BUDGET_MICRO = 500_000; // AI_DAILY_BUDGET_USD = 0.50 en helpers
@@ -21,26 +23,17 @@ describe('SEC: presupuesto diario de IA', () => {
   it('peticiones concurrentes no deben superar el presupuesto (el costo se registra solo al terminar)', async () => {
     let release!: () => void;
     const gate = new Promise<void>((r) => (release = r));
-    // Cada respuesta cuesta ~0.27 USD con el precio de Llama 4 Scout (1M tokens de entrada).
-    const ai = {
-      run: async () =>
-        new ReadableStream({
-          async start(c) {
-            await gate;
-            c.enqueue(enc.encode('data: {"response":"ok"}\n\n'));
-            c.enqueue(enc.encode('data: {"usage":{"prompt_tokens":1000000,"completion_tokens":0}}\n\n'));
-            c.close();
-          },
-        }),
-    } as unknown as Ai;
-    const t2 = { ...t, env: { ...t.env, AI: ai, AI_DEFAULT_PROVIDER: 'meta' } };
+    // Cada respuesta cuesta ~0.27 USD: 2.7M tokens de entrada al precio del proveedor activo (0.10 USD/M, tier contributor).
+    // (Cambio de diseño 2026-10-21: antes se simulaba Llama en Workers AI; ahora el único proveedor activo es Muse Spark.)
+    stubFetch(() => museStream(['ok'], { prompt_tokens: 2_700_000, completion_tokens: 0 }, { gate }));
+    const t2 = { ...t, env: withMuse(t) };
     const u = await createUser(t, { subscription_status: 'active', subscription_end_date: isoDaysFromNow(30) });
     const cookie = await sessionCookie(t, u);
 
     // 30 = límite del rate limit (30 / 10 min). Todas pasan el chequeo de presupuesto a la vez.
     const res = await Promise.all(
       Array.from({ length: 30 }, () =>
-        call(t2, 'POST', '/api/ai/chat', { cookie, body: { provider: 'meta', messages: [{ role: 'user', content: 'hola' }] } }),
+        call(t2, 'POST', '/api/ai/chat', { cookie, body: { messages: [{ role: 'user', content: 'hola' }] } }),
       ),
     );
     const accepted = res.filter((r) => r.status === 200).length;
@@ -56,20 +49,23 @@ describe('SEC: presupuesto diario de IA', () => {
 
   it('un stream cortado a mitad de respuesta debe registrar el uso consumido', async () => {
     let sent = 0;
-    const ai = {
-      run: async () =>
-        new ReadableStream({
-          pull(c) {
-            if (sent++ < 200) c.enqueue(enc.encode(`data: {"response":"${'x'.repeat(200)}"}\n\n`));
-            else c.error(new Error('connection reset'));
-          },
-        }),
-    } as unknown as Ai;
-    const t2 = { ...t, env: { ...t.env, AI: ai, AI_DEFAULT_PROVIDER: 'meta' } };
+    stubFetch(
+      () =>
+        new Response(
+          new ReadableStream({
+            pull(c) {
+              if (sent++ < 200) c.enqueue(enc.encode(`data: ${JSON.stringify({ choices: [{ delta: { content: 'x'.repeat(200) } }] })}\n\n`));
+              else c.error(new Error('connection reset'));
+            },
+          }),
+          { status: 200, headers: { 'content-type': 'text/event-stream' } },
+        ),
+    );
+    const t2 = { ...t, env: withMuse(t) };
     const u = await createUser(t, { subscription_status: 'active', subscription_end_date: isoDaysFromNow(30) });
     const res = await call(t2, 'POST', '/api/ai/chat', {
       cookie: await sessionCookie(t, u),
-      body: { provider: 'meta', messages: [{ role: 'user', content: 'hola' }] },
+      body: { messages: [{ role: 'user', content: 'hola' }] },
     });
     const text = await res.text();
     await Promise.all(t.waits);

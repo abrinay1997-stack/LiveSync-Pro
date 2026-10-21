@@ -5,6 +5,7 @@ import { maxCostMicroUsd } from '../src/ai/pricing';
 import { streamChat } from '../src/ai/providers';
 import { AI_TRIAL_QUESTIONS, FREE_PROJECT_LIMIT } from '../src/lib/entitlements';
 import { FREE_MODELS } from '../src/ai/providers';
+import { museStream, stubFetch, withMuse } from './aiHelpers';
 
 // Plan gratuito (docs/ESTRATEGIA_CRECIMIENTO.md §3 y §10): el servidor decide qué incluye cada plan.
 
@@ -13,25 +14,21 @@ beforeAll(async () => {
   t = await setup();
 });
 afterAll(async () => teardown(t));
+afterEach(() => vi.unstubAllGlobals());
 
 const active = { subscription_status: 'active' as const, subscription_end_date: isoDaysFromNow(30) };
 const newId = () => crypto.randomUUID();
 
-/** Workers AI simulado: cada llamada responde un texto corto con uso de tokens. */
-function fakeAi(onCall?: () => void) {
-  const enc = new TextEncoder();
-  return {
-    run: async () => {
-      onCall?.();
-      return new ReadableStream({
-        start(c) {
-          c.enqueue(enc.encode('data: {"response":"Respuesta de prueba."}\n\n'));
-          c.enqueue(enc.encode('data: {"usage":{"prompt_tokens":800,"completion_tokens":12}}\n\ndata: [DONE]\n\n'));
-          c.close();
-        },
-      });
-    },
-  } as unknown as Ai;
+/**
+ * Proveedor simulado (Muse Spark, el único activo): cada llamada responde un texto corto con uso de tokens.
+ * Cambio de diseño 2026-10-21: antes se simulaba Workers AI (Llama), ahora desactivado por AI_PROVIDERS.
+ */
+function fakeMuse(onCall?: () => void) {
+  stubFetch(() => {
+    onCall?.();
+    return museStream(['Respuesta de prueba.'], { prompt_tokens: 800, completion_tokens: 12 });
+  });
+  return withMuse(t);
 }
 
 let ipSeq = 0;
@@ -39,7 +36,7 @@ async function ask(env: TestCtx['env'], cookie: string, body?: unknown, ip = `19
   const res = await call({ ...t, env }, 'POST', '/api/ai/chat', {
     cookie,
     headers: { 'cf-connecting-ip': ip },
-    body: body ?? { provider: 'meta', messages: [{ role: 'user', content: '¿Qué delay pongo?' }] },
+    body: body ?? { messages: [{ role: 'user', content: '¿Qué delay pongo?' }] },
   });
   const text = res.headers.get('content-type')?.includes('event-stream') ? await res.text() : '';
   await Promise.all(t.waits);
@@ -143,7 +140,7 @@ describe('proyectos en el plan Gratis', () => {
 
 describe('Ingeniero IA en el plan Gratis', () => {
   it(`${AI_TRIAL_QUESTIONS} preguntas de bienvenida con el modelo económico; la siguiente → 403 AI_TRIAL_USED`, async () => {
-    const env = { ...t.env, AI: fakeAi() };
+    const env = fakeMuse();
     const u = await createUser(t);
     const cookie = await sessionCookie(t, u);
     for (let i = 0; i < AI_TRIAL_QUESTIONS; i++) {
@@ -156,24 +153,29 @@ describe('Ingeniero IA en el plan Gratis', () => {
     expect((await res.json<any>()).error.code).toBe('AI_TRIAL_USED');
     const rows = await t.env.DB.prepare('SELECT plan, model, pending FROM ai_usage WHERE user_id = ?').bind(u.id).all<any>();
     expect(rows.results).toHaveLength(AI_TRIAL_QUESTIONS);
-    expect(rows.results.every((r) => r.plan === 'free' && r.model === FREE_MODELS.meta && r.pending === 0)).toBe(true);
+    expect(rows.results.every((r) => r.plan === 'free' && r.model === FREE_MODELS.muse && r.pending === 0)).toBe(true);
     const status = await (await call({ ...t, env }, 'GET', '/api/ai/status', { cookie })).json<any>();
     expect(status).toMatchObject({ plan: 'free', ai: 'trial', trial_remaining: 0 });
   });
 
-  it('un fallo del proveedor antes de responder no consume la pregunta', async () => {
-    const env = { ...t.env, AI: { run: async () => { throw new Error('caído'); } } as unknown as Ai };
+  it('un fallo del proveedor antes de responder no consume la pregunta (con un reintento automático)', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { calls } = stubFetch(() => new Response('{"error":"caído"}', { status: 503 }));
+    const env = withMuse(t);
     const u = await createUser(t);
     const cookie = await sessionCookie(t, u);
     const { text } = await ask(env, cookie);
+    log.mockRestore();
     expect(text).toContain('"type":"error"');
+    expect(calls).toHaveLength(2); // 5xx antes de entregar texto: un reintento
+    expect(text).toContain('El asistente no pudo completar la solicitud (código 503). Inténtalo de nuevo.');
     const me = await (await call(t, 'GET', '/api/auth/me', { cookie })).json<any>();
     expect(me.user.features.ai_trial_remaining).toBe(AI_TRIAL_QUESTIONS);
   });
 
   it('tope global diario del plan Gratis agotado → 429 AI_FREE_CAPACITY (sin llamar al proveedor)', async () => {
     let calls = 0;
-    const env = { ...t.env, AI: fakeAi(() => calls++), AI_FREE_DAILY_USD: '0.000001' };
+    const env = { ...fakeMuse(() => calls++), AI_FREE_DAILY_USD: '0.000001' };
     const u = await createUser(t);
     const { res } = await ask(env, await sessionCookie(t, u));
     expect(res.status).toBe(429);
@@ -182,7 +184,7 @@ describe('Ingeniero IA en el plan Gratis', () => {
   });
 
   it('el plan de pago no tiene límite de preguntas de bienvenida', async () => {
-    const env = { ...t.env, AI: fakeAi() };
+    const env = fakeMuse();
     const u = await createUser(t, active);
     const cookie = await sessionCookie(t, u);
     for (let i = 0; i < AI_TRIAL_QUESTIONS + 1; i++) expect((await ask(env, cookie)).res.status).toBe(200);
@@ -207,22 +209,22 @@ describe('oferta de lanzamiento (GET /api/public/promo)', () => {
 });
 
 describe('auditoría del freemium (2026-10-18): coste acotado y conteo robusto', () => {
-  afterEach(() => vi.unstubAllGlobals());
-
   it('MEDIO 1: conversaciones del plan Gratis acotadas (mensajes, caracteres)', async () => {
-    const env = { ...t.env, AI: fakeAi() };
+    const env = fakeMuse();
     const u = await createUser(t);
     const cookie = await sessionCookie(t, u);
     const many = Array.from({ length: 9 }, (_, i) => ({ role: i % 2 ? 'assistant' : 'user', content: 'x' }));
-    expect((await ask(env, cookie, { provider: 'meta', messages: many })).res.status).toBe(400);
-    expect((await ask(env, cookie, { provider: 'meta', messages: [{ role: 'user', content: 'a'.repeat(12_001) }] })).res.status).toBe(400);
+    expect((await ask(env, cookie, { messages: many })).res.status).toBe(400);
+    expect((await ask(env, cookie, { messages: [{ role: 'user', content: 'a'.repeat(12_001) }] })).res.status).toBe(400);
   });
 
   it('MEDIO 1: la reserva es una cota superior (bytes UTF-8) con tope por pregunta → texto CJK largo rechazado sin llamar al proveedor', async () => {
     // 11.500 caracteres CJK = 34.500 bytes: con Sonnet a 2.5 USD/M (escritura de caché) la cota supera 0.10 USD.
-    const env = { ...t.env, ANTHROPIC_API_KEY: 'sk-test-no-se-usa' };
+    // Con el proveedor activo (0.10 USD/M) no llegaría nunca: el tope solo se ejerce si se reactiva otro proveedor
+    // más caro, así que la prueba lo habilita explícitamente (AI_PROVIDERS), como en la prueba del interruptor.
+    const env = { ...t.env, AI_PROVIDERS: 'anthropic', ANTHROPIC_API_KEY: 'sk-test-no-se-usa' };
     const u = await createUser(t);
-    const { res } = await ask(env, await sessionCookie(t, u), { provider: 'anthropic', messages: [{ role: 'user', content: '音'.repeat(11_500) }] });
+    const { res } = await ask(env, await sessionCookie(t, u), { messages: [{ role: 'user', content: '音'.repeat(11_500) }] });
     expect(res.status).toBe(400);
     expect((await res.json<any>()).error.code).toBe('AI_QUESTION_TOO_LONG');
     expect(maxCostMicroUsd('claude-sonnet-5-5', 34_500, 2000)).toBeGreaterThan(100_000);
@@ -231,19 +233,20 @@ describe('auditoría del freemium (2026-10-18): coste acotado y conteo robusto',
   it('MEDIO 1: con peticiones simultáneas el gasto real nunca supera el tope global', async () => {
     const users = await Promise.all(Array.from({ length: 6 }, () => createUser(t)));
     const cookies = await Promise.all(users.map((u) => sessionCookie(t, u)));
-    // Tope para ~2 reservas de Llama (salida 2.000 tokens a 0.85 USD/M ≈ 1.700 µUSD + entrada).
-    const env = { ...t.env, AI: fakeAi(), AI_FREE_DAILY_USD: '0.006' };
+    // Tope para ~2 reservas (cota superior: system prompt + mensaje + salida de 2.000 tokens, al precio del proveedor activo).
+    const env = { ...fakeMuse(), AI_FREE_DAILY_USD: '0.0045' };
     await t.env.DB.prepare(`DELETE FROM ai_usage WHERE plan = 'free'`).run();
     const results = await Promise.all(cookies.map((c) => ask(env, c)));
     const ok = results.filter((r) => r.res.status === 200).length;
     expect(ok).toBeGreaterThan(0);
+    expect(ok).toBeLessThan(6); // el tope bloquea al resto
     const spent = await t.env.DB.prepare(`SELECT COALESCE(SUM(cost_micro_usd), 0) AS s FROM ai_usage WHERE plan = 'free'`).first<{ s: number }>();
-    expect(spent!.s).toBeLessThanOrEqual(6_000);
+    expect(spent!.s).toBeLessThanOrEqual(4_500);
   });
 
   it('BAJO 2: AI_FREE_DAILY_USD="0" apaga la IA gratuita sin llamar al proveedor', async () => {
     let calls = 0;
-    const env = { ...t.env, AI: fakeAi(() => calls++), AI_FREE_DAILY_USD: '0' };
+    const env = { ...fakeMuse(() => calls++), AI_FREE_DAILY_USD: '0' };
     const u = await createUser(t);
     const { res } = await ask(env, await sessionCookie(t, u));
     expect(res.status).toBe(429);
@@ -255,19 +258,22 @@ describe('auditoría del freemium (2026-10-18): coste acotado y conteo robusto',
     const enc = new TextEncoder();
     let release!: () => void;
     const gate = new Promise<void>((r) => (release = r));
-    const ai = {
-      run: async () =>
-        new ReadableStream({
-          async start(c) {
-            c.enqueue(enc.encode('data: {"response":"Primer fragmento"}\n\n'));
-            await gate;
-            c.enqueue(enc.encode('data: {"usage":{"prompt_tokens":10,"completion_tokens":5}}\n\ndata: [DONE]\n\n'));
-            c.close();
-          },
-        }),
-    } as unknown as Ai;
+    stubFetch(
+      () =>
+        new Response(
+          new ReadableStream({
+            async start(c) {
+              c.enqueue(enc.encode(`data: ${JSON.stringify({ choices: [{ delta: { content: 'Primer fragmento' } }] })}\n\n`));
+              await gate;
+              c.enqueue(enc.encode(`data: ${JSON.stringify({ choices: [], usage: { prompt_tokens: 10, completion_tokens: 5 } })}\n\ndata: [DONE]\n\n`));
+              c.close();
+            },
+          }),
+          { status: 200, headers: { 'content-type': 'text/event-stream' } },
+        ),
+    );
     const u = await createUser(t);
-    const pending = ask({ ...t.env, AI: ai }, await sessionCookie(t, u));
+    const pending = ask(withMuse(t), await sessionCookie(t, u));
     let row: { output_tokens: number; pending: number } | null = null;
     for (let i = 0; i < 50; i++) {
       row = await t.env.DB.prepare('SELECT output_tokens, pending FROM ai_usage WHERE user_id = ?').bind(u.id).first<any>();
@@ -293,7 +299,7 @@ describe('auditoría del freemium (2026-10-18): coste acotado y conteo robusto',
         { status: 200 },
       ),
     );
-    const r = await streamChat({ ...t.env, OPENAI_API_KEY: 'sk-test' }, 'openai', [{ role: 'user', content: 'hola' }], () => {}, { model: 'gpt-5', maxTokens: 100 });
+    const r = await streamChat({ ...t.env, AI_PROVIDERS: 'openai', OPENAI_API_KEY: 'sk-test' }, 'openai', [{ role: 'user', content: 'hola' }], () => {}, { model: 'gpt-5', maxTokens: 100 });
     expect(r.usage.outputTokens).toBeGreaterThan(0);
     expect(r.usage.inputTokens).toBeGreaterThan(0);
   });
