@@ -116,4 +116,12 @@ describe('diferencias, aplicar y deshacer', () => {
     expect(applyChanges(state, d)).toMatchObject({ paBoxCount: 14 });
     expect(revertChanges(applyChanges(state, d), d)).toEqual(state);
   });
+
+  it('«sin valor» (null) es válido solo si el valor por defecto del parámetro es null', () => {
+    const brand = { path: 'amplifierBrand', kind: 'enum', label: 'Marca', description: '', section: 'infra', usedBy: [], aiAccess: 'propose', default: null, options: [{ value: 'Crown', label: 'Crown', explanation: '' }] } as any;
+    expect(validateValue(brand, null).ok).toBe(true);
+    const sinDefault = { ...brand, default: 'Crown' };
+    expect(validateValue(sinDefault, null).ok).toBe(false);
+    expect(validateValue(brand, 'Inventada').ok).toBe(false);
+  });
 });

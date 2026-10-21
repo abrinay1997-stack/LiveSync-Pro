@@ -42,25 +42,45 @@ export interface WizardServices {
   aiCostHint?: string;
 }
 
-export type WizardWidget = 'default' | 'eventType' | 'sizing' | 'splay' | 'towers';
+export type QuestionWidget = 'fields' | 'eventType' | 'toggle' | 'sizing' | 'splay' | 'towers';
 
 export interface WizardField {
   /** Ruta del registro (shared/schema/params.ts). */
   path: string;
+  /** Texto corto sobre el control cuando la pregunta tiene varios campos (si falta se usa la etiqueta del registro). */
   label?: string;
-  /** Explicación breve en lenguaje llano (si falta se usa la descripción del registro). */
-  help?: string;
-  widget?: WizardWidget;
+  /** Etiquetas cortas de las opciones (valor → texto) para mostrarlas como píldoras. */
+  short?: Record<string, string>;
+  /** Campo opcional: vacío = sin dato (se elimina del proyecto). */
+  optional?: boolean;
 }
 
-export interface WizardStep {
+/** Un interruptor "¿hay…?" que crea o quita un elemento del sistema (subgraves, torres). */
+export interface QuestionToggle {
+  isOn: (draft: AppState) => boolean;
+  /** Cambios que aplica al borrador al responder sí / no. */
+  patches: (on: boolean, draft: AppState) => { path: string; value: unknown }[];
+  yes?: string;
+  no?: string;
+}
+
+/**
+ * Una pregunta = una pantalla. Los controles, rangos, opciones y explicaciones salen del registro de parámetros, no se
+ * duplican aquí; la secuencia se adapta a lo que se va respondiendo (`when`) y a si el usuario quiere afinar detalles.
+ */
+export interface WizardQuestion {
   id: string;
+  /** La pregunta, en lenguaje llano. */
   title: string;
-  /** Qué se pregunta y para qué sirve, en una o dos frases. */
-  intro: string;
+  /** Una línea que explica para qué sirve. */
+  hint?: string;
+  widget?: QuestionWidget;
   fields: WizardField[];
-  /** Si no se cumple, el paso no aparece (la secuencia se adapta al proyecto). */
+  toggle?: QuestionToggle;
+  /** Si no se cumple, la pregunta no aparece. */
   when?: (draft: AppState) => boolean;
-  /** Se puede omitir sin perder nada imprescindible. */
+  /** Se puede omitir sin perder nada imprescindible (conserva el valor actual). */
   optional?: boolean;
+  /** Detalle fino: solo se pregunta si el usuario elige afinar. */
+  advanced?: boolean;
 }

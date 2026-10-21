@@ -1,12 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, ArrowLeft, ArrowRight, Calculator, Check, Loader2, Plus, RotateCcw, ShieldAlert, Sparkles, Trash2, X } from 'lucide-react';
-import type { AppState, CalculationResult, DelayTower } from '../../types';
+import { Calculator, Check, Loader2, Plus, RotateCcw, Sparkles, Trash2 } from 'lucide-react';
+import type { AppState, CalculationResult } from '../../types';
 import type {
   AppInventory,
-  Comparison,
-  Finding,
-  Issue,
-  ParamSpec,
   ProgressEvent,
   ProgressStepId,
   RejectedProposal,
@@ -14,19 +10,20 @@ import type {
 } from '../../shared/schema/types';
 import { progressEvent } from '../../shared/schema/progress';
 import { appliesNow, diffStates, getByPath, getParamSpec, setByPath, validateValue, type StateLike } from '../../shared/schema/validate';
-import { activeSteps, EVENT_PRESETS, type EventKind } from '../../lib/wizard/steps';
-import type { WizardField, WizardServices, WizardStep } from '../../lib/wizard/types';
+import { activeQuestions, EVENT_PRESETS, hasAdvanced, newTower, type EventKind } from '../../lib/wizard/steps';
+import type { WizardQuestion, WizardServices } from '../../lib/wizard/types';
 import { buildChangeSet, undoChangeSet } from '../../lib/wizard/history';
 import { RunRecorder, runRecordToJson } from '../../lib/wizard/runRecord';
 import { sizeMainArray, type SizingResult } from '../../lib/wizard/sizing';
 import { splayPresetText, type SplayPreset } from '../../lib/splayPresets';
 import { runCoherenceChecks } from '../../lib/audit/checks';
 import { collectFindings, engineSummary } from '../../lib/audit/findings';
-import { DEFAULT_SPEAKER_MODELS } from '../../constants';
 import { FieldControl } from './FieldControl';
-import { ProposalList, type ProposalState } from './ProposalList';
+import { isSelected, Suggestions, type ProposalState } from './Suggestions';
+import { ReviewScreen, type ReviewData } from './ReviewScreen';
+import { Heading, Shell } from './Shell';
+import { Field, GhostButton, PrimaryButton, Segmented, inputCls, cx } from './ui';
 import { ProgressTimeline } from '../ai/ProgressTimeline';
-import { FindingsPanel } from '../audit/FindingsPanel';
 
 export interface ConfigWizardProps {
   projectId: string;
@@ -41,10 +38,19 @@ export interface ConfigWizardProps {
   onCalculate?: () => void;
 }
 
+const DESCRIBE = 'describe';
+const SUGGESTIONS = 'suggestions';
+const GATE = 'gate';
 const REVIEW = 'review';
 const draftKey = (projectId: string) => `livesync_wizard_draft:${projectId}`;
 
-function loadDraft(projectId: string): { draft: AppState; step?: string } | null {
+interface StoredDraft {
+  draft: AppState;
+  step?: string;
+  fineTune?: boolean;
+}
+
+function loadDraft(projectId: string): StoredDraft | null {
   try {
     const raw = sessionStorage.getItem(draftKey(projectId));
     if (!raw) return null;
@@ -54,9 +60,9 @@ function loadDraft(projectId: string): { draft: AppState; step?: string } | null
     return null;
   }
 }
-function saveDraft(projectId: string, draft: AppState, step: string) {
+function saveDraft(projectId: string, value: StoredDraft) {
   try {
-    sessionStorage.setItem(draftKey(projectId), JSON.stringify({ draft, step, at: Date.now() }));
+    sessionStorage.setItem(draftKey(projectId), JSON.stringify({ ...value, at: Date.now() }));
   } catch {
     /* sin almacenamiento: el borrador sigue en memoria */
   }
@@ -73,7 +79,7 @@ function clearDraft(projectId: string) {
 export function validateDraft(inv: AppInventory, draft: StateLike): Record<string, string> {
   const errors: Record<string, string> = {};
   for (const spec of inv.params) {
-    if (spec.kind === 'object' || spec.aiAccess === 'readonly' && spec.section === 'internal') continue;
+    if (spec.kind === 'object' || (spec.aiAccess === 'readonly' && spec.section === 'internal')) continue;
     if (!appliesNow(spec, draft)) continue;
     if (spec.path.includes('[]')) {
       const [root] = spec.path.split('[]');
@@ -96,7 +102,7 @@ export function validateDraft(inv: AppInventory, draft: StateLike): Record<strin
   return errors;
 }
 
-const fmt = (v: unknown, unit?: string) => (v === undefined ? '—' : `${typeof v === 'string' ? v : JSON.stringify(v)}${unit ? ` ${unit}` : ''}`);
+type Busy = null | 'ai' | 'engine' | 'sizing';
 
 export const ConfigWizard: React.FC<ConfigWizardProps> = ({ projectId, projectName, state, services, onApply, onClose, onCalculate }) => {
   const { inventory } = services;
@@ -105,20 +111,14 @@ export const ConfigWizard: React.FC<ConfigWizardProps> = ({ projectId, projectNa
   const [draft, setDraft] = useState<AppState>(() => (restored ? ({ ...state, ...restored.draft } as AppState) : state));
   const draftRef = useRef(draft);
   draftRef.current = draft;
-  const steps = useMemo(() => activeSteps(draft), [draft]);
-  const ids = useMemo(() => [...steps.map((s) => s.id), REVIEW], [steps]);
-  const [currentId, setCurrentId] = useState<string>(() => (restored?.step && restored.step !== REVIEW ? restored.step : steps[0].id));
-  const [visited, setVisited] = useState<Set<string>>(new Set([currentId]));
-  const [showErrors, setShowErrors] = useState(false);
+  const [fineTune, setFineTune] = useState<boolean>(restored?.fineTune ?? false);
   const [fromAi, setFromAi] = useState<Set<string>>(new Set());
   const sourceByPath = useRef<Record<string, string>>({}); // ruta → id de propuesta de la IA aceptada
 
   // --- Progreso, registro e IA ---
-  const rec = useRef(
-    new RunRecorder({ mode: 'wizard', projectId, engineVersion: services.engineVersion, initialConfig: state as unknown as Record<string, unknown> }),
-  );
+  const rec = useRef(new RunRecorder({ mode: 'wizard', projectId, engineVersion: services.engineVersion, initialConfig: state as unknown as Record<string, unknown> }));
   const [progress, setProgress] = useState<ProgressEvent[]>([]);
-  const [busy, setBusy] = useState<null | 'ai' | 'engine' | 'sizing'>(null);
+  const [busy, setBusy] = useState<Busy>(null);
   const abortRef = useRef<AbortController | null>(null);
   const [aiMode, setAiMode] = useState<null | 'prefill' | 'review'>(null);
   const [aiText, setAiText] = useState('');
@@ -128,20 +128,62 @@ export const ConfigWizard: React.FC<ConfigWizardProps> = ({ projectId, projectNa
   const [aiQuestions, setAiQuestions] = useState<string[]>([]);
   const [aiError, setAiError] = useState<string | null>(null);
   const [propState, setPropState] = useState<Record<string, ProposalState>>({});
+  const [suggestionsDone, setSuggestionsDone] = useState(false);
   const [sizing, setSizing] = useState<SizingResult | null>(null);
-  const [review, setReview] = useState<null | { before: CalculationResult; after: CalculationResult; findings: Finding[]; checks: Comparison[]; issues: Issue[]; limits: string[] }>(null);
+  const [review, setReview] = useState<ReviewData | null>(null);
   const [safetyAck, setSafetyAck] = useState(false);
   const [applied, setApplied] = useState<null | { next: AppState; setId: string; count: number; runSaved: boolean | null }>(null);
+  const [showErrors, setShowErrors] = useState(false);
   const savedRun = useRef(false);
 
-  useEffect(() => {
-    if (!applied) saveDraft(projectId, draft, currentId);
-  }, [draft, currentId, projectId, applied]);
+  const aiAvailable = !!services.configure;
+  const hasSuggestions = aiMode === 'prefill' && !suggestionsDone && (!!aiSummary || aiProposals.length > 0 || aiRejected.length > 0 || aiQuestions.length > 0) && busy !== 'ai';
 
-  // La secuencia se adapta: si el paso actual deja de existir, se vuelve al primero.
+  // --- Secuencia de pantallas (se adapta a lo respondido) ---
+  const questions = useMemo(
+    () => activeQuestions(draft, fineTune).filter((q) => q.widget || q.fields.some((f) => { const s = getParamSpec(inventory, f.path); return s ? appliesNow(s, draft as StateLike) : q.widget !== undefined; })),
+    [draft, fineTune, inventory],
+  );
+  const firstAdvanced = questions.findIndex((q) => q.advanced);
+  const coreQuestions = firstAdvanced === -1 ? questions : questions.slice(0, firstAdvanced);
+  const advancedQuestions = firstAdvanced === -1 ? [] : questions.slice(firstAdvanced);
+  const gateOffered = hasAdvanced(draft);
+
+  const screens: string[] = useMemo(
+    () => [
+      ...(aiAvailable ? [DESCRIBE] : []),
+      ...(hasSuggestions || (aiMode === 'prefill' && busy === 'ai') ? [SUGGESTIONS] : []),
+      ...coreQuestions.map((q) => q.id),
+      ...(gateOffered ? [GATE] : []),
+      ...advancedQuestions.map((q) => q.id),
+      REVIEW,
+    ],
+    [aiAvailable, hasSuggestions, aiMode, busy, coreQuestions, gateOffered, advancedQuestions],
+  );
+
+  const [currentId, setCurrentId] = useState<string>(() => {
+    const wanted = restored?.step;
+    if (wanted && wanted !== SUGGESTIONS) return wanted;
+    return aiAvailable ? DESCRIBE : (activeQuestions(restored ? ({ ...state, ...restored.draft } as AppState) : state, false)[0]?.id ?? REVIEW);
+  });
+  // Si la pantalla actual deja de existir (la secuencia se adaptó), se vuelve a la más cercana anterior.
   useEffect(() => {
-    if (!ids.includes(currentId)) setCurrentId(ids[0]);
-  }, [ids, currentId]);
+    if (!screens.includes(currentId)) setCurrentId(screens[0]);
+  }, [screens, currentId]);
+
+  useEffect(() => {
+    if (!applied) saveDraft(projectId, { draft, step: currentId, fineTune });
+  }, [draft, currentId, fineTune, projectId, applied]);
+
+  // El progreso mostrado es el de la operación en curso de ESTA pantalla: al cambiar de pantalla no queda el de otra.
+  useEffect(() => {
+    if (busy === null) setProgress([]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentId]);
+
+  const idx = Math.max(0, screens.indexOf(currentId));
+  const percent = applied ? 100 : Math.round((idx / Math.max(1, screens.length - 1)) * 100);
+  const question: WizardQuestion | null = questions.find((q) => q.id === currentId) ?? null;
 
   const emit = useCallback((e: ProgressEvent) => {
     setProgress((p) => [...p, e]);
@@ -192,12 +234,9 @@ export const ConfigWizard: React.FC<ConfigWizardProps> = ({ projectId, projectNa
     else delete sourceByPath.current[path];
   }, []);
 
-  const stepIdx = Math.max(0, ids.indexOf(currentId));
-  const step: WizardStep | null = currentId === REVIEW ? null : steps.find((s) => s.id === currentId) ?? null;
-
   // Reglas deterministas sobre el borrador (si hay valores inválidos no se ejecutan: se corrigen primero).
   const errors = useMemo(() => validateDraft(inventory, draft as StateLike), [inventory, draft]);
-  const issues: Issue[] = useMemo(() => {
+  const issues = useMemo(() => {
     if (Object.keys(errors).length > 0) return [];
     try {
       return services.runRules(draft as StateLike);
@@ -206,24 +245,14 @@ export const ConfigWizard: React.FC<ConfigWizardProps> = ({ projectId, projectNa
     }
   }, [errors, draft, services]);
 
+  const questionErrors = (q: WizardQuestion) => q.fields.flatMap((f) => (f.path === 'towers' ? Object.keys(errors).filter((p) => p.startsWith('towers[')) : errors[f.path] ? [f.path] : []));
+
   const goTo = (id: string) => {
     setShowErrors(false);
     setCurrentId(id);
-    setVisited((v) => new Set(v).add(id));
-    window.scrollTo?.({ top: 0 });
   };
-
-  const stepErrorPaths = (s: WizardStep) =>
-    s.fields.flatMap((f) => (f.widget === 'towers' ? Object.keys(errors).filter((p) => p.startsWith('towers[')) : errors[f.path] ? [f.path] : []));
-
-  const next = () => {
-    if (step && stepErrorPaths(step).length > 0) {
-      setShowErrors(true);
-      return;
-    }
-    goTo(ids[Math.min(ids.length - 1, stepIdx + 1)]);
-  };
-  const back = () => goTo(ids[Math.max(0, stepIdx - 1)]);
+  const goNext = () => goTo(screens[Math.min(screens.length - 1, idx + 1)]);
+  const goBack = () => goTo(screens[Math.max(0, idx - 1)]);
 
   // --- IA ---
   const resetAi = () => {
@@ -235,10 +264,11 @@ export const ConfigWizard: React.FC<ConfigWizardProps> = ({ projectId, projectNa
     setPropState({});
   };
 
-  const runAi = async (mode: 'prefill' | 'review', request: string, extra?: { results?: Record<string, unknown>; issues?: Issue[] }) => {
+  const runAi = async (mode: 'prefill' | 'review', request: string, extra?: { results?: Record<string, unknown>; issues?: unknown[] }) => {
     if (!services.configure || busy) return;
     resetAi();
     setAiMode(mode);
+    setSuggestionsDone(false);
     setProgress([]);
     setBusy('ai');
     const controller = new AbortController();
@@ -246,31 +276,44 @@ export const ConfigWizard: React.FC<ConfigWizardProps> = ({ projectId, projectNa
     if (mode === 'prefill') rec.current.setRequest(request);
     const proposals: ValidatedProposal[] = [];
     const rejected: RejectedProposal[] = [];
-    const questions: string[] = [];
+    const questionsOut: string[] = [];
     let ms = 0;
     let tokens: { in?: number; out?: number } = {};
     try {
       const cfg = JSON.parse(JSON.stringify(draftRef.current));
       delete cfg.configHistory;
       await services.configure(
-        { intent: mode, request, config: cfg, ...(extra?.results ? { results: extra.results } : {}), ...(extra?.issues ? { issues: extra.issues } : {}) },
+        { intent: mode, request, config: cfg, ...(extra?.results ? { results: extra.results } : {}), ...(extra?.issues ? { issues: extra.issues as never } : {}) },
         {
           onProgress: (e) => emit(e),
           onSummary: (t) => setAiSummary(t),
-          onProposal: (p) => { proposals.push(p); setAiProposals((a) => [...a, p]); },
-          onRejected: (r) => { rejected.push(r); setAiRejected((a) => [...a, r]); },
-          onQuestion: (q) => { questions.push(q); setAiQuestions((a) => [...a, q]); },
+          onProposal: (p) => {
+            proposals.push(p);
+            setAiProposals((a) => [...a, p]);
+            // Pre-selección: lo que cambia algo y no afecta a seguridad (el usuario puede desmarcar; nada se aplica sin su OK).
+            const changes = JSON.stringify(getByPath(draftRef.current as StateLike, p.path)) !== JSON.stringify(p.value);
+            if (changes && !p.requiresConfirmation) setPropState((s) => ({ ...s, [p.id]: { decision: 'accepted' } }));
+          },
+          onRejected: (r) => {
+            rejected.push(r);
+            // «La última gana»: una propuesta posterior sustituye a la ya enviada con ese id.
+            if (r.reason === 'duplicate' && r.proposalId) {
+              setAiProposals((a) => a.filter((p) => p.id !== r.proposalId));
+              setPropState((s) => { const { [r.proposalId!]: _x, ...rest } = s; return rest; });
+            } else setAiRejected((a) => [...a, r]);
+          },
+          onQuestion: (q) => { questionsOut.push(q); setAiQuestions((a) => [...a, q]); },
           onDone: (info) => { ms = info.ms; tokens = { in: info.input_tokens, out: info.output_tokens }; },
         },
         controller.signal,
       );
-      rec.current.aiResult({ ms, proposals, rejected, questions, inputTokens: tokens.in, outputTokens: tokens.out });
+      rec.current.aiResult({ ms, proposals, rejected, questions: questionsOut, inputTokens: tokens.in, outputTokens: tokens.out });
     } catch (e) {
       if ((e as Error).name !== 'AbortError') {
         const msg = (e as { message?: string }).message ?? 'El asistente no pudo completar el análisis.';
         const code = (e as { code?: string }).code ?? 'AI_ERROR';
         setAiError(msg);
-        rec.current.aiResult({ ms, proposals, rejected, questions, error: { code, message: msg } });
+        rec.current.aiResult({ ms, proposals, rejected, questions: questionsOut, error: { code, message: msg } });
       }
     } finally {
       setBusy(null);
@@ -278,8 +321,8 @@ export const ConfigWizard: React.FC<ConfigWizardProps> = ({ projectId, projectNa
     }
   };
 
-  /** Pasa al borrador las propuestas aceptadas o ajustadas (con la confirmación cuando la exigen). */
-  const applyAccepted = () => {
+  /** Pasa al borrador las propuestas elegidas (con la confirmación cuando la exigen). */
+  const useSelected = (): number => {
     let n = 0;
     for (const p of aiProposals) {
       const st = propState[p.id];
@@ -294,10 +337,11 @@ export const ConfigWizard: React.FC<ConfigWizardProps> = ({ projectId, projectNa
       n++;
     }
     setPropState({});
-    setAiProposals((list) => list.filter((p) => !(propState[p.id]?.decision && (!p.requiresConfirmation || propState[p.id]?.confirmed))));
+    setAiProposals((list) => list.filter((p) => !(propState[p.id]?.decision && propState[p.id]?.decision !== 'rejected' && (!p.requiresConfirmation || propState[p.id]?.confirmed))));
     setReview(null); // los resultados anteriores ya no corresponden al borrador
     return n;
   };
+  const selectedCount = aiProposals.filter((p) => isSelected(propState[p.id]) && (!p.requiresConfirmation || propState[p.id]?.confirmed)).length;
 
   // --- Dimensionado con el motor ---
   const runSizing = async () => {
@@ -306,10 +350,11 @@ export const ConfigWizard: React.FC<ConfigWizardProps> = ({ projectId, projectNa
     setBusy('sizing');
     setSizing(null);
     try {
-      let result: SizingResult | null = null;
       emit(progressEvent('engine', 'start', { detail: 'dimensionado del arreglo principal' }));
       const t0 = performance.now();
-      result = await sizeMainArray(draftRef.current, services.simulate, { onRun: (done, n) => setProgress((p) => [...p.filter((x) => !(x.step === 'engine' && x.status === 'start')), progressEvent('engine', 'start', { detail: `ejecución ${done} (${n} cajas)` })]) });
+      const result = await sizeMainArray(draftRef.current, services.simulate, {
+        onRun: (done, n) => setProgress((p) => [...p.filter((x) => !(x.step === 'engine' && x.status === 'start')), progressEvent('engine', 'start', { detail: `ejecución ${done} (${n} cajas)` })]),
+      });
       emit(progressEvent('engine', result.recommended === null ? 'fail' : 'ok', {
         detail: result.recommended === null ? `ni con ${result.evaluated[result.evaluated.length - 1]?.boxCount ?? '—'} cajas se alcanza el objetivo` : `${result.runs} ejecuciones del motor`,
         ms: Math.round(performance.now() - t0),
@@ -356,7 +401,7 @@ export const ConfigWizard: React.FC<ConfigWizardProps> = ({ projectId, projectNa
       rec.current.comparisons(checks);
       const findings = collectFindings({ issues: ruleIssues, rules: services.rules, result: after, checks });
       rec.current.findings(findings);
-      setReview({ before, after, findings, checks, issues: ruleIssues, limits });
+      setReview({ before, after: after as CalculationResult, findings, checks, issues: ruleIssues, limits });
       emit(progressEvent('done', 'ok'));
     } catch {
       rec.current.engine({ ran: false, ms: 0, summary: {}, warnings: [], error: 'El motor no pudo evaluar la configuración' });
@@ -413,7 +458,7 @@ export const ConfigWizard: React.FC<ConfigWizardProps> = ({ projectId, projectNa
     initialRef.current = u.next as AppState;
   };
 
-  const close = async () => {
+  const close = () => {
     abortRef.current?.abort();
     // Una sesión con IA o motor que no llegó a aplicarse también se registra (sirve para evaluar el asistente).
     if (!applied && (aiMode || review)) void persistRun();
@@ -426,8 +471,11 @@ export const ConfigWizard: React.FC<ConfigWizardProps> = ({ projectId, projectNa
     setFromAi(new Set());
     sourceByPath.current = {};
     resetAi();
+    setAiMode(null);
     setReview(null);
-    goTo(ids[0]);
+    setFineTune(false);
+    setSuggestionsDone(false);
+    goTo(screens[0]);
   };
 
   const exportRun = () => {
@@ -440,494 +488,377 @@ export const ConfigWizard: React.FC<ConfigWizardProps> = ({ projectId, projectNa
     URL.revokeObjectURL(url);
   };
 
-  // --- Render de campos ---
-  const renderField = (f: WizardField) => {
-    if (f.widget === 'towers') return renderTowers();
-    if (f.widget === 'eventType') return <EventTypeField key={f.path} draft={draft} onPick={(k) => applyEventPreset(k)} />;
-    const spec = getParamSpec(inventory, f.path);
-    if (!spec || !appliesNow(spec, draft as StateLike)) return null;
-    const value = getByPath(draft as StateLike, f.path);
-    return (
-      <div key={f.path} className="space-y-2">
-        <FieldControl
-          spec={spec}
-          value={value}
-          inventory={inventory}
-          label={f.label}
-          help={f.help}
-          fromAi={fromAi.has(f.path)}
-          optional={f.path === 'expectedAttendees' || f.path === 'backgroundNoiseDbA'}
-          onChange={(v) => setValue(f.path, v)}
-        />
-        {f.widget === 'sizing' && renderSizing()}
-        {f.widget === 'splay' && renderSplay()}
-      </div>
-    );
+  /** Sale de la pantalla de sugerencias (usando las elegidas o descartándolas) hacia la primera pregunta. */
+  const finishSuggestions = (use: boolean) => {
+    const nextId = screens[idx + 1] ?? REVIEW;
+    if (use) useSelected();
+    else setPropState({});
+    setSuggestionsDone(true);
+    setCurrentId(nextId);
   };
 
+  // Al terminar la consulta a la IA, se pasa solo a ver sus sugerencias.
+  const prevBusy = useRef<Busy>(null);
+  useEffect(() => {
+    if (prevBusy.current === 'ai' && busy === null && aiMode === 'prefill' && !aiError && currentId === DESCRIBE && (aiSummary || aiProposals.length > 0 || aiRejected.length > 0 || aiQuestions.length > 0)) {
+      setCurrentId(SUGGESTIONS);
+    }
+    prevBusy.current = busy;
+  }, [busy, aiMode, aiError, currentId, aiSummary, aiProposals.length, aiRejected.length, aiQuestions.length]);
+
+  // --- Acción principal de cada pantalla (también con Enter) ---
+  const describeReady = aiText.trim().length >= 10;
+  const primary = (): void => {
+    if (applied || busy === 'engine' || busy === 'sizing') return;
+    if (currentId === DESCRIBE) {
+      if (busy === 'ai') return;
+      if (describeReady) void runAi('prefill', aiText.trim());
+      return;
+    }
+    if (currentId === SUGGESTIONS) {
+      if (busy === 'ai') return;
+      finishSuggestions(selectedCount > 0);
+      return;
+    }
+    if (currentId === GATE) {
+      goTo(REVIEW);
+      return;
+    }
+    if (currentId === REVIEW) {
+      void apply();
+      return;
+    }
+    if (question && questionErrors(question).length > 0) {
+      setShowErrors(true);
+      return;
+    }
+    goNext();
+  };
+  const primaryRef = useRef(primary);
+  primaryRef.current = primary;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Enter' || e.shiftKey || e.isComposing) return;
+      const t = e.target as HTMLElement | null;
+      const tag = t?.tagName;
+      if (tag === 'TEXTAREA' && !(e.metaKey || e.ctrlKey)) return;
+      const role = t?.getAttribute?.('role');
+      if (tag === 'BUTTON' && role !== 'radio') return; // los botones se activan solos con Enter
+      if (tag === 'SUMMARY' || tag === 'A' || tag === 'SELECT') return;
+      e.preventDefault();
+      primaryRef.current();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  // --- Pantallas ---
   const applyEventPreset = (k: EventKind) => {
     const v = EVENT_PRESETS[k].values;
     (Object.keys(v) as (keyof typeof v)[]).forEach((key) => setValue(key, v[key]));
   };
 
-  const renderSizing = () => (
-    <div className="rounded-xl border border-white/10 bg-white/[0.03] p-3 space-y-2">
-      <p className="text-[11px] text-slate-400">Calcula con el motor el número mínimo de cajas que alcanza el objetivo de {draft.targetSPL} dB(A) a {draft.targetDistance} m.</p>
-      <button type="button" onClick={runSizing} disabled={!!busy} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-cyan-500/15 border border-cyan-500/30 text-cyan-200 text-xs font-bold hover:bg-cyan-500/25 disabled:opacity-50">
-        {busy === 'sizing' ? <Loader2 size={13} className="animate-spin" /> : <Calculator size={13} />} Dimensionar con el motor
-      </button>
-      {sizing && (
-        <div className="text-[11px] text-slate-300 space-y-1.5">
-          {sizing.recommended === null ? (
-            <p className="text-amber-300">Con {SIZING_MAX_LABEL(sizing)} cajas el sistema no alcanza el objetivo: revisa el nivel o la distancia.</p>
-          ) : (
-            <p>
-              Con el motor, el mínimo que cumple es <strong className="text-white">{sizing.recommended} cajas</strong>
-              <button type="button" onClick={() => setValue('paBoxCount', sizing.recommended)} className="ml-2 px-2 py-0.5 rounded-md bg-cyan-500/15 border border-cyan-500/30 text-cyan-200 hover:bg-cyan-500/25">Usar</button>
-            </p>
-          )}
-          <p className="font-mono text-[10px] text-slate-500">{sizing.evaluated.map((p) => `${p.boxCount}: ${p.headroomDb >= 0 ? '+' : ''}${p.headroomDb.toFixed(1)} dB`).join(' · ')}</p>
-          {!sizing.monotonic && <p className="text-amber-300">El margen no crece de forma regular con las cajas en este caso: toma la recomendación con cautela.</p>}
-        </div>
-      )}
-    </div>
-  );
-
-  const renderSplay = () => (
-    <div className="flex flex-wrap gap-2 items-center text-[11px]">
-      <span className="text-slate-500">Presets:</span>
-      {(['J', 'Arc', 'Linear'] as SplayPreset[]).map((p) => (
-        <button key={p} type="button" onClick={() => setValue('splayAngles', splayPresetText(p, draft.paBoxCount))} className="px-2.5 py-1 rounded-lg bg-white/5 border border-white/10 text-slate-300 hover:bg-white/10">
-          {p === 'J' ? 'J (tiro largo)' : p === 'Arc' ? 'Arco' : 'Lineal'}
-        </button>
-      ))}
-      <button type="button" onClick={() => setValue('splayAngles', '')} className="px-2.5 py-1 rounded-lg bg-white/5 border border-white/10 text-slate-300 hover:bg-white/10">Automático</button>
-    </div>
-  );
-
-  const addTower = () => {
-    const w = Math.round((draft.stageWidth || 12) * 1.3);
-    const t: DelayTower = { id: `Delay ${draft.towers.length + 1}`, distance: 40, height: 0, model: DEFAULT_SPEAKER_MODELS.tower, boxCount: 4, count: 1, width: w, distanceUnit: 'm' };
-    setValue('towers', [...draft.towers, t]);
-  };
-  const renderTowers = () => {
-    const max = inventory.params.find((p) => p.path === 'towers')?.max ?? 8;
+  const renderFields = (q: WizardQuestion) => {
+    const visible = q.fields.filter((f) => {
+      const spec = getParamSpec(inventory, f.path);
+      return spec && appliesNow(spec, draft as StateLike);
+    });
     return (
-      <div key="towers" className="space-y-3">
-        <div className="flex items-center justify-between">
-          <p className="text-xs font-bold text-slate-200">Torres de delay <span className="font-normal text-slate-500">({draft.towers.length})</span></p>
-          <button type="button" onClick={addTower} disabled={draft.towers.length >= max} className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/5 border border-white/10 text-slate-300 text-xs hover:bg-white/10 disabled:opacity-40"><Plus size={12} /> Añadir torre</button>
-        </div>
-        {draft.towers.length === 0 && <p className="text-[11px] text-slate-500">Sin torres de delay. Añádelas si el público llega más lejos de lo que cubre el sistema principal.</p>}
-        {draft.towers.map((t, i) => (
-          <div key={i} className="rounded-xl border border-white/10 bg-white/[0.02] p-3 space-y-3">
-            <div className="flex items-center justify-between">
-              <p className="text-xs font-bold text-white">{t.id}</p>
-              <button type="button" onClick={() => setValue('towers', draft.towers.filter((_, k) => k !== i))} className="text-slate-500 hover:text-red-400" aria-label={`Quitar ${t.id}`}><Trash2 size={14} /></button>
-            </div>
-            <div className="grid sm:grid-cols-2 gap-3">
-              {(['distance', 'height', 'boxCount', 'count'] as const).map((k) => {
-                const spec = getParamSpec(inventory, `towers[].${k}`);
-                if (!spec) return null;
-                return <FieldControl key={k} spec={spec} inventory={inventory} value={t[k]} onChange={(v) => setValue(`towers[${i}].${k}`, v)} />;
-              })}
-            </div>
-          </div>
+      <div className="space-y-5">
+        {visible.map((f, i) => (
+          <FieldControl
+            key={f.path}
+            spec={getParamSpec(inventory, f.path)!}
+            value={getByPath(draft as StateLike, f.path)}
+            inventory={inventory}
+            label={visible.length > 1 ? f.label ?? getParamSpec(inventory, f.path)!.label : f.label}
+            short={f.short}
+            fromAi={fromAi.has(f.path)}
+            optional={f.optional}
+            autoFocus={i === 0}
+            onChange={(v) => setValue(f.path, v)}
+          />
         ))}
       </div>
     );
   };
 
-  // --- Render ---
-  const stepNumber = stepIdx + 1;
-  const remaining = ids.length - stepNumber;
-  const isReview = currentId === REVIEW;
-
-  return (
-    <div className="fixed inset-0 z-[130] bg-[#07090d]/95 backdrop-blur-sm overflow-y-auto" role="dialog" aria-modal="true" aria-labelledby="wizard-title">
-      <div className="min-h-full max-w-5xl mx-auto px-4 py-6 md:py-10">
-        <header className="flex items-start justify-between gap-3 mb-6">
-          <div>
-            <p className="text-[11px] uppercase tracking-widest font-bold text-cyan-400 flex items-center gap-1.5"><Sparkles size={13} /> Asistente de configuración</p>
-            <h2 id="wizard-title" className="text-xl md:text-2xl font-bold text-white">{projectName}</h2>
-          </div>
-          <button onClick={close} className="p-2 rounded-full text-slate-400 hover:text-white hover:bg-white/10" aria-label="Cerrar el asistente (se conserva el borrador)"><X size={20} /></button>
-        </header>
-
-        <div className="mb-6" aria-label="Progreso del asistente">
-          <div className="flex items-center justify-between text-[11px] text-slate-500 mb-1.5">
-            <span>Paso {stepNumber} de {ids.length}</span>
-            <span>{remaining === 0 ? 'Último paso' : `Quedan ${remaining} ${remaining === 1 ? 'paso' : 'pasos'}`}</span>
-          </div>
-          <div className="h-1.5 rounded-full bg-white/10 overflow-hidden"><div className="h-full bg-gradient-to-r from-cyan-500 to-purple-500 transition-all" style={{ width: `${(stepNumber / ids.length) * 100}%` }} /></div>
-        </div>
-
-        <div className="grid md:grid-cols-[210px_1fr] gap-6">
-          <nav className="hidden md:block" aria-label="Pasos">
-            <ol className="space-y-1">
-              {ids.map((id, i) => {
-                const label = id === REVIEW ? 'Revisión y aplicar' : steps.find((s) => s.id === id)?.title ?? id;
-                const done = visited.has(id) && id !== currentId;
-                const reachable = visited.has(id) || i <= stepIdx;
-                return (
-                  <li key={id}>
-                    <button type="button" disabled={!reachable} onClick={() => goTo(id)} aria-current={id === currentId ? 'step' : undefined}
-                      className={`w-full text-left flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs transition-colors ${id === currentId ? 'bg-white/10 text-white font-bold' : reachable ? 'text-slate-400 hover:text-white hover:bg-white/5' : 'text-slate-600'}`}>
-                      <span className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 ${done ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-300' : 'border-white/15 text-[9px]'}`}>{done ? <Check size={10} /> : i + 1}</span>
-                      <span className="truncate">{label}</span>
-                    </button>
-                  </li>
-                );
-              })}
-            </ol>
-          </nav>
-
-          <main className="rounded-2xl border border-white/10 bg-slate-950/60 p-5 md:p-7 min-w-0">
-            {applied ? (
-              <div className="text-center py-6 space-y-3">
-                <div className="mx-auto w-12 h-12 rounded-full bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-300"><Check size={24} /></div>
-                <h3 className="text-lg font-bold text-white">Configuración aplicada</h3>
-                <p className="text-sm text-slate-400">{applied.count} cambio(s) guardados en el proyecto. Puedes deshacerlos desde aquí o más adelante desde el panel de hallazgos.</p>
-                {applied.runSaved === false && <p className="text-[11px] text-amber-300">No se pudo guardar el registro de la sesión en el servidor; puedes exportarlo.</p>}
-                <div className="flex flex-wrap justify-center gap-2 pt-2">
-                  <button onClick={undo} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/5 border border-white/10 text-slate-300 text-sm hover:bg-white/10"><RotateCcw size={14} /> Deshacer</button>
-                  <button onClick={exportRun} className="px-3 py-2 rounded-xl bg-white/5 border border-white/10 text-slate-300 text-sm hover:bg-white/10">Exportar registro</button>
-                  <button onClick={onClose} className="px-3 py-2 rounded-xl bg-white/5 border border-white/10 text-slate-300 text-sm hover:bg-white/10">Revisar manualmente</button>
-                  {onCalculate && <button onClick={() => { onClose(); onCalculate(); }} className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-cyan-500 text-black text-sm font-bold hover:bg-cyan-400"><Calculator size={14} /> Calcular el sistema</button>}
-                </div>
-              </div>
-            ) : step ? (
-              <>
-                <h3 className="text-lg md:text-xl font-bold text-white mb-1">{step.title}</h3>
-                <p className="text-sm text-slate-400 leading-relaxed mb-5">{step.intro}</p>
-
-                {step.id === 'event' && services.configure && (
-                  <AiPrefill
-                    value={aiText}
-                    onChange={setAiText}
-                    busy={busy === 'ai' && aiMode === 'prefill'}
-                    disabled={!!busy}
-                    costHint={services.aiCostHint}
-                    onRun={() => runAi('prefill', aiText.trim())}
-                    onCancel={() => abortRef.current?.abort()}
-                  />
-                )}
-                {aiMode === 'prefill' && (progress.length > 0 || aiProposals.length > 0 || aiError) && step.id === 'event' && (
-                  <AiResult
-                    inventory={inventory}
-                    draft={draft}
-                    busy={busy === 'ai'}
-                    progress={progress}
-                    error={aiError}
-                    summary={aiSummary}
-                    proposals={aiProposals}
-                    rejected={aiRejected}
-                    questions={aiQuestions}
-                    state={propState}
-                    onChange={(id, s) => setPropState((p) => ({ ...p, [id]: s }))}
-                    onApply={applyAccepted}
-                  />
-                )}
-
-                <div className="space-y-5">{step.fields.map(renderField)}</div>
-
-                <StepIssues issues={issues} step={step} />
-                {showErrors && stepErrorPaths(step).length > 0 && (
-                  <p role="alert" className="mt-4 text-xs text-red-300 flex items-center gap-1.5"><AlertTriangle size={13} /> Corrige los valores marcados para continuar.</p>
-                )}
-                {progress.length > 0 && step.id === 'main' && <ProgressTimeline events={progress} busy={busy === 'sizing'} className="mt-4" />}
-              </>
-            ) : (
-              <ReviewPanel
-                inventory={inventory}
-                changes={changes}
-                hasErrors={hasErrors}
-                errors={errors}
-                issues={issues}
-                busy={busy}
-                progress={progress}
-                review={review}
-                onRun={runReview}
-                configure={services.configure ? { costHint: services.aiCostHint, onAsk: () => runAi('review', 'Revisa esta configuración y propón mejoras fundamentadas.', { results: review ? engineSummary(review.after) : undefined, issues }) } : undefined}
-                aiMode={aiMode}
-                aiBusy={busy === 'ai'}
-                aiProps={{ draft, summary: aiSummary, proposals: aiProposals, rejected: aiRejected, questions: aiQuestions, state: propState, error: aiError, onChange: (id, s) => setPropState((p) => ({ ...p, [id]: s })), onApply: applyAccepted }}
-                confirmChanges={confirmChanges.map((c) => getParamSpec(inventory, c.path)?.label ?? c.path)}
-                safetyAck={safetyAck}
-                onSafetyAck={setSafetyAck}
-                fromAiPaths={fromAi}
-                onExport={exportRun}
-                onDiscard={discard}
-              />
-            )}
-          </main>
-        </div>
-
-        {!applied && (
-          <footer className="mt-5 flex flex-wrap items-center justify-between gap-3">
-            <button onClick={back} disabled={stepIdx === 0} className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-white/5 border border-white/10 text-slate-300 text-sm hover:bg-white/10 disabled:opacity-30"><ArrowLeft size={15} /> Atrás</button>
-            <div className="flex items-center gap-2">
-              {step?.optional && <button onClick={() => goTo(ids[stepIdx + 1])} className="px-3 py-2.5 text-sm text-slate-400 hover:text-white">Omitir este paso</button>}
-              {isReview ? (
-                <button onClick={apply} disabled={hasErrors || (confirmChanges.length > 0 && !safetyAck) || !!busy}
-                  className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-emerald-500 text-black text-sm font-bold hover:bg-emerald-400 disabled:opacity-40 disabled:cursor-not-allowed">
-                  <Check size={15} /> {changes.length === 0 ? 'Terminar sin cambios' : `Aplicar ${changes.length} cambio(s)`}
-                </button>
-              ) : (
-                <button onClick={next} className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-cyan-500 text-black text-sm font-bold hover:bg-cyan-400">Siguiente <ArrowRight size={15} /></button>
-              )}
-            </div>
-          </footer>
-        )}
-      </div>
-    </div>
-  );
-};
-
-const SIZING_MAX_LABEL = (s: SizingResult) => s.evaluated[s.evaluated.length - 1]?.boxCount ?? '—';
-
-// ---------------------------------------------------------------------------
-// Piezas del asistente
-// ---------------------------------------------------------------------------
-
-const EventTypeField: React.FC<{ draft: AppState; onPick: (k: EventKind) => void }> = ({ draft, onPick }) => {
-  const current = (Object.keys(EVENT_PRESETS) as EventKind[]).find((k) => {
-    const v = EVENT_PRESETS[k].values;
-    return v.targetSPL === draft.targetSPL && v.fohDistance === draft.fohDistance && v.precedenceMs === draft.precedenceMs;
-  });
-  return (
-    <div className="space-y-2">
-      <p className="text-xs font-bold text-slate-200" id="event-kind">Tipo de evento</p>
-      <div role="radiogroup" aria-labelledby="event-kind" className="grid sm:grid-cols-3 gap-2">
-        {(Object.keys(EVENT_PRESETS) as EventKind[]).map((k) => {
-          const p = EVENT_PRESETS[k];
-          const on = current === k;
-          return (
-            <button key={k} type="button" role="radio" aria-checked={on} onClick={() => onPick(k)}
-              className={`text-left rounded-xl border px-3 py-2.5 transition-colors ${on ? 'border-cyan-500/60 bg-cyan-500/10' : 'border-white/10 bg-white/[0.02] hover:bg-white/[0.06]'}`}>
-              <span className="block text-sm font-bold text-white">{p.label}</span>
-              <span className="block text-[11px] text-slate-400 mt-0.5">{p.description}</span>
-              <span className="block font-mono text-[10px] text-slate-500 mt-1">{p.values.targetSPL} dB(A) · FOH {p.values.fohDistance} m · {p.values.precedenceMs} ms</span>
-            </button>
-          );
-        })}
-      </div>
-      <p className="text-[11px] text-slate-500">Son los valores de partida del manual de la app para cada tipo de evento (nivel objetivo, distancia de FOH y margen de precedencia); los puedes ajustar en los pasos siguientes.{!current && ' Ahora mismo tienes valores personalizados.'}</p>
-    </div>
-  );
-};
-
-const StepIssues: React.FC<{ issues: Issue[]; step: WizardStep }> = ({ issues, step }) => {
-  const paths = new Set(step.fields.map((f) => f.path));
-  const mine = issues.filter((i) => i.paths.some((p) => paths.has(p) || [...paths].some((q) => p.startsWith(q + '.') || p.startsWith(q + '['))));
-  if (mine.length === 0) return null;
-  return (
-    <ul className="mt-5 space-y-1.5" aria-label="Avisos de este paso">
-      {mine.map((i, k) => (
-        <li key={k} className={`text-xs rounded-lg border px-3 py-2 flex items-start gap-2 ${i.severity === 'error' ? 'border-red-500/30 bg-red-500/5 text-red-200' : i.severity === 'warning' ? 'border-amber-500/25 bg-amber-500/5 text-amber-200' : 'border-white/10 bg-white/[0.02] text-slate-300'}`}>
-          <AlertTriangle size={13} className="mt-0.5 shrink-0" /> <span>{i.message}</span>
-        </li>
-      ))}
-    </ul>
-  );
-};
-
-const AiPrefill: React.FC<{ value: string; onChange: (v: string) => void; busy: boolean; disabled: boolean; costHint?: string; onRun: () => void; onCancel: () => void }> = ({ value, onChange, busy, disabled, costHint, onRun, onCancel }) => (
-  <div className="mb-6 rounded-2xl border border-cyan-500/25 bg-gradient-to-br from-cyan-500/[0.07] to-purple-500/[0.05] p-4">
-    <p className="text-sm font-bold text-white flex items-center gap-1.5"><Sparkles size={14} className="text-cyan-300" /> ¿Prefieres contarlo con tus palabras? <span className="font-normal text-slate-500">(opcional)</span></p>
-    <p className="text-[11px] text-slate-400 mt-1 mb-2">Describe el evento y la IA propondrá valores. Verás cada propuesta con su justificación y decidirás cuáles aplicar; nada se cambia sin tu aprobación.</p>
-    <textarea
-      value={value}
-      onChange={(e) => onChange(e.target.value)}
-      rows={3}
-      maxLength={2000}
-      aria-label="Describe tu evento"
-      placeholder="Ej.: Concierto al aire libre para unas 8.000 personas, escenario de 14 m, público hasta 60 m, ambiente de verano."
-      className="w-full resize-none bg-black/30 border border-white/10 rounded-xl px-3 py-2 text-sm text-white outline-none focus:border-cyan-500/60"
-    />
-    <div className="mt-2 flex flex-wrap items-center gap-3">
-      {busy ? (
-        <button type="button" onClick={onCancel} className="px-3 py-1.5 rounded-lg bg-red-500/15 border border-red-500/30 text-red-200 text-xs font-bold">Cancelar</button>
-      ) : (
-        <button type="button" onClick={onRun} disabled={disabled || value.trim().length < 10} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-cyan-500 text-black text-xs font-bold hover:bg-cyan-400 disabled:opacity-40"><Sparkles size={13} /> Pedir sugerencias</button>
-      )}
-      {costHint && <span className="text-[10px] text-slate-500">{costHint}</span>}
-    </div>
-  </div>
-);
-
-interface AiResultProps {
-  inventory: AppInventory;
-  draft: AppState;
-  busy: boolean;
-  progress: ProgressEvent[];
-  error: string | null;
-  summary?: string;
-  proposals: ValidatedProposal[];
-  rejected: RejectedProposal[];
-  questions: string[];
-  state: Record<string, ProposalState>;
-  onChange: (id: string, s: ProposalState) => void;
-  onApply: () => number;
-}
-const AiResult: React.FC<AiResultProps> = ({ inventory, draft, busy, progress, error, summary, proposals, rejected, questions, state, onChange, onApply }) => {
-  const [appliedN, setAppliedN] = useState<number | null>(null);
-  const pending = proposals.filter((p) => state[p.id]?.decision && state[p.id]?.decision !== 'rejected' && (!p.requiresConfirmation || state[p.id]?.confirmed)).length;
-  return (
-    <div className="mb-6 rounded-2xl border border-white/10 bg-white/[0.02] p-4 space-y-3" aria-live="polite">
-      <ProgressTimeline events={progress} busy={busy} />
-      {error && (
-        <div role="alert" className="text-xs text-red-300 bg-red-500/10 border border-red-500/25 rounded-lg px-3 py-2">
-          {error} <span className="text-red-200/70">Puedes reintentarlo o continuar con los pasos manuales.</span>
-        </div>
-      )}
-      {!busy && (proposals.length > 0 || summary || questions.length > 0 || rejected.length > 0) && (
-        <ProposalList inventory={inventory} draft={draft as StateLike} summary={summary} proposals={proposals} rejected={rejected} questions={questions} state={state} onChange={onChange} />
-      )}
-      {!busy && proposals.length > 0 && (
-        <div className="flex items-center gap-3">
-          <button type="button" disabled={pending === 0} onClick={() => setAppliedN(onApply())} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-500 text-black text-xs font-bold hover:bg-emerald-400 disabled:opacity-40">
-            <Check size={13} /> Pasar al borrador ({pending})
-          </button>
-          {appliedN !== null && <span className="text-[11px] text-emerald-300">{appliedN} valor(es) pasados al borrador; verás su marca «IA» en los pasos.</span>}
-        </div>
-      )}
-    </div>
-  );
-};
-
-interface ReviewPanelProps {
-  inventory: AppInventory;
-  changes: ReturnType<typeof diffStates>;
-  hasErrors: boolean;
-  errors: Record<string, string>;
-  issues: Issue[];
-  busy: null | 'ai' | 'engine' | 'sizing';
-  progress: ProgressEvent[];
-  review: null | { before: CalculationResult; after: CalculationResult; findings: Finding[]; checks: Comparison[]; issues: Issue[]; limits: string[] };
-  onRun: () => void;
-  configure?: { costHint?: string; onAsk: () => void };
-  aiMode: null | 'prefill' | 'review';
-  aiBusy: boolean;
-  aiProps: Omit<AiResultProps, 'inventory' | 'busy' | 'progress'>;
-  confirmChanges: string[];
-  safetyAck: boolean;
-  onSafetyAck: (v: boolean) => void;
-  fromAiPaths: Set<string>;
-  onExport: () => void;
-  onDiscard: () => void;
-}
-
-const SECTION_LABEL: Record<string, string> = {
-  env: 'Entorno', venue: 'Recinto', main: 'Sistema principal y subgraves', monitors: 'Monitores', control: 'Consola y red', targets: 'Objetivos', delays: 'Torres de delay', infra: 'Rigging, electricidad y red', beamforming: 'Beamforming', internal: 'Otros',
-};
-
-const ReviewPanel: React.FC<ReviewPanelProps> = ({ inventory, changes, hasErrors, errors, issues, busy, progress, review, onRun, configure, aiMode, aiBusy, aiProps, confirmChanges, safetyAck, onSafetyAck, fromAiPaths, onExport, onDiscard }) => {
-  const grouped = useMemo(() => {
-    const g = new Map<string, { spec?: ParamSpec; c: (typeof changes)[number] }[]>();
-    for (const c of changes) {
-      const spec = getParamSpec(inventory, c.path);
-      const sec = spec?.section ?? 'internal';
-      g.set(sec, [...(g.get(sec) ?? []), { spec, c }]);
-    }
-    return [...g.entries()];
-  }, [changes, inventory]);
-
-  const row = (label: string, a: string, b: string) => (
-    <tr key={label} className="border-t border-white/5"><td className="py-1.5 pr-3 text-slate-400">{label}</td><td className="py-1.5 pr-3 font-mono text-slate-300">{a}</td><td className="py-1.5 font-mono text-white">{b}</td></tr>
-  );
-
-  return (
-    <div className="space-y-6">
-      <div>
-        <h3 className="text-lg md:text-xl font-bold text-white mb-1">Revisión de la configuración</h3>
-        <p className="text-sm text-slate-400">Revisa lo que cambiará antes de aplicarlo. Puedes volver a cualquier paso, comprobar el resultado con el motor y deshacer después.</p>
-      </div>
-
-      {hasErrors && (
-        <div role="alert" className="text-xs text-red-200 bg-red-500/10 border border-red-500/25 rounded-lg px-3 py-2">
-          Hay valores no válidos que impiden aplicar: {Object.entries(errors).slice(0, 4).map(([p, m]) => `${getParamSpec(inventory, p)?.label ?? p} (${m})`).join('; ')}.
-        </div>
-      )}
-
-      <section aria-label="Cambios">
-        <h4 className="text-xs font-bold uppercase tracking-widest text-slate-500 mb-2">Cambios respecto al proyecto actual ({changes.length})</h4>
-        {changes.length === 0 ? (
-          <p className="text-sm text-slate-500">No has cambiado ningún valor. Puedes comprobar el proyecto con el motor o terminar.</p>
-        ) : (
-          <div className="space-y-3">
-            {grouped.map(([sec, items]) => (
-              <div key={sec}>
-                <p className="text-[11px] font-bold text-slate-400 mb-1">{SECTION_LABEL[sec] ?? sec}</p>
-                <ul className="space-y-0.5">
-                  {items.map(({ spec, c }) => (
-                    <li key={c.path} className="font-mono text-[11px] text-slate-500">
-                      <span className="text-slate-300 font-sans">{spec?.label ?? c.path}</span>: {fmt(c.before, spec?.unit)} → <span className="text-cyan-300">{fmt(c.after, spec?.unit)}</span>
-                      {fromAiPaths.has(c.path) && <span className="ml-1.5 text-cyan-300 font-sans">· sugerido por la IA</span>}
-                      {spec?.aiAccess === 'confirm' && <span className="ml-1.5 text-amber-400 font-sans">· verificar</span>}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
-
-      <section aria-label="Comprobación con el motor" className="space-y-3">
-        <div className="flex flex-wrap items-center gap-3">
-          <button type="button" onClick={onRun} disabled={!!busy || hasErrors} className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/10 border border-white/15 text-white text-sm font-bold hover:bg-white/15 disabled:opacity-40">
-            {busy === 'engine' ? <Loader2 size={14} className="animate-spin" /> : <Calculator size={14} />} Comprobar con el motor
-          </button>
-          {configure && (
-            <button type="button" onClick={configure.onAsk} disabled={!!busy || hasErrors} className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-cyan-500/15 border border-cyan-500/30 text-cyan-200 text-sm font-bold hover:bg-cyan-500/25 disabled:opacity-40">
-              {aiBusy ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />} Pedir revisión a la IA
-            </button>
+  const renderEvent = () => {
+    const keys = Object.keys(EVENT_PRESETS) as EventKind[];
+    const current = keys.find((k) => {
+      const v = EVENT_PRESETS[k].values;
+      return v.targetSPL === draft.targetSPL && v.fohDistance === draft.fohDistance && v.precedenceMs === draft.precedenceMs;
+    });
+    const p = current ? EVENT_PRESETS[current] : null;
+    return (
+      <div className="space-y-4">
+        <Segmented label="Tipo de evento" value={current} options={keys.map((k) => ({ value: k, label: EVENT_PRESETS[k].label }))} onChange={applyEventPreset} />
+        <p className="min-h-[2.5rem] text-xs leading-relaxed text-neutral-500">
+          {p ? (
+            <>
+              {p.description}
+              <br />
+              <span className="font-mono text-neutral-600">{p.values.targetSPL} dB(A) · FOH {p.values.fohDistance} m · {p.values.precedenceMs} ms</span>
+            </>
+          ) : (
+            'Ahora mismo tienes valores personalizados; elegir un tipo los sustituye por los de partida del manual.'
           )}
-          {configure?.costHint && <span className="text-[10px] text-slate-500">{configure.costHint}</span>}
-        </div>
-        {progress.length > 0 && <ProgressTimeline events={progress} busy={!!busy} />}
+        </p>
+      </div>
+    );
+  };
 
-        {review && (
-          <>
-            <table className="w-full text-xs">
-              <thead><tr className="text-left text-[10px] uppercase tracking-wider text-slate-500"><th className="pb-1 font-bold">Resultado del motor</th><th className="pb-1 font-bold">Antes</th><th className="pb-1 font-bold">Con los cambios</th></tr></thead>
-              <tbody>
-                {row('Margen sobre el objetivo', `${review.before.acousticAnalysis.systemHeadroom.toFixed(1)} dB`, `${review.after.acousticAnalysis.systemHeadroom.toFixed(1)} dB`)}
-                {row('Cobertura (−6 dB)', `${review.before.acousticAnalysis.coverageDepth.toFixed(0)} m`, `${review.after.acousticAnalysis.coverageDepth.toFixed(0)} m`)}
-                {row('STI', review.before.acousticAnalysis.sti.toFixed(2), review.after.acousticAnalysis.sti.toFixed(2))}
-                {row('Rigging (carga por punto)', `${review.before.logistics.riggingAnalysis.loadPerPoint} kg`, `${review.after.logistics.riggingAnalysis.loadPerPoint} kg`)}
-                {row('Peso total', `${review.before.logistics.totalWeight} kg`, `${review.after.logistics.totalWeight} kg`)}
-                {row('Corriente total', `${review.before.logistics.powerAnalysis.totalAmps} A`, `${review.after.logistics.powerAnalysis.totalAmps} A`)}
-              </tbody>
-            </table>
-            <FindingsPanel findings={review.findings} checks={review.checks} statusText="Análisis completado" technical={{ limitations: review.limits, engine: engineSummary(review.after) }} />
-          </>
+  const renderToggle = (q: WizardQuestion) => {
+    const t = q.toggle!;
+    const on = t.isOn(draft);
+    return (
+      <Segmented
+        label={q.title}
+        value={on ? 'yes' : 'no'}
+        options={[{ value: 'yes', label: t.yes ?? 'Sí' }, { value: 'no', label: t.no ?? 'No' }]}
+        onChange={(v) => t.patches(v === 'yes', draft).forEach((p) => setValue(p.path, p.value))}
+      />
+    );
+  };
+
+  const renderSizing = (q: WizardQuestion) => (
+    <div className="space-y-4">
+      {renderFields(q)}
+      <div className="space-y-2">
+        <GhostButton onClick={runSizing} disabled={!!busy} className="inline-flex items-center gap-2 border border-white/10 text-neutral-300">
+          {busy === 'sizing' ? <Loader2 size={14} className="animate-spin" /> : <Calculator size={14} />} Calcular con el motor
+        </GhostButton>
+        <p className="text-xs text-neutral-600">Mínimo de cajas que alcanza {draft.targetSPL} dB(A) a {draft.targetDistance} m.</p>
+        {progress.length > 0 && busy === 'sizing' && <ProgressTimeline events={progress} busy className="mx-auto max-w-xs text-left" />}
+        {sizing && busy !== 'sizing' && (
+          <div className="space-y-1 text-sm text-neutral-300">
+            {sizing.recommended === null ? (
+              <p className="text-amber-400">Ni con {sizing.evaluated[sizing.evaluated.length - 1]?.boxCount ?? '—'} cajas se alcanza el objetivo: revisa el nivel o la distancia.</p>
+            ) : (
+              <p>
+                El mínimo que cumple: <strong className="text-white">{sizing.recommended} cajas</strong>
+                <button type="button" onClick={() => setValue('paBoxCount', sizing.recommended)} className="ml-3 rounded-lg bg-neutral-100 px-3 py-1 text-xs font-semibold text-neutral-900 hover:bg-white">Usar</button>
+              </p>
+            )}
+            <p className="font-mono text-[11px] text-neutral-600">{sizing.evaluated.map((e) => `${e.boxCount}: ${e.headroomDb >= 0 ? '+' : ''}${e.headroomDb.toFixed(1)} dB`).join(' · ')}</p>
+            {!sizing.monotonic && <p className="text-xs text-amber-400">El margen no crece de forma regular con las cajas en este caso: toma la recomendación con cautela.</p>}
+          </div>
         )}
-      </section>
-
-      {aiMode === 'review' && (aiProps.proposals.length > 0 || aiProps.summary || aiProps.error || aiBusy) && (
-        <section aria-label="Revisión de la IA" className="space-y-3 rounded-2xl border border-white/10 bg-white/[0.02] p-4">
-          <h4 className="text-xs font-bold uppercase tracking-widest text-slate-500">Revisión de la IA</h4>
-          <AiResult inventory={inventory} busy={aiBusy} progress={progress} {...aiProps} />
-        </section>
-      )}
-
-      {issues.length > 0 && !review && (
-        <p className="text-[11px] text-amber-300/90 flex items-center gap-1.5"><AlertTriangle size={12} /> {issues.length} incidencia(s) detectadas por las reglas; compruébalas con el motor.</p>
-      )}
-
-      {confirmChanges.length > 0 && (
-        <label className="flex items-start gap-2 text-xs text-amber-200 bg-amber-500/10 border border-amber-500/25 rounded-xl px-3 py-2.5 cursor-pointer">
-          <input type="checkbox" checked={safetyAck} onChange={(e) => onSafetyAck(e.target.checked)} className="mt-0.5" />
-          <span><ShieldAlert size={13} className="inline mr-1" />Has cambiado datos de seguridad o logística ({confirmChanges.join(', ')}). Confirmo que los he verificado con el recinto, el rigger o el fabricante.</span>
-        </label>
-      )}
-
-      <div className="flex flex-wrap gap-3 text-[11px]">
-        <button type="button" onClick={onExport} className="text-slate-500 hover:text-white underline">Exportar registro de la sesión (JSON)</button>
-        <button type="button" onClick={onDiscard} className="text-slate-500 hover:text-red-300 underline">Descartar el borrador y empezar de nuevo</button>
       </div>
     </div>
   );
+
+  const renderSplay = () => {
+    const presets: { value: SplayPreset | 'auto'; label: string }[] = [
+      { value: 'J', label: 'J (tiro largo)' },
+      { value: 'Arc', label: 'Arco' },
+      { value: 'Linear', label: 'Lineal' },
+      { value: 'auto', label: 'Automático' },
+    ];
+    const text = (draft.splayAngles ?? '').trim();
+    const current = text === '' ? 'auto' : (['J', 'Arc', 'Linear'] as SplayPreset[]).find((p) => splayPresetText(p, draft.paBoxCount) === text);
+    return (
+      <div className="space-y-4">
+        <Segmented
+          label="Curvatura del arreglo"
+          value={current}
+          options={presets}
+          onChange={(v) => setValue('splayAngles', v === 'auto' ? '' : splayPresetText(v, draft.paBoxCount))}
+        />
+        {!current && <p className="text-xs text-neutral-600">Tienes ángulos personalizados: {text}</p>}
+        <p className="text-xs text-neutral-600">Ángulos para {draft.paBoxCount} cajas; el primero es el ángulo de sitio. Puedes afinarlos luego en la configuración manual.</p>
+      </div>
+    );
+  };
+
+  const renderTowers = () => {
+    const max = inventory.params.find((p) => p.path === 'towers')?.max ?? 8;
+    return (
+      <div className="space-y-4 text-left">
+        {draft.towers.map((t, i) => (
+          <div key={i} className="space-y-3 rounded-2xl border border-white/10 p-4">
+            <div className="flex items-center justify-between">
+              <p className="text-sm font-semibold text-white">{t.id}</p>
+              <button type="button" onClick={() => setValue('towers', draft.towers.filter((_, k) => k !== i))} className="text-neutral-600 hover:text-red-400" aria-label={`Quitar ${t.id}`}><Trash2 size={14} /></button>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              {(['distance', 'height', 'boxCount', 'count'] as const).map((k) => {
+                const spec = getParamSpec(inventory, `towers[].${k}`);
+                if (!spec) return null;
+                return <FieldControl key={k} spec={spec} inventory={inventory} label={spec.label} value={t[k]} onChange={(v) => setValue(`towers[${i}].${k}`, v)} />;
+              })}
+            </div>
+          </div>
+        ))}
+        <div className="text-center">
+          <GhostButton onClick={() => setValue('towers', [...draft.towers, newTower(draft)])} disabled={draft.towers.length >= max} className="inline-flex items-center gap-1.5 border border-white/10 text-neutral-300"><Plus size={13} /> Añadir torre</GhostButton>
+        </div>
+      </div>
+    );
+  };
+
+  const renderQuestion = (q: WizardQuestion) => {
+    switch (q.widget) {
+      case 'eventType': return renderEvent();
+      case 'toggle': return renderToggle(q);
+      case 'sizing': return renderSizing(q);
+      case 'splay': return renderSplay();
+      case 'towers': return renderTowers();
+      default: return renderFields(q);
+    }
+  };
+
+  const questionIssues = (q: WizardQuestion) => {
+    const paths = new Set(q.fields.map((f) => f.path));
+    return issues.filter((i) => i.paths.some((p) => paths.has(p) || [...paths].some((x) => p.startsWith(`${x}.`) || p.startsWith(`${x}[`)))).slice(0, 2);
+  };
+
+  const footerKeys = <>Enter ↵ para continuar</>;
+
+  let body: React.ReactNode;
+  if (applied) {
+    body = (
+      <div className="space-y-6">
+        <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-neutral-100 text-neutral-900"><Check size={26} strokeWidth={3} /></div>
+        <Heading title="Listo" hint={`${applied.count} cambio${applied.count === 1 ? '' : 's'} guardado${applied.count === 1 ? '' : 's'} en el proyecto. Puedes deshacerlos desde aquí o desde el panel de hallazgos.`} />
+        {applied.runSaved === false && <p className="text-xs text-amber-500">No se pudo guardar el registro de la sesión en el servidor; puedes exportarlo.</p>}
+        <div className="flex flex-col items-center gap-2">
+          {onCalculate && <PrimaryButton onClick={() => { onClose(); onCalculate(); }} className="min-w-[14rem]"><Calculator size={15} /> Calcular el sistema</PrimaryButton>}
+          <div className="flex flex-wrap items-center justify-center">
+            <GhostButton onClick={undo} className="inline-flex items-center gap-1.5"><RotateCcw size={13} /> Deshacer</GhostButton>
+            <GhostButton onClick={onClose}>Revisar manualmente</GhostButton>
+            <GhostButton onClick={exportRun}>Exportar registro</GhostButton>
+          </div>
+        </div>
+      </div>
+    );
+  } else if (currentId === DESCRIBE) {
+    body = (
+      <div>
+        <Heading title="Cuéntame tu evento" hint="Con una frase basta. Propongo valores y tú decides cuáles usar; nada cambia sin tu aprobación." />
+        <Field>
+          <textarea
+            value={aiText}
+            onChange={(e) => setAiText(e.target.value)}
+            rows={3}
+            maxLength={2000}
+            autoFocus
+            disabled={busy === 'ai'}
+            aria-label="Describe tu evento"
+            placeholder="Ej.: Concierto al aire libre para 8.000 personas, escenario de 14 m, público hasta 60 m."
+            className={cx(inputCls, 'resize-none')}
+          />
+        </Field>
+        {services.aiCostHint && <p className="mt-2 text-xs text-neutral-600">{services.aiCostHint}</p>}
+        {busy === 'ai' && aiMode === 'prefill' && <ProgressTimeline events={progress} busy className="mx-auto mt-5 max-w-xs text-left" />}
+        {aiError && (
+          <p role="alert" className="mt-4 text-sm text-red-400">
+            {aiError} <span className="text-neutral-500">Puedes reintentarlo o continuar paso a paso.</span>
+          </p>
+        )}
+        <div className="mt-8 flex flex-col items-center gap-2">
+          {busy === 'ai' ? (
+            <PrimaryButton onClick={() => abortRef.current?.abort()} className="min-w-[14rem] bg-white/10 text-white hover:bg-white/20">Cancelar</PrimaryButton>
+          ) : (
+            <PrimaryButton onClick={() => void runAi('prefill', aiText.trim())} disabled={!describeReady || !!busy} className="min-w-[14rem]"><Sparkles size={15} /> Pedir sugerencias</PrimaryButton>
+          )}
+          <GhostButton onClick={goNext} disabled={busy === 'ai'}>Prefiero responder paso a paso</GhostButton>
+        </div>
+      </div>
+    );
+  } else if (currentId === SUGGESTIONS) {
+    body = (
+      <div>
+        <Heading title={aiSummary ? 'Esto es lo que entendí' : 'Sugerencias'} hint={aiSummary} />
+        {busy === 'ai' && <ProgressTimeline events={progress} busy className="mx-auto mb-6 max-w-xs text-left" />}
+        <Suggestions inventory={inventory} draft={draft as StateLike} proposals={aiProposals} rejected={aiRejected} questions={aiQuestions} state={propState} onChange={(id, s) => setPropState((p) => ({ ...p, [id]: s }))} />
+        <div className="mt-8 flex flex-col items-center gap-2">
+          <PrimaryButton onClick={primary} disabled={busy === 'ai'} className="min-w-[14rem]">
+            {selectedCount > 0 ? `Usar ${selectedCount} sugerencia${selectedCount === 1 ? '' : 's'}` : 'Continuar sin sugerencias'}
+          </PrimaryButton>
+          {selectedCount > 0 && <GhostButton onClick={() => finishSuggestions(false)}>Descartarlas todas</GhostButton>}
+        </div>
+      </div>
+    );
+  } else if (currentId === GATE) {
+    body = (
+      <div>
+        <Heading title="¿Quieres afinar más detalles?" hint="Clima, curvatura del arreglo, torres de delay, refuerzos, monitores y red de audio. Todas son opcionales." />
+        <div className="flex flex-col items-center gap-2">
+          <PrimaryButton onClick={() => goTo(REVIEW)} className="min-w-[14rem]">Revisar y aplicar</PrimaryButton>
+          <GhostButton onClick={() => { setFineTune(true); const first = WIZARD_ADVANCED_FIRST(draft); goTo(first ?? REVIEW); }}>Afinar más detalles</GhostButton>
+        </div>
+      </div>
+    );
+  } else if (currentId === REVIEW) {
+    body = (
+      <ReviewScreen
+        inventory={inventory}
+        changes={changes}
+        hasErrors={hasErrors}
+        errors={errors}
+        issues={issues}
+        busy={busy}
+        progress={progress}
+        review={review}
+        onRun={runReview}
+        onAskAi={services.configure ? () => runAi('review', 'Revisa esta configuración y propón mejoras fundamentadas.', { results: review ? engineSummary(review.after) : undefined, issues }) : undefined}
+        aiBusy={busy === 'ai'}
+        costHint={services.aiCostHint}
+        aiSection={
+          aiMode === 'review' && (aiProposals.length > 0 || aiSummary || aiError || busy === 'ai') ? (
+            <section aria-label="Revisión de la IA" className="space-y-4 rounded-2xl border border-white/10 p-4">
+              <h3 className="text-xs font-semibold uppercase tracking-widest text-neutral-600">Revisión de la IA</h3>
+              {aiSummary && <p className="text-sm text-neutral-300">{aiSummary}</p>}
+              {aiError && <p role="alert" className="text-sm text-red-400">{aiError}</p>}
+              <Suggestions inventory={inventory} draft={draft as StateLike} proposals={aiProposals} rejected={aiRejected} questions={aiQuestions} state={propState} onChange={(id, s) => setPropState((p) => ({ ...p, [id]: s }))} />
+              {aiProposals.length > 0 && (
+                <div className="text-center">
+                  <PrimaryButton onClick={() => useSelected()} disabled={selectedCount === 0}>Usar {selectedCount} sugerencia{selectedCount === 1 ? '' : 's'}</PrimaryButton>
+                </div>
+              )}
+            </section>
+          ) : undefined
+        }
+        confirmChanges={confirmChanges.map((c) => getParamSpec(inventory, c.path)?.label ?? c.path)}
+        safetyAck={safetyAck}
+        onSafetyAck={setSafetyAck}
+        fromAiPaths={fromAi}
+        onApply={() => void apply()}
+        onExport={exportRun}
+        onDiscard={discard}
+      />
+    );
+  } else if (question) {
+    const qIssues = questionIssues(question);
+    body = (
+      <div key={question.id} className="animate-in fade-in slide-in-from-bottom-2 duration-300">
+        <Heading title={question.title} hint={question.hint} id="wizard-question" />
+        {renderQuestion(question)}
+        {qIssues.length > 0 && (
+          <ul aria-label="Avisos de esta pregunta" className="mt-6 space-y-1 text-left">
+            {qIssues.map((i, k) => <li key={k} className={cx('text-xs leading-relaxed', i.severity === 'error' ? 'text-red-400' : i.severity === 'warning' ? 'text-amber-400/90' : 'text-neutral-500')}>{i.message}</li>)}
+          </ul>
+        )}
+        {showErrors && questionErrors(question).length > 0 && <p role="alert" className="mt-4 text-sm text-red-400">Corrige el valor marcado para continuar.</p>}
+        <div className="mt-8 flex flex-col items-center gap-1">
+          <PrimaryButton onClick={primary} disabled={!!busy} className="min-w-[14rem]">Continuar</PrimaryButton>
+          {question.optional && <GhostButton onClick={goNext}>Omitir</GhostButton>}
+        </div>
+      </div>
+    );
+  } else {
+    body = null;
+  }
+
+  const showFooter = !applied && (question !== null || currentId === GATE) ;
+
+  return (
+    <Shell percent={percent} title={projectName} canGoBack={!applied && idx > 0 && busy !== 'ai'} onBack={goBack} onClose={close} footer={showFooter ? footerKeys : undefined}>
+      {body}
+    </Shell>
+  );
 };
+
+/** Id de la primera pregunta de detalle aplicable al borrador. */
+const WIZARD_ADVANCED_FIRST = (draft: AppState): string | undefined => activeQuestions(draft, true).find((q) => q.advanced)?.id;

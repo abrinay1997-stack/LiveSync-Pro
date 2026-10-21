@@ -2,7 +2,8 @@ import { describe, it, expect } from 'vitest';
 import { buildInventory } from '../../../shared/schema/inventory';
 import { runRules } from '../../../shared/schema/rules';
 import { getParamSpec, validateValue, validateProposal } from '../../../shared/schema/validate';
-import { WIZARD_STEPS, EVENT_PRESETS, activeSteps } from '../../../lib/wizard/steps';
+import { WIZARD_QUESTIONS, EVENT_PRESETS, activeQuestions, hasAdvanced } from '../../../lib/wizard/steps';
+import { validateDraft } from '../../../components/wizard/ConfigWizard';
 import { REFERENCE_STATE } from '../../fixtures/referenceProject';
 import { DEFAULT_STATE } from '../../../lib/defaultState';
 import { ENGINE_VERSION } from '../../../utils/physics/unifiedAnalysis';
@@ -22,13 +23,13 @@ describe('asistente guiado ↔ inventario real', () => {
     const missing: string[] = [];
     // Un campo de lista (torres) se representa con los parámetros de sus elementos: `towers[].distance`, etc.
     const exists = (path: string) => Boolean(getParamSpec(inv, path)) || inv.params.some((p) => p.path.startsWith(`${path}[]`));
-    for (const step of WIZARD_STEPS) for (const f of step.fields) if (!exists(f.path)) missing.push(`${step.id}: ${f.path}`);
+    for (const step of WIZARD_QUESTIONS) for (const f of step.fields) if (!exists(f.path)) missing.push(`${step.id}: ${f.path}`);
     expect(missing).toEqual([]);
   });
 
   it('ningún paso ofrece parámetros que la IA o el usuario no pueden editar (solo lectura / internos)', () => {
     const bad: string[] = [];
-    for (const step of WIZARD_STEPS) for (const f of step.fields) {
+    for (const step of WIZARD_QUESTIONS) for (const f of step.fields) {
       const spec = getParamSpec(inv, f.path);
       if (!spec) continue; // campos de lista: se comprueban por sus elementos
       if (spec.aiAccess === 'readonly' || spec.section === 'internal') bad.push(`${step.id}: ${f.path}`);
@@ -46,8 +47,41 @@ describe('asistente guiado ↔ inventario real', () => {
     }
   });
 
-  it('los pasos que aplican al estado por defecto y al de referencia no quedan vacíos', () => {
-    for (const s of [DEFAULT_STATE, REFERENCE_STATE] as AppState[]) expect(activeSteps(s).length).toBeGreaterThanOrEqual(6);
+  it('el camino básico es corto y el detalle solo aparece al elegir afinar', () => {
+    for (const s of [DEFAULT_STATE, REFERENCE_STATE] as AppState[]) {
+      const basic = activeQuestions(s, false);
+      const full = activeQuestions(s, true);
+      expect(basic.length).toBeGreaterThanOrEqual(8);
+      expect(basic.length).toBeLessThanOrEqual(14);
+      expect(basic.some((q) => q.advanced)).toBe(false);
+      expect(full.length).toBeGreaterThan(basic.length);
+      expect(hasAdvanced(s)).toBe(true);
+    }
+  });
+
+  it('la secuencia se adapta: la sala solo en interior, los subgraves solo si hay subgraves, las torres solo si hay torres', () => {
+    const ids = (s: Partial<AppState>, fine = true) => activeQuestions({ ...DEFAULT_STATE, ...s } as AppState, fine).map((q) => q.id);
+    expect(ids({ venueType: 'outdoor' })).not.toContain('room');
+    expect(ids({ venueType: 'indoor' })).toContain('room');
+    expect(ids({ venueType: 'indoor' })).toContain('materials');
+    expect(ids({ subBoxCount: 0 })).not.toContain('subsDetail');
+    expect(ids({ subBoxCount: 8 })).toContain('subsDetail');
+    expect(ids({ towers: [] })).not.toContain('towersDetail');
+    expect(ids({ towers: DEFAULT_STATE.towers })).toContain('towersDetail');
+  });
+
+  it('cada pregunta tiene un texto de pregunta y ningún campo repetido dentro de ella', () => {
+    for (const q of WIZARD_QUESTIONS) {
+      expect(q.title.length).toBeGreaterThan(5);
+      const paths = q.fields.map((f) => f.path);
+      expect(new Set(paths).size).toBe(paths.length);
+      expect(q.fields.length).toBeLessThanOrEqual(3);
+    }
+  });
+
+  it('un proyecto NUEVO (estado por defecto) y el de referencia son válidos según el registro: el asistente puede aplicar', () => {
+    expect(validateDraft(inv, DEFAULT_STATE as any)).toEqual({});
+    expect(validateDraft(inv, REFERENCE_STATE as any)).toEqual({});
   });
 
   it('el inventario coincide con el estado por defecto: cada parámetro con default lo toma de DEFAULT_STATE', () => {

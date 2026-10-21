@@ -1,11 +1,12 @@
 /**
- * Secuencia del asistente de configuración guiada. Cada paso pregunta un grupo pequeño de parámetros relacionados
- * (rutas del registro shared/schema/params.ts) en lenguaje llano; la secuencia se adapta al proyecto (p. ej. la sala
- * solo se pregunta en interior, los subgraves solo si hay subgraves). Los controles, rangos, opciones y
- * explicaciones salen del registro, no se duplican aquí.
+ * Secuencia del asistente de configuración guiada: UNA PREGUNTA POR PANTALLA, en lenguaje llano. Las preguntas básicas
+ * bastan para tener un sistema dimensionado; las de detalle (`advanced`) solo se hacen si el usuario elige afinar.
+ * La secuencia se adapta a las respuestas: la sala solo se pregunta en interior, los detalles de subgraves solo si hay
+ * subgraves, etc. Los controles, rangos, opciones y explicaciones salen del registro (shared/schema/params.ts).
  */
-import type { AppState } from '../../types';
-import type { WizardStep } from './types';
+import type { AppState, DelayTower } from '../../types';
+import type { WizardQuestion } from './types';
+import { DEFAULT_SPEAKER_MODELS } from '../../constants';
 
 export type EventKind = 'corp' | 'concert' | 'festival';
 
@@ -14,153 +15,216 @@ export type EventKind = 'corp' | 'concert' | 'festival';
  * distancia de FOH y margen de precedencia. No son una regla del asistente: son los valores del manual de la app.
  */
 export const EVENT_PRESETS: Record<EventKind, { label: string; description: string; values: Pick<AppState, 'targetSPL' | 'fohDistance' | 'precedenceMs'> }> = {
-  corp: { label: 'Corporativo / conferencia', description: 'Voz y música de fondo, nivel moderado.', values: { targetSPL: 95, fohDistance: 25, precedenceMs: 5 } },
+  corp: { label: 'Corporativo', description: 'Voz y música de fondo, nivel moderado.', values: { targetSPL: 95, fohDistance: 25, precedenceMs: 5 } },
   concert: { label: 'Concierto', description: 'Banda en vivo, nivel medio-alto.', values: { targetSPL: 102, fohDistance: 35, precedenceMs: 12 } },
   festival: { label: 'Festival', description: 'Gran audiencia, nivel alto y tiro largo.', values: { targetSPL: 105, fohDistance: 50, precedenceMs: 15 } },
 };
 
-export const WIZARD_STEPS: WizardStep[] = [
+const indoorish = (d: AppState) => d.venueType === 'indoor' || d.venueType === 'semi-outdoor';
+
+/** Torre de delay nueva con los valores de partida de la interfaz manual. */
+export const newTower = (draft: AppState): DelayTower => ({
+  id: `Delay ${draft.towers.length + 1}`,
+  distance: 40,
+  height: 0,
+  model: DEFAULT_SPEAKER_MODELS.tower,
+  boxCount: 4,
+  count: 1,
+  width: Math.round((draft.stageWidth || 12) * 1.3),
+  distanceUnit: 'm',
+});
+
+/** Cantidad de subgraves al responder «sí» cuando no había ninguno: el valor por defecto de un proyecto nuevo. */
+export const DEFAULT_SUB_COUNT = 12;
+
+export const WIZARD_QUESTIONS: WizardQuestion[] = [
+  // ---------------------------------------------------------------- Básicas
   {
     id: 'event',
-    title: 'El evento y el recinto',
-    intro: 'Empezamos por lo básico: dónde será y qué tipo de evento es. Con eso ajustamos el nivel objetivo y las distancias de partida.',
-    fields: [
-      { path: 'targetSPL', widget: 'eventType', label: 'Tipo de evento' },
-      { path: 'venueType' },
-      { path: 'stageLayout' },
-      { path: 'expectedAttendees' },
-    ],
+    title: '¿Qué tipo de evento es?',
+    hint: 'Con eso ajustamos el nivel y las distancias de partida; podrás cambiarlos después.',
+    widget: 'eventType',
+    fields: [{ path: 'targetSPL' }],
   },
   {
-    id: 'conditions',
-    title: 'Condiciones del lugar',
-    intro: 'La temperatura, la humedad y el viento cambian la velocidad del sonido y cuánto se pierden los agudos con la distancia. Si no los sabes, deja los valores por defecto y ajústalos después.',
-    optional: true,
-    fields: [
-      { path: 'temperature' },
-      { path: 'humidity' },
-      { path: 'altitude' },
-      { path: 'windSpeed' },
-      { path: 'windDirection' },
-      { path: 'groundType' },
-    ],
+    id: 'venue',
+    title: '¿Dónde será?',
+    hint: 'Al aire libre el viento cuenta; en interior, la sala y su reverberación.',
+    fields: [{ path: 'venueType', short: { outdoor: 'Exterior', indoor: 'Interior', 'semi-outdoor': 'Carpa' } }],
   },
   {
     id: 'room',
-    title: 'Dimensiones del recinto',
-    intro: 'En interior, el tamaño y los materiales de la sala determinan cuánto dura la reverberación y la inteligibilidad de la voz.',
-    when: (d) => d.venueType === 'indoor' || d.venueType === 'semi-outdoor',
-    fields: [
-      { path: 'roomDimensions.length' },
-      { path: 'roomDimensions.width' },
-      { path: 'roomDimensions.height' },
-      { path: 'roomDimensions.wallMaterial' },
-      { path: 'roomDimensions.ceilingMaterial' },
-      { path: 'roomDimensions.floorMaterial' },
-      { path: 'backgroundNoiseDbA' },
-    ],
+    title: '¿Qué medidas tiene la sala?',
+    hint: 'El tamaño decide cuánto dura la reverberación y qué tan clara se entiende la voz.',
+    when: indoorish,
+    fields: [{ path: 'roomDimensions.length', label: 'Largo' }, { path: 'roomDimensions.width', label: 'Ancho' }, { path: 'roomDimensions.height', label: 'Alto' }],
   },
   {
-    id: 'geometry',
-    title: 'Escenario, público y distancias',
-    intro: 'Cuánto debe sonar y a qué distancia: el sistema se dimensiona para alcanzar el nivel objetivo en el punto más lejano que quieres cubrir.',
-    fields: [
-      { path: 'stageWidth' },
-      { path: 'mainPASetup' },
-      { path: 'targetSPL' },
-      { path: 'targetDistance' },
-      { path: 'fohDistance' },
-    ],
+    id: 'attendees',
+    title: '¿Cuánta gente esperas?',
+    hint: 'Solo para estimar la capacidad y el ruido del público. Puedes omitirlo.',
+    optional: true,
+    fields: [{ path: 'expectedAttendees', optional: true }],
   },
   {
-    id: 'main',
-    title: 'Sistema principal (PA)',
-    intro: 'Elige el modelo y cuántas cajas cuelgan en cada lado. Puedes pedir al motor que calcule cuántas hacen falta para tu objetivo.',
-    fields: [
-      { path: 'paModel' },
-      { path: 'paBoxCount', widget: 'sizing' },
-      { path: 'paHeight' },
-      { path: 'splayAngles', widget: 'splay' },
-    ],
+    id: 'distance',
+    title: '¿Hasta qué distancia llega el público?',
+    hint: 'El sistema se dimensiona para alcanzar el nivel objetivo en el punto más lejano que quieres cubrir.',
+    fields: [{ path: 'targetDistance' }],
+  },
+  {
+    id: 'level',
+    title: '¿Qué nivel quieres en el público?',
+    hint: 'Nivel sostenido (LAeq) en el punto más lejano. Por encima de 105 dB(A) hace falta mucho más sistema.',
+    fields: [{ path: 'targetSPL' }],
+  },
+  {
+    id: 'pa',
+    title: '¿Qué sistema principal usarás?',
+    hint: 'El modelo de caja del arreglo principal; de aquí salen potencia, peso y dispersión.',
+    fields: [{ path: 'paModel' }],
+  },
+  {
+    id: 'boxes',
+    title: '¿Cuántas cajas por lado?',
+    hint: 'Si no lo sabes, deja que el motor calcule el mínimo que alcanza tu objetivo.',
+    widget: 'sizing',
+    fields: [{ path: 'paBoxCount' }],
+  },
+  {
+    id: 'hang',
+    title: '¿Cómo se cuelga el sistema?',
+    hint: 'La altura del colgado y el ancho del escenario cambian la cobertura y el apuntamiento.',
+    fields: [{ path: 'paHeight', label: 'Altura de colgado del PA' }, { path: 'stageWidth', label: 'Ancho del escenario' }],
   },
   {
     id: 'subs',
-    title: 'Subgraves',
-    intro: 'Los subgraves llevan la energía de las frecuencias bajas. Su disposición decide si el sonido grave también llega al escenario.',
-    fields: [
-      { path: 'subBoxCount' },
-      { path: 'subModel' },
-      { path: 'subArrayMode' },
-      { path: 'subDistance' },
-      { path: 'crossoverFreq' },
-      { path: 'crossoverFilterType' },
-    ],
+    title: '¿Llevas subgraves?',
+    hint: 'Llevan la energía de las frecuencias bajas.',
+    widget: 'toggle',
+    fields: [{ path: 'subBoxCount' }],
+    toggle: {
+      isOn: (d) => (d.subBoxCount ?? 0) > 0,
+      patches: (on, d) => [{ path: 'subBoxCount', value: on ? ((d.subBoxCount ?? 0) > 0 ? d.subBoxCount : DEFAULT_SUB_COUNT) : 0 }],
+    },
+  },
+  {
+    id: 'subsDetail',
+    title: '¿Cuántos y cómo se colocan?',
+    hint: 'Cardioide y end-fire reducen el grave que llega al escenario; omni es el más simple.',
+    when: (d) => (d.subBoxCount ?? 0) > 0,
+    fields: [{ path: 'subBoxCount', label: 'Cantidad de subgraves' }, { path: 'subArrayMode', label: 'Disposición', short: { omni: 'Omni', cardioid: 'Cardioide', 'end-fire': 'End-fire' } }],
+  },
+  {
+    id: 'rigging',
+    title: '¿Qué carga admite cada punto de colgado?',
+    hint: 'La fija el recinto o el rigger, no el asistente: confírmala con quien corresponda.',
+    fields: [{ path: 'riggingCapPerPoint' }],
+  },
+  {
+    id: 'power',
+    title: '¿Qué alimentación eléctrica hay?',
+    hint: 'Tensión, fases y si la tierra de protección está verificada.',
+    fields: [{ path: 'powerPhase', label: 'Fases', short: { single: 'Monofásica', three: 'Trifásica' } }, { path: 'powerVoltage', label: 'Tensión (V)' }, { path: 'powerGroundCheck', label: 'Tierra de protección verificada' }],
+  },
+
+  // ---------------------------------------------------------------- Detalle (solo si se elige afinar)
+  {
+    id: 'layout',
+    title: '¿Cómo es el escenario?',
+    hint: 'Un escenario central o circular multiplica los arreglos principales.',
+    advanced: true,
+    optional: true,
+    fields: [{ path: 'stageLayout' }],
+  },
+  {
+    id: 'materials',
+    title: '¿De qué materiales es la sala?',
+    hint: 'Las paredes, el techo y el suelo fijan la reverberación.',
+    advanced: true,
+    optional: true,
+    when: indoorish,
+    fields: [{ path: 'roomDimensions.wallMaterial', label: 'Paredes' }, { path: 'roomDimensions.ceilingMaterial', label: 'Techo' }, { path: 'roomDimensions.floorMaterial', label: 'Suelo' }],
+  },
+  {
+    id: 'climate',
+    title: '¿Qué clima esperas?',
+    hint: 'La temperatura, la humedad y el viento cambian la velocidad del sonido y cuánto se pierden los agudos.',
+    advanced: true,
+    optional: true,
+    fields: [{ path: 'temperature', label: 'Temperatura (°C)' }, { path: 'humidity', label: 'Humedad (%)' }, { path: 'windSpeed', label: 'Viento (m/s)' }],
+  },
+  {
+    id: 'splay',
+    title: '¿Cómo se curva el arreglo?',
+    hint: 'Define hacia dónde apunta cada caja. «Automático» deja el arreglo recto.',
+    advanced: true,
+    optional: true,
+    widget: 'splay',
+    fields: [{ path: 'splayAngles' }],
+  },
+  {
+    id: 'towers',
+    title: '¿Necesitas torres de delay?',
+    hint: 'Refuerzan al público lejano; cada torre se retrasa para que el sonido siga pareciendo venir del escenario.',
+    advanced: true,
+    widget: 'toggle',
+    fields: [{ path: 'towers' }],
+    toggle: {
+      isOn: (d) => d.towers.length > 0,
+      patches: (on, d) => [{ path: 'towers', value: on ? (d.towers.length > 0 ? d.towers : [newTower(d)]) : [] }],
+    },
+  },
+  {
+    id: 'towersDetail',
+    title: 'Tus torres de delay',
+    hint: 'Distancia desde el PA, altura y cajas de cada torre.',
+    advanced: true,
+    when: (d) => d.towers.length > 0,
+    widget: 'towers',
+    fields: [{ path: 'towers' }],
   },
   {
     id: 'fills',
-    title: 'Refuerzos y torres de delay',
-    intro: 'Los front fills cubren las primeras filas; las torres de delay refuerzan al público lejano. Cada torre se retrasa para que el sonido siga pareciendo venir del escenario.',
+    title: '¿Necesitas refuerzos de cobertura?',
+    hint: 'Los front fills cubren las primeras filas; los out fills, los laterales.',
+    advanced: true,
     optional: true,
-    fields: [
-      { path: 'frontFill.enabled' },
-      { path: 'frontFill.model' },
-      { path: 'frontFill.count' },
-      { path: 'frontFill.spacing' },
-      { path: 'outFill.enabled' },
-      { path: 'outFill.model' },
-      { path: 'outFill.count' },
-      { path: 'towers', widget: 'towers', label: 'Torres de delay' },
-      { path: 'precedenceMs' },
-    ],
+    fields: [{ path: 'frontFill.enabled', label: 'Front fill (primeras filas)' }, { path: 'outFill.enabled', label: 'Out fill (laterales)' }],
   },
   {
     id: 'monitors',
-    title: 'Monitores del escenario',
-    intro: 'Los monitores y los in-ear cuentan en la lista de equipos, el cableado y la red de audio.',
+    title: '¿Habrá monitores en el escenario?',
+    hint: 'Cuentan en la lista de equipos, el cableado y la red de audio.',
+    advanced: true,
     optional: true,
     fields: [
-      { path: 'monitorConfig.wedges.enabled' },
-      { path: 'monitorConfig.wedges.model' },
-      { path: 'monitorConfig.wedges.count' },
-      { path: 'monitorConfig.wedges.mixes' },
-      { path: 'monitorConfig.sidefills.enabled' },
-      { path: 'monitorConfig.sidefills.model' },
-      { path: 'monitorConfig.sidefills.count' },
-      { path: 'monitorConfig.iems.enabled' },
-      { path: 'monitorConfig.iems.count' },
-      { path: 'monitorConfig.iems.type' },
+      { path: 'monitorConfig.wedges.enabled', label: 'Monitores de piso' },
+      { path: 'monitorConfig.sidefills.enabled', label: 'Sidefills' },
+      { path: 'monitorConfig.iems.enabled', label: 'In-ear' },
     ],
   },
   {
-    id: 'safety',
-    title: 'Rigging y electricidad',
-    intro: 'Estos datos afectan a la seguridad. Los valores de capacidad los fija el recinto o el rigger, no el asistente: confírmalos con quien corresponda antes de dar por buenos los resultados.',
-    fields: [
-      { path: 'riggingCapPerPoint' },
-      { path: 'riggingPointsPerArray' },
-      { path: 'powerVoltage' },
-      { path: 'powerPhase' },
-      { path: 'powerGroundCheck' },
-      { path: 'speakerCableGauge' },
-      { path: 'cableLengthMeters' },
-    ],
+    id: 'cable',
+    title: '¿Qué cable de altavoz usarás?',
+    hint: 'Un cable largo o fino pierde definición en graves.',
+    advanced: true,
+    optional: true,
+    fields: [{ path: 'speakerCableGauge', label: 'Calibre (AWG)' }, { path: 'cableLengthMeters', label: 'Longitud (m)' }],
   },
   {
-    id: 'control',
-    title: 'Consola y red de audio',
-    intro: 'La consola, el procesador y la red de audio determinan el cableado y el ancho de banda necesarios.',
+    id: 'network',
+    title: '¿Qué red de audio usas?',
+    hint: 'Decide el ancho de banda necesario.',
+    advanced: true,
     optional: true,
-    fields: [
-      { path: 'fohConfig.consoleModel' },
-      { path: 'fohConfig.driveProcessor' },
-      { path: 'fohConfig.snakeType' },
-      { path: 'networkConfig.protocol' },
-      { path: 'networkConfig.sampleRate' },
-      { path: 'networkConfig.bitDepth' },
-      { path: 'networkConfig.channelCount' },
-    ],
+    fields: [{ path: 'networkConfig.protocol', label: 'Protocolo' }, { path: 'networkConfig.channelCount', label: 'Canales' }],
   },
 ];
 
-/** Pasos que se muestran para el borrador actual (la secuencia se adapta a las respuestas). */
-export const activeSteps = (draft: AppState): WizardStep[] => WIZARD_STEPS.filter((s) => !s.when || s.when(draft));
+/** Preguntas que se muestran para el borrador actual (y según el usuario quiera o no afinar detalles). */
+export const activeQuestions = (draft: AppState, fineTune: boolean): WizardQuestion[] =>
+  WIZARD_QUESTIONS.filter((q) => (!q.advanced || fineTune) && (!q.when || q.when(draft)));
+
+/** ¿Hay preguntas de detalle aplicables? (si no, no se ofrece «afinar»). */
+export const hasAdvanced = (draft: AppState): boolean => WIZARD_QUESTIONS.some((q) => q.advanced && (!q.when || q.when(draft)));
