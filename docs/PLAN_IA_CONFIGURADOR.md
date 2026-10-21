@@ -174,7 +174,9 @@ buildInventory() → AppInventory                                    // desde el
 | 2.4 Recomendaciones separadas de cambios aplicados; actual → propuesto; aceptar / rechazar / ajustar; validar; aplicar; registrar; deshacer | ✅ | `Suggestions.tsx`, `ReviewScreen.tsx`, `lib/wizard/history.ts`, `/api/config-runs` |
 | 3 Auditoría técnica reproducible | ✅ | `scripts/run-config-audit.ts` → `docs/auditorias/2026-10-configurador/RESULTADOS.{json,md}` |
 | 4 Panel de hallazgos minimalista | ✅ | `components/audit/FindingsPanel.tsx`, `ResultsFindings.tsx` |
-| 5 Verificación de punta a punta | ✅ en navegador real con IA **simulada** | `worker/scripts/e2e-server.ts` + `scripts/e2e/configurator.mjs` (43 comprobaciones) |
+| 5 Verificación de punta a punta | ✅ en navegador real con IA **simulada** | `worker/scripts/e2e-server.ts` + `scripts/e2e/configurator.mjs` (53 comprobaciones) |
+| 6 **El motor calcula, la IA lee y recomienda** (decisión del dueño, 21-oct): la IA no recalcula; lee el resumen del motor (métricas + hallazgos), calcula si falta y propone cambios de parámetros | ✅ | `lib/audit/digest.ts`, `components/ai/projectContext.ts`, `AssistantPanel.onEnsureResult/onAnalyze`, `ConfigWizard entry='analyze'`, prompts de `worker/src/ai/{systemPrompt,configurePrompt}.ts`; manual 12.6 |
+| 7 Respuesta vacía del modelo real (staging 21-oct) | ✅ error explícito, diagnóstico y salvaguardas; **causa exacta pendiente** de la captura de staging (`AI_DEBUG=1`) | `worker/src/ai/{providers,gateway}.ts`, `worker/test/ai-empty-response.test.ts` |
 
 **Lo que NO se pudo verificar desde el entorno de desarrollo:** el comportamiento del modelo real (formato NDJSON, latencia,
 `stream_options`, tamaño del prompt con el inventario completo, límites y errores de la API de Meta, identidad). Lista exacta

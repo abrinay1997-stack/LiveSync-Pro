@@ -201,8 +201,14 @@ escapado) dentro del mensaje del usuario (nunca en el system prompt, para no rom
 proyecto, `fohConfig.notes` y `fohInfrastructure` (`shared/schema/privacy.ts: stripPrivate`) y el servidor no se fía:
 `ai/configSanitize.ts` reduce `config` y el contexto del chat a las rutas del inventario (también para `config_runs`).
 `config_runs` tiene cuota por plan (Gratis 10 × 80 kB; de pago 200 y 12 MB). Los supuestos que mejoran un margen de seguridad
-(viento, amplificador, perfil de carga) son `confirm`. **Base de conocimiento:**
-`worker/knowledge/corpus.json` (46 secciones del manual + 136 conceptos científicos) con recuperación BM25 en memoria
+(viento, amplificador, perfil de carga) son `confirm`. **Principio de diseño (dueño, 21-oct): el motor calcula, la IA lee y recomienda.** La IA nunca recalcula (quema tokens y duplica al
+motor): recibe el RESUMEN del motor (`lib/audit/digest.ts: buildEngineDigest` = `metricas` + `hallazgos` priorizados con `parametros` y
+`accion`) en `<project_context>`/`<engine_results>` y propone cambios de parámetros; el chat calcula con el motor si no hay resultados
+(`onEnsureResult`) y el botón «Analizar mi diseño y proponer cambios» abre el asistente en `entry='analyze'` (sin preguntas: el motor calcula,
+la IA propone, el usuario elige, antes→después con el motor, aplicar con historial). **Respuesta vacía del modelo real:** salvaguarda de un
+reintento sin streaming (Muse) y, en staging, `AI_DEBUG=1` añade al error la ESTRUCTURA del flujo (sin contenido) para diagnosticarlo con una captura.
+**Base de conocimiento:**
+`worker/knowledge/corpus.json` (47 secciones del manual + 136 conceptos científicos) con recuperación BM25 en memoria
 (`ai/knowledge.ts`, genérica); el modelo cita `[n]` y la UI muestra las fuentes. UI: `components/ai/AssistantPanel.tsx`.
 Precios en `ai/pricing.ts` (verificar antes de producción).
 
