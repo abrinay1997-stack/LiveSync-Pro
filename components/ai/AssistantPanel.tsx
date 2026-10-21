@@ -1,8 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Sparkles, X, Send, Square, RotateCcw, AlertTriangle, Loader2, Lock, CreditCard } from 'lucide-react';
 import type { AppState, CalculationResult, PlanFeatures } from '../../types';
+import type { ProgressEvent } from '../../shared/schema/types';
 import { api, ApiError, streamAiChat, type AiStatus, type ChatSource, type ChatTurn } from '../../lib/api';
 import { buildProjectContext, FREE_CONTEXT_CHARS } from './projectContext';
+import { ProgressTimeline } from './ProgressTimeline';
 import { useStripe } from '../../hooks/useStripe';
 import { FREE_AI_TRIAL, aiTrialLabel, featuresFor, priceLabel, type UpgradeReason } from '../../lib/plan';
 
@@ -55,13 +57,6 @@ const BLOCK_BY_CODE: Record<string, BlockReason> = {
   LICENSE_REQUIRED: 'license',
 };
 
-const PROVIDER_LABEL: Record<string, string> = {
-  anthropic: 'Claude (Anthropic)',
-  openai: 'OpenAI',
-  meta: 'Llama (Meta, en Cloudflare)',
-  muse: 'Muse Spark (Meta)',
-};
-
 const SUGGESTIONS = [
   'Revisa mi diseño y dime los 3 mayores riesgos, con números.',
   '¿Qué delay y ganancia deben llevar mis torres de delay? Muestra el cálculo.',
@@ -103,7 +98,7 @@ export const AssistantPanel: React.FC<AssistantPanelProps> = ({ projectName, sta
   const { createCheckout, loading: checkoutLoading, error: checkoutError } = useStripe();
   const [open, setOpen] = useState(false);
   const [status, setStatus] = useState<AiStatus | null>(null);
-  const [provider, setProvider] = useState<string | null>(null);
+  const [progress, setProgress] = useState<ProgressEvent[]>([]);
   const [messages, setMessages] = useState<UiMessage[]>([]);
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
@@ -117,8 +112,7 @@ export const AssistantPanel: React.FC<AssistantPanelProps> = ({ projectName, sta
       .aiStatus()
       .then((s) => {
         setStatus(s);
-        setProvider(s.default_provider ?? s.providers[0]?.id ?? null);
-        if (s.providers.length === 0) setNotice('El asistente aún no está configurado en el servidor.');
+        if (!s.available) setNotice('El asistente de IA no está disponible en este momento.');
         if (s.ai === 'trial' && typeof s.trial_remaining === 'number') onTrialSync?.(s.trial_remaining);
       })
       .catch((e) => setNotice(e instanceof ApiError ? e.message : 'No se pudo conectar con el asistente.'));
@@ -135,7 +129,7 @@ export const AssistantPanel: React.FC<AssistantPanelProps> = ({ projectName, sta
 
   const send = async (text: string) => {
     const content = text.trim();
-    if (!content || busy || !provider || block) return;
+    if (!content || busy || !status?.available || block) return;
     setNotice(null);
     // Plan Gratis: cada pregunta de bienvenida viaja sola (el servidor limita la conversación a
     // 12.000 caracteres y las respuestas previas podrían superarlo); Pro envía el historial.
@@ -144,13 +138,15 @@ export const AssistantPanel: React.FC<AssistantPanelProps> = ({ projectName, sta
       : [...messages.filter((m) => !m.error).map(({ role, content: c }) => ({ role, content: c })), { role: 'user', content }];
     setMessages((prev) => [...prev, { role: 'user', content }, { role: 'assistant', content: '' }]);
     setInput('');
+    setProgress([]);
     setBusy(true);
     const controller = new AbortController();
     abortRef.current = controller;
     try {
       await streamAiChat(
-        { messages: history, provider, context: ctx.context },
+        { messages: history, context: ctx.context },
         {
+          onProgress: (e) => setProgress((prev) => [...prev, e]),
           onSources: (items) =>
             setMessages((prev) => {
               const next = [...prev];
@@ -267,28 +263,10 @@ export const AssistantPanel: React.FC<AssistantPanelProps> = ({ projectName, sta
             </div>
           </header>
 
-          {status && status.providers.length > 1 && (
-            <div className="px-4 py-2 border-b border-white/5 flex items-center gap-2 text-[11px] text-slate-400">
-              <label htmlFor="ai-provider">Modelo:</label>
-              <select
-                id="ai-provider"
-                value={provider ?? ''}
-                onChange={(e) => setProvider(e.target.value)}
-                disabled={busy}
-                className="bg-slate-900 border border-white/10 rounded px-2 py-1 text-white"
-              >
-                {status.providers.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {PROVIDER_LABEL[p.id] ?? p.id}
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
-          {status?.providers.find((p) => p.id === provider)?.trains_on_data && (
+          {status?.shares_data && (
             <p className="px-4 py-1.5 border-b border-white/5 text-[10px] text-amber-400/90">
-              Con este modelo, Meta puede usar tus preguntas y el resumen del proyecto para mejorar sus modelos
-              (<a href="/privacidad/" className="underline">privacidad</a>). Elige otro modelo si el proyecto es confidencial.
+              Tus preguntas y el resumen del proyecto pueden usarse para mejorar el modelo del asistente (
+              <a href="/privacidad/" className="underline">privacidad</a>). No incluyas información confidencial del cliente.
             </p>
           )}
 
@@ -309,7 +287,7 @@ export const AssistantPanel: React.FC<AssistantPanelProps> = ({ projectName, sta
                   <button
                     key={s}
                     onClick={() => send(s)}
-                    disabled={!provider || busy}
+                    disabled={!status?.available || busy}
                     className="w-full text-left text-xs px-3 py-2 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-slate-300 disabled:opacity-40"
                   >
                     {s}
@@ -364,6 +342,7 @@ export const AssistantPanel: React.FC<AssistantPanelProps> = ({ projectName, sta
                 </div>
               </div>
             ))}
+            {busy && progress.length > 0 && <ProgressTimeline events={progress} busy={busy} className="px-1" />}
             <div ref={endRef} />
           </div>
 
@@ -436,7 +415,7 @@ export const AssistantPanel: React.FC<AssistantPanelProps> = ({ projectName, sta
             ) : (
               <button
                 type="submit"
-                disabled={!input.trim() || !provider}
+                disabled={!input.trim() || !status?.available}
                 className="p-3 rounded-xl bg-cyan-500 text-black hover:bg-cyan-400 disabled:opacity-40"
                 aria-label="Enviar pregunta"
               >
