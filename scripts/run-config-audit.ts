@@ -20,6 +20,7 @@ import {
 } from './audit/battery';
 import { evaluateCapabilities, type CapabilityRow } from './audit/capabilities';
 import { profileEngine } from './audit/profile';
+import { probeFindings, runInventoryCoverage, runProposalFuzz, runRangeProbes } from './audit/inventoryProbes';
 import { scenarioById } from './audit/scenarios';
 
 const arg = (name: string, fallback: string) => {
@@ -40,8 +41,16 @@ const perf = runPerformance();
 const profileStress = profileEngine(scenarioById('max_stress').state);
 const profileFestival = profileEngine(scenarioById('festival_outdoor').state);
 
+// Parte B: pruebas con el inventario real (rangos, cobertura del contexto de la IA, propuestas hostiles)
+const rangeProbes = runRangeProbes();
+const coverage = runInventoryCoverage();
+const fuzz = runProposalFuzz();
+
 const comparisons: Comparison[] = [
   ...scenarios.flatMap((s) => s.comparisons),
+  ...rangeProbes.comparisons,
+  ...coverage.comparisons,
+  ...fuzz.comparisons,
   ...metamorphic,
   ...units,
   ...air,
@@ -59,7 +68,7 @@ for (const c of controlsBroken) {
 }
 
 // 3. Hallazgos ---------------------------------------------------------------
-const findings: Finding[] = toFindings(comparisons);
+const findings: Finding[] = [...toFindings(comparisons), ...probeFindings(rangeProbes)];
 for (const c of capabilities.filter((x) => x.kind === 'gap' && x.status !== 'supported')) {
   findings.push({
     id: `cap:${c.id}`, severity: c.impact === 'high' ? 'recommendation' : 'info', class: 'engine_limit', source: 'audit',
@@ -99,6 +108,7 @@ const record = {
   })),
   comparisons,
   performance: { rows: perf.rows, profileStress, profileFestival },
+  inventory: { stats: coverage.stats, rangeProbeRuns: rangeProbes.runs, rangeProbeSkipped: rangeProbes.skipped, fuzz: fuzz.rows },
   capabilities,
   findings: sorted,
 };
@@ -140,6 +150,14 @@ for (const [label, p] of [['Configuración máxima (estrés)', profileStress], [
   for (const f of p.byFunction) md.push(`| \`${esc(f.name)}\` | \`${esc(f.file)}\` | ${f.selfMs} | ${f.pct} |`);
   md.push('');
 }
+
+md.push('## Inventario real: sondeos de rango, contexto de la IA y propuestas hostiles', '');
+md.push(`Sondeos de rango: **${rangeProbes.runs} ejecuciones** del motor completo (mínimo, medio y máximo de cada parámetro numérico, cada opción de cada enumerado, catálogos de equipos). Omitidos por no ser numéricos ni enumerables: ${rangeProbes.skipped.length}.`, '');
+md.push('| Dato del inventario | Valor |', '|---|---:|');
+for (const [k, v] of Object.entries(coverage.stats)) md.push(`| ${k} | ${v} |`);
+md.push('', '| Propuesta de la IA | Esperado | Resultado |', '|---|---|---|');
+for (const r of fuzz.rows) md.push(`| ${esc(r.what)} | ${r.expect === 'rejected' ? 'rechazada' : 'aceptada'} | ${r.ok ? '✅' : '❌'} ${r.got === 'rejected' ? 'rechazada' : r.got === 'accepted' ? 'aceptada' : r.got} |`);
+md.push('');
 
 md.push('## Capacidades que el proyecto no puede expresar', '', '| Estado | Necesidad | Impacto | Qué debe hacer la IA |', '|---|---|---|---|');
 const statusLabel = { supported: '✅ existe', engine_only: '🟡 solo en el motor', missing: '❌ no existe' } as const;

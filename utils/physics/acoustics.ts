@@ -205,6 +205,10 @@ export const calculateImageSourceReflections = (
     const calcRef = (surface: string, Ix: number, Iy: number, Iz: number) => {
         const reflectDist = Math.sqrt(Math.pow(Ix-Rx, 2) + Math.pow(Iy-Ry, 2) + Math.pow(Iz-Rz, 2));
         const pathDiff = reflectDist - directDist;
+        // Sin diferencia de camino (p. ej. el oyente está justo en la pared trasera) la reflexión llega junto al sonido
+        // directo: no es un eco discreto ni hay filtro de peine (1/(2·0) = ∞). Se omite en vez de marcarla «High»
+        // (auditoría del inventario, H-10: el proyecto por defecto en interior devolvía combFilterFreq = Infinity).
+        if (pathDiff < 0.05) return;
         const delayMs = (pathDiff / c) * 1000;
         
         // Attenuation: Inverse Square Law + Absorption (fixed approx 3dB for surface)
