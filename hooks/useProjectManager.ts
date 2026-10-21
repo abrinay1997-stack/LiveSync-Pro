@@ -241,7 +241,8 @@ export const useProjectManager = (options: ProjectManagerOptions = {}) => {
         return false;
     };
 
-    const createProject = async (name: string, client: string, isTeamProject: boolean): Promise<boolean> => {
+    /** `onCreated` recibe el id del proyecto nuevo (el flujo de creación lo usa para ofrecer cómo configurarlo). */
+    const createProject = async (name: string, client: string, isTeamProject: boolean, onCreated?: (id: string) => void): Promise<boolean> => {
         if (!ensureProjectSlot()) return false;
         const newProject: Project = {
             id: crypto.randomUUID(),
@@ -256,6 +257,7 @@ export const useProjectManager = (options: ProjectManagerOptions = {}) => {
         setProjects(prev => [newProject, ...prev]);
         setActiveProjectId(newProject.id);
         if (currentUser) saveProjectToCloud(newProject);
+        onCreated?.(newProject.id);
         return true;
     };
 

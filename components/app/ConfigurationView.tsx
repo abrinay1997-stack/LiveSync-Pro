@@ -1,5 +1,5 @@
 import React from 'react';
-import { Calculator, Waves, AudioWaveform, Mic2, Sliders, Ruler, Zap, ShieldCheck, Box, Settings, Speaker, CheckCircle2, Plus, Trash2, LayoutTemplate, Home, ScanLine, CheckSquare, Network, Activity, Cpu, Cable, ArrowLeft, Info, ExternalLink } from 'lucide-react';
+import { Sparkles, Calculator, Waves, AudioWaveform, Mic2, Sliders, Ruler, Zap, ShieldCheck, Box, Settings, Speaker, CheckCircle2, Plus, Trash2, LayoutTemplate, Home, ScanLine, CheckSquare, Network, Activity, Cpu, Cable, ArrowLeft, Info, ExternalLink } from 'lucide-react';
 import { AppState, Tab, DelayTower, MonitorConfig } from '../../types';
 // speakerSelectValue: muestra el modelo resuelto aunque el proyecto guarde un nombre
 // antiguo ('L-Acoustics K2'); el valor que se guarda sigue siendo `${marca} ${nombre}`.
@@ -34,6 +34,8 @@ interface ConfigurationViewProps {
   onCalculate: () => void;
   /** Cálculo en curso (Web Worker del motor): deshabilita el botón. */
   calculating?: boolean;
+  /** Abre el asistente de configuración guiada (si no se pasa, no se muestra el acceso). */
+  onOpenWizard?: () => void;
 }
 
 export const ConfigurationView: React.FC<ConfigurationViewProps> = ({
@@ -60,6 +62,7 @@ export const ConfigurationView: React.FC<ConfigurationViewProps> = ({
   onUpdateTower,
   onCalculate,
   calculating = false,
+  onOpenWizard,
 }) => {
   // Aliases for convenience
   const actions = { updateProjectData: onUpdateState };
@@ -86,6 +89,14 @@ export const ConfigurationView: React.FC<ConfigurationViewProps> = ({
         <p className="text-slate-400 max-w-lg mx-auto text-sm md:text-lg font-light leading-relaxed">
            Proyecto: <span className="text-white font-bold">{activeProject.name}</span>. Define los parámetros acústicos y mecánicos.
         </p>
+        {onOpenWizard && (
+          <button
+            onClick={onOpenWizard}
+            className="mt-5 inline-flex items-center gap-2 px-4 py-2 rounded-full border border-cyan-500/30 bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-200 text-xs font-bold transition-colors"
+          >
+            <Sparkles size={14} /> Configurar con asistencia de IA
+          </button>
+        )}
       </div>
 
       <AccordionSection id="env" title="Entorno y Atmósfera" subTitle="Condiciones climáticas y físicas" icon={<Waves size={24} />} isOpen={openSections.includes('env')} onToggle={() => toggleSection('env')} onOpenHelp={() => openHelp('ENV_BASIC')}>

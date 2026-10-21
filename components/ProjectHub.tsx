@@ -10,7 +10,7 @@ import { useStripe } from '../hooks/useStripe';
 interface ProjectHubProps {
   projects: Project[];
   onOpenProject: (id: string) => void;
-  onCreateProject: (name: string, client: string, isTeamProject: boolean) => void;
+  onCreateProject: (name: string, client: string, isTeamProject: boolean) => void | Promise<unknown>;
   onDeleteProject: (id: string) => void;
   onRenameProject: (id: string, newName: string) => void;
   onDuplicateProject: (project: Project) => void;
@@ -380,26 +380,29 @@ export const ProjectHub: React.FC<ProjectHubProps> = ({
              <div className="bg-slate-900 border border-white/10 rounded-2xl p-8 w-full max-w-md shadow-2xl relative animate-in zoom-in-95 duration-200">
                  <button onClick={() => setIsCreating(false)} className="absolute top-4 right-4 text-slate-500 hover:text-white"><Plus size={24} className="rotate-45" /></button>
                  
-                 <h2 className="text-2xl font-bold text-white mb-6">Crear Nuevo Proyecto</h2>
+                 <h2 className="text-2xl font-bold text-white mb-1">Crear Nuevo Proyecto</h2>
+                 <p className="text-xs text-slate-500 mb-6">Solo necesitamos dos datos. Después elegirás cómo configurarlo: manualmente o con asistencia de IA.</p>
                  <form onSubmit={handleCreate} className="space-y-4">
                     <div>
-                        <label className="text-xs uppercase font-bold text-slate-500 mb-2 block">Nombre del Evento / Proyecto</label>
+                        <label htmlFor="new-project-client" className="text-xs uppercase font-bold text-slate-500 mb-2 block">Cliente (opcional)</label>
                         <input 
+                           id="new-project-client"
                            autoFocus
-                           type="text" 
-                           value={newProjectName}
-                           onChange={e => setNewProjectName(e.target.value)}
-                           placeholder="Ej: Festival Estéreo Picnic 2025"
-                           className="w-full bg-black/40 border border-white/10 rounded-xl px-4 py-3 text-white outline-none focus:border-cyan-500/50"
-                        />
-                    </div>
-                    <div>
-                        <label className="text-xs uppercase font-bold text-slate-500 mb-2 block">Cliente (Opcional)</label>
-                        <input 
                            type="text" 
                            value={newClientName}
                            onChange={e => setNewClientName(e.target.value)}
                            placeholder="Ej: Live Nation"
+                           className="w-full bg-black/40 border border-white/10 rounded-xl px-4 py-3 text-white outline-none focus:border-cyan-500/50"
+                        />
+                    </div>
+                    <div>
+                        <label htmlFor="new-project-name" className="text-xs uppercase font-bold text-slate-500 mb-2 block">Nombre del proyecto</label>
+                        <input 
+                           id="new-project-name"
+                           type="text" 
+                           value={newProjectName}
+                           onChange={e => setNewProjectName(e.target.value)}
+                           placeholder="Ej: Festival Estéreo Picnic 2025"
                            className="w-full bg-black/40 border border-white/10 rounded-xl px-4 py-3 text-white outline-none focus:border-cyan-500/50"
                         />
                     </div>
@@ -419,7 +422,7 @@ export const ProjectHub: React.FC<ProjectHubProps> = ({
 
                     <div className="pt-4 flex gap-3">
                         <button type="button" onClick={() => setIsCreating(false)} className="flex-1 py-3 rounded-xl bg-white/5 hover:bg-white/10 text-slate-300 font-bold transition-colors">Cancelar</button>
-                        <button type="submit" disabled={!newProjectName.trim()} className="flex-1 py-3 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-black font-bold transition-colors disabled:opacity-50 disabled:cursor-not-allowed">Crear Proyecto</button>
+                        <button type="submit" disabled={!newProjectName.trim()} className="flex-1 py-3 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-black font-bold transition-colors disabled:opacity-50 disabled:cursor-not-allowed">Crear y continuar</button>
                     </div>
                  </form>
              </div>

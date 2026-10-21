@@ -13,6 +13,7 @@ import { AppHeader } from './components/app/AppHeader';
 import { ChunkErrorBoundary } from './components/ChunkErrorBoundary';
 import { MobileMenu } from './components/app/MobileMenu';
 import { CloudSyncIndicator } from './components/app/CloudSyncIndicator';
+import { SetupMethodChooser } from './components/wizard/SetupMethodChooser';
 
 // Vistas pesadas en chunks aparte (Three.js, Recharts, motor físico, jsPDF): la landing no las descarga.
 const named = <K extends string, M extends Record<K, React.ComponentType<any>>>(load: () => Promise<M>, key: K) =>
@@ -80,6 +81,15 @@ const App: React.FC = () => {
   // redirect de Google), no antes, para que no se pierda en la recarga.
   const [pendingPlan, setPendingPlan] = useState<PlanKey | null>(null);
   const [pendingInterval, setPendingInterval] = useState<BillingInterval | undefined>(undefined);
+
+  // Creación de proyectos en dos pasos: tras crear, se ofrece configurarlo a mano o con el asistente guiado.
+  const [setupProjectId, setSetupProjectId] = useState<string | null>(null);
+  const [wizardOpen, setWizardOpen] = useState(false);
+  useEffect(() => {
+    // Salir del proyecto (o abrir otro) descarta la oferta pendiente.
+    if (setupProjectId && setupProjectId !== activeProjectId) setSetupProjectId(null);
+    if (!activeProjectId) setWizardOpen(false);
+  }, [activeProjectId, setupProjectId]);
 
   useEffect(() => {
     if (viewMode !== 'app') return;
@@ -419,7 +429,7 @@ ${JSON.stringify(result, null, 2)}
           <ProjectHub
             projects={projects}
             onOpenProject={handleOpenProject}
-            onCreateProject={actions.createProject}
+            onCreateProject={(name, client, isTeam) => actions.createProject(name, client, isTeam, (id) => setSetupProjectId(id))}
             onDeleteProject={actions.deleteProject}
             onRenameProject={actions.renameProject}
             onDuplicateProject={actions.duplicateProject}
@@ -440,6 +450,15 @@ ${JSON.stringify(result, null, 2)}
         ) : (
           <div className="py-8 md:py-12">
             <CloudSyncIndicator currentUser={currentUser} />
+
+            {setupProjectId && setupProjectId === activeProjectId && view === 'input' && !wizardOpen && (
+              <SetupMethodChooser
+                projectName={activeProject?.name ?? ''}
+                freePlan={isFree}
+                onManual={() => setSetupProjectId(null)}
+                onAssisted={() => { setSetupProjectId(null); setWizardOpen(true); }}
+              />
+            )}
 
             {view === 'input' && (
               <ConfigurationView
@@ -466,6 +485,7 @@ ${JSON.stringify(result, null, 2)}
                 onUpdateTower={updateTower}
                 onCalculate={calculate}
                 calculating={calculating}
+                onOpenWizard={() => setWizardOpen(true)}
               />
             )}
 
