@@ -137,7 +137,7 @@ export const PARAMS: ParamSpec[] = [
   // ===== Pestaña «Viento / Avanzado» =====
   num({
     path: 'windSpeed', label: 'Velocidad Viento (m/s)', section: 'env', unit: 'm/s', min: 0, max: 30, step: 0.1, typicalMin: 0, typicalMax: 10,
-    description: 'Viento en el recinto. Corrige el tiempo de vuelo del sonido por trayecto y calcula la carga de viento sobre el array. En interior no se aplica. Debe ser la ráfaga de diseño a la altura del array, no la media de una estación meteorológica.',
+    description: 'Viento en el recinto. Corrige el tiempo de vuelo del sonido por trayecto y calcula la carga de viento sobre el array. En interior no se aplica a la velocidad del sonido ni al rigging (solo entra en el índice de coherencia prevista). Debe ser la ráfaga de diseño a la altura del array, no la media de una estación meteorológica.',
     relatedTo: ['windDirection', 'venueType', 'paBoxCount', 'riggingCapPerPoint'],
     appliesWhen: [{ path: 'venueType', op: 'neq', value: 'indoor' }],
     appliesWhenText: 'Solo en exterior o carpa; en interior el viento se ignora.',
@@ -147,6 +147,7 @@ export const PARAMS: ParamSpec[] = [
       'El cálculo de rigging interpreta este valor como RÁFAGA de diseño a la altura del array; la media de 10 min a 10 m que da una API meteorológica subestima la presión (rigging.ts).',
       'Viento uniforme (sin perfil de altura ni turbulencia); la refracción por gradiente de viento no se modela.',
       'Los avisos de viento (PELIGRO/CRÍTICO) solo se emiten en exterior, no en carpa, aunque en carpa el viento sí se aplica al retardo y al rigging.',
+      'En interior el viento no entra en la velocidad del sonido, el retardo ni la carga de viento, pero SÍ reduce el índice acousticAnalysis.predictedCoherence (con 12 m/s pasa de 0.83 a 0.33 en el proyecto base): la fórmula no distingue el recinto.',
       'El motor acepta hasta 1000 m/s sin fallar, sin sentido físico.'
     ]
   }),
@@ -179,7 +180,7 @@ export const PARAMS: ParamSpec[] = [
     description: 'Margen que se añade al retardo de las torres para que lleguen un poco después del PA y la imagen sonora siga en el escenario (efecto de precedencia). Con 5–30 ms el motor recomienda la torre +3 dB sobre el main; con 0 ms (matemático) o fuera de la ventana, a igual nivel.',
     relatedTo: ['towers[].distance', 'towers[].height'],
     usedBy: ['alignment', 'splEngine', 'beamforming', 'resultsView'],
-    reference: 'Haas, JAES 20(2), 1972: ventana de fusión 5–30 ms (HAAS_FUSION_WINDOW_MS en alignment.ts). Manual: festivales 10–15 ms; presets 5 / 12 / 15 ms.',
+    reference: 'Haas, JAES 20(2), 1972: ventana de fusión 5–30 ms (HAAS_FUSION_WINDOW_MS en alignment.ts). La interfaz recomienda 10–15 ms para festivales; los presets usan 5 / 12 / 15 ms.',
     limitations: ['La ventana 5–30 ms es la intersección conservadora de las cifras de la literatura (cifras exactas del artículo sin verificar).', 'Los presets «Corporativo/Concierto/Festival» lo cambian junto con «SPL Objetivo» y «Distancia FOH».']
   }),
 
@@ -247,8 +248,8 @@ export const PARAMS: ParamSpec[] = [
     description: 'Porcentaje de llenado del recinto. Calienta y humedece el aire (más en interior que en exterior), añade absorción del público a HF y reduce el RT60 en interior.',
     relatedTo: ['venueType', 'temperature', 'humidity'],
     usedBy: ['acoustics', 'splEngine', 'roomEQ', 'alignment'],
-    reference: 'Manual §5.2 E: exterior +1 °C por cada 20 %, interior +5 °C lleno; humedad +5 % / +20 %.',
-    limitations: ['Los factores de calor y humedad por tipo de recinto son estimaciones del motor (acoustics.ts calculateOccupancyCorrection).']
+    reference: 'acoustics.ts calculateOccupancyCorrection: ΔT = 5 °C × ocupación × factor (exterior 0.2, carpa 0.5, interior 1.0); ΔHR = 100 % × ocupación × (0.02 / 0.10 / 0.15).',
+    limitations: ['Los factores de calor y humedad por tipo de recinto son estimaciones del motor.', 'El Manual §5.2 E da otras cifras (exterior +1 °C por cada 20 %, humedad +5 % / +20 %) que no coinciden con el motor ni con el panel «Impacto Acústico» de la interfaz.']
   }),
 
   // ===== ACÚSTICA DE SALA (solo interior) =====
@@ -339,15 +340,15 @@ export const PARAMS: ParamSpec[] = [
     reference: 'Manual §5.4 L. El motor ignora el valor si es ≤ 0.',
     limitations: ['Un valor ≤ 0 se ignora en silencio y se vuelve al RT60 teórico.']
   }),
-  ...(['125Hz', '250Hz', '500Hz', '1kHz', '2kHz', '4kHz', '8kHz'] as const).map((band) => num({
-    path: `roomDimensions.fieldRT60Bands.${band}`, label: `RT60 medido en ${band.replace('Hz', ' Hz').replace('kHz', ' kHz')} (s)`, section: 'venue', unit: 's', min: 0.1, max: 10, step: 0.01, aiAccess: 'readonly',
-    description: `RT60 medido por banda de octava (${band}). Opcional; solo lo usa el EQ de sala cuando se marca «Usar RT60 Medido en Campo».`,
+  // Las siete claves (125Hz … 8kHz) empiezan por un número: el analizador de rutas del validador (`parsePath`) y la forma de
+  // ruta que exige el Worker las rechazan. Se registran como UN grupo de solo lectura; la IA no puede proponerlas.
+  { path: 'roomDimensions.fieldRT60Bands', kind: 'object', label: 'RT60 medido por banda de octava (s)', section: 'venue', aiAccess: 'readonly',
+    description: 'Grupo opcional con el RT60 medido por banda de octava, en segundos (0.1–10), con las claves 125Hz, 250Hz, 500Hz, 1kHz, 2kHz, 4kHz y 8kHz. Solo lo usa el EQ de sala cuando se marca «Usar RT60 Medido en Campo».',
     relatedTo: ['roomDimensions.fieldRT60', 'roomDimensions.useFieldMeasuredRT60'],
     appliesWhen: [eq('venueType', 'indoor'), { path: 'roomDimensions.useFieldMeasuredRT60', op: 'truthy' }],
     appliesWhenText: 'Solo en interior con «Usar RT60 Medido en Campo» marcado.',
     usedBy: ['roomEQ'],
-    limitations: [CONFIG_UI + '.', 'Solo lo lee el EQ de sala (roomEQ.ts) y, en 125 Hz, el análisis de modos; el RT60 del STI usa solo «RT60 @ 1kHz».', 'La ruta empieza por un número, que el analizador de rutas del validador no admite: la IA no puede proponerlo.']
-  })),
+    limitations: [CONFIG_UI + '.', 'Solo lo lee el EQ de sala (roomEQ.ts) y, en 125 Hz, el análisis de modos; el RT60 del STI usa solo «RT60 @ 1kHz».', 'Sus claves empiezan por un número, que el analizador de rutas del validador no admite: se registra como un único grupo y la IA no puede proponerlo.'] },
 
   // ===== SISTEMA PRINCIPAL (PA) =====
   enm({
@@ -361,7 +362,7 @@ export const PARAMS: ParamSpec[] = [
     appliesWhen: [eq('stageLayout', 'proscenium')], appliesWhenText: 'Solo cuenta con el layout «Proscenium»; los demás fijan el número de arrays por su cuenta.',
     usedBy: ['splEngine', 'logistics', 'alignment', 'beamforming', 'acoustics', 'dxfExport', 'visualizer3d', 'pdfReport'],
     reference: 'Manual §6.1 A.',
-    limitations: ['En layouts distintos de proscenio no tiene efecto en el motor.', 'El listado de materiales (BOM) usa «estéreo ? 2 : 1» como multiplicador de arrays de rigging y torres aunque el layout tenga 3 o 4 zonas (index.ts generateBillOfMaterials).']
+    limitations: ['En layouts distintos de proscenio no cambia la simulación (cajas, amplificadores, margen, mapas); solo cambia el listado de materiales.', 'El listado de materiales (BOM) usa «estéreo ? 2 : 1» como multiplicador de arrays de rigging y torres aunque el layout tenga 3 o 4 zonas (index.ts generateBillOfMaterials).']
   }),
   cat('speakers.top', {
     path: 'paModel', label: 'Modelo Main (Top)', section: 'main',
@@ -425,7 +426,7 @@ export const PARAMS: ParamSpec[] = [
     relatedTo: ['subModel', 'subArrayMode'],
     usedBy: ['splEngine', 'subwoofer', 'alignment', 'acoustics', 'logistics', 'unifiedAnalysis', 'dxfExport', 'visualizer3d', 'pdfReport'],
     reference: 'Manual §6.2 H: típico 8–16 en recintos pequeños/medianos, festivales 24–48.',
-    limitations: ['Los subs se agrupan en un único bloque centrado en x = 0 a la profundidad «Offset Físico Subs»; no hay subs laterales ni distribuidos.', 'El motor acepta valores mayores que 64 sin fallar, pero la interfaz limita a 64.']
+    limitations: ['Los subs se agrupan en un único bloque centrado en x = 0 a la profundidad «Offset Físico Subs»; no hay subs laterales ni distribuidos.', 'Con 0 subs el motor sigue calculando la alineación sub↔main (retardo, polaridad, suma de fase) y el SPL máximo de subs con el modelo elegido: esos resultados no describen ningún sistema real.', 'El motor acepta valores mayores que 64 sin fallar, pero la interfaz limita a 64.']
   }),
 
   // ----- Frontfills / Outfills -----
@@ -708,7 +709,6 @@ export const PARAMS: ParamSpec[] = [
     path: 'towers[].distance', label: 'Dist. (m)', section: 'delays', unit: 'm', min: 5, max: 300, step: 0.5,
     description: 'Distancia horizontal desde la línea del PA hasta la torre. Con la altura da la distancia oblicua y el retardo de alineación.',
     relatedTo: ['towers[].height', 'precedenceMs', 'targetDistance', 'roomDimensions.length'],
-    appliesWhenText: 'Cada fila de «Torres de Delay» (elemento de towers).',
     usedBy: ['alignment', 'splEngine', 'beamforming', 'logistics', 'acoustics', 'unifiedAnalysis', 'dxfExport', 'visualizer3d', 'pdfReport'],
     reference: 'Manual §10.2.2.',
     limitations: ['Todas las posiciones de una fila están a la misma distancia (misma profundidad), separadas lateralmente por «Ancho L/R».']
@@ -941,12 +941,12 @@ export const PARAMS: ParamSpec[] = [
   }),
   num({
     path: 'thirdHarmonicPct', label: '3.er armónico medido (% de la corriente de fase; vacío = estimar por PF)', section: 'infra', unit: '%', min: 0, max: 100, step: 1, typicalMin: 0, typicalMax: 33, aiAccess: 'confirm',
-    description: 'Contenido del 3.er armónico en la corriente de fase, medido con un analizador de red o tomado de la hoja del fabricante. Dimensiona el neutro y el cable principal. Vacío = cota √(1 − PF²).',
+    description: 'Contenido del 3.er armónico en la corriente de fase, medido con un analizador de red o tomado de la hoja del fabricante. En trifásico dimensiona el neutro y el cable principal. Vacío = cota √(1 − PF²).',
     relatedTo: ['powerPhase', 'amplifierModel'],
-    appliesWhen: [eq('powerPhase', 'three')], appliesWhenText: 'Solo en trifásico (en monofásico el neutro lleva toda la corriente de fase).',
+    appliesWhen: [eq('powerPhase', 'three')], appliesWhenText: 'Solo en trifásico: en monofásico el neutro ya lleva toda la corriente de fase y el valor solo se muestra en el análisis.',
     usedBy: ['electrical', 'logistics'],
     reference: 'IEC 60364-5-52:2009 Anexo E, Tabla E.52.1 (según electrical.ts): 0–15 %, 15–33 % por fase; 33–45 % y > 45 % lo fija el neutro.',
-    limitations: ['Carga trifásica equilibrada y triplen dominado por el 3.er armónico.']
+    limitations: ['Carga trifásica equilibrada y triplen dominado por el 3.er armónico.', 'En monofásico solo cambian campos informativos de powerAnalysis (thirdHarmonicPct, thirdHarmonicSource, neutralFundamentalA, neutralTriplenA); el neutro y la sección del cable no cambian.']
   }),
   enm({
     path: 'speakerCableGauge', label: 'Calibre Cable Altavoz (Gauge)', section: 'infra', aiAccess: 'confirm',

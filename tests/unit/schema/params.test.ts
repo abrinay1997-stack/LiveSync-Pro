@@ -25,7 +25,8 @@ describe('Registro de parámetros frente a AppState (deriva)', () => {
   it('enumera un número razonable de hojas (sanidad del analizador)', () => {
     expect(leaves.length).toBeGreaterThan(90);
     expect(leafByPath.has('towers[].distance')).toBe(true);
-    expect(leafByPath.has('roomDimensions.fieldRT60Bands.125Hz')).toBe(true);
+    expect(leafByPath.get('roomDimensions.fieldRT60Bands')?.base).toBe('opaque');
+    expect(leafByPath.has('roomDimensions.fieldRT60Bands.125Hz')).toBe(false);
     expect(leafByPath.has('monitorConfig.wedges.mixes')).toBe(true);
     expect(leafByPath.has('beamformingConfig.frequencies')?.valueOf()).toBe(true);
     expect(leafByPath.get('configHistory')?.base).toBe('opaque');
@@ -43,6 +44,12 @@ describe('Registro de parámetros frente a AppState (deriva)', () => {
 
   it('las rutas son únicas', () => {
     expect(new Set(PARAMS.map((p) => p.path)).size).toBe(PARAMS.length);
+  });
+
+  it('las rutas tienen la forma que aceptan el validador y el Worker (identificadores; ningún segmento empieza por un número)', () => {
+    // Misma expresión que worker/test/inventory.test.ts («tiene la forma de AppInventory»).
+    const bad = PARAMS.map((p) => p.path).filter((p) => !/^[A-Za-z_][A-Za-z0-9_]*(\[\])?(\.[A-Za-z_][A-Za-z0-9_]*(\[\])?)*$/.test(p));
+    expect(bad).toEqual([]);
   });
 
   it('el tipo de cada parámetro es coherente con el tipo TypeScript de la hoja', () => {

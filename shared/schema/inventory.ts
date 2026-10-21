@@ -73,7 +73,10 @@ const speakerEntries = (brands: SpeakerBrand, category: SpeakerModel['category']
         if (m.dimensionsMm !== undefined) specs.hasDimensions = true;
         if (m.id) specs.stableId = m.id;
       }
-      out.push(detail === 'full' ? { id: value, name: m.name, brand, specs } : { id: value, name: m.name, specs });
+      // `name` = «Marca Modelo» sin el sufijo «(SPL nnn)»: así validateValue (que compara id y nombre sin distinguir
+      // mayúsculas) acepta lo que escribiría una persona o un modelo de lenguaje y lo normaliza al id exacto.
+      const name = `${brand} ${m.name.replace(/\s*\(SPL\s*[\d.]+\)\s*$/i, '')}`;
+      out.push(detail === 'full' ? { id: value, name, brand, specs } : { id: value, name, specs });
     }
   }
   return out;
@@ -101,7 +104,7 @@ export const buildCatalogs = (): CatalogSpec[] => {
       label: 'Amplificadores (el valor guardado es el nombre del modelo; amplifierBrand guarda la marca)',
       entries: Object.entries(AMPLIFIER_MODELS).flatMap(([brand, models]) =>
         models.map((a): CatalogEntry => ({
-          id: a.name, name: a.name, brand,
+          id: a.name, name: `${brand} ${a.name}`, brand,
           specs: { maxPowerW: a.maxPower, channels: a.channels, powerFactor: a.powerFactor, inrushMultiplier: a.inrushMultiplier, class: a.class, ampTopology: a.ampTopology }
         })))
     },
@@ -150,7 +153,7 @@ export const RESULTS: ResultSpec[] = [
   r('acousticAnalysis.splayTotalCoverage', 'Cobertura vertical total', 'coupling', 'Suma de los ángulos de splay más la dispersión vertical de una caja.', '°'),
   r('acousticAnalysis.wstAnalysis.isWSTCompliant', 'Cumple WST', 'acoustics', 'Falso si algún ángulo de splay supera 10°.'),
   r('acousticAnalysis.groundEffect', 'Efecto suelo', 'groundReflection', 'Nulos y picos del peine de suelo en el punto objetivo (frecuencia y profundidad) con el suelo elegido.'),
-  r('acousticAnalysis.predictedCoherence', 'Coherencia de fase prevista', 'acoustics', 'Índice 0–1 por distancia y viento (25 m / distancia × (1 − viento/20)).'),
+  r('acousticAnalysis.predictedCoherence', 'Coherencia de fase prevista', 'acoustics', 'Índice heurístico 0–1 por distancia y viento (25 m / distancia × (1 − viento/20)), sin fuente publicada; el viento cuenta también en interior.'),
   // Sala
   r('acousticAnalysis.rt60', 'RT60', 'acoustics', 'Tiempo de reverberación a frecuencias medias (Eyring + público + aire) o el medido; 0 en exterior.', 's'),
   r('acousticAnalysis.criticalDistance', 'Distancia crítica', 'acoustics', 'Distancia a la que el campo directo iguala al reverberante (0.057·√(V/RT60)·√Q); 0 en exterior.', 'm'),
@@ -338,6 +341,7 @@ export const LIMITATIONS: string[] = [
   'Un único tipo de suelo para todo el recinto; «Público» es a la vez un tipo de suelo acústico y la densidad de personas usada para la capacidad.',
   'Espectro de ruido rosa ideal con factor de cresta fijo de 12 dB; sin respuesta en frecuencia propia de cada caja, sin datos medidos GLL/CLF y con directividad horizontal solo para parte del catálogo.',
   'Viento uniforme, sin perfil de altura ni turbulencia; en el rigging se interpreta como ráfaga de diseño a la altura del array.',
+  'El índice «Coherencia de fase prevista» es una heurística sin fuente publicada (25 m / distancia objetivo × (1 − viento/20)): usa el viento también en interior y, por debajo de 0.7, activa el aviso LOW_PREDICTED_COHERENCE del análisis unificado.',
   'Eléctrico: una sola tensión, una sola acometida, una sola longitud y calibre de cable de altavoz para todas las cajas, carga fija de 4 Ω y un único modelo de amplificador para todo el sistema.',
   'Red: solo se calcula el ancho de banda total de audio; no hay latencia, topología ni redundancia.',
   'Parámetros que se guardan pero no cambian ningún cálculo: modo de operación y cantidad de consolas, infraestructura del FOH, mezclas de pisos, IEMs, redundancia de red, tempAtAltitude, amplifierMode, includeGratingLobes y useWebWorker.',
@@ -399,7 +403,7 @@ const trunc = (s: string, n: number): string => (s.length <= n ? s : s.slice(0, 
 
 const rangeText = (p: ParamSpec): string => {
   if (p.kind === 'numberList') {
-    const len = p.listLength ? `n${p.listLength.min ?? 0}-${p.listLength.max ?? '∞'};` : '';
+    const len = p.listLength ? `lista ${p.listLength.min ?? 0}-${p.listLength.max ?? '∞'} valores; cada valor ` : 'cada valor ';
     return `${len}${p.min ?? ''}..${p.max ?? ''}`;
   }
   if (p.min === undefined && p.max === undefined) return '';
@@ -415,11 +419,11 @@ const rangeText = (p: ParamSpec): string => {
 export const compactForPrompt = (inv: Pick<AppInventory, 'params'>): string => {
   const lines = [
     'ruta|etiqueta|tipo|unidad|rango|opciones|acceso|aplica-si',
-    'acceso: p=propone, c=propone y exige confirmación aparte; los parámetros de solo lectura se omiten. rango: min..max (hab = rango habitual). Rutas de torres: towers[i].campo.'
+    'acceso: p=propone, c=propone y exige confirmación aparte; los de solo lectura se omiten. rango: min..max (hab = habitual). opciones separadas por coma. Torres: towers[i].campo (i desde 0).'
   ];
   for (const p of inv.params) {
     if (p.aiAccess === 'readonly') continue;
-    const opts = p.kind === 'enum' ? (p.options ?? []).map((x) => String(x.value)).join('/') : p.kind === 'catalog' ? `catálogo:${p.catalog}` : '';
+    const opts = p.kind === 'enum' ? (p.options ?? []).map((x) => String(x.value)).join(',') : p.kind === 'catalog' ? `catálogo:${p.catalog}` : '';
     const applies = p.appliesWhenText ? trunc(p.appliesWhenText, 56) : '';
     lines.push([p.path, trunc(p.label, 42), p.kind, p.unit ?? '', rangeText(p), opts, p.aiAccess === 'confirm' ? 'c' : 'p', applies].join('|'));
   }

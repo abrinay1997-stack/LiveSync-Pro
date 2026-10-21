@@ -47,12 +47,19 @@ const literalOf = (t: ts.TypeNode): string | number | boolean | undefined => {
 const isNullish = (t: ts.TypeNode): boolean =>
   t.kind === ts.SyntaxKind.UndefinedKeyword || (ts.isLiteralTypeNode(t) && t.literal.kind === ts.SyntaxKind.NullKeyword);
 
-/** Enumera las hojas de una interfaz de types.ts. `opaqueRoots` se tratan como una sola hoja sin recorrerlas. */
+/**
+ * Grupos que el registro modela como UNA sola entrada `object` en vez de una por hoja: sus claves empiezan por un número
+ * (`125Hz`, `250Hz`…), que `parsePath` del validador no admite y que la forma de ruta del Worker rechaza.
+ */
+export const OPAQUE_ROOTS: ReadonlySet<string> = new Set(['roomDimensions.fieldRT60Bands']);
+
+/** Enumera las hojas de una interfaz de types.ts. Los `OPAQUE_ROOTS` se tratan como una sola hoja sin recorrerlos. */
 export function enumerateLeaves(rootName = 'AppState', file = TYPES_FILE): Leaf[] {
   const { decls } = loadTypes(file);
   const leaves: Leaf[] = [];
 
   const visitType = (t: ts.TypeNode, path: string, optional: boolean): void => {
+    if (OPAQUE_ROOTS.has(path)) { leaves.push({ path, base: 'opaque', optional }); return; }
     if (ts.isParenthesizedTypeNode(t)) return visitType(t.type, path, optional);
     switch (t.kind) {
       case ts.SyntaxKind.NumberKeyword: leaves.push({ path, base: 'number', optional }); return;
