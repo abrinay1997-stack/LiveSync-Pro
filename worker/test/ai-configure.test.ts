@@ -364,7 +364,7 @@ describe('inyección de prompt y principio "la IA propone, el código valida"', 
     expect(user.content).toContain('Humedad relativa');
     expect(user.content).toContain('<project_config>');
     expect(user.content).toContain('Tarea (intent "review")');
-    expect(calls[0].body).toMatchObject({ stream: true, max_tokens: 4000, model: 'muse-spark-1.3-contributor' });
+    expect(calls[0].body).toMatchObject({ stream: true, max_tokens: 8000, model: 'muse-spark-1.3-contributor' }); // 8.000: el razonamiento cuenta dentro del límite
   });
 
   it('las incidencias de las reglas fuerzan los parámetros implicados en el inventario enviado', async () => {

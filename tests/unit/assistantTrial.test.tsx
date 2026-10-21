@@ -73,6 +73,25 @@ describe('Ingeniero IA en el plan Gratis', () => {
     expect(await screen.findByText('Respuesta')).toBeInTheDocument();
   });
 
+  // Staging, 2026-10-21: el flujo terminó sin una sola palabra y la burbuja quedó con el indicador de carga para siempre.
+  it('un flujo que termina SIN texto muestra un mensaje, no un indicador de carga eterno', async () => {
+    mocks.streamAiChat.mockImplementation(async (_p, h) => {
+      h.onDone({ ms: 900, stop_reason: 'length', cost_usd: 0.001, trial_remaining: 3 });
+    });
+    const { container } = renderPanel(3);
+    await ask('Revisa mi diseño y dime los 3 mayores riesgos, con números.');
+    expect(await screen.findByText(/El asistente no devolvió respuesta/)).toBeInTheDocument();
+    expect(container.ownerDocument.querySelector('.animate-spin')).toBeNull();
+  });
+
+  it('un error del servidor (p. ej. respuesta vacía del modelo) se muestra tal cual y sin indicador de carga', async () => {
+    mocks.streamAiChat.mockRejectedValue(new ApiError(502, 'AI_EMPTY_RESPONSE', 'El asistente agotó su límite de respuesta sin llegar a escribirla.'));
+    const { container } = renderPanel(3);
+    await ask('Revisa mi diseño');
+    expect(await screen.findByText(/agotó su límite de respuesta/)).toBeInTheDocument();
+    expect(container.ownerDocument.querySelector('.animate-spin')).toBeNull();
+  });
+
   it('sin trial_remaining en la respuesta, pide restar una en local', async () => {
     mocks.streamAiChat.mockImplementation(async (_p, h) => {
       h.onDelta('Ok');

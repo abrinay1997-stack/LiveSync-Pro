@@ -18,7 +18,7 @@ import {
   AI_UNAVAILABLE_MESSAGE,
   availableProviders,
   enabledProviders,
-  FREE_MAX_OUTPUT_TOKENS,
+  freeMaxOutputTokens,
   MAX_OUTPUT_TOKENS,
   modelFor,
   sharesDataForTraining,
@@ -190,7 +190,7 @@ export async function admit(c: Context<AppEnv>, user: UserRow, kind: AiKind): Pr
 
   const model = modelFor(env, provider, isFree);
   const maxTokens = isFree
-    ? kind === 'configure' ? Math.max(FREE_MAX_OUTPUT_TOKENS, FREE_CONFIGURE_MAX_OUTPUT_TOKENS) : FREE_MAX_OUTPUT_TOKENS
+    ? kind === 'configure' ? Math.max(freeMaxOutputTokens(provider), FREE_CONFIGURE_MAX_OUTPUT_TOKENS) : freeMaxOutputTokens(provider)
     : MAX_OUTPUT_TOKENS[provider];
   return { user, kind, isFree, freeBudget, provider, model, maxTokens, t0 };
 }
@@ -265,6 +265,13 @@ export interface StreamOutcome {
 
 /** Código de error cuando el modelo respondió algo que no se pudo interpretar (no consume pregunta gratis). */
 export const AI_BAD_FORMAT = 'AI_BAD_FORMAT';
+/** El modelo terminó sin escribir texto (p. ej. gastó el límite razonando). No consume pregunta gratis. */
+export const AI_EMPTY_RESPONSE = 'AI_EMPTY_RESPONSE';
+
+export function emptyResponseMessage(isFree: boolean, stopReason?: string): string {
+  const why = stopReason === 'length' ? 'agotó su límite de respuesta sin llegar a escribirla' : 'no generó ninguna respuesta';
+  return `El asistente ${why}. Inténtalo de nuevo, o haz una pregunta más concreta${isFree ? '; esta pregunta no se ha descontado de tus preguntas de bienvenida' : ''}.`;
+}
 
 /**
  * Abre la respuesta SSE. `pre` son los eventos de los pasos ya ejecutados antes de abrir el stream (con su duración
@@ -335,7 +342,13 @@ export function streamAiResponse(
             throw e;
           }
           await delivered;
-          if (first) await send(progressEvent('model', 'fail', { detail: 'sin respuesta', ms: msSince(tModel) }));
+          if (first) {
+            await send(progressEvent('model', 'fail', { detail: 'sin respuesta', ms: msSince(tModel) }));
+            // El chat no tiene otra forma de enterarse: sin este error el cliente recibía `done` sin una sola palabra
+            // (burbuja vacía con el indicador de carga para siempre; staging, 2026-10-21). /configure ya lo trata
+            // (AI_BAD_FORMAT) porque necesita propuestas.
+            if (adm.kind === 'chat') throw new ApiError(502, AI_EMPTY_RESPONSE, emptyResponseMessage(isFree, result?.stopReason));
+          }
         },
       };
 
@@ -368,7 +381,7 @@ export function streamAiResponse(
     } catch (e) {
       console.error('[ai] stream failed', e);
       const known = e instanceof ApiError;
-      if (known && e.code === AI_BAD_FORMAT) refundQuestion = true;
+      if (known && (e.code === AI_BAD_FORMAT || e.code === AI_EMPTY_RESPONSE)) refundQuestion = true;
       await send({
         type: 'error',
         code: known ? e.code : 'AI_PROVIDER_ERROR',

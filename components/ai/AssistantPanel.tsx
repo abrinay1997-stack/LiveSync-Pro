@@ -88,6 +88,8 @@ function RichText({ text }: { text: string }) {
   );
 }
 
+const EMPTY_ANSWER = 'El asistente no devolvió respuesta. Inténtalo de nuevo.';
+
 export const AssistantPanel: React.FC<AssistantPanelProps> = ({ projectName, state, result, features, onUpgrade, onAnswered, onTrialSync }) => {
   const plan = features ?? featuresFor({ has_access: true });
   const isTrial = plan.ai === 'trial';
@@ -173,6 +175,14 @@ export const AssistantPanel: React.FC<AssistantPanelProps> = ({ projectName, sta
         },
         controller.signal,
       );
+      // El flujo terminó sin lanzar y sin una sola palabra (p. ej. cortado por el camino): se muestra como error.
+      if (!controller.signal.aborted) {
+        setMessages((prev) => {
+          const last = prev[prev.length - 1];
+          if (!last || last.role !== 'assistant' || last.content) return prev;
+          return [...prev.slice(0, -1), { role: 'assistant', content: EMPTY_ANSWER, error: true }];
+        });
+      }
     } catch (e) {
       const reason = e instanceof ApiError ? BLOCK_BY_CODE[e.code] : undefined;
       if (reason) {
@@ -307,7 +317,14 @@ export const AssistantPanel: React.FC<AssistantPanelProps> = ({ projectName, sta
                         }`
                   }
                 >
-                  {m.content ? <RichText text={m.content} /> : <Loader2 size={16} className="animate-spin text-cyan-400" />}
+                  {m.content ? (
+                    <RichText text={m.content} />
+                  ) : busy && i === messages.length - 1 ? (
+                    <Loader2 size={16} className="animate-spin text-cyan-400" />
+                  ) : (
+                    // Una respuesta que terminó sin texto nunca muestra el indicador de carga (parecía «pensar» para siempre).
+                    <span>{EMPTY_ANSWER}</span>
+                  )}
                   {m.sources && m.sources.length > 0 && m.content && (
                     <details className="mt-2 text-[10px] text-slate-500">
                       <summary className="cursor-pointer select-none">Fuentes consultadas ({m.sources.length})</summary>

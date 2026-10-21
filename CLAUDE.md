@@ -179,7 +179,12 @@ y el razonamiento cuenta en `max_tokens`: Sonnet 5.5 con `thinking: between_tool
 interfaz no elige proveedor ni modelo (la petición ignora `provider`); ni la API ni los mensajes al usuario los nombran
 (`/api/ai/status` → `{plan, ai, trial_remaining, available, shares_data, …}`; `/api/health` → `ai: boolean`). Errores
 neutros ("El asistente no pudo completar la solicitud (código 502)…", detalle solo en `console.error`), un reintento ante
-5xx o red solo si aún no se entregó texto, 60 s de tiempo máximo (`AI_TIMEOUT`), respuesta JSON sin streaming admitida.
+5xx o red solo si aún no se entregó texto, 60 s de tiempo máximo (`AI_TIMEOUT`, **sin datos**: cada fragmento lo reinicia), respuesta JSON sin
+streaming admitida. **Respuesta vacía (staging 21-oct, igual que Opus 5.5 el 19-oct):** un modelo que razona puede gastar `max_tokens`
+pensando y no escribir nada; `streamChat` lee `content` como cadena o como lista de partes, registra un diagnóstico SIN contenido
+(`[ai/muse] respuesta sin texto` con nombres de campos, `finish`, tokens de razonamiento) y el chat responde `AI_EMPTY_RESPONSE`
+(la pregunta de bienvenida no se descuenta); la burbuja del asistente nunca muestra el indicador de carga si no hay `busy`. Límites de
+salida de Muse: 8.000 (Pro) / 4.000 (Gratis) por ese motivo (`MAX_OUTPUT_TOKENS`, `freeMaxOutputTokens`).
 `ai/gateway.ts` es la capa única de `/chat` y `/configure`: selección de proveedor, plan Gratis (una pregunta de
 bienvenida cuenta igual en ambos), rate limit, **reserva atómica** del costo máximo en `ai_usage` (máx. 2 peticiones en
 curso por usuario), presupuesto diario (`AI_DAILY_BUDGET_USD`, 0.50) y SSE con **progreso real** (`shared/schema/progress.ts`:

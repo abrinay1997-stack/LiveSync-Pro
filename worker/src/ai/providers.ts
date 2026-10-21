@@ -35,7 +35,7 @@ export const MODELS: Record<ProviderId, string> = {
  * reserva previa de ~0.16 USD; 16.000 (~0.34 USD) limitaba a un usuario Pro a 4–5 preguntas al día con el
  * presupuesto de 0.50 USD (docs/ESTRATEGIA_CRECIMIENTO.md §9).
  */
-export const MAX_OUTPUT_TOKENS: Record<ProviderId, number> = { anthropic: 8000, openai: 4000, meta: 4000, muse: 4000 };
+export const MAX_OUTPUT_TOKENS: Record<ProviderId, number> = { anthropic: 8000, openai: 4000, meta: 4000, muse: 8000 };
 
 /** Plan Gratis (preguntas de bienvenida): modelo y salida más económicos. */
 export const FREE_MODELS: Record<ProviderId, string> = {
@@ -45,6 +45,13 @@ export const FREE_MODELS: Record<ProviderId, string> = {
   muse: 'muse-spark-1.3-contributor',
 };
 export const FREE_MAX_OUTPUT_TOKENS = 2000;
+/**
+ * Muse Spark también puede razonar y ese razonamiento cuenta dentro de `max_tokens`: con 2.000 en el plan Gratis (4.000 en
+ * Pro) una pregunta de análisis podía agotarlo pensando y devolver una respuesta VACÍA (staging, 2026-10-21, igual que
+ * Opus 5.5 el 19-oct). A 0,10/0,20 USD por millón de tokens el coste de la holgura es despreciable.
+ */
+export const FREE_MAX_OUTPUT_TOKENS_BY_PROVIDER: Partial<Record<ProviderId, number>> = { muse: 4000 };
+export const freeMaxOutputTokens = (provider: ProviderId): number => FREE_MAX_OUTPUT_TOKENS_BY_PROVIDER[provider] ?? FREE_MAX_OUTPUT_TOKENS;
 
 /** Modelo efectivo de un proveedor: Muse Spark admite elegir versión y tier con META_MODEL. */
 export function modelFor(env: Env, provider: ProviderId, free = false): string {
@@ -273,6 +280,38 @@ interface CompatTarget {
   maxTokensParam: 'max_completion_tokens' | 'max_tokens';
 }
 
+/** Texto de `content`: cadena o lista de partes (`{text}` / `{type:'text'|'output_text', text}`), como las de otras APIs. */
+export function contentText(content: unknown): string {
+  if (typeof content === 'string') return content;
+  if (!Array.isArray(content)) return '';
+  return content
+    .map((p) => {
+      if (typeof p === 'string') return p;
+      if (p && typeof p === 'object' && typeof (p as any).text === 'string' && [undefined, 'text', 'output_text'].includes((p as any).type)) return (p as any).text as string;
+      return '';
+    })
+    .join('');
+}
+
+/** Resumen de un flujo SIN texto (solo nombres y contadores, nunca contenido): lo que hace falta para diagnosticarlo. */
+interface StreamDiag {
+  chunks: number;
+  keys: Set<string>;
+  reasoningChars: number;
+  finish?: string;
+  completionTokens?: number;
+  reasoningTokens?: number;
+}
+const REASONING_KEYS = ['reasoning_content', 'reasoning', 'thinking'];
+function diagDelta(d: StreamDiag, delta: any) {
+  if (!delta || typeof delta !== 'object') return;
+  for (const k of Object.keys(delta).slice(0, 12)) d.keys.add(k);
+  for (const k of REASONING_KEYS) if (typeof delta[k] === 'string') d.reasoningChars += delta[k].length;
+}
+function logEmpty(provider: string, d: StreamDiag) {
+  console.error(`[ai/${provider}] respuesta sin texto`, JSON.stringify({ ...d, keys: [...d.keys] }));
+}
+
 async function streamOpenAICompatible(
   target: CompatTarget,
   messages: ChatMessage[],
@@ -339,8 +378,14 @@ async function readCompatibleResponse(
       console.error(`[ai/${target.provider}] respuesta no reconocida`, `(${raw.length} bytes)`);
       throw new ApiError(502, 'AI_PROVIDER_ERROR', 'El asistente devolvió una respuesta que no se pudo interpretar. Inténtalo de nuevo.');
     }
-    const text = typeof j?.choices?.[0]?.message?.content === 'string' ? j.choices[0].message.content : '';
+    const msg = j?.choices?.[0]?.message;
+    const text = contentText(msg?.content);
     if (text) onText(text);
+    else {
+      const d: StreamDiag = { chunks: 1, keys: new Set(), reasoningChars: 0, finish: j?.choices?.[0]?.finish_reason, completionTokens: j?.usage?.completion_tokens, reasoningTokens: j?.usage?.completion_tokens_details?.reasoning_tokens };
+      diagDelta(d, msg);
+      logEmpty(target.provider, d);
+    }
     const cached = j?.usage?.prompt_tokens_details?.cached_tokens ?? 0;
     return {
       provider: target.provider,
@@ -354,6 +399,7 @@ async function readCompatibleResponse(
   let usage: Usage = { inputTokens: 0, outputTokens: 0 };
   let stopReason = 'unknown';
   let outText = '';
+  const diag: StreamDiag = { chunks: 0, keys: new Set(), reasoningChars: 0 };
   for await (const data of sseData(res.body)) {
     arm(); // cada fragmento reinicia el tiempo máximo de espera
     let chunk: any;
@@ -362,13 +408,17 @@ async function readCompatibleResponse(
     } catch {
       continue;
     }
-    const delta = chunk.choices?.[0]?.delta?.content;
-    if (typeof delta === 'string' && delta) {
+    diag.chunks++;
+    diagDelta(diag, chunk.choices?.[0]?.delta);
+    const delta = contentText(chunk.choices?.[0]?.delta?.content);
+    if (delta) {
       outText += delta;
       onText(delta);
     }
     if (chunk.choices?.[0]?.finish_reason) stopReason = chunk.choices[0].finish_reason;
     if (chunk.usage) {
+      diag.completionTokens = chunk.usage.completion_tokens;
+      diag.reasoningTokens = chunk.usage.completion_tokens_details?.reasoning_tokens;
       const cached = chunk.usage.prompt_tokens_details?.cached_tokens ?? 0;
       usage = {
         inputTokens: (chunk.usage.prompt_tokens ?? 0) - cached,
@@ -377,6 +427,8 @@ async function readCompatibleResponse(
       };
     }
   }
+  diag.finish = stopReason;
+  if (!outText) logEmpty(target.provider, diag);
   // Sin chunk de `usage` (p. ej. stream cortado): se aproxima, igual que en Workers AI, para que el
   // costo y el consumo de la pregunta no queden en 0 habiendo entregado texto (auditoría 2026-10-18).
   if (usage.outputTokens === 0 && outText) {

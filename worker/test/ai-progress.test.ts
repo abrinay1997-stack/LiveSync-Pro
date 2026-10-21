@@ -99,7 +99,11 @@ describe('pasos de /api/ai/chat', () => {
     const free = await createUser(t);
     const { events } = await askAi(t, withMuse(t), await sessionCookie(t, free), '/api/ai/chat', chatBody(question));
     expect(progressOf(events).filter((e) => e.step === 'model').map((e) => `${e.status}${e.detail ? `(${e.detail})` : ''}`)).toEqual(['start', 'fail(sin respuesta)']);
-    expect(byType(events, 'done')[0]).toMatchObject({ trial_remaining: 3 });
+    // Antes terminaba con `done` y cero palabras: la burbuja del chat quedaba cargando para siempre (staging, 2026-10-21).
+    expect(byType(events, 'done')).toHaveLength(0);
+    expect(byType(events, 'error')[0]).toMatchObject({ code: 'AI_EMPTY_RESPONSE' });
+    const status = await (await call({ ...t, env: withMuse(t) }, 'GET', '/api/ai/status', { cookie: await sessionCookie(t, free) })).json<any>();
+    expect(status.trial_remaining).toBe(3); // no se descuenta la pregunta de bienvenida
   });
 });
 
