@@ -299,3 +299,84 @@ describe('asistente con IA', () => {
     expect(question('¿Qué tipo de evento es?')).toBeInTheDocument();
   });
 });
+
+describe('análisis guiado (entry="analyze"): el motor calcula, la IA lee los hallazgos y propone cambios', () => {
+  const proposal = (over: Partial<ValidatedProposal> = {}): ValidatedProposal => ({
+    id: 'p1', path: 'targetSPL', value: 100, rationale: 'Reduce la exigencia al sistema.', basis: ['engine_rule'], confidence: 'high', requiresConfirmation: false, warnings: [], ...over,
+  });
+  const mountAnalyze = (configure?: WizardServices['configure'], state: AppState = { ...base, riggingCapPerPoint: 200, paBoxCount: 20 } as AppState) => {
+    const simulate = vi.fn(async (s: AppState) => runSystemSimulation(s));
+    const onApply = vi.fn();
+    const utils = render(
+      <ConfigWizard projectId="p1" projectName="Prueba" state={state} services={mkServices({ configure, simulate })} onApply={onApply} onClose={vi.fn()} entry="analyze" />,
+    );
+    return { ...utils, simulate, onApply };
+  };
+
+  it('abre directamente el análisis (sin preguntas): calcula con el motor y pide la revisión con los hallazgos, no con resultados crudos', async () => {
+    const configure = vi.fn(async (_req, h) => {
+      h.onSummary?.('Hay un riesgo crítico de rigging.');
+      h.onProposal?.(proposal({ id: 'p1', path: 'targetSPL', value: 100, rationale: 'Reduce la exigencia al sistema.' }));
+      h.onDone?.({ ms: 100 });
+    });
+    const { simulate } = mountAnalyze(configure);
+    expect(screen.getByRole('heading', { name: 'Análisis de tu diseño' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: '¿Qué tipo de evento es?' })).toBeNull(); // sin preguntas
+    await screen.findByText('Hay un riesgo crítico de rigging.');
+    expect(simulate).toHaveBeenCalled(); // el cálculo lo hace el motor de la aplicación
+    expect(configure).toHaveBeenCalledTimes(1);
+    const req = configure.mock.calls[0][0];
+    expect(req.intent).toBe('review');
+    expect(req.request).toMatch(/resultados y hallazgos que calculó el motor/);
+    // Lo que se envía son las métricas y hallazgos del motor, no el resultado completo
+    expect(req.results).toMatchObject({ metricas: { riggingStatus: expect.any(String) }, hallazgos: expect.any(Array) });
+    expect((req.results as { hallazgos: unknown[] }).hallazgos.length).toBeGreaterThan(0);
+    expect(JSON.stringify(req.results).length).toBeLessThan(6000);
+    expect(req.config).not.toHaveProperty('configHistory');
+  });
+
+  it('las sugerencias se eligen, aparecen como cambios (antes → después) y se vuelve a comprobar con el motor', async () => {
+    const configure = vi.fn(async (_req, h) => {
+      h.onProposal?.(proposal({ id: 'p1', path: 'targetSPL', value: 100, rationale: 'Reduce la exigencia al sistema.' }));
+      h.onDone?.({ ms: 100 });
+    });
+    const { simulate } = mountAnalyze(configure);
+    const use = await screen.findByRole('button', { name: 'Usar 1 sugerencia' });
+    expect(screen.getByText(/Aún no hay cambios/)).toBeInTheDocument();
+    const callsBefore = simulate.mock.calls.length;
+    fireEvent.click(use);
+    expect(await screen.findByText(/Cambios respecto al proyecto actual \(1\)/)).toBeInTheDocument();
+    await waitFor(() => expect(simulate.mock.calls.length).toBeGreaterThan(callsBefore)); // antes → después con el motor
+    expect(await screen.findByRole('button', { name: 'Aplicar 1 cambio' })).toBeInTheDocument();
+  });
+
+  it('aplicar entrega el proyecto con el cambio y su historial para deshacer', async () => {
+    const configure = vi.fn(async (_req, h) => {
+      h.onProposal?.(proposal({ id: 'p1', path: 'targetSPL', value: 100 }));
+      h.onDone?.({ ms: 100 });
+    });
+    const { onApply } = mountAnalyze(configure);
+    fireEvent.click(await screen.findByRole('button', { name: 'Usar 1 sugerencia' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Aplicar 1 cambio' }));
+    await waitFor(() => expect(onApply).toHaveBeenCalledTimes(1));
+    const next = onApply.mock.calls[0][0] as AppState;
+    expect(next.targetSPL).toBe(100);
+    expect(next.configHistory?.[0].changes.map((c) => c.path)).toContain('targetSPL');
+  });
+
+  it('sin IA disponible muestra igualmente lo que calcula el motor y no pide nada al servidor', async () => {
+    const { simulate } = mountAnalyze(undefined);
+    await waitFor(() => expect(simulate).toHaveBeenCalled());
+    expect(screen.getByRole('heading', { name: 'Análisis de tu diseño' })).toBeInTheDocument();
+    expect(await screen.findByText(/Ver hallazgos y pruebas/)).toBeInTheDocument();
+  });
+
+  it('no guarda borrador entre sesiones ni restaura el de un asistente anterior', async () => {
+    sessionStorage.setItem('livesync_wizard_draft:p1', JSON.stringify({ draft: { ...base, targetSPL: 77 }, step: 'review' }));
+    const { simulate } = mountAnalyze(vi.fn(async (_r, h) => h.onDone?.({ ms: 1 })));
+    await waitFor(() => expect(simulate).toHaveBeenCalled());
+    expect((simulate.mock.calls[0][0] as AppState).targetSPL).toBe(base.targetSPL);
+    expect(JSON.parse(sessionStorage.getItem('livesync_wizard_draft:p1')!).draft.targetSPL).toBe(77); // el borrador anterior no se toca
+  });
+});
+

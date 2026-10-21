@@ -19,6 +19,7 @@ import { sizeMainArray, type SizingResult } from '../../lib/wizard/sizing';
 import { splayPresetText, type SplayPreset } from '../../lib/splayPresets';
 import { runCoherenceChecks } from '../../lib/audit/checks';
 import { collectFindings, engineSummary } from '../../lib/audit/findings';
+import { buildEngineDigest } from '../../lib/audit/digest';
 import { FieldControl } from './FieldControl';
 import { isSelected, Suggestions, type ProposalState } from './Suggestions';
 import { ReviewScreen, type ReviewData } from './ReviewScreen';
@@ -37,7 +38,16 @@ export interface ConfigWizardProps {
   onClose: () => void;
   /** Tras aplicar: ir a calcular el sistema. */
   onCalculate?: () => void;
+  /**
+   * 'analyze' = sin preguntas: calcula con el motor, lee sus hallazgos y pide a la IA propuestas de cambio de parámetros
+   * (decisión del dueño: el motor calcula, la IA lee y sugiere). Se abre directamente en la pantalla de revisión.
+   */
+  entry?: 'analyze';
 }
+
+/** Solicitud con la que el análisis guiado pide propuestas a la IA (los datos son los hallazgos del motor, no esta frase). */
+const ANALYZE_REQUEST =
+  'Analiza mi diseño a partir de los resultados y hallazgos que calculó el motor de la aplicación. Propón los cambios de parámetros que resuelvan los hallazgos más graves (seguridad del rigging y eléctrica, margen y cobertura, inteligibilidad), sin recalcular nada.';
 
 const DESCRIBE = 'describe';
 const SUGGESTIONS = 'suggestions';
@@ -107,10 +117,11 @@ export function validateDraft(inv: AppInventory, draft: StateLike): Record<strin
 
 type Busy = null | 'ai' | 'engine' | 'sizing';
 
-export const ConfigWizard: React.FC<ConfigWizardProps> = ({ projectId, projectName, state, services, onApply, onClose, onCalculate }) => {
+export const ConfigWizard: React.FC<ConfigWizardProps> = ({ projectId, projectName, state, services, onApply, onClose, onCalculate, entry }) => {
+  const analyze = entry === 'analyze';
   const { inventory } = services;
   const initialRef = useRef<AppState>(state);
-  const restored = useMemo(() => loadDraft(projectId), [projectId]);
+  const restored = useMemo(() => (analyze ? null : loadDraft(projectId)), [projectId, analyze]);
   const [draft, setDraft] = useState<AppState>(() => (restored ? ({ ...state, ...restored.draft } as AppState) : state));
   const draftRef = useRef(draft);
   draftRef.current = draft;
@@ -153,7 +164,7 @@ export const ConfigWizard: React.FC<ConfigWizardProps> = ({ projectId, projectNa
   const gateOffered = hasAdvanced(draft);
 
   const screens: string[] = useMemo(
-    () => [
+    () => analyze ? [REVIEW] : [
       ...(aiAvailable ? [DESCRIBE] : []),
       ...(hasSuggestions || (aiMode === 'prefill' && busy === 'ai') ? [SUGGESTIONS] : []),
       ...coreQuestions.map((q) => q.id),
@@ -161,10 +172,11 @@ export const ConfigWizard: React.FC<ConfigWizardProps> = ({ projectId, projectNa
       ...advancedQuestions.map((q) => q.id),
       REVIEW,
     ],
-    [aiAvailable, hasSuggestions, aiMode, busy, coreQuestions, gateOffered, advancedQuestions],
+    [analyze, aiAvailable, hasSuggestions, aiMode, busy, coreQuestions, gateOffered, advancedQuestions],
   );
 
   const [currentId, setCurrentId] = useState<string>(() => {
+    if (analyze) return REVIEW;
     const wanted = restored?.step;
     if (wanted && wanted !== SUGGESTIONS) return wanted;
     return aiAvailable ? DESCRIBE : (activeQuestions(restored ? ({ ...state, ...restored.draft } as AppState) : state, false)[0]?.id ?? REVIEW);
@@ -175,8 +187,8 @@ export const ConfigWizard: React.FC<ConfigWizardProps> = ({ projectId, projectNa
   }, [screens, currentId]);
 
   useEffect(() => {
-    if (!applied) saveDraft(projectId, { draft, step: currentId, fineTune });
-  }, [draft, currentId, fineTune, projectId, applied]);
+    if (!applied && !analyze) saveDraft(projectId, { draft, step: currentId, fineTune });
+  }, [draft, currentId, fineTune, projectId, applied, analyze]);
 
   // El progreso mostrado es el de la operación en curso de ESTA pantalla: al cambiar de pantalla no queda el de otra.
   useEffect(() => {
@@ -371,8 +383,8 @@ export const ConfigWizard: React.FC<ConfigWizardProps> = ({ projectId, projectNa
   };
 
   // --- Revisión con el motor ---
-  const runReview = async () => {
-    if (busy) return;
+  const runReview = async (): Promise<ReviewData | null> => {
+    if (busy) return null;
     setProgress([]);
     setBusy('engine');
     setReview(null);
@@ -410,14 +422,40 @@ export const ConfigWizard: React.FC<ConfigWizardProps> = ({ projectId, projectNa
       rec.current.comparisons(checks);
       const findings = collectFindings({ issues: ruleIssues, rules: services.rules, result: after, checks });
       rec.current.findings(findings);
-      setReview({ before, after: after as CalculationResult, findings, checks, issues: ruleIssues, limits });
+      const data: ReviewData = { before, after: after as CalculationResult, findings, checks, issues: ruleIssues, limits };
+      setReview(data);
       emit(progressEvent('done', 'ok'));
+      return data;
     } catch {
       rec.current.engine({ ran: false, ms: 0, summary: {}, warnings: [], error: 'El motor no pudo evaluar la configuración' });
+      return null;
     } finally {
       setBusy(null);
     }
   };
+
+  // --- Análisis guiado (entry='analyze'): el motor calcula, la IA lee los hallazgos y propone cambios de parámetros ---
+  const analyzedOnce = useRef(false);
+  /** Tras aceptar sugerencias en el análisis, se vuelve a comprobar con el motor para mostrar el antes → después. */
+  const [recheck, setRecheck] = useState(false);
+  useEffect(() => {
+    if (!analyze || analyzedOnce.current) return;
+    analyzedOnce.current = true;
+    void (async () => {
+      const data = await runReview(); // el motor de la aplicación calcula (no la IA)
+      if (!data || !services.configure) return;
+      const digest = buildEngineDigest({ result: data.after, issues: data.issues, rules: services.rules, checks: data.checks }, { maxFindings: 15, detail: false });
+      await runAi('review', ANALYZE_REQUEST, { results: digest as unknown as Record<string, unknown>, issues: data.issues });
+    })();
+    // Solo al abrir.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => {
+    if (!recheck || busy) return;
+    setRecheck(false);
+    if (changes.length > 0) void runReview();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [recheck, busy, draft]);
 
   // --- Aplicar ---
   const changes = useMemo(() => diffStates(initialRef.current as StateLike, draft as StateLike, 'wizard'), [draft]);
@@ -814,6 +852,7 @@ export const ConfigWizard: React.FC<ConfigWizardProps> = ({ projectId, projectNa
         onAskAi={services.configure ? () => runAi('review', 'Revisa esta configuración y propón mejoras fundamentadas.', { results: review ? engineSummary(review.after) : undefined, issues }) : undefined}
         aiBusy={busy === 'ai'}
         costHint={services.aiCostHint}
+        analyze={analyze}
         aiSection={
           aiMode === 'review' && (aiProposals.length > 0 || aiSummary || aiError || busy === 'ai') ? (
             <section aria-label="Revisión de la IA" className="space-y-4 rounded-2xl border border-white/10 p-4">
@@ -823,7 +862,7 @@ export const ConfigWizard: React.FC<ConfigWizardProps> = ({ projectId, projectNa
               <Suggestions inventory={inventory} draft={draft as StateLike} proposals={aiProposals} rejected={aiRejected} questions={aiQuestions} state={propState} onChange={(id, s) => setPropState((p) => ({ ...p, [id]: s }))} />
               {aiProposals.length > 0 && (
                 <div className="text-center">
-                  <PrimaryButton onClick={() => useSelected()} disabled={selectedCount === 0}>Usar {selectedCount} sugerencia{selectedCount === 1 ? '' : 's'}</PrimaryButton>
+                  <PrimaryButton onClick={() => { useSelected(); if (analyze) setRecheck(true); }} disabled={selectedCount === 0}>Usar {selectedCount} sugerencia{selectedCount === 1 ? '' : 's'}</PrimaryButton>
                 </div>
               )}
             </section>

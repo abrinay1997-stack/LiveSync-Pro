@@ -1,9 +1,10 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Sparkles, X, Send, Square, RotateCcw, AlertTriangle, Loader2, Lock, CreditCard } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Sparkles, X, Send, Square, RotateCcw, AlertTriangle, Loader2, Lock, CreditCard, ListChecks } from 'lucide-react';
 import type { AppState, CalculationResult, PlanFeatures } from '../../types';
 import type { ProgressEvent } from '../../shared/schema/types';
 import { api, ApiError, streamAiChat, type AiStatus, type ChatSource, type ChatTurn } from '../../lib/api';
 import { buildProjectContext, FREE_CONTEXT_CHARS } from './projectContext';
+import { loadRuleKit } from '../../lib/audit/ruleKit';
 import { ProgressTimeline } from './ProgressTimeline';
 import { useStripe } from '../../hooks/useStripe';
 import { FREE_AI_TRIAL, aiTrialLabel, featuresFor, priceLabel, type UpgradeReason } from '../../lib/plan';
@@ -31,6 +32,13 @@ interface AssistantPanelProps {
   onAnswered?: (trialRemaining?: number) => void;
   /** Sincroniza el contador con el servidor (estado de la IA o error AI_TRIAL_USED). */
   onTrialSync?: (remaining: number) => void;
+  /**
+   * Calcula el sistema si aún no hay resultados y los devuelve (el motor de la aplicación hace TODOS los cálculos; la IA solo
+   * lee lo que calculó). Sin esta función, el asistente responde sin resultados.
+   */
+  onEnsureResult?: () => Promise<CalculationResult | null>;
+  /** Abre el análisis guiado: la IA lee los hallazgos del motor y propone cambios de parámetros que el usuario aplica. */
+  onAnalyze?: () => void;
 }
 
 /** Por qué el plan Gratis no puede preguntar ahora (docs/ESTRATEGIA_CRECIMIENTO.md §9-§10). */
@@ -90,7 +98,7 @@ function RichText({ text }: { text: string }) {
 
 const EMPTY_ANSWER = 'El asistente no devolvió respuesta. Inténtalo de nuevo.';
 
-export const AssistantPanel: React.FC<AssistantPanelProps> = ({ projectName, state, result, features, onUpgrade, onAnswered, onTrialSync }) => {
+export const AssistantPanel: React.FC<AssistantPanelProps> = ({ projectName, state, result, features, onUpgrade, onAnswered, onTrialSync, onEnsureResult, onAnalyze }) => {
   const plan = features ?? featuresFor({ has_access: true });
   const isTrial = plan.ai === 'trial';
   const remaining = Math.max(0, plan.ai_trial_remaining);
@@ -105,6 +113,10 @@ export const AssistantPanel: React.FC<AssistantPanelProps> = ({ projectName, sta
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  /** Lo último que se envió se recortó por tamaño (se avisa bajo los mensajes). */
+  const [ctxTrimmed, setCtxTrimmed] = useState(false);
+  /** El motor está calculando porque aún no había resultados. */
+  const [calculating, setCalculating] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
   const endRef = useRef<HTMLDivElement | null>(null);
 
@@ -124,10 +136,22 @@ export const AssistantPanel: React.FC<AssistantPanelProps> = ({ projectName, sta
     endRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages]);
 
-  const ctx = useMemo(
-    () => buildProjectContext(projectName, state, result, isTrial ? FREE_CONTEXT_CHARS : undefined),
-    [projectName, state, result, isTrial],
-  );
+  /**
+   * Contexto que viaja a la IA: la configuración y el RESUMEN del motor (métricas y hallazgos), no el resultado crudo. Las
+   * reglas del inventario se cargan bajo demanda para sumar sus avisos a los del motor.
+   */
+  const buildCtx = async (r: CalculationResult | null) => {
+    let extras: Parameters<typeof buildProjectContext>[4] = {};
+    if (r) {
+      try {
+        const kit = await loadRuleKit();
+        extras = { issues: kit.run(state), rules: kit.specs };
+      } catch {
+        /* sin las reglas se envían solo los hallazgos del motor */
+      }
+    }
+    return buildProjectContext(projectName, state, r, isTrial ? FREE_CONTEXT_CHARS : undefined, extras);
+  };
 
   const send = async (text: string) => {
     const content = text.trim();
@@ -145,6 +169,21 @@ export const AssistantPanel: React.FC<AssistantPanelProps> = ({ projectName, sta
     const controller = new AbortController();
     abortRef.current = controller;
     try {
+      // Si el sistema aún no se calculó, lo calcula el motor de la aplicación (no la IA) antes de preguntar.
+      let current = result;
+      if (!current && onEnsureResult) {
+        setCalculating(true);
+        try {
+          current = await onEnsureResult();
+        } catch {
+          current = null;
+        } finally {
+          setCalculating(false);
+        }
+        if (controller.signal.aborted) return;
+      }
+      const ctx = await buildCtx(current);
+      setCtxTrimmed(ctx.summarized);
       await streamAiChat(
         { messages: history, context: ctx.context },
         {
@@ -284,9 +323,10 @@ export const AssistantPanel: React.FC<AssistantPanelProps> = ({ projectName, sta
             {messages.length === 0 && !block && (
               <div className="space-y-3">
                 <p className="text-slate-400 text-xs leading-relaxed">
-                  Pregunta sobre tu diseño. El asistente recibe la configuración y los resultados de este proyecto y
-                  responde con cálculos y referencias. Verifica siempre las decisiones de seguridad (rigging,
-                  electricidad) con datos del fabricante y una persona competente.
+                  Pregunta sobre tu diseño. Los cálculos los hace la aplicación: el asistente lee los resultados y hallazgos
+                  del motor (y los calcula por ti si aún no lo hiciste) y te sugiere qué parámetros cambiar, con el manual y
+                  las referencias. Verifica siempre las decisiones de seguridad (rigging, electricidad) con datos del
+                  fabricante y una persona competente.
                 </p>
                 {isTrial && (
                   <p className="text-[11px] text-cyan-300/80 leading-relaxed">
@@ -320,7 +360,10 @@ export const AssistantPanel: React.FC<AssistantPanelProps> = ({ projectName, sta
                   {m.content ? (
                     <RichText text={m.content} />
                   ) : busy && i === messages.length - 1 ? (
-                    <Loader2 size={16} className="animate-spin text-cyan-400" />
+                    <span className="inline-flex items-center gap-2">
+                      <Loader2 size={16} className="animate-spin text-cyan-400" />
+                      {calculating && <span className="text-[11px] text-slate-500">Calculando el sistema con el motor…</span>}
+                    </span>
                   ) : (
                     // Una respuesta que terminó sin texto nunca muestra el indicador de carga (parecía «pensar» para siempre).
                     <span>{EMPTY_ANSWER}</span>
@@ -368,8 +411,8 @@ export const AssistantPanel: React.FC<AssistantPanelProps> = ({ projectName, sta
               <AlertTriangle size={14} className="shrink-0 mt-0.5" /> {notice}
             </div>
           )}
-          {ctx.summarized && (
-            <p className="mx-4 mb-1 text-[10px] text-slate-600">Los resultados se envían resumidos por tamaño.</p>
+          {ctxTrimmed && (
+            <p className="mx-4 mb-1 text-[10px] text-slate-600">Se envían los hallazgos más graves del motor (el resto se recortó por tamaño).</p>
           )}
 
           {block && (
@@ -402,6 +445,22 @@ export const AssistantPanel: React.FC<AssistantPanelProps> = ({ projectName, sta
             </div>
           )}
 
+          {!block && onAnalyze && status?.available && (
+            <div className="px-3 pt-2">
+              <button
+                type="button"
+                onClick={() => { setOpen(false); onAnalyze(); }}
+                disabled={busy}
+                className="w-full flex items-center justify-center gap-2 rounded-xl border border-cyan-500/30 bg-cyan-500/10 px-3 py-2 text-xs font-semibold text-cyan-200 hover:bg-cyan-500/20 disabled:opacity-40"
+              >
+                <ListChecks size={14} /> Analizar mi diseño y proponer cambios
+              </button>
+              <p className="mt-1 text-center text-[10px] text-slate-600">
+                Calcula con el motor, lee los hallazgos y te propone cambios en los parámetros que tú decides aplicar.
+                {isTrial ? ' Usa 1 de tus preguntas de bienvenida.' : ''}
+              </p>
+            </div>
+          )}
           {!block && (
           <form
             onSubmit={(e) => {

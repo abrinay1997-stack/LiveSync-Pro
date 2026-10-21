@@ -1,5 +1,7 @@
 import type { AppState, CalculationResult } from '../../types';
 import { stripPrivate } from '../../shared/schema/privacy';
+import { buildEngineDigest, type DigestInput } from '../../lib/audit/digest';
+import { engineSummary } from '../../lib/audit/findings';
 
 /** Límite que acepta el servidor para el bloque <project_context>. */
 export const MAX_CONTEXT_CHARS = 36_000;
@@ -35,45 +37,40 @@ export function compact(value: unknown, maxArray = 24, depth = 0): Json | undefi
 }
 
 /**
- * Contexto del proyecto para el asistente: configuración completa + resultados del motor.
- * Si excede el límite, se reducen primero las series largas de los resultados (respuesta en
- * frecuencia, impulso, mapas) y se indica explícitamente en `nota` qué se resumió.
+ * Contexto del proyecto para el asistente: la configuración (solo entradas del motor) y el RESUMEN de lo que calculó el
+ * motor de la aplicación (métricas y hallazgos priorizados, `lib/audit/digest.ts`). La IA no recibe el resultado crudo ni
+ * recalcula nada: lee los hallazgos y sugiere cambios de parámetros. Si el contexto excede el límite, se recorta primero el
+ * detalle de los hallazgos y después los menos graves, y se indica en `nota`.
  */
 export function buildProjectContext(
   projectName: string | undefined,
   state: AppState,
   result: CalculationResult | null,
   maxChars: number = MAX_CONTEXT_CHARS,
+  extras: Omit<DigestInput, 'result'> = {},
 ): { context: Record<string, unknown>; summarized: boolean } {
   // Solo entradas del motor: sin historial para deshacer, sin metadatos del proyecto (nombre del cliente…) ni texto libre
   // (notas, descripción de la infraestructura). El nombre del proyecto tampoco sale: suele llevar el del cliente o el evento.
   void projectName;
-  const base = {
-    configuracion: compact(stripPrivate(state as unknown as Record<string, unknown>)),
-  };
+  const base = { configuracion: compact(stripPrivate(state as unknown as Record<string, unknown>)) };
   if (!result) {
-    return { context: { ...base, resultados: 'Aún no se ha ejecutado "Calcular Sistema".' }, summarized: false };
+    return { context: { ...base, resultados: 'Aún no se ha calculado el sistema: no hay resultados del motor.' }, summarized: false };
   }
-  for (const maxArray of [24, 8, 3]) {
-    const ctx = { ...base, resultados: compact(result, maxArray) } as Record<string, unknown>;
-    if (maxArray < 24) ctx.nota = `Series de resultados recortadas a ${maxArray} elementos para respetar el límite de contexto.`;
-    if (JSON.stringify(ctx).length <= maxChars) return { context: ctx, summarized: maxArray < 24 };
+  const tiers: { maxFindings: number; detail: boolean }[] = [
+    { maxFindings: 20, detail: true },
+    { maxFindings: 12, detail: false },
+    { maxFindings: 6, detail: false },
+    { maxFindings: 0, detail: false },
+  ];
+  for (const [i, tier] of tiers.entries()) {
+    const digest = buildEngineDigest({ result, ...extras }, tier);
+    const ctx: Record<string, unknown> = { ...base, resultados: digest };
+    if (i > 0) ctx.nota = `Hallazgos recortados a los ${tier.maxFindings} más graves (de ${digest.totalHallazgos}) para respetar el límite de contexto.`;
+    if (JSON.stringify(ctx).length <= maxChars) return { context: ctx, summarized: i > 0 };
   }
-  // Último recurso: solo métricas escalares de nivel superior.
-  const scalars: Record<string, unknown> = {};
-  const aa = (result.acousticAnalysis ?? {}) as unknown as Record<string, unknown>;
-  for (const [k, v] of Object.entries(aa)) if (typeof v !== 'object' || v === null) scalars[k] = compact(v);
+  // Último recurso: solo la configuración y las métricas escalares.
   return {
-    context: {
-      ...base,
-      resultados: {
-        soundSpeed: compact(result.soundSpeed),
-        subAlignmentDelay: compact(result.subAlignmentDelay),
-        towers: compact(result.towers, 8),
-        acousticAnalysis: scalars,
-      },
-      nota: 'Resultados resumidos a métricas escalares por tamaño.',
-    },
+    context: { ...base, resultados: { metricas: engineSummary(result) }, nota: 'Solo métricas del motor por tamaño.' },
     summarized: true,
   };
 }

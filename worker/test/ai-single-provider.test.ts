@@ -428,3 +428,29 @@ describe('interruptor: con AI_PROVIDERS habilitando otro proveedor SÍ se usa', 
     expect(byType(r.events, 'delta').map((e) => e.text).join('')).toBe('Respuesta de GPT.');
   });
 });
+
+describe('principio de diseño: el motor calcula, la IA lee los hallazgos y recomienda parámetros (2026-10-21)', () => {
+  it('el prompt del chat manda leer metricas/hallazgos del motor, no recalcular, y citar el parámetro de la interfaz', async () => {
+    const { SYSTEM_PROMPT } = await import('../src/ai/systemPrompt');
+    expect(SYSTEM_PROMPT).toMatch(/el motor calcula, tú lees y recomiendas/);
+    expect(SYSTEM_PROMPT).toMatch(/NO rehagas ni verifiques las cuentas del motor/);
+    expect(SYSTEM_PROMPT).toMatch(/resultados\.metricas/);
+    expect(SYSTEM_PROMPT).toMatch(/resultados\.hallazgos/);
+    expect(SYSTEM_PROMPT).toMatch(/QUÉ PARÁMETRO cambiar/);
+    expect(SYSTEM_PROMPT).toMatch(/Calcular Sistema/);
+    expect(SYSTEM_PROMPT).toMatch(/Analizar mi diseño y proponer cambios/);
+    // ya no pide mostrar cálculos propios con cada cifra
+    expect(SYSTEM_PROMPT).not.toMatch(/explicas, calculas y recomiendas/);
+    expect(SYSTEM_PROMPT).not.toMatch(/Muestra el cálculo cuando el número importa/);
+  });
+
+  it('el prompt del configurador (review) parte de los hallazgos del motor y exige que cada propuesta resuelva uno', async () => {
+    const { configureSystemPrompt } = await import('../src/ai/configurePrompt');
+    const { getInventory } = await import('../src/ai/inventory');
+    const p = configureSystemPrompt(getInventory());
+    expect(p).toMatch(/el motor de la aplicación YA calculó el sistema/);
+    expect(p).toMatch(/«hallazgos»/);
+    expect(p).toMatch(/NO las recalcules ni las cuestiones/);
+    expect(p).toMatch(/qué hallazgo resuelve/);
+  });
+});

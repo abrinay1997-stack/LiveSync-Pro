@@ -13,6 +13,8 @@ interface HostProps {
   onApply: (next: AppState) => void;
   onClose: () => void;
   onCalculate?: () => void;
+  /** 'analyze': sin preguntas, directo al análisis de los hallazgos del motor con propuestas de la IA. */
+  entry?: 'analyze';
   /** Sincroniza las preguntas de bienvenida del plan Gratis tras una consulta a la IA. */
   onTrialSync?: (remaining?: number) => void;
 }
@@ -22,7 +24,7 @@ interface HostProps {
  * cálculo en el Web Worker, y el cliente de IA si el servidor tiene asistente disponible. Todo se carga al abrirlo
  * (no pesa en la carga inicial de la aplicación).
  */
-export const ConfigWizardHost: React.FC<HostProps> = ({ projectId, projectName, state, features, onApply, onClose, onCalculate, onTrialSync }) => {
+export const ConfigWizardHost: React.FC<HostProps> = ({ projectId, projectName, state, features, onApply, onClose, onCalculate, onTrialSync, entry }) => {
   const [services, setServices] = useState<WizardServices | null>(null);
   const [failed, setFailed] = useState(false);
 
@@ -92,6 +94,6 @@ export const ConfigWizardHost: React.FC<HostProps> = ({ projectId, projectName, 
     );
   }
   return (
-    <ConfigWizard projectId={projectId} projectName={projectName} state={state} services={services} onApply={onApply} onClose={onClose} onCalculate={onCalculate} />
+    <ConfigWizard projectId={projectId} projectName={projectName} state={state} services={services} onApply={onApply} onClose={onClose} onCalculate={onCalculate} entry={entry} />
   );
 };

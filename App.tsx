@@ -87,6 +87,8 @@ const App: React.FC = () => {
   // Creación de proyectos en dos pasos: tras crear, se ofrece configurarlo a mano o con el asistente guiado.
   const [setupProjectId, setSetupProjectId] = useState<string | null>(null);
   const [wizardOpen, setWizardOpen] = useState(false);
+  /** 'analyze' = el asistente se abre directo en el análisis con IA de los hallazgos del motor (sin las preguntas). */
+  const [wizardEntry, setWizardEntry] = useState<'analyze' | undefined>(undefined);
   useEffect(() => {
     // Salir del proyecto (o abrir otro) descarta la oferta pendiente.
     if (setupProjectId && setupProjectId !== activeProjectId) setSetupProjectId(null);
@@ -242,6 +244,20 @@ const App: React.FC = () => {
       setCalculating(false);
     }
   }, [state, calculating]);
+
+  // El asistente de IA no calcula: si aún no hay resultados, los calcula el motor (sin cambiar de vista) y se los entrega.
+  const ensureResult = useCallback(async (): Promise<CalculationResult | null> => {
+    if (result) return result;
+    try {
+      const { simulateSystem } = await import('./utils/physicsClient');
+      const r = await simulateSystem(state);
+      setResult(r);
+      return r;
+    } catch (error) {
+      console.error('System simulation failed:', error);
+      return null;
+    }
+  }, [result, state]);
 
   const handleCopyReport = async () => {
     if (!result) return;
@@ -444,7 +460,7 @@ ${JSON.stringify(result, null, 2)}
                 projectName={activeProject?.name ?? ''}
                 freePlan={isFree}
                 onManual={() => setSetupProjectId(null)}
-                onAssisted={() => { setSetupProjectId(null); setWizardOpen(true); }}
+                onAssisted={() => { setSetupProjectId(null); setWizardEntry(undefined); setWizardOpen(true); }}
               />
             )}
 
@@ -473,7 +489,7 @@ ${JSON.stringify(result, null, 2)}
                 onUpdateTower={updateTower}
                 onCalculate={calculate}
                 calculating={calculating}
-                onOpenWizard={() => setWizardOpen(true)}
+                onOpenWizard={() => { setWizardEntry(undefined); setWizardOpen(true); }}
               />
             )}
 
@@ -510,9 +526,10 @@ ${JSON.stringify(result, null, 2)}
             projectName={activeProject?.name ?? ''}
             state={state}
             features={features}
+            entry={wizardEntry}
             onApply={(next) => actions.updateProjectData(next)}
-            onClose={() => setWizardOpen(false)}
-            onCalculate={() => { setWizardOpen(false); calculate(); }}
+            onClose={() => { setWizardOpen(false); setWizardEntry(undefined); }}
+            onCalculate={() => { setWizardOpen(false); setWizardEntry(undefined); calculate(); }}
             onTrialSync={actions.consumeAiTrial}
           />
         </Suspense>
@@ -529,6 +546,8 @@ ${JSON.stringify(result, null, 2)}
             onUpgrade={requireUpgrade}
             onAnswered={actions.consumeAiTrial}
             onTrialSync={actions.consumeAiTrial}
+            onEnsureResult={ensureResult}
+            onAnalyze={() => { setWizardEntry('analyze'); setWizardOpen(true); }}
           />
         </Suspense>
       )}

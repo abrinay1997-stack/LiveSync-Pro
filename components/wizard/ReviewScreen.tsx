@@ -40,13 +40,15 @@ interface ReviewScreenProps {
   onExport: () => void;
   onDiscard: () => void;
   costHint?: string;
+  /** Análisis guiado: textos propios (no hay preguntas respondidas, sino hallazgos del motor y propuestas de la IA). */
+  analyze?: boolean;
 }
 
 const fmt = (v: unknown, unit?: string) => (v === undefined ? '—' : `${typeof v === 'string' ? v : JSON.stringify(v)}${unit ? ` ${unit}` : ''}`);
 
 /** Última pantalla: lo que cambiará (antes → después), la comprobación con el motor y el botón de aplicar. */
 export const ReviewScreen: React.FC<ReviewScreenProps> = ({
-  inventory, changes, hasErrors, errors, issues, busy, progress, review, onRun, onAskAi, aiBusy, aiSection, confirmChanges, safetyAck, onSafetyAck, fromAiPaths, onApply, onExport, onDiscard, costHint,
+  inventory, changes, hasErrors, errors, issues, busy, progress, review, onRun, onAskAi, aiBusy, aiSection, confirmChanges, safetyAck, onSafetyAck, fromAiPaths, onApply, onExport, onDiscard, costHint, analyze,
 }) => {
   const rows = useMemo(() => changes.map((c) => ({ c, spec: getParamSpec(inventory, c.path) as ParamSpec | undefined })), [changes, inventory]);
   const row = (label: string, a: string, b: string) => (
@@ -60,7 +62,11 @@ export const ReviewScreen: React.FC<ReviewScreenProps> = ({
   return (
     <div className="space-y-8 text-left">
       <div className="text-center">
-        <Heading title="Revisemos los cambios" hint="Esto es lo que cambiará en tu proyecto. Puedes comprobarlo con el motor antes de aplicar, y deshacerlo después." />
+        {analyze ? (
+          <Heading title="Análisis de tu diseño" hint="El motor calculó tu sistema y la IA leyó sus hallazgos. Abajo están los cambios que propone en tus parámetros: tú decides cuáles aplicar, y puedes deshacerlos después." />
+        ) : (
+          <Heading title="Revisemos los cambios" hint="Esto es lo que cambiará en tu proyecto. Puedes comprobarlo con el motor antes de aplicar, y deshacerlo después." />
+        )}
       </div>
 
       {hasErrors && (
@@ -72,7 +78,7 @@ export const ReviewScreen: React.FC<ReviewScreenProps> = ({
       <section aria-label="Cambios">
         <h3 className="mb-2 text-xs font-semibold uppercase tracking-widest text-neutral-600">Cambios respecto al proyecto actual ({changes.length})</h3>
         {rows.length === 0 ? (
-          <p className="text-sm text-neutral-500">No cambiaste ningún valor. Puedes comprobar el proyecto con el motor o terminar.</p>
+          <p className="text-sm text-neutral-500">{analyze ? 'Aún no hay cambios. Elige las sugerencias de la IA que quieras usar y aparecerán aquí.' : 'No cambiaste ningún valor. Puedes comprobar el proyecto con el motor o terminar.'}</p>
         ) : (
           <ul className="divide-y divide-white/5">
             {rows.map(({ c, spec }) => (
@@ -146,7 +152,7 @@ export const ReviewScreen: React.FC<ReviewScreenProps> = ({
 
       <div className="space-y-3 text-center">
         <PrimaryButton onClick={onApply} disabled={hasErrors || (confirmChanges.length > 0 && !safetyAck) || !!busy} className="w-full sm:w-auto sm:min-w-[14rem]">
-          {changes.length === 0 ? 'Terminar sin cambios' : `Aplicar ${changes.length} cambio${changes.length === 1 ? '' : 's'}`}
+          {changes.length === 0 ? (analyze ? 'Cerrar sin cambios' : 'Terminar sin cambios') : `Aplicar ${changes.length} cambio${changes.length === 1 ? '' : 's'}`}
         </PrimaryButton>
         <p className="space-x-3 text-[11px]">
           <button type="button" onClick={onExport} className="text-neutral-600 underline hover:text-white">Exportar registro (JSON)</button>

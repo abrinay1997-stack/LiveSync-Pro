@@ -1,23 +1,13 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import type { AppState, CalculationResult } from '../../types';
 import type { UnifiedAnalysisResult } from '../../utils/physics/unifiedAnalysis/types';
-import type { AppInventory, Issue, RuleSpec } from '../../shared/schema/types';
+import type { Issue, RuleSpec } from '../../shared/schema/types';
 import { collectFindings, engineSummary } from '../../lib/audit/findings';
 import { runCoherenceChecks } from '../../lib/audit/checks';
 import { undoChangeSet } from '../../lib/wizard/history';
+import { loadRuleKit } from '../../lib/audit/ruleKit';
 import { FindingsPanel } from './FindingsPanel';
-
-type RuleKit = { run: (state: AppState) => Issue[]; specs: RuleSpec[]; inventory: AppInventory };
-let ruleKit: Promise<RuleKit> | null = null;
-
-/** Reglas deterministas del inventario: se cargan una vez, bajo demanda (no pesan en la carga inicial). */
-function loadRuleKit(): Promise<RuleKit> {
-  ruleKit ??= Promise.all([import('../../shared/schema/rules'), import('../../shared/schema/inventory')]).then(([rules, inv]) => {
-    const catalogs = inv.buildCatalogs();
-    return { run: (s) => rules.runRules(s as unknown as Record<string, unknown>, { catalogs }), specs: rules.ruleSpecs(), inventory: inv.buildInventory() };
-  });
-  return ruleKit;
-}
+import type { RuleKit } from '../../lib/audit/ruleKit';
 
 interface ResultsFindingsProps {
   state: AppState;
