@@ -55,7 +55,6 @@ export async function setup(overrides: Partial<Env> = {}): Promise<TestCtx> {
     STRIPE_PRICE_CORPORATE_MONTHLY: 'price_corp_m',
     STRIPE_PRICE_CORPORATE_ANNUAL: 'price_corp_y',
     AI_DAILY_BUDGET_USD: '0.50',
-    AI_DEFAULT_PROVIDER: 'anthropic',
     SESSION_SECRET: 'test-session-secret-0123456789abcdef0123456789',
     GOOGLE_CLIENT_ID: 'google-client-id.apps.googleusercontent.com',
     GOOGLE_CLIENT_SECRET: 'google-secret',

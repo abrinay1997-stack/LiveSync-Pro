@@ -1,4 +1,3 @@
-import Anthropic from '@anthropic-ai/sdk';
 import type { Env } from '../env';
 import { ApiError } from '../lib/http';
 import type { Usage } from './pricing';
@@ -22,9 +21,10 @@ export const MODELS: Record<ProviderId, string> = {
   anthropic: 'claude-opus-5-5',
   openai: 'gpt-5',
   meta: '@cf/meta/llama-4-scout-17b-16e-instruct',
-  // Meta Model API (Muse Spark). El tier se elige con META_MODEL (wrangler vars): '-contributor' es más
-  // barato pero Meta puede usar las conversaciones para entrenar (se avisa en la UI y en /privacidad/).
-  muse: 'muse-spark-1.3',
+  // Meta Model API (Muse Spark), proveedor ACTIVO por defecto. El tier por defecto es '-contributor' (más barato; Meta
+  // puede usar las conversaciones para mejorar sus modelos: la interfaz y /privacidad/ lo avisan). META_MODEL (wrangler
+  // vars) puede sustituirlo, p. ej. por 'muse-spark-1.3' (sin ese uso).
+  muse: 'muse-spark-1.3-contributor',
 };
 
 /**
@@ -41,7 +41,7 @@ export const FREE_MODELS: Record<ProviderId, string> = {
   anthropic: 'claude-sonnet-5-5',
   openai: 'gpt-5',
   meta: '@cf/meta/llama-4-scout-17b-16e-instruct',
-  muse: 'muse-spark-1.3',
+  muse: 'muse-spark-1.3-contributor',
 };
 export const FREE_MAX_OUTPUT_TOKENS = 2000;
 
@@ -61,6 +61,8 @@ export const sharesDataForTraining = (model: string) => model.endsWith('-contrib
 export interface ChatOptions {
   model: string;
   maxTokens: number;
+  /** Prompt de sistema de la llamada (por defecto el del chat). Debe ser estable para que la caché funcione. */
+  system?: string;
   /**
    * Fallback de servidor de Anthropic ante rechazos (puede servir otro modelo). Se desactiva en el plan
    * Gratis: la reserva se calcula con el precio del modelo pedido.
@@ -68,23 +70,67 @@ export interface ChatOptions {
   allowFallback?: boolean;
 }
 
-export function availableProviders(env: Env): ProviderId[] {
+// ---------------------------------------------------------------------------
+// Qué proveedores pueden usarse
+// ---------------------------------------------------------------------------
+const KNOWN_PROVIDERS: readonly ProviderId[] = ['anthropic', 'openai', 'meta', 'muse'];
+
+/** Proveedor único activo por defecto. */
+export const DEFAULT_PROVIDERS: readonly ProviderId[] = ['muse'];
+
+/**
+ * Proveedores HABILITADOS por configuración: la variable AI_PROVIDERS (lista separada por comas; por defecto
+ * 'muse'). Anthropic, OpenAI y Llama (Workers AI) siguen en el código pero no pueden usarse mientras no estén aquí.
+ * Una lista sin ningún id válido (p. ej. un error tipográfico) deja el asistente SIN proveedor: nunca se recurre
+ * a otro en silencio.
+ */
+export function enabledProviders(env: Pick<Env, 'AI_PROVIDERS'>): ProviderId[] {
+  const raw = env.AI_PROVIDERS?.trim();
+  if (!raw) return [...DEFAULT_PROVIDERS];
   const out: ProviderId[] = [];
-  if (env.ANTHROPIC_API_KEY) out.push('anthropic');
-  // Una clave que no es de OpenAI (p. ej. de Meta) nunca se envía a api.openai.com.
-  if (env.OPENAI_API_KEY?.startsWith('sk-')) out.push('openai');
-  if (env.META_API_KEY) out.push('muse');
-  if (env.AI) out.push('meta');
+  for (const part of raw.split(',')) {
+    const id = part.trim().toLowerCase() as ProviderId;
+    if (KNOWN_PROVIDERS.includes(id)) {
+      if (!out.includes(id)) out.push(id);
+    } else if (part.trim()) {
+      console.warn(`[ai] AI_PROVIDERS: proveedor desconocido «${part.trim().slice(0, 40)}» (ignorado)`);
+    }
+  }
   return out;
 }
+
+function hasCredential(env: Env, p: ProviderId): boolean {
+  switch (p) {
+    case 'anthropic':
+      return Boolean(env.ANTHROPIC_API_KEY);
+    // Una clave que no es de OpenAI (p. ej. de Meta) nunca se envía a api.openai.com.
+    case 'openai':
+      return Boolean(env.OPENAI_API_KEY?.startsWith('sk-'));
+    case 'muse':
+      return Boolean(env.META_API_KEY);
+    case 'meta':
+      return Boolean(env.AI);
+  }
+}
+
+/** Proveedores utilizables = habilitados (AI_PROVIDERS) ∩ con credencial. El primero es el preferido. */
+export function availableProviders(env: Env): ProviderId[] {
+  return enabledProviders(env).filter((p) => hasCredential(env, p));
+}
+
+/** Mensaje neutro al usuario: no nombra proveedores ni modelos. */
+export const AI_UNAVAILABLE_MESSAGE = 'El asistente de IA no está disponible en este momento.';
 
 // ---------------------------------------------------------------------------
 // Anthropic (Claude) — SDK oficial, streaming, prompt caching del system prompt y
 // fallback server-side ante rechazos de política (beta server-side-fallback).
+// DESACTIVADO por defecto (AI_PROVIDERS): el SDK ni siquiera se carga si no se usa.
 // ---------------------------------------------------------------------------
 async function streamAnthropic(env: Env, messages: ChatMessage[], onText: (t: string) => void, opts: ChatOptions): Promise<ProviderResult> {
+  const { default: Anthropic } = await import('@anthropic-ai/sdk');
   const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY });
   const model = opts.model;
+  const system = opts.system ?? SYSTEM_PROMPT;
   const fallback = opts.allowFallback === false ? {} : { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' as const };
   // Los modelos Claude 5.x razonan por defecto y ese razonamiento cuenta dentro de max_tokens. En Sonnet 5.5
   // (preguntas de bienvenida, 2.000 tokens) se desactiva con 'between_tools' para que todo el límite vaya a la
@@ -98,7 +144,7 @@ async function streamAnthropic(env: Env, messages: ChatMessage[], onText: (t: st
       ...fallback,
       ...thinking,
       output_config: { effort: 'medium' },
-      system: [{ type: 'text', text: SYSTEM_PROMPT, cache_control: { type: 'ephemeral' } }],
+      system: [{ type: 'text', text: system, cache_control: { type: 'ephemeral' } }],
       messages,
     },
     { timeout: PROVIDER_TIMEOUT_MS, maxRetries: 1 },
@@ -167,19 +213,34 @@ const approxTokens = (s: string) => Math.ceil(s.length / 4);
  *  que no contesta deja el panel cargando indefinidamente (Muse Spark en staging, 2026-10-19). */
 export const PROVIDER_TIMEOUT_MS = 60_000;
 
-/** Error del proveedor para la interfaz: código HTTP y un extracto de su mensaje (nunca cabeceras ni claves). */
-async function providerError(provider: string, res: Response): Promise<ApiError> {
+/** Pausa antes del único reintento automático (ante 5xx o error de red, solo si aún no se entregó texto). */
+export const RETRY_DELAY_MS = 400;
+
+/**
+ * Error del proveedor. Su mensaje es NEUTRO (sin nombrar proveedor ni modelo): el detalle solo va a los registros.
+ * `retryable`: 5xx, es decir, un reintento inmediato puede funcionar.
+ */
+export class ProviderError extends ApiError {
+  constructor(
+    status: ConstructorParameters<typeof ApiError>[0],
+    code: string,
+    message: string,
+    public readonly retryable: boolean,
+  ) {
+    super(status, code, message);
+  }
+}
+
+/** Error del proveedor para la interfaz: mensaje neutro con el código HTTP; el detalle solo se registra. */
+async function providerError(provider: string, res: Response): Promise<ProviderError> {
   const raw = await res.text().catch(() => '');
   console.error(`[ai/${provider}] error`, res.status, raw.slice(0, 500));
-  let detail = '';
-  try {
-    const j = JSON.parse(raw);
-    detail = String(j?.error?.message ?? j?.message ?? j?.detail ?? '');
-  } catch {
-    detail = '';
-  }
-  detail = detail.replace(/\s+/g, ' ').slice(0, 160);
-  return new ApiError(502, 'AI_PROVIDER_ERROR', `El proveedor de IA respondió ${res.status}${detail ? `: ${detail}` : ''}`);
+  return new ProviderError(
+    502,
+    'AI_PROVIDER_ERROR',
+    `El asistente no pudo completar la solicitud (código ${res.status}). Inténtalo de nuevo.`,
+    res.status >= 500,
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -201,6 +262,7 @@ async function streamOpenAICompatible(
   opts: ChatOptions,
 ): Promise<ProviderResult> {
   const model = opts.model;
+  const system = opts.system ?? SYSTEM_PROMPT;
   const controller = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
   const arm = () => {
@@ -218,16 +280,16 @@ async function streamOpenAICompatible(
         stream: true,
         ...(withUsageOption ? { stream_options: { include_usage: true } } : {}),
         [target.maxTokensParam]: opts.maxTokens,
-        messages: [{ role: 'system', content: SYSTEM_PROMPT }, ...messages],
+        messages: [{ role: 'system', content: system }, ...messages],
       }),
     });
   };
   try {
-    return await readCompatibleResponse(target, model, messages, onText, request, arm);
+    return await readCompatibleResponse(target, model, system, messages, onText, request, arm);
   } catch (e) {
     if (controller.signal.aborted) {
       console.error(`[ai/${target.provider}] timeout`);
-      throw new ApiError(504, 'AI_TIMEOUT', `El proveedor de IA no respondió en ${PROVIDER_TIMEOUT_MS / 1000} s. Prueba otro modelo o inténtalo más tarde.`);
+      throw new ApiError(504, 'AI_TIMEOUT', `El asistente no respondió en ${PROVIDER_TIMEOUT_MS / 1000} s. Inténtalo de nuevo.`);
     }
     throw e;
   } finally {
@@ -238,6 +300,7 @@ async function streamOpenAICompatible(
 async function readCompatibleResponse(
   target: CompatTarget,
   model: string,
+  system: string,
   messages: ChatMessage[],
   onText: (t: string) => void,
   request: (withUsageOption: boolean) => Promise<Response>,
@@ -256,7 +319,7 @@ async function readCompatibleResponse(
       j = JSON.parse(raw);
     } catch {
       console.error(`[ai/${target.provider}] respuesta no reconocida`, raw.slice(0, 300));
-      throw new ApiError(502, 'AI_PROVIDER_ERROR', 'El proveedor de IA devolvió una respuesta en un formato no reconocido');
+      throw new ApiError(502, 'AI_PROVIDER_ERROR', 'El asistente devolvió una respuesta que no se pudo interpretar. Inténtalo de nuevo.');
     }
     const text = typeof j?.choices?.[0]?.message?.content === 'string' ? j.choices[0].message.content : '';
     if (text) onText(text);
@@ -267,7 +330,7 @@ async function readCompatibleResponse(
       stopReason: j?.choices?.[0]?.finish_reason ?? 'unknown',
       usage: j?.usage
         ? { inputTokens: (j.usage.prompt_tokens ?? 0) - cached, outputTokens: j.usage.completion_tokens ?? 0, cacheReadTokens: cached }
-        : { inputTokens: approxTokens([SYSTEM_PROMPT, ...messages.map((m) => m.content)].join('\n')), outputTokens: approxTokens(text) },
+        : { inputTokens: approxTokens([system, ...messages.map((m) => m.content)].join('\n')), outputTokens: approxTokens(text) },
     };
   }
   let usage: Usage = { inputTokens: 0, outputTokens: 0 };
@@ -300,7 +363,7 @@ async function readCompatibleResponse(
   // costo y el consumo de la pregunta no queden en 0 habiendo entregado texto (auditoría 2026-10-18).
   if (usage.outputTokens === 0 && outText) {
     usage = {
-      inputTokens: usage.inputTokens || approxTokens([SYSTEM_PROMPT, ...messages.map((m) => m.content)].join('\n')),
+      inputTokens: usage.inputTokens || approxTokens([system, ...messages.map((m) => m.content)].join('\n')),
       outputTokens: approxTokens(outText),
     };
   }
@@ -311,9 +374,9 @@ async function readCompatibleResponse(
 // Meta Llama vía Workers AI (corre dentro de Cloudflare, sin API key externa).
 // ---------------------------------------------------------------------------
 async function streamMeta(env: Env, messages: ChatMessage[], onText: (t: string) => void, opts: ChatOptions): Promise<ProviderResult> {
-  if (!env.AI) throw new ApiError(503, 'AI_NOT_CONFIGURED', 'Workers AI no está configurado');
+  if (!env.AI) throw new ApiError(503, 'AI_NOT_CONFIGURED', AI_UNAVAILABLE_MESSAGE);
   const model = opts.model;
-  const all = [{ role: 'system', content: SYSTEM_PROMPT }, ...messages];
+  const all = [{ role: 'system', content: opts.system ?? SYSTEM_PROMPT }, ...messages];
   const stream = (await env.AI.run(model as any, { messages: all, stream: true, max_tokens: opts.maxTokens } as any)) as ReadableStream<Uint8Array>;
   let out = '';
   let usage: Usage | null = null;
@@ -341,6 +404,44 @@ async function streamMeta(env: Env, messages: ChatMessage[], onText: (t: string)
   };
 }
 
+function streamOnce(
+  env: Env,
+  provider: ProviderId,
+  messages: ChatMessage[],
+  onText: (t: string) => void,
+  opts: ChatOptions,
+): Promise<ProviderResult> {
+  switch (provider) {
+    case 'anthropic':
+      return streamAnthropic(env, messages, onText, opts);
+    case 'openai':
+      return streamOpenAICompatible(
+        { provider: 'openai', url: 'https://api.openai.com/v1/chat/completions', apiKey: env.OPENAI_API_KEY!, maxTokensParam: 'max_completion_tokens' },
+        messages, onText, opts,
+      );
+    case 'muse':
+      return streamOpenAICompatible(
+        { provider: 'muse', url: 'https://api.meta.ai/v1/chat/completions', apiKey: env.META_API_KEY!, maxTokensParam: 'max_tokens' },
+        messages, onText, opts,
+      );
+    case 'meta':
+      return streamMeta(env, messages, onText, opts);
+  }
+}
+
+/** ¿Merece la pena un reintento inmediato? 5xx del proveedor o fallo de red (no timeouts, 4xx ni errores propios). */
+function isRetryable(e: unknown): boolean {
+  if (e instanceof ProviderError) return e.retryable;
+  if (e instanceof ApiError) return false;
+  return !(e instanceof DOMException && e.name === 'AbortError');
+}
+
+/**
+ * Llama al modelo del proveedor indicado y entrega el texto por `onText`.
+ *  - Solo funciona con proveedores habilitados (AI_PROVIDERS) y con credencial; si no, 503 sin recurrir a otro.
+ *  - Un reintento automático ante 5xx o error de red, SOLO si aún no se entregó ningún texto (Anthropic ya
+ *    reintenta dentro de su SDK).
+ */
 export async function streamChat(
   env: Env,
   provider: ProviderId,
@@ -348,23 +449,22 @@ export async function streamChat(
   onText: (t: string) => void,
   opts: ChatOptions = { model: MODELS[provider], maxTokens: MAX_OUTPUT_TOKENS[provider] },
 ): Promise<ProviderResult> {
-  switch (provider) {
-    case 'anthropic':
-      if (!env.ANTHROPIC_API_KEY) throw new ApiError(503, 'AI_NOT_CONFIGURED', 'Claude no está configurado');
-      return streamAnthropic(env, messages, onText, opts);
-    case 'openai':
-      if (!env.OPENAI_API_KEY?.startsWith('sk-')) throw new ApiError(503, 'AI_NOT_CONFIGURED', 'OpenAI no está configurado');
-      return streamOpenAICompatible(
-        { provider: 'openai', url: 'https://api.openai.com/v1/chat/completions', apiKey: env.OPENAI_API_KEY, maxTokensParam: 'max_completion_tokens' },
-        messages, onText, opts,
-      );
-    case 'muse':
-      if (!env.META_API_KEY) throw new ApiError(503, 'AI_NOT_CONFIGURED', 'Meta Muse Spark no está configurado');
-      return streamOpenAICompatible(
-        { provider: 'muse', url: 'https://api.meta.ai/v1/chat/completions', apiKey: env.META_API_KEY, maxTokensParam: 'max_tokens' },
-        messages, onText, opts,
-      );
-    case 'meta':
-      return streamMeta(env, messages, onText, opts);
+  if (!availableProviders(env).includes(provider)) throw new ApiError(503, 'AI_NOT_CONFIGURED', AI_UNAVAILABLE_MESSAGE);
+  let delivered = false;
+  const track = (t: string) => {
+    if (t) delivered = true;
+    onText(t);
+  };
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await streamOnce(env, provider, messages, track, opts);
+    } catch (e) {
+      if (attempt === 0 && provider !== 'anthropic' && !delivered && isRetryable(e)) {
+        console.warn(`[ai/${provider}] fallo transitorio; un reintento`, e instanceof Error ? e.message : e);
+        await new Promise((r) => setTimeout(r, RETRY_DELAY_MS));
+        continue;
+      }
+      throw e;
+    }
   }
 }

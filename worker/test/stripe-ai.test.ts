@@ -1,6 +1,7 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import Stripe from 'stripe';
 import { call, createUser, isoDaysFromNow, sessionCookie, setup, teardown, type TestCtx } from './helpers';
+import { museStream, stubFetch, withMuse } from './aiHelpers';
 import { handleStripeEvent } from '../src/routes/stripeWebhook';
 import { parseConversation } from '../src/routes/ai';
 import { costMicroUsd } from '../src/ai/pricing';
@@ -12,6 +13,7 @@ beforeAll(async () => {
   t = await setup({ STRIPE_SECRET_KEY: 'sk_test_dummy', STRIPE_WEBHOOK_SECRET: WEBHOOK_SECRET });
 });
 afterAll(async () => teardown(t));
+afterEach(() => vi.unstubAllGlobals());
 
 const reload = (id: string) => t.env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(id).first<UserRow>();
 const periodEnd = Math.floor(Date.now() / 1000) + 365 * 86400;
@@ -126,6 +128,10 @@ describe('IA', () => {
     expect(() => parseConversation({ messages: [{ role: 'assistant', content: 'hola' }] })).toThrow();
     expect(() => parseConversation({ messages: [{ role: 'user', content: 'x'.repeat(130_000) }] })).toThrow();
     expect(parseConversation({ messages: [{ role: 'user', content: 'hola' }] }).messages).toHaveLength(1);
+    // Cambio de diseño 2026-10-21: el servidor decide el proveedor; cualquier `provider` del cuerpo se ignora.
+    const parsed = parseConversation({ provider: 'anthropic', messages: [{ role: 'user', content: 'hola' }] });
+    expect(parsed).not.toHaveProperty('provider');
+    expect(() => parseConversation({ provider: 'cualquier-cosa', messages: [{ role: 'user', content: 'hola' }] })).not.toThrow();
   });
 
   it('costo: Opus 5.5 a $4/$20 por millón', () => {
@@ -137,50 +143,37 @@ describe('IA', () => {
     const trial = await createUser(t);
     const r1 = await call(t, 'POST', '/api/ai/chat', { cookie: await sessionCookie(t, trial), body: { messages: [{ role: 'user', content: 'hola' }] } });
     expect(r1.status).toBe(503);
+    expect((await r1.json<any>()).error).toEqual({ code: 'AI_NOT_CONFIGURED', message: 'El asistente de IA no está disponible en este momento.' });
     const u = await createUser(t, { subscription_status: 'active', subscription_end_date: isoDaysFromNow(5) });
     const r2 = await call(t, 'POST', '/api/ai/chat', { cookie: await sessionCookie(t, u), body: { messages: [{ role: 'user', content: 'hola' }] } });
     expect(r2.status).toBe(503);
   });
 
   it('presupuesto diario agotado → 429', async () => {
-    const ai = { run: async () => new ReadableStream() } as unknown as Ai;
-    const t2 = { ...t, env: { ...t.env, AI: ai, AI_DEFAULT_PROVIDER: 'meta' } };
+    const t2 = { ...t, env: withMuse(t) };
     const u = await createUser(t, { subscription_status: 'active', subscription_end_date: isoDaysFromNow(5) });
-    await t.env.DB.prepare('INSERT INTO ai_usage (user_id, provider, model, cost_micro_usd) VALUES (?, ?, ?, ?)').bind(u.id, 'meta', 'm', 600_000).run();
+    await t.env.DB.prepare('INSERT INTO ai_usage (user_id, provider, model, cost_micro_usd) VALUES (?, ?, ?, ?)').bind(u.id, 'muse', 'm', 600_000).run();
     const r = await call(t2, 'POST', '/api/ai/chat', { cookie: await sessionCookie(t, u), body: { messages: [{ role: 'user', content: 'hola' }] } });
     expect(r.status).toBe(429);
     expect((await r.json<any>()).error.code).toBe('AI_BUDGET_EXCEEDED');
   });
 
-  it('streaming SSE con Meta (Workers AI) registra uso y costo', async () => {
-    const enc = new TextEncoder();
-    let receivedMessages: any[] = [];
-    const ai = {
-      run: async (_model: string, input: any) => {
-        receivedMessages = input.messages;
-        return new ReadableStream({
-          start(c) {
-            c.enqueue(enc.encode('data: {"response":"El delay "}\n\n'));
-            c.enqueue(enc.encode('data: {"response":"es 58 ms."}\n\n'));
-            c.enqueue(enc.encode('data: {"usage":{"prompt_tokens":1000,"completion_tokens":20}}\n\ndata: [DONE]\n\n'));
-            c.close();
-          },
-        });
-      },
-    } as unknown as Ai;
-    const t2 = { ...t, env: { ...t.env, AI: ai } };
+  it('streaming SSE registra uso y costo; el system prompt va primero y el contexto del proyecto en el último mensaje', async () => {
+    const { calls } = stubFetch(() => museStream(['El delay ', 'es 58 ms.'], { prompt_tokens: 1000, completion_tokens: 20 }));
+    const t2 = { ...t, env: withMuse(t) };
     const u = await createUser(t, { subscription_status: 'active', subscription_end_date: isoDaysFromNow(5) });
     const res = await call(t2, 'POST', '/api/ai/chat', {
       cookie: await sessionCookie(t, u),
-      body: { provider: 'meta', messages: [{ role: 'user', content: '¿Qué delay pongo a la torre a 20 m?' }], context: { towers: [{ distance: 20 }] } },
+      body: { messages: [{ role: 'user', content: '¿Qué delay pongo a la torre a 20 m?' }], context: { towers: [{ distance: 20 }] } },
     });
     expect(res.headers.get('content-type')).toContain('text/event-stream');
     const text = await res.text();
     await Promise.all(t.waits);
     expect(text).toContain('"type":"delta","text":"El delay "');
     expect(text).toContain('"type":"done"');
-    expect(receivedMessages[0].role).toBe('system');
-    expect(receivedMessages.at(-1).content).toContain('<project_context>');
+    const sent = calls[0].body.messages;
+    expect(sent[0].role).toBe('system');
+    expect(sent.at(-1).content).toContain('<project_context>');
     const usage = await t.env.DB.prepare('SELECT * FROM ai_usage WHERE user_id = ?').bind(u.id).first<any>();
     expect(usage.input_tokens).toBe(1000);
     expect(usage.cost_micro_usd).toBeGreaterThan(0);

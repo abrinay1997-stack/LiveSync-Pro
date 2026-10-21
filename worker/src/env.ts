@@ -33,8 +33,12 @@ export interface Env {
   LAUNCH_PROMO_CODE?: string;
   LAUNCH_PROMO_PERCENT?: string;
   LAUNCH_PROMO_ENDS?: string;
-  AI_DEFAULT_PROVIDER?: string;
-  /** Modelo de la Meta Model API (p. ej. 'muse-spark-1.3' o 'muse-spark-1.3-contributor'). */
+  /**
+   * Proveedores de IA HABILITADOS (lista separada por comas; por defecto 'muse'). Solo los listados Y con credencial
+   * pueden usarse; el primero es el preferido. Ids: muse (Meta Model API), anthropic, openai, meta (Llama en Workers AI).
+   */
+  AI_PROVIDERS?: string;
+  /** Modelo de la Meta Model API (por defecto 'muse-spark-1.3-contributor'; p. ej. 'muse-spark-1.3' sin uso para entrenar). */
   META_MODEL?: string;
 
   // Secretos
@@ -44,9 +48,10 @@ export interface Env {
   STRIPE_SECRET_KEY?: string;
   STRIPE_WEBHOOK_SECRET?: string;
   RESEND_API_KEY?: string;
+  /** Credenciales de proveedores DESACTIVADOS por defecto: no se usan salvo que AI_PROVIDERS los incluya. */
   ANTHROPIC_API_KEY?: string;
   OPENAI_API_KEY?: string;
-  /** Meta Model API (Muse Spark). */
+  /** Meta Model API (Muse Spark): el proveedor activo. */
   META_API_KEY?: string;
 }
 

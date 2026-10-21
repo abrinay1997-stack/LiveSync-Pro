@@ -234,7 +234,7 @@ describe('despliegue sin todas las claves (staging)', () => {
     expect(body.configured).toEqual({
       database: true,
       login_google: true,
-      ai_providers: [],
+      ai: false,
       payments_stripe: false,
       stripe_webhook: false,
       email: false,
