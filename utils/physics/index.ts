@@ -1644,8 +1644,12 @@ export const generateBillOfMaterials = (
 
     // === RIGGING EQUIPMENT ===
 
-    const multiplier = state.mainPASetup === 'stereo' ? 2 : 1;
-    const totalArrays = multiplier + towers.reduce((acc, t) => acc + (t.count * multiplier), 0);
+    // Mismo recuento de arreglos que la logística (generateLogisticsReport): principales según el layout (estéreo = 2 en
+    // proscenio, 4/3/2 en 360°/thrust/traverse), torres con el multiplicador del layout y los out fills. Antes el BOM
+    // usaba «estéreo ? 2 : 1» y contaba otros motores y grilletes (auditoría del inventario, H-07).
+    const layoutMultiplier = getLayoutMultiplier(state.stageLayout);
+    const mainArrays = state.stageLayout === 'proscenium' ? (state.mainPASetup === 'stereo' ? 2 : 1) : layoutMultiplier;
+    const totalArrays = mainArrays + towers.reduce((acc, t) => acc + (t.count * layoutMultiplier), 0) + (state.outFill?.enabled ? 2 : 0);
 
     // Motors
     rigging.push({
@@ -1705,7 +1709,7 @@ export const generateBillOfMaterials = (
         cabling.push({
             category: 'Señal',
             item: 'Cable XLR',
-            quantity: tower.count * multiplier * 2,
+            quantity: tower.count * layoutMultiplier * 2,
             unit: 'pcs',
             notes: `${run}m para ${tower.id}`
         });
