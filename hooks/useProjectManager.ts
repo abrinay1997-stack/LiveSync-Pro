@@ -195,6 +195,13 @@ export const useProjectManager = (options: ProjectManagerOptions = {}) => {
             console.error('Logout error', e);
         }
         try { localStorage.removeItem(LOCAL_CACHE_KEY); } catch { /* noop */ }
+        // Borradores del asistente guiado (sessionStorage): son datos del proyecto; no deben sobrevivir al cierre de sesión.
+        try {
+            for (let i = sessionStorage.length - 1; i >= 0; i--) {
+                const k = sessionStorage.key(i);
+                if (k && k.startsWith('livesync_wizard_draft:')) sessionStorage.removeItem(k);
+            }
+        } catch { /* noop */ }
         setCurrentUser(null);
         setProjects([]);
         setTeamMembers([]);

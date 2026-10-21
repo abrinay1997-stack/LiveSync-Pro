@@ -1,20 +1,20 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import type { AppState, CalculationResult } from '../../types';
 import type { UnifiedAnalysisResult } from '../../utils/physics/unifiedAnalysis/types';
-import type { Issue, RuleSpec } from '../../shared/schema/types';
+import type { AppInventory, Issue, RuleSpec } from '../../shared/schema/types';
 import { collectFindings, engineSummary } from '../../lib/audit/findings';
 import { runCoherenceChecks } from '../../lib/audit/checks';
 import { undoChangeSet } from '../../lib/wizard/history';
 import { FindingsPanel } from './FindingsPanel';
 
-type RuleKit = { run: (state: AppState) => Issue[]; specs: RuleSpec[] };
+type RuleKit = { run: (state: AppState) => Issue[]; specs: RuleSpec[]; inventory: AppInventory };
 let ruleKit: Promise<RuleKit> | null = null;
 
 /** Reglas deterministas del inventario: se cargan una vez, bajo demanda (no pesan en la carga inicial). */
 function loadRuleKit(): Promise<RuleKit> {
   ruleKit ??= Promise.all([import('../../shared/schema/rules'), import('../../shared/schema/inventory')]).then(([rules, inv]) => {
     const catalogs = inv.buildCatalogs();
-    return { run: (s) => rules.runRules(s as unknown as Record<string, unknown>, { catalogs }), specs: rules.ruleSpecs() };
+    return { run: (s) => rules.runRules(s as unknown as Record<string, unknown>, { catalogs }), specs: rules.ruleSpecs(), inventory: inv.buildInventory() };
   });
   return ruleKit;
 }
@@ -54,11 +54,17 @@ export const ResultsFindings: React.FC<ResultsFindingsProps> = ({ state, result,
   const changes = useMemo(() => [...(state.configHistory ?? [])].sort((a, b) => b.at - a.at), [state.configHistory]);
 
   const onUndo = useCallback(
-    (id: string) => {
-      const undone = undoChangeSet(state as unknown as Record<string, unknown>, id);
-      if (undone && onUpdateState) onUpdateState(undone.next as unknown as AppState);
+    async (id: string) => {
+      try {
+        // El inventario valida lo que se restituye (el historial viaja en el proyecto y no es de fiar): si aún no está, se espera.
+        const { inventory } = kit ?? (await loadRuleKit());
+        const undone = undoChangeSet(state as unknown as Record<string, unknown>, id, inventory);
+        if (undone && onUpdateState) onUpdateState(undone.next as unknown as AppState);
+      } catch (e) {
+        console.error('No se pudo deshacer el cambio', e);
+      }
     },
-    [state, onUpdateState],
+    [state, onUpdateState, kit],
   );
 
   const technical = useMemo(() => ({ engine: engineSummary(result), checks, findings }), [result, checks, findings]);

@@ -320,8 +320,9 @@ describe('redacción de secretos y correos', () => {
     const { u, cookie } = await user();
     const rec = record({
       request: 'Escribe a juan.perez@example.com cuando esté listo',
-      initialConfig: {
-        paBoxCount: 10,
+      initialConfig: { paBoxCount: 10 },
+      // La configuración se reduce al inventario (M1, 2026-10-21): la estructura sensible se prueba en un campo libre del registro.
+      diagnostics: {
         apiToken: 'tok-123',
         accessToken: 'abc',
         client_secret: 'shh',
@@ -343,8 +344,8 @@ describe('redacción de secretos y correos', () => {
     const res = await post(cookie, rec);
     expect(res.status).toBe(200);
     const stored = (await (await call(t, 'GET', `${PATH}/${rec.id}`, { cookie })).json<any>()).run;
-    const cfg = stored.initialConfig;
-    expect(cfg.paBoxCount).toBe(10);
+    const cfg = stored.diagnostics;
+    expect(stored.initialConfig).toEqual({ paBoxCount: 10 });
     expect(cfg.nombreDelCliente).toBe('Estudio Sur');
     for (const k of ['apiToken', 'accessToken', 'client_secret', 'Password', 'user_password', 'apiKey', 'api-key', 'Authorization', 'cookie', 'credentials', 'privateKey']) {
       expect(cfg[k], k).toBe('[redactado]');
@@ -404,7 +405,8 @@ describe('retención', () => {
   }
 
   it(`máx. ${MAX_RUNS_PER_USER} por usuario: al guardar uno nuevo se borran los más antiguos (y solo los suyos)`, async () => {
-    const a = await user();
+    // Plan de pago: el plan Gratis tiene su propia cuota (FREE_MAX_RUNS; ver security-ai-privacy.test.ts).
+    const a = await user({ subscription_status: 'active', subscription_end_date: isoDaysFromNow(30) });
     const b = await user();
     await seed(a.u.id, MAX_RUNS_PER_USER);
     await seed(b.u.id, 5);

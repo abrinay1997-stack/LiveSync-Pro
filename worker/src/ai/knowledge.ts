@@ -5,6 +5,7 @@
  * corpus crece a 10⁴+, migrar a Vectorize manteniendo esta interfaz.
  */
 import corpusData from '../../knowledge/corpus.json';
+import { escapeTags } from './systemPrompt';
 
 export interface KnowledgeDoc {
   id: string;
@@ -118,5 +119,5 @@ export function knowledgeBlock(hits: KnowledgeHit[], maxCharsPerDoc = 1800): str
     const link = h.source_url ?? h.url;
     return `[${n + 1}] ${h.title}\nFuente: ${src}${link ? ` (${link})` : ''}\n${text}`;
   });
-  return `<knowledge>\n${parts.join('\n\n')}\n</knowledge>`;
+  return `<knowledge>\n${escapeTags(parts.join('\n\n'))}\n</knowledge>`;
 }

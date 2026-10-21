@@ -85,7 +85,9 @@ export function setByPath<T extends StateLike>(state: T, path: string, value: un
       copy[t] = isLast ? value : rec(node[t], i + 1);
       return copy;
     }
-    const base = node !== null && typeof node === 'object' && !Array.isArray(node) ? node : {};
+    // Un nombre sobre una lista (`towers.distance`) no es una ruta válida: convertiría la lista en objeto (B4, 2026-10-21).
+    if (Array.isArray(node)) throw new Error(`La ruta ${path} trata una lista como objeto`);
+    const base = node !== null && typeof node === 'object' ? node : {};
     return { ...base, [t]: isLast ? value : rec(base[t], i + 1) };
   };
   return rec(state, 0);
@@ -265,6 +267,19 @@ export function validateProposal(inv: AppInventory, state: StateLike, p: ConfigP
 // ---------------------------------------------------------------------------
 // Diferencias y cambios (historial, deshacer)
 // ---------------------------------------------------------------------------
+
+/**
+ * Cambios que tocan algún parámetro de seguridad (`aiAccess: 'confirm'`), ya sea por su propia ruta o porque la ruta
+ * del cambio es la de un ANCESTRO (al fijar por primera vez un grupo ausente de un proyecto antiguo, `diffStates` da
+ * `bridleConfig` entero y no `bridleConfig.legLength`). Auditoría 2026-10-21, B3.
+ */
+export function confirmChanges(inv: Pick<AppInventory, 'params'>, changes: ConfigChange[]): ConfigChange[] {
+  const confirm = inv.params.filter((p) => p.aiAccess === 'confirm').map((p) => p.path);
+  return changes.filter((c) => {
+    const n = normalizePath(c.path);
+    return confirm.some((p) => p === n || p.startsWith(`${n}.`) || p.startsWith(`${n}[]`));
+  });
+}
 
 const IGNORED_ROOTS = new Set(['configHistory']);
 

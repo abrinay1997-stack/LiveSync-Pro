@@ -25,6 +25,14 @@ const MAX_QUESTION_CHARS = 300;
 const MAX_RATIONALE_CHARS = 600;
 /** Un objeto que no se cierra en tantos caracteres se abandona (llave suelta en un texto). */
 const MAX_OBJECT_CHARS = 20_000;
+/**
+ * Topes de trabajo (auditoría 2026-10-21, B2): con llaves sin cerrar el escaneo se reanuda tras cada `{` y es cuadrático
+ * (60.000 `{` ≈ 5,6 s de CPU, que bloquean el isolate). La respuesta legítima mide ~16 kB (4.000 tokens como máximo) y se
+ * escanea una vez; este presupuesto la cubre con holgura y corta lo patológico: el resto se descarta y la ruta lo
+ * trata como formato no reconocido.
+ */
+const MAX_TEXT_CHARS = 200_000;
+const MAX_SCAN_STEPS = 1_500_000;
 
 export interface RawProposal {
   path: unknown;
@@ -64,6 +72,9 @@ export class ConfigureOutputParser {
   private depth = 0;
   private inStr = false;
   private esc = false;
+  /** Pasos de escaneo gastados y señal de corte por presupuesto agotado. */
+  private steps = 0;
+  private dead = false;
   private summarySeen = false;
   private proposals = 0;
   private questions = 0;
@@ -74,13 +85,16 @@ export class ConfigureOutputParser {
 
   /** Añade texto del modelo y devuelve los elementos que se completaron con él. */
   feed(chunk: string): ParsedItem[] {
+    if (this.dead) return [];
     this.text += chunk;
+    if (this.text.length > MAX_TEXT_CHARS) return this.cutOff();
     return this.scan();
   }
 
   /** Fin del flujo: recupera lo pendiente y, si no hubo nada utilizable, intenta leer todo como un único objeto. */
   finish(): ParsedItem[] {
     const out: ParsedItem[] = [];
+    if (this.dead) return out;
     if (this.start !== -1) {
       // Llave sin cerrar: se reanuda justo después de ella por si había objetos válidos dentro.
       this.pos = this.start + 1;
@@ -94,6 +108,13 @@ export class ConfigureOutputParser {
     return out;
   }
 
+  private cutOff(): ParsedItem[] {
+    this.dead = true;
+    this.start = -1;
+    this.pos = this.text.length;
+    return [];
+  }
+
   private stripFences(s: string): string {
     return s.replace(/^\s*```[a-zA-Z0-9_-]*\s*$/gm, '');
   }
@@ -103,6 +124,10 @@ export class ConfigureOutputParser {
     const t = this.text;
     let i = this.pos;
     while (i < t.length) {
+      if (++this.steps > MAX_SCAN_STEPS) {
+        this.cutOff();
+        return out;
+      }
       if (this.start === -1) {
         const open = t.indexOf('{', i);
         if (open === -1) {
@@ -128,6 +153,7 @@ export class ConfigureOutputParser {
       } else if (c === '}') {
         this.depth--;
         if (this.depth === 0) {
+          this.steps += i - this.start; // JSON.parse también cuesta: se cuenta lo que se intenta leer
           const parsed = tryParse(t.slice(this.start, i + 1));
           if (parsed !== undefined) {
             out.push(...this.handle(parsed));

@@ -9,7 +9,8 @@ import type {
   ValidatedProposal,
 } from '../../shared/schema/types';
 import { progressEvent } from '../../shared/schema/progress';
-import { appliesNow, diffStates, getByPath, getParamSpec, setByPath, validateValue, type StateLike } from '../../shared/schema/validate';
+import { stripPrivate } from '../../shared/schema/privacy';
+import { appliesNow, confirmChanges as safetyChanges, diffStates, getByPath, getParamSpec, setByPath, validateValue, type StateLike } from '../../shared/schema/validate';
 import { activeQuestions, EVENT_PRESETS, hasAdvanced, newTower, type EventKind } from '../../lib/wizard/steps';
 import type { WizardQuestion, WizardServices } from '../../lib/wizard/types';
 import { buildChangeSet, undoChangeSet } from '../../lib/wizard/history';
@@ -62,7 +63,9 @@ function loadDraft(projectId: string): StoredDraft | null {
 }
 function saveDraft(projectId: string, value: StoredDraft) {
   try {
-    sessionStorage.setItem(draftKey(projectId), JSON.stringify({ ...value, at: Date.now() }));
+    // El borrador no guarda metadatos del proyecto (nombre del cliente) ni texto libre: se recomponen desde `state` al restaurar.
+    const draft = stripPrivate(value.draft as unknown as Record<string, unknown>) as unknown as AppState;
+    sessionStorage.setItem(draftKey(projectId), JSON.stringify({ ...value, draft, at: Date.now() }));
   } catch {
     /* sin almacenamiento: el borrador sigue en memoria */
   }
@@ -280,8 +283,8 @@ export const ConfigWizard: React.FC<ConfigWizardProps> = ({ projectId, projectNa
     let ms = 0;
     let tokens: { in?: number; out?: number } = {};
     try {
-      const cfg = JSON.parse(JSON.stringify(draftRef.current));
-      delete cfg.configHistory;
+      // Solo entradas del motor: sin historial, nombre del cliente ni texto libre (shared/schema/privacy.ts).
+      const cfg = JSON.parse(JSON.stringify(stripPrivate(draftRef.current as unknown as Record<string, unknown>)));
       await services.configure(
         { intent: mode, request, config: cfg, ...(extra?.results ? { results: extra.results } : {}), ...(extra?.issues ? { issues: extra.issues as never } : {}) },
         {
@@ -384,8 +387,14 @@ export const ConfigWizard: React.FC<ConfigWizardProps> = ({ projectId, projectNa
       const a0 = before.acousticAnalysis;
       const a1 = after.acousticAnalysis;
       await track('compare', () => true, () => {
-        const worse = a1.systemHeadroom < a0.systemHeadroom - 0.05 || (after.logistics?.riggingAnalysis?.safetyMargin ?? 0) > (before.logistics?.riggingAnalysis?.safetyMargin ?? 0) + 0.5;
-        return { status: worse ? 'warn' : 'ok', detail: `margen ${a0.systemHeadroom.toFixed(1)} → ${a1.systemHeadroom.toFixed(1)} dB` };
+        // `safetyMargin` es el % de la capacidad del rigging que se usa. Avisa si empeora Y TAMBIÉN si mejora: un uso que baja
+        // por un supuesto más favorable (viento, capacidad, consumo) parece una mejora pero no lo es (auditoría 2026-10-21, M2).
+        const u0 = before.logistics?.riggingAnalysis?.safetyMargin;
+        const u1 = after.logistics?.riggingAnalysis?.safetyMargin;
+        const moved = u0 !== undefined && u1 !== undefined && Math.abs(u1 - u0) > 0.5;
+        const worse = a1.systemHeadroom < a0.systemHeadroom - 0.05 || (moved && u1 > u0);
+        const rigging = moved ? ` · uso del rigging ${u0.toFixed(0)} → ${u1.toFixed(0)} %${u1 < u0 ? ' (baja: comprueba que es un cambio real y no un supuesto más favorable)' : ''}` : '';
+        return { status: worse || (moved && u1 < u0) ? 'warn' : 'ok', detail: `margen ${a0.systemHeadroom.toFixed(1)} → ${a1.systemHeadroom.toFixed(1)} dB${rigging}` };
       });
       const changedPaths = diffStates(initialRef.current as StateLike, cur as StateLike).map((c) => c.path);
       const limits = await track(
@@ -412,7 +421,7 @@ export const ConfigWizard: React.FC<ConfigWizardProps> = ({ projectId, projectNa
 
   // --- Aplicar ---
   const changes = useMemo(() => diffStates(initialRef.current as StateLike, draft as StateLike, 'wizard'), [draft]);
-  const confirmChanges = changes.filter((c) => getParamSpec(inventory, c.path)?.aiAccess === 'confirm');
+  const confirmChanges = useMemo(() => safetyChanges(inventory, changes), [inventory, changes]);
   const hasErrors = Object.keys(errors).length > 0;
 
   const persistRun = async () => {
@@ -450,7 +459,7 @@ export const ConfigWizard: React.FC<ConfigWizardProps> = ({ projectId, projectNa
 
   const undo = () => {
     if (!applied) return;
-    const u = undoChangeSet(applied.next as StateLike, applied.setId);
+    const u = undoChangeSet(applied.next as StateLike, applied.setId, inventory);
     if (!u) return;
     onApply(u.next as AppState);
     setApplied(null);

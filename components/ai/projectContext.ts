@@ -1,4 +1,5 @@
 import type { AppState, CalculationResult } from '../../types';
+import { stripPrivate } from '../../shared/schema/privacy';
 
 /** Límite que acepta el servidor para el bloque <project_context>. */
 export const MAX_CONTEXT_CHARS = 36_000;
@@ -44,11 +45,11 @@ export function buildProjectContext(
   result: CalculationResult | null,
   maxChars: number = MAX_CONTEXT_CHARS,
 ): { context: Record<string, unknown>; summarized: boolean } {
-  // `configHistory` es metadato del proyecto (historial para deshacer), no entrada del motor: no se envía a la IA.
-  const { configHistory: _history, ...engineInputs } = state;
+  // Solo entradas del motor: sin historial para deshacer, sin metadatos del proyecto (nombre del cliente…) ni texto libre
+  // (notas, descripción de la infraestructura). El nombre del proyecto tampoco sale: suele llevar el del cliente o el evento.
+  void projectName;
   const base = {
-    proyecto: projectName ?? 'Sin nombre',
-    configuracion: compact(engineInputs),
+    configuracion: compact(stripPrivate(state as unknown as Record<string, unknown>)),
   };
   if (!result) {
     return { context: { ...base, resultados: 'Aún no se ha ejecutado "Calcular Sistema".' }, summarized: false };

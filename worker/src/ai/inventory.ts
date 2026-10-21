@@ -11,6 +11,7 @@
 import inventoryData from '../../knowledge/app-inventory.json';
 import type { AppInventory, CatalogSpec, ModuleSpec, ParamSpec, RuleSpec } from '../../../shared/schema/types';
 import { buildBm25, bm25Rank, type Bm25Index } from './knowledge';
+import { escapeTags } from './systemPrompt';
 
 /** Inventario empaquetado con el Worker. */
 export function getInventory(): AppInventory {
@@ -214,7 +215,7 @@ export function inventoryBlock(sel: InventorySelection): string | null {
         .join('\n')}`,
     );
   }
-  return `<app_inventory>\n${parts.join('\n\n')}\n</app_inventory>`;
+  return `<app_inventory>\n${escapeTags(parts.join('\n\n'))}\n</app_inventory>`;
 }
 
 /** "3 parámetros" / "1 parámetro y 2 reglas" para el detalle del paso `inventory`. */

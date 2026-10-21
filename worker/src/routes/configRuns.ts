@@ -15,8 +15,19 @@ import { badRequest, isRecord, notFound, readJson, ApiError } from '../lib/http'
 import { enforceRateLimit } from '../lib/rateLimit';
 import { audit } from '../lib/audit';
 import { sanitizeJson } from '../lib/redact';
+import { accessFor } from '../lib/entitlements';
+import { getInventory } from '../ai/inventory';
+import { sanitizeConfig } from '../ai/configSanitize';
 import { MAX_RUN_AGE_DAYS, MAX_RUN_RECORD_BYTES, MAX_RUNS_PER_USER } from '../../../shared/schema/types';
 import type { ConfigRunSummary, RunMode } from '../../../shared/schema/types';
+
+/**
+ * Cuotas de almacenamiento del registro (auditoría 2026-10-21, M3): la D1 es una sola para todo el servicio, así que el
+ * plan Gratis no puede guardar más que su cuota de proyectos (3 × 64 KB) y los planes de pago tienen un tope de bytes.
+ */
+export const FREE_MAX_RUNS = 10;
+export const FREE_MAX_RUN_BYTES = 80_000;
+export const MAX_RUNS_TOTAL_BYTES = 12_000_000;
 
 const MODES: readonly RunMode[] = ['wizard', 'review', 'audit'];
 /** Ids aceptados: los genera el cliente (UUID); se admite cualquier id corto y seguro. */
@@ -84,7 +95,16 @@ function parseRecord(body: unknown): { record: Record<string, unknown>; summary:
   const ai = isRecord(body.ai) ? body.ai : null;
   const engine = isRecord(body.engine) ? body.engine : null;
   const request = typeof body.request === 'string' ? body.request.slice(0, 2_000) : undefined;
-  const record: Record<string, unknown> = { ...body, schemaVersion, engineVersion, ...(request !== undefined ? { request } : {}) };
+  // Las configuraciones del registro se reducen a las rutas del inventario: nada de nombre del cliente ni texto libre (M1).
+  const inv = getInventory();
+  const record: Record<string, unknown> = {
+    ...body,
+    schemaVersion,
+    engineVersion,
+    ...(request !== undefined ? { request } : {}),
+    initialConfig: sanitizeConfig(body.initialConfig, inv),
+    ...(body.finalConfig !== undefined ? { finalConfig: sanitizeConfig(body.finalConfig, inv) } : {}),
+  };
   return {
     clientId,
     record,
@@ -121,6 +141,8 @@ export const configRunRoutes = new Hono<AppEnv>()
   .post('/', async (c) => {
     const user = requireUser(c);
     await enforceRateLimit(c.env.DB, `config-run:${user.id}`, 60, 3600);
+    const free = !(await accessFor(c.env.DB, user)).hasAccess;
+    const maxRecordBytes = free ? FREE_MAX_RUN_BYTES : MAX_RUN_RECORD_BYTES;
     const body = await readJson(c, MAX_RUN_RECORD_BYTES);
     const { record, summary, clientId } = parseRecord(body);
     const { value: clean, redactions } = sanitizeJson(record);
@@ -131,7 +153,7 @@ export const configRunRoutes = new Hono<AppEnv>()
     const insert = async (id: string, upsert: boolean) => {
       const json = serialize(id);
       const bytes = utf8Bytes(json);
-      if (bytes > MAX_RUN_RECORD_BYTES) throw new ApiError(413, 'PAYLOAD_TOO_LARGE', 'El registro excede el tamaño permitido');
+      if (bytes > maxRecordBytes) throw new ApiError(413, 'PAYLOAD_TOO_LARGE', 'El registro excede el tamaño permitido');
       const row = await db
         .prepare(
           `INSERT INTO config_runs (id, user_id, project_id, mode, summary_json, record_json, bytes)
@@ -161,7 +183,15 @@ export const configRunRoutes = new Hono<AppEnv>()
           `DELETE FROM config_runs WHERE user_id = ? AND id NOT IN (
              SELECT id FROM config_runs WHERE user_id = ? ORDER BY created_at DESC, rowid DESC LIMIT ?)`,
         )
-        .bind(user.id, user.id, MAX_RUNS_PER_USER),
+        .bind(user.id, user.id, free ? FREE_MAX_RUNS : MAX_RUNS_PER_USER),
+      // Tope de bytes por usuario: se conservan los más recientes hasta MAX_RUNS_TOTAL_BYTES (el último nunca se borra).
+      db
+        .prepare(
+          `DELETE FROM config_runs WHERE user_id = ? AND id IN (
+             SELECT id FROM (SELECT id, SUM(bytes) OVER (ORDER BY created_at DESC, rowid DESC) AS running
+                             FROM config_runs WHERE user_id = ?) WHERE running > ?)`,
+        )
+        .bind(user.id, user.id, free ? FREE_MAX_RUNS * FREE_MAX_RUN_BYTES : MAX_RUNS_TOTAL_BYTES),
       db
         .prepare('DELETE FROM config_runs WHERE user_id = ? AND created_at < ?')
         .bind(user.id, new Date(Date.now() - MAX_RUN_AGE_DAYS * 86_400_000).toISOString()),

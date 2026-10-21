@@ -210,6 +210,6 @@ createServer((req, res) => {
     if (!res.headersSent) res.writeHead(500);
     res.end('error');
   });
-}).listen(PORT, () => {
+}).listen(PORT, '127.0.0.1', () => {
   console.log(`E2E listo en ${ORIGIN} (plan ${PLAN}). Inicia sesión en ${ORIGIN}/__e2e/login`);
 });

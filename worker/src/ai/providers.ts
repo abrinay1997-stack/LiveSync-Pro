@@ -1,5 +1,6 @@
 import type { Env } from '../env';
 import { ApiError } from '../lib/http';
+import { sanitizeJson } from '../lib/redact';
 import type { Usage } from './pricing';
 import { SYSTEM_PROMPT } from './systemPrompt';
 
@@ -231,10 +232,27 @@ export class ProviderError extends ApiError {
   }
 }
 
+/**
+ * Lo único que se registra de un error del proveedor: tipo, código y mensaje de `error` (≤ 200 caracteres, con correos y
+ * claves redactados). El cuerpo completo puede repetir trozos del prompt (datos del usuario) y los registros de Workers se
+ * conservan: auditoría 2026-10-21, B6. Si no es JSON con esa forma, solo el tamaño.
+ */
+export function providerDetail(raw: string): string {
+  try {
+    const j = JSON.parse(raw);
+    const e = j && typeof j === 'object' && j.error && typeof j.error === 'object' ? j.error : j;
+    const parts = [e?.type, e?.code, e?.message].filter((x) => typeof x === 'string' || typeof x === 'number').map(String);
+    if (!parts.length) return `(${raw.length} bytes)`;
+    return sanitizeJson({ d: parts.join(' | ').replace(/[\u0000-\u001f]+/g, ' ').slice(0, 200) }).value.d;
+  } catch {
+    return `(${raw.length} bytes)`;
+  }
+}
+
 /** Error del proveedor para la interfaz: mensaje neutro con el código HTTP; el detalle solo se registra. */
 async function providerError(provider: string, res: Response): Promise<ProviderError> {
   const raw = await res.text().catch(() => '');
-  console.error(`[ai/${provider}] error`, res.status, raw.slice(0, 500));
+  console.error(`[ai/${provider}] error`, res.status, providerDetail(raw));
   return new ProviderError(
     502,
     'AI_PROVIDER_ERROR',
@@ -318,7 +336,7 @@ async function readCompatibleResponse(
     try {
       j = JSON.parse(raw);
     } catch {
-      console.error(`[ai/${target.provider}] respuesta no reconocida`, raw.slice(0, 300));
+      console.error(`[ai/${target.provider}] respuesta no reconocida`, `(${raw.length} bytes)`);
       throw new ApiError(502, 'AI_PROVIDER_ERROR', 'El asistente devolvió una respuesta que no se pudo interpretar. Inténtalo de nuevo.');
     }
     const text = typeof j?.choices?.[0]?.message?.content === 'string' ? j.choices[0].message.content : '';

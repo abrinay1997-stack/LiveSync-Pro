@@ -6,11 +6,18 @@
 const SENSITIVE_KEY = /secret|passw(or)?d|api[-_]?key|authorization|cookie|credential|private[-_]?key|token/i;
 /** Contadores de uso de la IA (inputTokens, outputTokens…): son números, no credenciales. */
 const TOKEN_COUNTER_KEY = /^(input|output|total|cache[a-z]*)_?tokens$/i;
-const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/g;
+/** Correo con letras Unicode (josé@…, maría@…) y cuantificadores acotados: sin retroceso cuadrático (auditoría 2026-10-21, B1). */
+const EMAIL = /[\p{L}\p{N}._%+-]{1,64}@[\p{L}\p{N}-]{1,63}(?:\.[\p{L}\p{N}-]{1,63}){0,6}\.\p{L}{2,24}/gu;
 const KEY_LIKE: RegExp[] = [
   /\b(?:sk|pk|rk)[-_][A-Za-z0-9_-]{16,}/g, // claves de API (sk-…, pk_live_…)
   /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g, // JWT
   /\bBearer\s+[A-Za-z0-9._~+/=-]{12,}/gi,
+  /\bwhsec_[A-Za-z0-9]{16,}/g, // secreto de webhook de Stripe
+  /\bAIza[0-9A-Za-z_-]{20,}/g, // clave de API de Google
+  /\bgh[pousr]_[A-Za-z0-9]{20,}/g, // token de GitHub
+  /\bxox[abprs]-[A-Za-z0-9-]{10,}/g, // token de Slack
+  /\bAKIA[0-9A-Z]{16}\b/g, // clave de acceso de AWS
+  /\b(?:pwd|passwd|password|secret|token|api[-_]?key)\s*[=:]\s*[^\s,;"']{4,}/gi, // «clave=valor» en texto libre
 ];
 const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 

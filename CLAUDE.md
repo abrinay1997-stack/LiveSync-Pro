@@ -191,7 +191,12 @@ no modifica el proyecto. **La IA propone, el código valida, el usuario decide:*
 `scripts/generate-app-inventory.ts`; `ai/inventory.ts`) y la configuración recibida; el servidor nunca escribe en el
 proyecto. **Registro de ejecuciones:** `/api/config-runs` (D1 `config_runs`, migración 0005; solo el propietario, redacta
 secretos y correos, ≤ 120 kB, 200 por usuario, 180 días). El contexto del proyecto viaja en `<project_context>` (con `<`
-escapado) dentro del mensaje del usuario (nunca en el system prompt, para no romper la caché). **Base de conocimiento:**
+escapado) dentro del mensaje del usuario (nunca en el system prompt, para no romper la caché). **Privacidad (auditoría 21-oct,
+`docs/SEGURIDAD.md`):** solo salen las entradas del motor. El cliente descarta el nombre del cliente (`_meta_client`), el nombre del
+proyecto, `fohConfig.notes` y `fohInfrastructure` (`shared/schema/privacy.ts: stripPrivate`) y el servidor no se fía:
+`ai/configSanitize.ts` reduce `config` y el contexto del chat a las rutas del inventario (también para `config_runs`).
+`config_runs` tiene cuota por plan (Gratis 10 × 80 kB; de pago 200 y 12 MB). Los supuestos que mejoran un margen de seguridad
+(viento, amplificador, perfil de carga) son `confirm`. **Base de conocimiento:**
 `worker/knowledge/corpus.json` (46 secciones del manual + 136 conceptos científicos) con recuperación BM25 en memoria
 (`ai/knowledge.ts`, genérica); el modelo cita `[n]` y la UI muestra las fuentes. UI: `components/ai/AssistantPanel.tsx`.
 Precios en `ai/pricing.ts` (verificar antes de producción).
@@ -240,7 +245,8 @@ Plan y estado: `docs/PLAN_IA_CONFIGURADOR.md`. Informe con evidencias: `docs/aud
   sondeos de rango con el inventario (≈400 ejecuciones), cobertura del contexto de la IA y propuestas hostiles. Sin referencia
   fiable un caso es «no concluyente», nunca aprobado. Referencias físicas independientes en `lib/audit/reference.ts`
   (velocidad del sonido por mezcla de gases ideales: la comparación con aire seco daba falsos fallos con calor y humedad).
-- **Panel de hallazgos** (`components/audit/*`): críticos / avisos / recomendaciones, pruebas y cambios con deshacer.
+- **Panel de hallazgos** (`components/audit/*`): críticos / avisos / recomendaciones, pruebas y cambios con deshacer (el deshacer
+  valida cada valor contra el inventario: `undoChangeSet(state, id, inv)`; el historial viaja en el proyecto y no es de fiar).
 - **E2E** (`worker/scripts/e2e-server.ts` + `scripts/e2e/configurator.mjs`): Worker real + D1 en memoria + SPA compilada + proveedor
   de IA SIMULADO que habla el protocolo NDJSON real. Ejerce el cable de punta a punta; NO prueba el modelo real.
 

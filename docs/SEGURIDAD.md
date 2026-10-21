@@ -139,3 +139,33 @@ sin hallazgos). Todo lo demás, corregido el mismo día con tests en `worker/tes
 Además: creación simultánea del mismo id → 409 `CONCURRENT_CREATE` (antes 500), y la sincronización
 manual ya no "recupera como copia" un proyecto bloqueado por plan (`PLAN_REQUIRED`), que duplicaba
 proyectos del equipo y gastaba el cupo Gratis.
+
+## Auditoría independiente del asistente de IA y la IA centralizada (2026-10-21)
+
+Alcance: gateway, proveedor único (Muse Spark), parser del configurador, validación de propuestas, registro de
+ejecuciones (`/api/config-runs`), cliente (asistente guiado, deshacer, panel de hallazgos) y que `worker/scripts/e2e-server.ts`
+no se despliega. **Sin hallazgos CRÍTICOS ni ALTOS.** Revisado y correcto (con pruebas del auditor): un solo proveedor sin
+fugas de proveedor/modelo/clave, escape de etiquetas en `request`/`config`/`answers`/`results`/`issues`, reserva atómica de
+presupuesto (10 peticiones simultáneas → 2 pasan), cuerpos y JSON hostiles (400/200, nunca 500, sin contaminación de
+prototipo), el servidor nunca escribe en `projects`, CSRF/cabeceras, IDOR de `config-runs` (404 idéntico), SQL solo con `.bind`,
+sin `innerHTML`/`dangerouslySetInnerHTML`, sin secretos en el árbol ni en `dist/`, `npm audit --omit=dev` = 0.
+Todo lo demás, **corregido el mismo día** con pruebas de explotación en `worker/test/security-ai-privacy.test.ts` y
+`tests/unit/schema/aiSecurity.test.ts`:
+
+| # | Nivel | Hallazgo | Corrección |
+|---|---|---|---|
+| M1 | MEDIO | El nombre del cliente (`_meta_client`), `fohConfig.notes` y el texto libre `fohInfrastructure` salían hacia el proveedor (que en «contributor» puede entrenar con ello) y se guardaban en `config_runs`; además eran vía de inyección indirecta desde un proyecto compartido | `shared/schema/privacy.ts` (`stripPrivate`) en el chat, el asistente, el registro y el borrador; el nombre del proyecto tampoco sale. **El servidor no se fía del cliente:** `worker/src/ai/configSanitize.ts` reduce `config` y el contexto del chat a las rutas del inventario (cadenas ≤ 60 caracteres sin control, claves peligrosas fuera) antes del prompt y del registro |
+| M2 | MEDIO | `windSpeed`, `ampDutyProfile`, `amplifierBrand/Model` (que mejoran un margen de seguridad si baja el viento o el consumo) se proponían sin confirmación aparte y preseleccionados | Pasan a `aiAccess: 'confirm'`. La revisión avisa también cuando el **uso del rigging baja** (una mejora por un supuesto más favorable) |
+| M3 | MEDIO | `config_runs` esquivaba los límites del plan Gratis (≈ 24 MB por cuenta, D1 compartida) | Gratis: 10 registros de ≤ 80 kB (413 si se excede); de pago: tope de 12 MB por usuario (se borran los más antiguos, nunca el último) |
+| B1 | BAJO | Redacción incompleta (`josé@…`, `whsec_`, `AIza`, `ghp_`, `xox`, `AKIA`, `clave=valor`) y regex de correo cuadrática | Correo con `\p{L}` y cuantificadores acotados; patrones nuevos |
+| B2 | BAJO | Parser del configurador cuadrático con llaves sin cerrar (60.000 `{` ≈ 5,6 s de CPU) | Presupuesto de pasos y de texto (200.000 caracteres): lo patológico se corta, lo ya entregado se conserva |
+| B3 | BAJO | La casilla de seguridad de la revisión se saltaba al fijar por primera vez un grupo ausente (`bridleConfig`) | `confirmChanges` detecta también por ruta ancestro |
+| B4 | BAJO | «Deshacer» aplicaba `before` del historial (viaja en el proyecto) sin validar; `towers.distance` convertía la lista en objeto | `undoChangeSet(…, inv)` valida cada valor contra el inventario y `setByPath` rechaza tratar una lista como objeto |
+| B5 | BAJO | `<knowledge>` y `<app_inventory>` sin escapar etiquetas (el corpus sale de repos públicos) | `escapeTags` (respeta «x < 5») |
+| B6 | BAJO | `console.error` con 500 caracteres del cuerpo de error del proveedor (puede repetir el prompt) con observabilidad activa | Solo tipo, código y mensaje de `error` (≤ 200 caracteres, redactado) |
+| B7 | BAJO | El borrador del asistente (sessionStorage) sobrevivía al cierre de sesión y guardaba metadatos | Se limpia al cerrar sesión y no guarda metadatos del proyecto |
+| B8 | BAJO | El servidor E2E escuchaba en todas las interfaces | `127.0.0.1` (además, no se despliega) |
+
+Pendiente (decisión del dueño, no es un defecto del código): no existe un endpoint de **borrado de cuenta** (la política dice
+que se borra a petición; `ON DELETE CASCADE` ya elimina los registros). El identificador de ejecución del cliente usa
+`Math.random`; el servidor lo sustituye ante colisión y no es un secreto.

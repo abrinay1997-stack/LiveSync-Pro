@@ -5,6 +5,7 @@ import { accessFor, AI_TRIAL_QUESTIONS, planFor } from '../lib/entitlements';
 import { badRequest, isRecord, readJson, ApiError } from '../lib/http';
 import type { ChatMessage } from '../ai/providers';
 import { projectContextBlock, SYSTEM_PROMPT } from '../ai/systemPrompt';
+import { sanitizeChatContext, sanitizeConfig } from '../ai/configSanitize';
 import { knowledgeBlock, searchKnowledge } from '../ai/knowledge';
 import { getInventory, inventoryBlock, inventoryDetail, selectInventory } from '../ai/inventory';
 import { configureSystemPrompt, configureUserMessage } from '../ai/configurePrompt';
@@ -27,7 +28,7 @@ import {
 } from '../ai/gateway';
 import { progressEvent } from '../../../shared/schema/progress';
 import { getByPath, validateProposal } from '../../../shared/schema/validate';
-import type { ConfigureIntent, RejectedProposal, ValidatedProposal } from '../../../shared/schema/types';
+import type { AppInventory, ConfigureIntent, RejectedProposal, ValidatedProposal } from '../../../shared/schema/types';
 
 const MAX_MESSAGES = 40;
 const MAX_TOTAL_CHARS = 120_000;
@@ -110,7 +111,10 @@ export const aiRoutes = new Hono<AppEnv>()
     const adm = await admit(c, user, 'chat');
     const { isFree } = adm;
 
-    const { messages, context } = parseConversation(await readJson(c, 300_000), isFree ? FREE_LIMITS : undefined);
+    const parsed = parseConversation(await readJson(c, 300_000), isFree ? FREE_LIMITS : undefined);
+    const { messages } = parsed;
+    // Solo las entradas del inventario salen hacia el modelo: sin nombre del cliente, notas ni texto libre (M1, 2026-10-21).
+    const context = parsed.context == null ? null : sanitizeChatContext(parsed.context, getInventory());
     const ctxBlock = projectContextBlock(context);
     if (ctxBlock && ctxBlock.length > (isFree ? FREE_LIMITS.maxContextChars : MAX_CONTEXT_CHARS)) {
       throw badRequest('CONTEXT_TOO_LARGE', 'El contexto del proyecto es demasiado grande');
@@ -323,7 +327,7 @@ function answersText(answers: Record<string, unknown>): string {
     .join(' ');
 }
 
-export function parseConfigureRequest(body: unknown, adm: Pick<Admission, 'isFree'>): ParsedConfigure {
+export function parseConfigureRequest(body: unknown, adm: Pick<Admission, 'isFree'>, inv: AppInventory = getInventory()): ParsedConfigure {
   if (!isRecord(body)) throw badRequest('VALIDATION', 'Cuerpo inválido');
   if (body.intent !== 'prefill' && body.intent !== 'review') throw badRequest('VALIDATION', 'intent debe ser "prefill" o "review"');
   const limit = (n: number) => (adm.isFree ? Math.min(n, FREE_LIMITS.maxContextChars) : n);
@@ -335,8 +339,10 @@ export function parseConfigureRequest(body: unknown, adm: Pick<Admission, 'isFre
   }
   if (!isRecord(body.config)) throw badRequest('VALIDATION', 'Falta la configuración del proyecto (config)');
   // El historial de cambios es metadato del proyecto: nunca se envía al modelo.
-  const { configHistory: _history, ...config } = body.config;
-  if (jsonLen(config) > limit(MAX_CONFIG_CHARS)) throw badRequest('CONTEXT_TOO_LARGE', 'La configuración del proyecto es demasiado grande');
+  const { configHistory: _history, ...rawConfig } = body.config;
+  if (jsonLen(rawConfig) > limit(MAX_CONFIG_CHARS)) throw badRequest('CONTEXT_TOO_LARGE', 'La configuración del proyecto es demasiado grande');
+  // El servidor no se fía del cliente: solo las rutas del inventario llegan al modelo y al registro (M1, 2026-10-21).
+  const config = sanitizeConfig(rawConfig, inv);
   const answers = body.answers === undefined ? {} : body.answers;
   if (!isRecord(answers)) throw badRequest('VALIDATION', 'answers debe ser un objeto');
   const results = body.results === undefined ? undefined : body.results;

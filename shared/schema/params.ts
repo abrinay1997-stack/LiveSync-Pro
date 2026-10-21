@@ -136,7 +136,7 @@ export const PARAMS: ParamSpec[] = [
 
   // ===== Pestaña «Viento / Avanzado» =====
   num({
-    path: 'windSpeed', label: 'Velocidad Viento (m/s)', section: 'env', unit: 'm/s', min: 0, max: 30, step: 0.1, typicalMin: 0, typicalMax: 10,
+    path: 'windSpeed', label: 'Velocidad Viento (m/s)', section: 'env', aiAccess: 'confirm', unit: 'm/s', min: 0, max: 30, step: 0.1, typicalMin: 0, typicalMax: 10,
     description: 'Viento en el recinto. Corrige el tiempo de vuelo del sonido por trayecto y calcula la carga de viento sobre el array. En interior no se aplica a la velocidad del sonido ni al rigging (solo entra en el índice de coherencia prevista). Debe ser la ráfaga de diseño a la altura del array, no la media de una estación meteorológica.',
     relatedTo: ['windDirection', 'venueType', 'paBoxCount', 'riggingCapPerPoint'],
     appliesWhen: [{ path: 'venueType', op: 'neq', value: 'indoor' }],
@@ -894,7 +894,7 @@ export const PARAMS: ParamSpec[] = [
     limitations: [CONFIG_UI + ' (se deriva de la marca/modelo).', 'Con la opción «Genérico» la interfaz fija «modern_d», así que el factor de respaldo es 0.95 y no el 0.70 «conservador» que dice el manual.']
   }),
   enm({
-    path: 'amplifierBrand', label: 'Marca de Amplificador', section: 'infra',
+    path: 'amplifierBrand', label: 'Marca de Amplificador', section: 'infra', aiAccess: 'confirm',
     description: 'Marca del amplificador. Junto con el modelo permite calcular el consumo real de red con datos del fabricante; sin marca el motor usa una estimación genérica de 3500 W de red por amplificador.',
     relatedTo: ['amplifierModel', 'ampDutyProfile'],
     options: [
@@ -912,7 +912,7 @@ export const PARAMS: ParamSpec[] = [
     limitations: ['La interfaz también permite «Genérico (Estimación Conservadora)» = sin marca (null).']
   }),
   cat('amplifiers', {
-    path: 'amplifierModel', label: 'Modelo de Amplificador', section: 'infra',
+    path: 'amplifierModel', label: 'Modelo de Amplificador', section: 'infra', aiAccess: 'confirm',
     description: 'Modelo concreto del amplificador de la marca elegida. Da la potencia máxima, el factor de potencia y la corriente de arranque con los que se calcula el consumo, el breaker y los cables.',
     relatedTo: ['amplifierBrand', 'ampDutyProfile'],
     appliesWhen: [{ path: 'amplifierBrand', op: 'truthy' }], appliesWhenText: 'Solo con una marca elegida.',
@@ -928,7 +928,7 @@ export const PARAMS: ParamSpec[] = [
     limitations: ['Sin efecto: ningún módulo lo lee.', CONFIG_UI + '.']
   }),
   enm({
-    path: 'ampDutyProfile', label: 'Perfil de Carga (Consumo de Red, requiere modelo)', section: 'infra',
+    path: 'ampDutyProfile', label: 'Perfil de Carga (Consumo de Red, requiere modelo)', section: 'infra', aiAccess: 'confirm',
     description: 'Fracción de la potencia de salida que se supone en el consumo de red: música (1/8) o programa pesado (1/3). Solo actúa si hay un modelo de amplificador elegido.',
     relatedTo: ['amplifierModel'],
     options: [

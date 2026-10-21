@@ -151,7 +151,7 @@
   },
   {
    "kind": "number",
-   "aiAccess": "propose",
+   "aiAccess": "confirm",
    "path": "windSpeed",
    "label": "Velocidad Viento (m/s)",
    "section": "env",
@@ -1620,7 +1620,7 @@
   },
   {
    "kind": "enum",
-   "aiAccess": "propose",
+   "aiAccess": "confirm",
    "path": "amplifierBrand",
    "label": "Marca de Amplificador",
    "section": "infra",
@@ -1644,7 +1644,7 @@
   {
    "kind": "catalog",
    "catalog": "amplifiers",
-   "aiAccess": "propose",
+   "aiAccess": "confirm",
    "path": "amplifierModel",
    "label": "Modelo de Amplificador",
    "section": "infra",
@@ -1675,7 +1675,7 @@
   },
   {
    "kind": "enum",
-   "aiAccess": "propose",
+   "aiAccess": "confirm",
    "path": "ampDutyProfile",
    "label": "Perfil de Carga (Consumo de Red, requiere modelo)",
    "section": "infra",

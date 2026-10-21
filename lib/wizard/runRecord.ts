@@ -4,7 +4,7 @@
  * decisiones del usuario y los cambios aplicados, de modo que la sesión pueda reproducirse y auditarse.
  *
  * Privacidad: no guarda secretos ni datos personales (la configuración es AppState sin el historial; el texto del
- * usuario se recorta a 2.000 caracteres y es suyo; el nombre del cliente no forma parte de AppState).
+ * usuario se recorta a 2.000 caracteres y es suyo; el nombre del cliente, las notas y el texto libre de la infraestructura se descartan: `stripPrivate`).
  */
 import {
   SCHEMA_VERSION,
@@ -20,11 +20,10 @@ import {
   type Severity,
   type ValidatedProposal,
 } from '../../shared/schema/types';
+import { stripPrivate } from '../../shared/schema/privacy';
 
-const stripHistory = (state: Record<string, unknown>): Record<string, unknown> => {
-  const { configHistory: _omit, ...rest } = state;
-  return JSON.parse(JSON.stringify(rest));
-};
+/** Copia del estado SIN historial, metadatos del proyecto (nombre del cliente…) ni texto libre (shared/schema/privacy.ts). */
+const stripHistory = (state: Record<string, unknown>): Record<string, unknown> => JSON.parse(JSON.stringify(stripPrivate(state)));
 
 export class RunRecorder {
   private rec: ConfigRunRecord;

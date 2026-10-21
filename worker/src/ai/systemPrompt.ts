@@ -72,6 +72,15 @@ export function escapeAngle(json: string): string {
   return json.replace(/</g, '\\u003c');
 }
 
+/**
+ * Texto plano de un bloque de datos (`<knowledge>`, `<app_inventory>`): neutraliza lo que abriría o cerraría una
+ * etiqueta (`<x`, `</x`, `<!`, `<?`) sin tocar las desigualdades («x < 5»). El corpus sale de repos públicos: no es de
+ * confianza ciega (auditoría 2026-10-21, B5).
+ */
+export function escapeTags(text: string): string {
+  return text.replace(/<(?=[/!?A-Za-z_])/g, '&lt;');
+}
+
 /** Bloque `<tag>JSON</tag>` con los datos escapados; null si no hay nada (null, {} o no serializable). */
 export function dataBlock(tag: string, value: unknown): string | null {
   if (value == null) return null;

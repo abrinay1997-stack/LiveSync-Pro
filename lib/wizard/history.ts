@@ -4,7 +4,8 @@
  * Gratis limita el proyecto a 64 kB), sincroniza con la nube y permite revertir desde cualquier dispositivo.
  */
 import { MAX_CHANGE_SETS, type ChangeSource, type ConfigChange, type ConfigChangeSet } from '../../shared/schema/types';
-import { applyChanges, diffStates, getByPath, revertChanges, type StateLike } from '../../shared/schema/validate';
+import type { AppInventory } from '../../shared/schema/types';
+import { applyChanges, diffStates, getByPath, getParamSpec, revertChanges, setByPath, validateValue, type StateLike } from '../../shared/schema/validate';
 
 let counter = 0;
 const newId = () => `cs-${Date.now().toString(36)}-${(counter++).toString(36)}`;
@@ -41,18 +42,37 @@ export function buildChangeSet(
  * Deshace un conjunto: restituye los valores anteriores SOLO de las rutas cuyo valor actual sigue siendo el que puso
  * el conjunto (si el usuario las cambió después a mano, se respetan y se informa). Marca el conjunto como deshecho y
  * registra la reversión como un conjunto nuevo.
+ *
+ * El historial viaja dentro del proyecto (también el de un compañero de equipo): no es de fiar. Con `inv`, un valor
+ * `before` solo se restituye si la ruta existe en el inventario y el valor es válido (rango, tipo, opción); lo demás se
+ * omite y se informa en `skipped`. Una ruta que rompería la estructura (`towers.distance`) también se omite.
+ * Auditoría 2026-10-21, B4.
  */
 export function undoChangeSet(
   current: StateLike,
   setId: string,
+  inv?: Pick<AppInventory, 'params' | 'catalogs'>,
 ): { next: StateLike; reverted: ConfigChange[]; skipped: string[] } | null {
   const history = (current.configHistory as ConfigChangeSet[] | undefined) ?? [];
   const target = history.find((h) => h.id === setId);
   if (!target || target.undone) return null;
   const reverted: ConfigChange[] = [];
   const skipped: string[] = [];
+  const restorable = (c: ConfigChange): boolean => {
+    if (inv) {
+      const spec = getParamSpec(inv, c.path);
+      if (!spec) return false;
+      if (c.before !== undefined && spec.kind !== 'object' && validateValue(spec, c.before, inv).ok !== true) return false;
+    }
+    try {
+      setByPath(current, c.path, c.before); // la ruta debe poder aplicarse sin romper la estructura
+      return true;
+    } catch {
+      return false;
+    }
+  };
   for (const c of target.changes) {
-    if (JSON.stringify(getByPath(current, c.path)) === JSON.stringify(c.after)) reverted.push({ path: c.path, before: c.after, after: c.before, source: 'undo' });
+    if (JSON.stringify(getByPath(current, c.path)) === JSON.stringify(c.after) && restorable(c)) reverted.push({ path: c.path, before: c.after, after: c.before, source: 'undo' });
     else skipped.push(c.path);
   }
   let next = reverted.length ? applyChanges(current, reverted) : { ...current };

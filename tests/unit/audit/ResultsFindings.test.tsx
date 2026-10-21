@@ -40,7 +40,7 @@ describe('ResultsFindings (panel de hallazgos en la vista de resultados)', () =>
     expect(screen.getByText(/0 fallidas/)).toBeTruthy();
   });
 
-  it('deshace un cambio del asistente desde la pestaña Cambios', () => {
+  it('deshace un cambio del asistente desde la pestaña Cambios (validado contra el inventario)', async () => {
     const changed = { ...state0, targetSPL: 110 } as AppState;
     const set = makeChangeSet('Asistente: nivel objetivo', [{ path: 'targetSPL', before: state0.targetSPL, after: 110, source: 'wizard' }]);
     const withHistory = { ...changed, configHistory: [set] } as AppState;
@@ -49,7 +49,7 @@ describe('ResultsFindings (panel de hallazgos en la vista de resultados)', () =>
     render(<ResultsFindings state={withHistory} result={result} unified={null} analyzing={false} onUpdateState={onUpdate} />);
     fireEvent.click(screen.getByRole('button', { name: /Cambios/ }));
     fireEvent.click(screen.getByRole('button', { name: /Deshacer/ }));
-    expect(onUpdate).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(onUpdate).toHaveBeenCalledTimes(1));
     const next = onUpdate.mock.calls[0][0] as AppState;
     expect(next.targetSPL).toBe(state0.targetSPL);
     // la reversión queda registrada y el original, marcado como deshecho

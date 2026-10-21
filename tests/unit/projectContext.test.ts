@@ -32,6 +32,8 @@ describe('contexto del proyecto para el asistente de IA', () => {
     const result = runSystemSimulation(REFERENCE_STATE);
     const { context } = buildProjectContext('Demo', REFERENCE_STATE, result);
     expect(JSON.stringify(context).length).toBeLessThanOrEqual(MAX_CONTEXT_CHARS);
-    expect(context.proyecto).toBe('Demo');
+    // El nombre del proyecto no sale hacia el modelo: suele llevar el del cliente o el del evento (auditoría 2026-10-21, M1).
+    expect(context.proyecto).toBeUndefined();
+    expect(JSON.stringify(context)).not.toContain('Demo');
   });
 });
