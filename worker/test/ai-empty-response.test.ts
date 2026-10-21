@@ -150,3 +150,72 @@ describe('holgura para el razonamiento (cuenta dentro de max_tokens)', () => {
     expect(seen).toEqual([4000, 8000]);
   });
 });
+
+describe('salvaguardas ante un flujo vacío (Muse Spark, staging 2026-10-21)', () => {
+  const jsonAnswer = (text: string) =>
+    new Response(JSON.stringify({ choices: [{ message: { content: text }, finish_reason: 'stop' }], usage: { prompt_tokens: 700, completion_tokens: 30 } }), { status: 200, headers: { 'content-type': 'application/json' } });
+
+  it('un flujo sin texto se repite UNA vez sin streaming y, si trae la respuesta, se entrega', async () => {
+    const bodies: any[] = [];
+    stubFetch((c) => {
+      bodies.push(c.body);
+      return c.body.stream ? sse([{ choices: [{ delta: { role: 'assistant' } }] }, { choices: [{ delta: {}, finish_reason: 'stop' }] }]) : jsonAnswer('Los 3 riesgos son…');
+    });
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const r = await ask({ free: true });
+    vi.restoreAllMocks();
+    expect(bodies.map((b) => b.stream)).toEqual([true, false]);
+    expect(bodies[1].stream_options).toBeUndefined();
+    expect(byType(r.events, 'delta').map((e) => e.text).join('')).toBe('Los 3 riesgos son…');
+    expect(byType(r.events, 'error')).toHaveLength(0);
+    expect(r.status.trial_remaining).toBe(AI_TRIAL_QUESTIONS - 1); // hubo respuesta: la pregunta cuenta
+  });
+
+  it('un servidor que cierra con el mensaje completo en `message` (no en `delta`) también se lee', async () => {
+    stubFetch(() => sse([{ choices: [{ delta: { role: 'assistant' } }] }, { choices: [{ message: { content: 'Respuesta en el último chunk' }, finish_reason: 'stop' }] }]));
+    const r = await ask({ free: false });
+    expect(byType(r.events, 'delta').map((e) => e.text).join('')).toBe('Respuesta en el último chunk');
+  });
+
+  it('solo se reintenta una vez: dos intentos vacíos → error, con el diagnóstico de ambos en los registros', async () => {
+    const calls: boolean[] = [];
+    stubFetch((c) => {
+      calls.push(c.body.stream);
+      return c.body.stream ? reasoningOnly() : new Response(JSON.stringify({ choices: [{ message: { content: '' }, finish_reason: 'stop' }], usage: { prompt_tokens: 5, completion_tokens: 9 } }), { status: 200, headers: { 'content-type': 'application/json' } });
+    });
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const r = await ask({ free: true });
+    const logged = JSON.stringify(log.mock.calls);
+    log.mockRestore();
+    expect(calls).toEqual([true, false]);
+    expect(byType(r.events, 'error')[0]?.code).toBe('AI_EMPTY_RESPONSE');
+    expect(logged.match(/respuesta sin texto/g)?.length).toBe(2);
+    expect(r.status.trial_remaining).toBe(AI_TRIAL_QUESTIONS);
+  });
+
+  it('el diagnóstico solo aparece en el mensaje con AI_DEBUG=1 (staging) y nunca lleva contenido', async () => {
+    const run = async (debug: boolean) => {
+      stubFetch(() => reasoningOnly());
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      const u = await createUser(t, {});
+      const cookie = await sessionCookie(t, u);
+      const out = await askAi(t, withMuse(t, debug ? { AI_DEBUG: '1' } : {}), cookie, '/api/ai/chat', chatBody('Cliente: Ayuntamiento de Villaverde, dime los riesgos'));
+      vi.restoreAllMocks();
+      return byType(out.events, 'error')[0].message as string;
+    };
+    const withDebug = await run(true);
+    expect(withDebug).toMatch(/diagnóstico de staging/);
+    expect(withDebug).toMatch(/campos=reasoning_content/);
+    expect(withDebug).toMatch(/finish=length/);
+    expect(withDebug).not.toMatch(/Ayuntamiento|Analizando|Villaverde/); // estructura y contadores, nunca contenido
+    expect(await run(false)).not.toMatch(/diagnóstico/);
+  });
+});
+
+describe('maskJson', () => {
+  it('conserva claves y números y sustituye cada cadena por su longitud', async () => {
+    const { maskJson } = await import('../src/ai/providers');
+    expect(maskJson(JSON.stringify({ choices: [{ delta: { content: 'secreto', n: 3, ok: true, x: null } }] }))).toBe('{"choices":[{"delta":{"content":"<7>","n":3,"ok":true,"x":null}}]}');
+    expect(maskJson('no es json con datos')).toMatch(/^<no JSON: \d+ caracteres>$/);
+  });
+});

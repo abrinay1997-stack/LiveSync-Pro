@@ -40,6 +40,8 @@ export interface Env {
   AI_PROVIDERS?: string;
   /** Modelo de la Meta Model API (por defecto 'muse-spark-1.3-contributor'; p. ej. 'muse-spark-1.3' sin uso para entrenar). */
   META_MODEL?: string;
+  /** '1' en staging: un error por respuesta vacía añade la estructura del flujo (campos, contadores; nunca contenido). */
+  AI_DEBUG?: string;
 
   // Secretos
   SESSION_SECRET: string;

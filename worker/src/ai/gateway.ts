@@ -347,7 +347,10 @@ export function streamAiResponse(
             // El chat no tiene otra forma de enterarse: sin este error el cliente recibía `done` sin una sola palabra
             // (burbuja vacía con el indicador de carga para siempre; staging, 2026-10-21). /configure ya lo trata
             // (AI_BAD_FORMAT) porque necesita propuestas.
-            if (adm.kind === 'chat') throw new ApiError(502, AI_EMPTY_RESPONSE, emptyResponseMessage(isFree, result?.stopReason));
+            if (adm.kind === 'chat') {
+              const debug = env.AI_DEBUG === '1' && result?.diag ? ` [diagnóstico de staging: ${result.diag}]` : '';
+              throw new ApiError(502, AI_EMPTY_RESPONSE, emptyResponseMessage(isFree, result?.stopReason) + debug);
+            }
           }
         },
       };

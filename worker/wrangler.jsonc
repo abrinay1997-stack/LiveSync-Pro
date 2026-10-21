@@ -122,7 +122,9 @@
         "AI_PROVIDERS": "muse",
         // Las vars no se heredan entre entornos. En staging el tope global de la IA gratuita es menor.
         "AI_FREE_DAILY_USD": "1",
-        "META_MODEL": "muse-spark-1.3-contributor"
+        "META_MODEL": "muse-spark-1.3-contributor",
+        // Solo en staging: ante una respuesta vacía del modelo, el error muestra la estructura del flujo (sin contenido).
+        "AI_DEBUG": "1"
       }
     }
   }

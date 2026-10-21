@@ -16,6 +16,10 @@ export interface ProviderResult {
   model: string;
   usage: Usage;
   stopReason: string;
+  /** Solo si el modelo no entregó texto: estructura del flujo (nombres de campos, contadores), NUNCA contenido. */
+  diag?: string;
+  /** La respuesta llegó por streaming (false = JSON completo). */
+  streamed?: boolean;
 }
 
 export const MODELS: Record<ProviderId, string> = {
@@ -190,18 +194,46 @@ async function streamAnthropic(env: Env, messages: ChatMessage[], onText: (t: st
 // ---------------------------------------------------------------------------
 // SSE genérico (OpenAI y Workers AI devuelven "data: {...}\n\n").
 // ---------------------------------------------------------------------------
-async function* sseData(body: ReadableStream<Uint8Array>): AsyncGenerator<string> {
+/** Forma de un flujo SSE para diagnosticar (sin contenido): bytes leídos y las primeras líneas, enmascaradas. */
+interface SseStats {
+  bytes: number;
+  lines: string[];
+}
+
+/**
+ * Enmascara un valor JSON conservando su ESTRUCTURA: claves, números y booleanos tal cual; cada cadena pasa a `"<n>"` (su
+ * longitud). Sirve para ver qué campos manda un proveedor sin exponer el contenido del prompt ni de la respuesta.
+ */
+export function maskJson(data: string): string {
+  const walk = (v: unknown, depth: number): unknown => {
+    if (typeof v === 'string') return `<${v.length}>`;
+    if (v === null || typeof v === 'number' || typeof v === 'boolean') return v;
+    if (depth > 6) return '…';
+    if (Array.isArray(v)) return v.slice(0, 4).map((x) => walk(x, depth + 1));
+    if (typeof v === 'object') return Object.fromEntries(Object.entries(v as Record<string, unknown>).slice(0, 14).map(([k, x]) => [k.slice(0, 32), walk(x, depth + 1)]));
+    return String(typeof v);
+  };
+  try {
+    return JSON.stringify(walk(JSON.parse(data), 0));
+  } catch {
+    return `<no JSON: ${data.length} caracteres>`;
+  }
+}
+
+async function* sseData(body: ReadableStream<Uint8Array>, stats?: SseStats): AsyncGenerator<string> {
   const reader = body.getReader();
   const decoder = new TextDecoder();
   let buf = '';
   for (;;) {
     const { done, value } = await reader.read();
     if (done) break;
+    if (stats) stats.bytes += value.byteLength;
     buf += decoder.decode(value, { stream: true });
     let idx: number;
     while ((idx = buf.indexOf('\n')) >= 0) {
       const line = buf.slice(0, idx).trim();
       buf = buf.slice(idx + 1);
+      if (stats && line && stats.lines.length < 6) stats.lines.push(line.startsWith('data:') ? `data:${maskJson(line.slice(5).trim())}` : line.slice(0, 24));
       if (line.startsWith('data:')) {
         const data = line.slice(5).trim();
         if (data && data !== '[DONE]') yield data;
@@ -301,6 +333,24 @@ interface StreamDiag {
   finish?: string;
   completionTokens?: number;
   reasoningTokens?: number;
+  /** Bytes del flujo y primeras líneas enmascaradas (maskJson). */
+  bytes?: number;
+  shape?: string[];
+}
+/** Texto corto del diagnóstico (para la interfaz de staging cuando AI_DEBUG está activo). */
+function diagText(d: StreamDiag): string {
+  return [
+    `finish=${d.finish ?? 'sin dato'}`,
+    `fragmentos=${d.chunks}`,
+    d.bytes !== undefined ? `bytes=${d.bytes}` : '',
+    `campos=${[...d.keys].join(',') || 'ninguno'}`,
+    `razonamiento=${d.reasoningChars} car.`,
+    d.completionTokens !== undefined ? `tokens_salida=${d.completionTokens}` : '',
+    d.reasoningTokens !== undefined ? `tokens_razonamiento=${d.reasoningTokens}` : '',
+    d.shape?.length ? `forma=${d.shape.join(' ¦ ')}` : '',
+  ]
+    .filter(Boolean)
+    .join('; ');
 }
 const REASONING_KEYS = ['reasoning_content', 'reasoning', 'thinking'];
 function diagDelta(d: StreamDiag, delta: any) {
@@ -326,7 +376,7 @@ async function streamOpenAICompatible(
     clearTimeout(timer);
     timer = setTimeout(() => controller.abort(), PROVIDER_TIMEOUT_MS);
   };
-  const request = (withUsageOption: boolean) => {
+  const request = (withUsageOption: boolean, stream = true) => {
     arm();
     return fetch(target.url, {
       method: 'POST',
@@ -334,15 +384,35 @@ async function streamOpenAICompatible(
       headers: { Authorization: `Bearer ${target.apiKey}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({
         model,
-        stream: true,
-        ...(withUsageOption ? { stream_options: { include_usage: true } } : {}),
+        stream,
+        ...(withUsageOption && stream ? { stream_options: { include_usage: true } } : {}),
         [target.maxTokensParam]: opts.maxTokens,
         messages: [{ role: 'system', content: system }, ...messages],
       }),
     });
   };
+  let delivered = 0;
+  const sink = (t: string) => {
+    delivered += t.length;
+    onText(t);
+  };
   try {
-    return await readCompatibleResponse(target, model, system, messages, onText, request, arm);
+    const first = await readCompatibleResponse(target, model, system, messages, sink, request, arm);
+    // Salvaguarda (Muse Spark, staging 2026-10-21): un flujo que termina sin texto se repite UNA vez sin streaming. Cubre los
+    // proveedores que entregan el mensaje completo solo así; si también viene vacío, el diagnóstico une ambos intentos.
+    if (delivered === 0 && first.streamed && target.provider === 'muse') {
+      const second = await readCompatibleResponse(target, model, system, messages, sink, (u) => request(u, false), arm);
+      return {
+        ...second,
+        usage: {
+          inputTokens: first.usage.inputTokens + second.usage.inputTokens,
+          outputTokens: first.usage.outputTokens + second.usage.outputTokens,
+          cacheReadTokens: (first.usage.cacheReadTokens ?? 0) + (second.usage.cacheReadTokens ?? 0),
+        },
+        diag: delivered === 0 ? `intento 1 (stream): ${first.diag ?? '-'} | intento 2 (sin stream): ${second.diag ?? '-'}` : undefined,
+      };
+    }
+    return first;
   } catch (e) {
     if (controller.signal.aborted) {
       console.error(`[ai/${target.provider}] timeout`);
@@ -380,17 +450,22 @@ async function readCompatibleResponse(
     }
     const msg = j?.choices?.[0]?.message;
     const text = contentText(msg?.content);
+    let diag: string | undefined;
     if (text) onText(text);
     else {
       const d: StreamDiag = { chunks: 1, keys: new Set(), reasoningChars: 0, finish: j?.choices?.[0]?.finish_reason, completionTokens: j?.usage?.completion_tokens, reasoningTokens: j?.usage?.completion_tokens_details?.reasoning_tokens };
       diagDelta(d, msg);
+      d.shape = [maskJson(raw).slice(0, 600)];
       logEmpty(target.provider, d);
+      diag = diagText(d);
     }
     const cached = j?.usage?.prompt_tokens_details?.cached_tokens ?? 0;
     return {
       provider: target.provider,
       model,
       stopReason: j?.choices?.[0]?.finish_reason ?? 'unknown',
+      diag,
+      streamed: false,
       usage: j?.usage
         ? { inputTokens: (j.usage.prompt_tokens ?? 0) - cached, outputTokens: j.usage.completion_tokens ?? 0, cacheReadTokens: cached }
         : { inputTokens: approxTokens([system, ...messages.map((m) => m.content)].join('\n')), outputTokens: approxTokens(text) },
@@ -400,7 +475,8 @@ async function readCompatibleResponse(
   let stopReason = 'unknown';
   let outText = '';
   const diag: StreamDiag = { chunks: 0, keys: new Set(), reasoningChars: 0 };
-  for await (const data of sseData(res.body)) {
+  const stats: SseStats = { bytes: 0, lines: [] };
+  for await (const data of sseData(res.body, stats)) {
     arm(); // cada fragmento reinicia el tiempo máximo de espera
     let chunk: any;
     try {
@@ -410,7 +486,9 @@ async function readCompatibleResponse(
     }
     diag.chunks++;
     diagDelta(diag, chunk.choices?.[0]?.delta);
-    const delta = contentText(chunk.choices?.[0]?.delta?.content);
+    // Algunos servidores cierran con un chunk que trae el mensaje completo en `message` en vez de `delta`.
+    const choice = chunk.choices?.[0];
+    const delta = contentText(choice?.delta?.content) || (outText ? '' : contentText(choice?.message?.content));
     if (delta) {
       outText += delta;
       onText(delta);
@@ -428,6 +506,8 @@ async function readCompatibleResponse(
     }
   }
   diag.finish = stopReason;
+  diag.bytes = stats.bytes;
+  diag.shape = stats.lines;
   if (!outText) logEmpty(target.provider, diag);
   // Sin chunk de `usage` (p. ej. stream cortado): se aproxima, igual que en Workers AI, para que el
   // costo y el consumo de la pregunta no queden en 0 habiendo entregado texto (auditoría 2026-10-18).
@@ -437,7 +517,7 @@ async function readCompatibleResponse(
       outputTokens: approxTokens(outText),
     };
   }
-  return { provider: target.provider, model, usage, stopReason };
+  return { provider: target.provider, model, usage, stopReason, streamed: true, ...(outText ? {} : { diag: diagText(diag) }) };
 }
 
 // ---------------------------------------------------------------------------
