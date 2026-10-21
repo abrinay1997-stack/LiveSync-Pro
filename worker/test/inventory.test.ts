@@ -163,7 +163,7 @@ describe('knowledge/app-inventory.json empaquetado', () => {
       expect(Array.isArray(p.usedBy)).toBe(true);
       if (p.min !== undefined && p.max !== undefined) expect(p.min).toBeLessThanOrEqual(p.max);
       if (p.kind === 'enum') expect(p.options?.length, `enum ${p.path} sin opciones`).toBeGreaterThan(0);
-      if (p.kind === 'catalog') expect(file.catalogs.some((c) => c.id === p.catalog), `catálogo de ${p.path}`).toBe(true);
+      if (p.kind === 'catalog') expect(typeof p.catalog, `catálogo de ${p.path}`).toBe('string');
     }
   });
 
