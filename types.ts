@@ -480,6 +480,8 @@ export interface RiggingVectorResult {
 
 export type StageLayout = 'proscenium' | 'arena_360' | 'circular' | 'thrust' | 'traverse';
 
+import type { ConfigChangeSet } from './shared/schema/types';
+
 export interface AppState {
   temperature: number;
   showtimeTemperature: number;
@@ -574,6 +576,11 @@ export interface AppState {
   fohConfig: FohConfig;
   towers: DelayTower[];
   beamformingConfig?: BeamformingConfig; // NEW - Fase 1+2: Configuración de beamforming
+  /**
+   * Historial de cambios aplicados con el asistente de configuración (últimos MAX_CHANGE_SETS): permite deshacer.
+   * Es metadato del proyecto: no es entrada del motor y no se envía a la IA como contexto.
+   */
+  configHistory?: ConfigChangeSet[];
 }
 
 export interface Project {
