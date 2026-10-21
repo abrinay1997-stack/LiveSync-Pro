@@ -44,9 +44,11 @@ export function buildProjectContext(
   result: CalculationResult | null,
   maxChars: number = MAX_CONTEXT_CHARS,
 ): { context: Record<string, unknown>; summarized: boolean } {
+  // `configHistory` es metadato del proyecto (historial para deshacer), no entrada del motor: no se envía a la IA.
+  const { configHistory: _history, ...engineInputs } = state;
   const base = {
     proyecto: projectName ?? 'Sin nombre',
-    configuracion: compact(state),
+    configuracion: compact(engineInputs),
   };
   if (!result) {
     return { context: { ...base, resultados: 'Aún no se ha ejecutado "Calcular Sistema".' }, summarized: false };

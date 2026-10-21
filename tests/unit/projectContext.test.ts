@@ -16,6 +16,18 @@ describe('contexto del proyecto para el asistente de IA', () => {
     expect(String(context.resultados)).toContain('Calcular Sistema');
   });
 
+  it('no envía el historial de cambios del asistente (metadato del proyecto)', () => {
+    const withHistory = {
+      ...REFERENCE_STATE,
+      configHistory: [{ id: 'h1', at: 1, label: 'x', changes: [{ path: 'targetSPL', before: 95, after: 100, source: 'wizard' as const }] }],
+    };
+    const { context } = buildProjectContext('Demo', withHistory, null);
+    expect(JSON.stringify(context)).not.toContain('configHistory');
+    expect(JSON.stringify(context)).not.toContain('"h1"');
+    // el resto de la configuración sigue completa
+    expect((context.configuracion as Record<string, unknown>).targetSPL).toBe(REFERENCE_STATE.targetSPL);
+  });
+
   it('con resultados reales del motor respeta el límite del servidor', () => {
     const result = runSystemSimulation(REFERENCE_STATE);
     const { context } = buildProjectContext('Demo', REFERENCE_STATE, result);
