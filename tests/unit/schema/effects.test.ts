@@ -163,8 +163,9 @@ describe('Comportamientos del motor documentados en el registro', () => {
     expect(JSON.stringify(b.logistics.billOfMaterials)).not.toBe(JSON.stringify(a.logistics.billOfMaterials));
   });
 
-  it('el BOM de rigging usa el multiplicador estéreo: arena 360 cuenta los mismos motores que proscenio', () => {
+  it('el BOM de rigging cuenta los arreglos del layout como la logística: 360° tiene el doble de motores que proscenio estéreo', () => {
+    // H-07 (auditoría del inventario): antes el BOM usaba «estéreo ? 2 : 1» y 360° salía igual que proscenio.
     const motors = (layout: string) => runSystemSimulation(withValue(BASE, 'stageLayout', layout) as AppState).logistics.billOfMaterials!.rigging.find((x) => x.item === 'Motor 1 ton')!.quantity;
-    expect(motors('arena_360')).toBe(motors('proscenium'));
+    expect(motors('arena_360')).toBeGreaterThan(motors('proscenium'));
   });
 });

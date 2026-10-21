@@ -19,11 +19,7 @@
   },
   {"id": "monitors", "label": "Monitores y Escenario (Stage World)", "description": "Acordeón «Monitores y Escenario»: pisos (wedges), sidefills e IEMs."},
   {"id": "control", "label": "Control FOH & Drive", "description": "Acordeón «Control FOH & Drive»: consola, procesador de sistema, modo de operación, transporte (snake) e infraestructura del FOH."},
-  {
-   "id": "targets",
-   "label": "Objetivos de Calibración",
-   "description": "Acordeón «Objetivos de Calibración»: offset de subs, cruce y filtro, SPL objetivo y distancia FOH (más la distancia al punto objetivo, que no tiene control)."
-  },
+  {"id": "targets", "label": "Objetivos de Calibración", "description": "Acordeón «Objetivos de Calibración»: offset de subs, cruce y filtro, SPL objetivo, distancia al punto objetivo y distancia FOH."},
   {"id": "delays", "label": "Torres de Delay", "description": "Acordeón «Torres de Delay»: inventario de torres (distancia, altura, ancho, modelo, cajas y cantidad)."},
   {
    "id": "infra",
@@ -569,7 +565,7 @@
    "reference": "Manual §6.1 A.",
    "limitations": [
     "En layouts distintos de proscenio no cambia la simulación (cajas, amplificadores, margen, mapas); solo cambia el listado de materiales.",
-    "El listado de materiales (BOM) usa «estéreo ? 2 : 1» como multiplicador de arrays de rigging y torres aunque el layout tenga 3 o 4 zonas (index.ts generateBillOfMaterials)."
+    "El listado de materiales cuenta los arreglos de rigging como la logística (proscenio: 1 o 2; 360°: 4; thrust: 3; traverse: 2), más torres y out fills (corregido el 2026-10-21; antes usaba «estéreo ? 2 : 1»)."
    ],
    "default": "stereo"
   },
@@ -607,7 +603,10 @@
    "relatedTo": ["splayAngles", "paHeight", "riggingCapPerPoint", "riggingPointsPerArray"],
    "usedBy": ["splEngine", "coupling", "acoustics", "rigging", "logistics", "beamforming", "dxfExport", "visualizer3d", "pdfReport"],
    "reference": "Manual §6.1 C: estándar 8–12, festivales 14–18; el motor avisa por encima de 16 (index.ts).",
-   "limitations": ["El motor acepta hasta 100 cajas sin fallar, pero el control de la interfaz y el manual limitan a 24.", "Con 0 o campo vacío (NaN) casi todo el resultado se invalida."],
+   "limitations": [
+    "El motor acepta hasta 100 cajas sin fallar, pero el control de la interfaz y el manual limitan a 24.",
+    "Con 0 casi todo el resultado se invalida; un campo vacío (NaN o null) se sustituye por el valor por defecto en la frontera del motor."
+   ],
    "default": 12
   },
   {
@@ -769,7 +768,7 @@
    "appliesWhen": [{"path": "frontFill.enabled", "op": "eq", "value": true}],
    "appliesWhenText": "Solo con los frontfills activados.",
    "usedBy": ["splEngine", "logistics", "unifiedAnalysis", "visualizer3d", "pdfReport"],
-   "limitations": ["Un campo vacío (NaN) invalida el peso total y las demás sumas de logística."],
+   "limitations": ["Un campo vacío (NaN o null) se sustituye por el valor por defecto en la frontera del motor."],
    "default": 6
   },
   {
@@ -1228,11 +1227,11 @@
    "step": 1,
    "typicalMin": 15,
    "typicalMax": 100,
-   "description": "Distancia desde el PA hasta el punto donde se evalúa todo: SPL, headroom, STI, efecto suelo, ángulo de tiro y capacidad. NO es la distancia FOH. La interfaz no tiene un control para ella (queda en 30 m salvo que se cambie por otra vía).",
+   "description": "Distancia desde el PA hasta el punto donde se evalúa todo: SPL, headroom, STI, efecto suelo, ángulo de tiro y capacidad. NO es la distancia FOH. La interfaz manual tiene su control en «Objetivos de Calibración» (desde el 2026-10-21; antes quedaba fija en 30 m) y el asistente guiado la pregunta.",
    "relatedTo": ["fohDistance", "targetSPL", "paHeight", "splayAngles", "roomDimensions.length"],
    "usedBy": ["acoustics", "splEngine", "alignment", "coupling", "groundReflection", "beamforming", "unifiedAnalysis", "resultsView", "pdfReport"],
-   "reference": "Manual §9.1 dice que los presets lo cambian; el código de los presets no lo toca (App.tsx applyTargetPreset).",
-   "limitations": ["Sin control en la interfaz manual.", "Con 0 o negativo el motor devuelve Infinity/NaN (log de la distancia).", "La malla de cobertura empieza a 5 m."],
+   "reference": "Manual §9.1 dice que los presets lo cambian; el código de los presets no lo toca (App.tsx applyTargetPreset): los presets fijan nivel, distancia FOH y precedencia.",
+   "limitations": ["Con 0 o negativo el motor devuelve Infinity/NaN (log de la distancia); un campo vacío se sustituye por el valor por defecto.", "La malla de cobertura empieza a 5 m."],
    "default": 30
   },
   {
@@ -1352,8 +1351,7 @@
    "reference": "Manual §10.2.6.",
    "limitations": [
     "Torre recta, sin inclinación: todas las cajas apuntan horizontalmente.",
-    "Un campo vacío (NaN) hace que el motor lance una excepción («Invalid array length»).",
-    "Con un valor negativo el motor también lanza esa excepción."
+    "Un campo vacío (NaN) o un valor negativo se sustituyen por el valor por defecto en la frontera del motor (antes lanzaban «Invalid array length»)."
    ],
    "default": 8
   },
@@ -1434,7 +1432,7 @@
    ],
    "usedBy": ["rigging", "logistics"],
    "reference": "Manual §11.3.2.",
-   "limitations": ["Con 0 o campo vacío la carga por punto sale Infinity/NaN."],
+   "limitations": ["Con 0 la carga por punto sale Infinity; un campo vacío se sustituye por el valor por defecto."],
    "default": 2
   },
   {
@@ -2050,7 +2048,7 @@
    "severity": "warning",
    "kind": "consistency",
    "paths": ["fohDistance", "targetDistance"],
-   "reference": "Manual §9.5: el SPL objetivo es el de la posición FOH. index.ts calcula todo en targetDistance; la interfaz no tiene control para ella."
+   "reference": "Manual §9.5: el SPL objetivo es el de la posición FOH. index.ts calcula todo en targetDistance (la interfaz tiene su control desde el 2026-10-21)."
   },
   {
    "id": "foh-distance-range",
@@ -3199,6 +3197,7 @@
     "crossoverFreq",
     "crossoverFilterType",
     "targetSPL",
+    "targetDistance",
     "fohDistance",
     "towers[].id",
     "towers[].distance",

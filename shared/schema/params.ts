@@ -362,7 +362,7 @@ export const PARAMS: ParamSpec[] = [
     appliesWhen: [eq('stageLayout', 'proscenium')], appliesWhenText: 'Solo cuenta con el layout «Proscenium»; los demás fijan el número de arrays por su cuenta.',
     usedBy: ['splEngine', 'logistics', 'alignment', 'beamforming', 'acoustics', 'dxfExport', 'visualizer3d', 'pdfReport'],
     reference: 'Manual §6.1 A.',
-    limitations: ['En layouts distintos de proscenio no cambia la simulación (cajas, amplificadores, margen, mapas); solo cambia el listado de materiales.', 'El listado de materiales (BOM) usa «estéreo ? 2 : 1» como multiplicador de arrays de rigging y torres aunque el layout tenga 3 o 4 zonas (index.ts generateBillOfMaterials).']
+    limitations: ['En layouts distintos de proscenio no cambia la simulación (cajas, amplificadores, margen, mapas); solo cambia el listado de materiales.', 'El listado de materiales cuenta los arreglos de rigging como la logística (proscenio: 1 o 2; 360°: 4; thrust: 3; traverse: 2), más torres y out fills (corregido el 2026-10-21; antes usaba «estéreo ? 2 : 1»).']
   }),
   cat('speakers.top', {
     path: 'paModel', label: 'Modelo Main (Top)', section: 'main',
@@ -378,7 +378,7 @@ export const PARAMS: ParamSpec[] = [
     relatedTo: ['splayAngles', 'paHeight', 'riggingCapPerPoint', 'riggingPointsPerArray'],
     usedBy: ['splEngine', 'coupling', 'acoustics', 'rigging', 'logistics', 'beamforming', 'dxfExport', 'visualizer3d', 'pdfReport'],
     reference: 'Manual §6.1 C: estándar 8–12, festivales 14–18; el motor avisa por encima de 16 (index.ts).',
-    limitations: ['El motor acepta hasta 100 cajas sin fallar, pero el control de la interfaz y el manual limitan a 24.', 'Con 0 o campo vacío (NaN) casi todo el resultado se invalida.']
+    limitations: ['El motor acepta hasta 100 cajas sin fallar, pero el control de la interfaz y el manual limitan a 24.', 'Con 0 casi todo el resultado se invalida; un campo vacío (NaN o null) se sustituye por el valor por defecto en la frontera del motor.']
   }),
   num({
     path: 'paHeight', label: 'Altura Array (m)', section: 'main', unit: 'm', min: 2, max: 40, step: 0.1, typicalMin: 5, typicalMax: 18,
@@ -451,7 +451,7 @@ export const PARAMS: ParamSpec[] = [
     relatedTo: ['frontFill.spacing', 'stageWidth'],
     appliesWhen: [eq('frontFill.enabled', true)], appliesWhenText: 'Solo con los frontfills activados.',
     usedBy: ['splEngine', 'logistics', 'unifiedAnalysis', 'visualizer3d', 'pdfReport'],
-    limitations: ['Un campo vacío (NaN) invalida el peso total y las demás sumas de logística.']
+    limitations: ['Un campo vacío (NaN o null) se sustituye por el valor por defecto en la frontera del motor.']
   }),
   num({
     path: 'frontFill.spacing', label: 'Separación (m)', section: 'main', unit: 'm', min: 0.5, max: 10, step: 0.5,
@@ -683,11 +683,11 @@ export const PARAMS: ParamSpec[] = [
   }),
   num({
     path: 'targetDistance', label: 'Distancia al punto objetivo (m)', section: 'targets', unit: 'm', min: 5, max: 250, step: 1, typicalMin: 15, typicalMax: 100,
-    description: 'Distancia desde el PA hasta el punto donde se evalúa todo: SPL, headroom, STI, efecto suelo, ángulo de tiro y capacidad. NO es la distancia FOH. La interfaz no tiene un control para ella (queda en 30 m salvo que se cambie por otra vía).',
+    description: 'Distancia desde el PA hasta el punto donde se evalúa todo: SPL, headroom, STI, efecto suelo, ángulo de tiro y capacidad. NO es la distancia FOH. La interfaz manual tiene su control en «Objetivos de Calibración» (desde el 2026-10-21; antes quedaba fija en 30 m) y el asistente guiado la pregunta.',
     relatedTo: ['fohDistance', 'targetSPL', 'paHeight', 'splayAngles', 'roomDimensions.length'],
     usedBy: ['acoustics', 'splEngine', 'alignment', 'coupling', 'groundReflection', 'beamforming', 'unifiedAnalysis', 'resultsView', 'pdfReport'],
-    reference: 'Manual §9.1 dice que los presets lo cambian; el código de los presets no lo toca (App.tsx applyTargetPreset).',
-    limitations: [CONFIG_UI + '.', 'Con 0 o negativo el motor devuelve Infinity/NaN (log de la distancia).', 'La malla de cobertura empieza a 5 m.']
+    reference: 'Manual §9.1 dice que los presets lo cambian; el código de los presets no lo toca (App.tsx applyTargetPreset): los presets fijan nivel, distancia FOH y precedencia.',
+    limitations: ['Con 0 o negativo el motor devuelve Infinity/NaN (log de la distancia); un campo vacío se sustituye por el valor por defecto.', 'La malla de cobertura empieza a 5 m.']
   }),
   num({
     path: 'fohDistance', label: 'Distancia FOH (m)', section: 'targets', unit: 'm', min: 5, max: 150, step: 0.5, typicalMin: 15, typicalMax: 50,
@@ -742,7 +742,7 @@ export const PARAMS: ParamSpec[] = [
     relatedTo: ['towers[].count', 'towers[].height'],
     usedBy: ['splEngine', 'beamforming', 'logistics', 'unifiedAnalysis', 'dxfExport', 'pdfReport'],
     reference: 'Manual §10.2.6.',
-    limitations: ['Torre recta, sin inclinación: todas las cajas apuntan horizontalmente.', 'Un campo vacío (NaN) hace que el motor lance una excepción («Invalid array length»).', 'Con un valor negativo el motor también lanza esa excepción.']
+    limitations: ['Torre recta, sin inclinación: todas las cajas apuntan horizontalmente.', 'Un campo vacío (NaN) o un valor negativo se sustituyen por el valor por defecto en la frontera del motor (antes lanzaban «Invalid array length»).']
   }),
   int({
     path: 'towers[].count', label: 'Cantidad', section: 'delays', unit: 'posiciones', min: 1, max: 8, step: 1, aiAccess: 'confirm',
@@ -786,7 +786,7 @@ export const PARAMS: ParamSpec[] = [
     ],
     usedBy: ['rigging', 'logistics'],
     reference: 'Manual §11.3.2.',
-    limitations: ['Con 0 o campo vacío la carga por punto sale Infinity/NaN.']
+    limitations: ['Con 0 la carga por punto sale Infinity; un campo vacío se sustituye por el valor por defecto.']
   }),
   num({
     path: 'bumperPickPointsM.front', label: 'Punto Delantero del Bumper (m)', section: 'infra', unit: 'm', min: 0, max: 2, step: 0.05, aiAccess: 'confirm',

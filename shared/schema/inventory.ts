@@ -38,7 +38,7 @@ export const SECTIONS: AppInventory['sections'] = [
   { id: 'main', label: 'Sistema Principal (PA)', description: 'Acordeón «Sistema Principal (PA)»: configuración estéreo/mono, modelo y cajas del array, altura, ancho del escenario, subwoofers, frontfills, outfills y ángulos de splay.' },
   { id: 'monitors', label: 'Monitores y Escenario (Stage World)', description: 'Acordeón «Monitores y Escenario»: pisos (wedges), sidefills e IEMs.' },
   { id: 'control', label: 'Control FOH & Drive', description: 'Acordeón «Control FOH & Drive»: consola, procesador de sistema, modo de operación, transporte (snake) e infraestructura del FOH.' },
-  { id: 'targets', label: 'Objetivos de Calibración', description: 'Acordeón «Objetivos de Calibración»: offset de subs, cruce y filtro, SPL objetivo y distancia FOH (más la distancia al punto objetivo, que no tiene control).' },
+  { id: 'targets', label: 'Objetivos de Calibración', description: 'Acordeón «Objetivos de Calibración»: offset de subs, cruce y filtro, SPL objetivo, distancia al punto objetivo y distancia FOH.' },
   { id: 'delays', label: 'Torres de Delay', description: 'Acordeón «Torres de Delay»: inventario de torres (distancia, altura, ancho, modelo, cajas y cantidad).' },
   { id: 'infra', label: 'Infraestructura, Red y Seguridad', description: 'Acordeón «Infraestructura, Red y Seguridad»: energía y amplificadores, cable de altavoz, red digital de audio y rigging y carga.' },
   { id: 'beamforming', label: 'Beamforming (opciones del análisis)', description: 'Opciones del mapa de cobertura por bandas. No tienen control en la interfaz manual; se guardan en el proyecto con valores por defecto.' },

@@ -460,7 +460,7 @@ export const RULES: Rule[] = [
     id: 'foh-beyond-target', title: 'FOH más lejos que el punto objetivo', kind: 'consistency', severity: 'warning',
     description: 'El nivel objetivo se evalúa en «targetDistance», no en el FOH. Si el FOH está más lejos, la consola recibirá menos nivel que el objetivo.',
     paths: ['fohDistance', 'targetDistance'],
-    reference: 'Manual §9.5: el SPL objetivo es el de la posición FOH. index.ts calcula todo en targetDistance; la interfaz no tiene control para ella.',
+    reference: 'Manual §9.5: el SPL objetivo es el de la posición FOH. index.ts calcula todo en targetDistance (la interfaz tiene su control desde el 2026-10-21).',
     check: (s) => {
       const foh = num(s.fohDistance), tgt = num(s.targetDistance);
       if (foh === undefined || tgt === undefined || tgt <= 0 || foh <= tgt) return [];
