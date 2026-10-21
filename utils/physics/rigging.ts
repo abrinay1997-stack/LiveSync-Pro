@@ -1,6 +1,15 @@
 import { AppState, RiggingVectorResult, SpeakerModel } from '../../types';
 import { computeLineArrayChain } from './arrayGeometry';
 
+/**
+ * Límites OPERATIVOS de viento para un PA colgado al aire libre (manual de LiveSync Pro, §5.2): por encima del primero
+ * se avisa de peligro estructural; por encima del segundo hay que bajar el PA ("DETENER SHOW"). Son umbrales de
+ * operación, distintos de la capacidad estructural por punto (que se calcula con EN 1991-1-4); el estado de rigging
+ * los incorpora para no contradecir los avisos. Los límites reales los fija el fabricante y el rigger responsable.
+ */
+export const WIND_UNSAFE_MS = 10;
+export const WIND_STOP_SHOW_MS = 15;
+
 // --- PROFESSIONAL RIGGING MATERIAL DATABASE ---
 // Based on industry standards: BGV-C1 (German), EN 13157 (European), ASME B30.22 (American)
 // All values in kg. WLL = Working Load Limit (rated capacity with safety factor)

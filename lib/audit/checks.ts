@@ -9,6 +9,7 @@
  */
 import type { AppState, CalculationResult } from '../../types';
 import type { Comparison } from '../../shared/schema/types';
+import { speedOfSoundHumid, standardPressurePa } from './reference';
 
 const FT_TO_M = 0.3048;
 
@@ -17,13 +18,17 @@ const within = (expected: number, obtained: number, tol: number) => Math.abs(exp
 export function runCoherenceChecks(state: AppState, result: CalculationResult): Comparison[] {
   const out: Comparison[] = [];
 
-  // 1. Velocidad del sonido: c = 331.3·√(1 + T/273.15) (sin humedad). La humedad añade como mucho ~1,5 m/s a 40 °C.
+  // 1. Velocidad del sonido: mezcla de gases ideales (aire seco + vapor) a la temperatura, humedad y presión del proyecto.
+  //    El motor usa Cramer (1993); ambas concuerdan a ≤ 0,15 m/s en el rango útil. (Comparar con el aire seco daba hasta
+  //    4 m/s de diferencia a 40 °C y 95 % de humedad: un falso fallo; la humedad sí cambia c.)
   const c = result.soundSpeed;
-  const cRef = 331.3 * Math.sqrt(1 + result.localTemp / 273.15);
+  const altM = state.altitudeUnit === 'ft' ? state.altitude * FT_TO_M : state.altitude;
+  const cRef = speedOfSoundHumid(result.localTemp, state.humidity, standardPressurePa(altM));
   out.push({
-    id: 'sound_speed', title: 'Velocidad del sonido frente a la fórmula elemental', criterion: '|Δ| ≤ 1,5 m/s (efecto máximo de la humedad)',
-    expected: Math.round(cRef * 100) / 100, obtained: Math.round(c * 100) / 100, unit: 'm/s', pass: within(cRef, c, 1.5),
-    reference: 'c = 331,3·√(1 + T/273,15); Cramer (1993) añade el efecto de la humedad', note: `Temperatura usada por el motor: ${result.localTemp} °C.`,
+    id: 'sound_speed', title: 'Velocidad del sonido frente a la mezcla de gases ideales', criterion: '|Δ| ≤ 0,5 m/s',
+    expected: Math.round(cRef * 100) / 100, obtained: Math.round(c * 100) / 100, unit: 'm/s', pass: within(cRef, c, 0.5),
+    reference: 'c = √(γ·R·T/M) de la mezcla aire seco + vapor de agua (primeros principios); el motor usa Cramer (1993)',
+    note: `Temperatura usada por el motor: ${result.localTemp} °C; humedad ${state.humidity} %; altitud ${Math.round(altM)} m.`,
   });
 
   // 2. Distancia oblicua de cada torre: hipotenusa de la distancia horizontal (en metros) y la altura relativa.

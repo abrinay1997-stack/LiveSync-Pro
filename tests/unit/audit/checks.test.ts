@@ -27,6 +27,21 @@ describe('pruebas de coherencia del motor (proyecto de referencia)', () => {
     expect(failed).toContain('rigging_load');
   });
 
+  it('velocidad del sonido: la humedad no genera un falso fallo (40 °C y 95 % de humedad, +4 m/s sobre el aire seco)', () => {
+    const hot = { ...REFERENCE_STATE, temperature: 40, showtimeTemperature: 40, humidity: 95 } as AppState;
+    const c = runCoherenceChecks(hot, runSystemSimulation(hot)).find((x) => x.id === 'sound_speed')!;
+    expect(c.pass, `esperado ${c.expected}, obtenido ${c.obtained}`).toBe(true);
+    // Una referencia de aire seco habría fallado aquí: demuestra que la comprobación vieja era el error.
+    const dry = 331.3 * Math.sqrt(1 + 40 / 273.15);
+    expect(Math.abs(Number(c.obtained) - dry)).toBeGreaterThan(3);
+  });
+
+  it('velocidad del sonido a gran altitud (3.500 m, −5 °C) coherente con la mezcla de gases ideales', () => {
+    const alt = { ...REFERENCE_STATE, altitude: 3500, temperature: -5, showtimeTemperature: -5, humidity: 30 } as AppState;
+    const c = runCoherenceChecks(alt, runSystemSimulation(alt)).find((x) => x.id === 'sound_speed')!;
+    expect(c.pass, `esperado ${c.expected}, obtenido ${c.obtained}`).toBe(true);
+  });
+
   it('torres en pies: la distancia oblicua usa metros', () => {
     const st = { ...REFERENCE_STATE, towers: [{ ...REFERENCE_STATE.towers[0], distance: 100, distanceUnit: 'ft' as const }] } as AppState;
     const r = runSystemSimulation(st);

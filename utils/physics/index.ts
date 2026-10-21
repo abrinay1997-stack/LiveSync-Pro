@@ -5,7 +5,7 @@ import { LogisticsReport, AppState, AcousticAnalysis, SpeakerModel, DriftAnalysi
 import { analyzeRoomModes, RoomModeAnalysis, calculateImageSourceReflections, analyzeWSTCriteria, calculateRefraction, calculateSystemSTI, DEFAULT_BACKGROUND_NOISE_DBA, calculateRoomAcoustics, calculateOccupancyCorrection, calculateGroundEffect, analyzeArrayCoupling, lineArrayGroundSourceHeight } from './acoustics';
 import { calculateComplexAlignment, calculateSubMainAlignment, endFireDepthM, SUB_ACOUSTIC_CENTRE_HEIGHT_M } from './alignment';
 import { calculateElectricalDynamics, generateElectricalDistribution, inrushMultiplierForTopology, amplifierMainsPower, estimateThirdHarmonicFraction, neutralCurrentWithHarmonics } from './electrical';
-import { calculateRiggingVectors, calculateWindForce, speakerFrontAreaM2, calculateArrayMechanics } from './rigging';
+import { calculateRiggingVectors, calculateWindForce, speakerFrontAreaM2, calculateArrayMechanics, WIND_UNSAFE_MS, WIND_STOP_SHOW_MS } from './rigging';
 import { calculateLineSourceDirectivity, curvedArrayHfPenalty, getLayoutMultiplier, getZoneLabel, getElementHeight } from './helpers';
 import { attenuationCoefficient, calculateAtmosphericLoss } from './atmospheric';
 import { generateRoomEQCorrection } from './roomEQ';
@@ -545,8 +545,8 @@ export const calculateAcousticAnalysis = (
 
     // --- SAFETY WARNINGS (WIND & FOH) ---
     if (state.venueType === 'outdoor') {
-        if (state.windSpeed > 10) structuralWarnings.push(`PELIGRO ESTRUCTURAL: Viento de ${(state.windSpeed * 3.6).toFixed(0)} km/h excede límites de operación segura.`);
-        if (state.windSpeed > 15) structuralWarnings.push(`CRÍTICO: DETENER SHOW. Viento de ${(state.windSpeed * 3.6).toFixed(0)} km/h requiere bajar el PA inmediatamente.`);
+        if (state.windSpeed > WIND_UNSAFE_MS) structuralWarnings.push(`PELIGRO ESTRUCTURAL: Viento de ${(state.windSpeed * 3.6).toFixed(0)} km/h excede límites de operación segura.`);
+        if (state.windSpeed > WIND_STOP_SHOW_MS) structuralWarnings.push(`CRÍTICO: DETENER SHOW. Viento de ${(state.windSpeed * 3.6).toFixed(0)} km/h requiere bajar el PA inmediatamente.`);
 
         const isHeadwind = state.windDirection > 135 && state.windDirection < 225;
         const isCrosswind = (state.windDirection > 45 && state.windDirection < 135) || (state.windDirection > 225 && state.windDirection < 315);
@@ -1018,6 +1018,18 @@ export const generateLogisticsReport = (
     let safetyStatus: 'safe' | 'warning' | 'critical' = 'safe';
     if (usagePercent > 90) safetyStatus = 'critical';
     else if (usagePercent > 75) safetyStatus = 'warning';
+
+    // Límites OPERATIVOS de viento (los mismos de los avisos de arriba: manual §5.2): son un criterio distinto de la
+    // capacidad estructural por punto, pero la interfaz muestra ambos juntos; un estado de rigging "seguro" con el aviso
+    // "DETENER SHOW" a la vista era incoherente (auditoría del configurador, 2026-10). Un aviso operativo eleva el estado.
+    if (state.venueType === 'outdoor') {
+        if (state.windSpeed > WIND_STOP_SHOW_MS) {
+            safetyStatus = 'critical';
+            riggingWarnings.push(`VIENTO SOBRE EL LÍMITE OPERATIVO: ${state.windSpeed} m/s supera ${WIND_STOP_SHOW_MS} m/s; el PA debe bajarse aunque la capacidad por punto alcance.`);
+        } else if (state.windSpeed > WIND_UNSAFE_MS && safetyStatus === 'safe') {
+            safetyStatus = 'warning';
+        }
+    }
 
     let bridleResult: RiggingVectorResult | undefined = undefined;
     if (state.bridleConfig && state.bridleConfig.enabled) {
