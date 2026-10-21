@@ -772,7 +772,7 @@ export const ResultsVisualizer: React.FC<Props> = ({ result, state, onOpenHelp, 
             <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
                <MetricCard label="Modo Array" value={state.subArrayMode === 'omni' ? 'OMNI' : state.subArrayMode === 'cardioid' ? 'CSA' : 'End-Fire'} unit="" colorClass="text-white" helpTopic="RES_ARRAY_MODE" onOpenHelp={onOpenHelp} />
                <MetricCard label="Sub SPL (Max)" value={acousticAnalysis.maxSubSPL.toFixed(0)} unit="dB" colorClass="text-purple-400" subtext="Half-Space" helpTopic="RES_SUB_SPL" onOpenHelp={onOpenHelp} />
-               <MetricCard label="Power Alley" value={acousticAnalysis.powerAlleySPL.toFixed(0)} unit="dB" colorClass="text-pink-400" subtext="Center Sum" helpTopic="RES_POWER_ALLEY" onOpenHelp={onOpenHelp} />
+               <MetricCard label="Power Alley" value={acousticAnalysis.powerAlleySPL.toFixed(0)} unit="dB" colorClass="text-pink-400" subtext={`Pico en el eje central a ${state.targetDistance} m`} helpTopic="RES_POWER_ALLEY" onOpenHelp={onOpenHelp} />
                <MetricCard label="Rechazo Trasero" value={acousticAnalysis.subArrayStats ? acousticAnalysis.subArrayStats.rearRejectionDB : 0} unit="dB" colorClass="text-emerald-400" subtext="Octava 63 Hz · campo lejano" helpTopic="RES_REAR_REJECTION" onOpenHelp={onOpenHelp} />
             </div>
              

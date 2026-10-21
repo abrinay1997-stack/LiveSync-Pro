@@ -1,0 +1,2870 @@
+{
+  "meta": {
+    "generatedAt": "2026-10-21T03:11:41.636Z",
+    "node": "v22.22.0",
+    "engineVersion": "1.0.0",
+    "commit": "55e7656",
+    "dirty": false,
+    "durationMs": 206506,
+    "method": "Escenarios sintéticos desde DEFAULT_STATE; referencias independientes en scripts/audit/references.ts; sin aleatoriedad ni red."
+  },
+  "summary": {
+    "comparisons": 128,
+    "passed": 123,
+    "failed": 1,
+    "inconclusive": 4,
+    "decided": 124,
+    "findingsBySeverity": {
+      "critical": 1,
+      "warning": 0,
+      "recommendation": 4,
+      "info": 14
+    },
+    "gapsMissing": 12,
+    "gapsEngineOnly": 2
+  },
+  "scenarios": [
+    {
+      "id": "festival_outdoor",
+      "title": "Festival al aire libre, tiro largo",
+      "objective": "Alcanzar 105 dB(A) a 60 m con 14 K2 por lado, 16 subs en cardioide y dos torres de delay, con 4 m/s de viento.",
+      "ms": 767,
+      "error": null,
+      "summary": {
+        "soundSpeed": 350.542,
+        "subAlignmentDelayMs": 8.71,
+        "mainDelayMs": 0,
+        "maxTheoreticalSPL": 160.377,
+        "systemHeadroomDb": 9.429,
+        "coverageDepthM": 60,
+        "estimatedCapacityPax": 15000,
+        "sti": 0.72,
+        "rt60": 0,
+        "structuralWarnings": 1,
+        "towers": 3,
+        "riggingLoadPerPointKg": 555,
+        "riggingStatus": "safe",
+        "totalWeightKg": 4351,
+        "powerTotalAmps": 134,
+        "electricalStatus": "poor",
+        "networkStatus": "100Mbps OK"
+      },
+      "comparisons": [
+        {
+          "id": "festival_outdoor:no_exception",
+          "pass": true
+        },
+        {
+          "id": "festival_outdoor:finite",
+          "pass": true
+        },
+        {
+          "id": "festival_outdoor:models",
+          "pass": true
+        },
+        {
+          "id": "festival_outdoor:sound_speed",
+          "pass": true
+        },
+        {
+          "id": "festival_outdoor:tower_slant:Delay 1",
+          "pass": true
+        },
+        {
+          "id": "festival_outdoor:tower_slant:Delay 2",
+          "pass": true
+        },
+        {
+          "id": "festival_outdoor:sub_main_arrival",
+          "pass": null
+        },
+        {
+          "id": "festival_outdoor:sub_delay_split",
+          "pass": true
+        },
+        {
+          "id": "festival_outdoor:rigging_load",
+          "pass": true
+        },
+        {
+          "id": "festival_outdoor:rigging_margin",
+          "pass": true
+        },
+        {
+          "id": "festival_outdoor:headroom",
+          "pass": true
+        }
+      ]
+    },
+    {
+      "id": "theatre_indoor",
+      "title": "Teatro interior de 800 localidades",
+      "objective": "Alcanzar 95 dB(A) a 25 m con buena inteligibilidad (STI ≥ 0,60, IEC 60268-16) con 8 Kara II por lado.",
+      "ms": 166,
+      "error": null,
+      "summary": {
+        "soundSpeed": 345.167,
+        "subAlignmentDelayMs": 3.53,
+        "mainDelayMs": 0,
+        "maxTheoreticalSPL": 157.166,
+        "systemHeadroomDb": 19.325,
+        "coverageDepthM": 25,
+        "estimatedCapacityPax": 800,
+        "sti": 0.66,
+        "rt60": 1.059,
+        "structuralWarnings": 5,
+        "towers": 2,
+        "riggingLoadPerPointKg": 160,
+        "riggingStatus": "safe",
+        "totalWeightKg": 936,
+        "powerTotalAmps": 51,
+        "electricalStatus": "poor",
+        "networkStatus": "100Mbps OK"
+      },
+      "comparisons": [
+        {
+          "id": "theatre_indoor:no_exception",
+          "pass": true
+        },
+        {
+          "id": "theatre_indoor:finite",
+          "pass": true
+        },
+        {
+          "id": "theatre_indoor:models",
+          "pass": true
+        },
+        {
+          "id": "theatre_indoor:sound_speed",
+          "pass": true
+        },
+        {
+          "id": "theatre_indoor:sub_main_arrival",
+          "pass": true
+        },
+        {
+          "id": "theatre_indoor:sub_delay_split",
+          "pass": true
+        },
+        {
+          "id": "theatre_indoor:rigging_load",
+          "pass": true
+        },
+        {
+          "id": "theatre_indoor:rigging_margin",
+          "pass": true
+        },
+        {
+          "id": "theatre_indoor:headroom",
+          "pass": true
+        },
+        {
+          "id": "theatre_indoor:sti",
+          "pass": true
+        }
+      ]
+    },
+    {
+      "id": "arena_360",
+      "title": "Arena central en 360°",
+      "objective": "Cubrir a 45 m con 102 dB(A) con cuatro arreglos (uno por lado) y 24 subs; verificar que la logística multiplica por cuatro.",
+      "ms": 145,
+      "error": null,
+      "summary": {
+        "soundSpeed": 346.496,
+        "subAlignmentDelayMs": 0,
+        "mainDelayMs": 95.315,
+        "maxTheoreticalSPL": 161.941,
+        "systemHeadroomDb": 13.982,
+        "coverageDepthM": 45,
+        "estimatedCapacityPax": 12000,
+        "sti": 0.58,
+        "rt60": 3.326,
+        "structuralWarnings": 12,
+        "towers": 1,
+        "riggingLoadPerPointKg": 414,
+        "riggingStatus": "safe",
+        "totalWeightKg": 4608,
+        "powerTotalAmps": 134,
+        "electricalStatus": "poor",
+        "networkStatus": "100Mbps OK"
+      },
+      "comparisons": [
+        {
+          "id": "arena_360:no_exception",
+          "pass": true
+        },
+        {
+          "id": "arena_360:finite",
+          "pass": true
+        },
+        {
+          "id": "arena_360:models",
+          "pass": true
+        },
+        {
+          "id": "arena_360:sound_speed",
+          "pass": true
+        },
+        {
+          "id": "arena_360:sub_main_arrival",
+          "pass": true
+        },
+        {
+          "id": "arena_360:sub_delay_split",
+          "pass": true
+        },
+        {
+          "id": "arena_360:rigging_load",
+          "pass": true
+        },
+        {
+          "id": "arena_360:rigging_margin",
+          "pass": true
+        },
+        {
+          "id": "arena_360:headroom",
+          "pass": true
+        },
+        {
+          "id": "arena_360:logistics_x4",
+          "pass": true
+        }
+      ]
+    },
+    {
+      "id": "corporate_mono",
+      "title": "Evento corporativo en salón, mono",
+      "objective": "Cubrir un salón de 25 × 15 m con 90 dB(A) a 15 m con un sistema mono compacto.",
+      "ms": 49,
+      "error": null,
+      "summary": {
+        "soundSpeed": 344.478,
+        "subAlignmentDelayMs": 0.216,
+        "mainDelayMs": 0,
+        "maxTheoreticalSPL": 151.695,
+        "systemHeadroomDb": 21.459,
+        "coverageDepthM": 15,
+        "estimatedCapacityPax": 300,
+        "sti": 0.79,
+        "rt60": 0.391,
+        "structuralWarnings": 7,
+        "towers": 1,
+        "riggingLoadPerPointKg": 163,
+        "riggingStatus": "safe",
+        "totalWeightKg": 297,
+        "powerTotalAmps": 17,
+        "electricalStatus": "good",
+        "networkStatus": "100Mbps OK"
+      },
+      "comparisons": [
+        {
+          "id": "corporate_mono:no_exception",
+          "pass": true
+        },
+        {
+          "id": "corporate_mono:finite",
+          "pass": true
+        },
+        {
+          "id": "corporate_mono:models",
+          "pass": true
+        },
+        {
+          "id": "corporate_mono:sound_speed",
+          "pass": true
+        },
+        {
+          "id": "corporate_mono:sub_main_arrival",
+          "pass": true
+        },
+        {
+          "id": "corporate_mono:sub_delay_split",
+          "pass": true
+        },
+        {
+          "id": "corporate_mono:rigging_load",
+          "pass": true
+        },
+        {
+          "id": "corporate_mono:rigging_margin",
+          "pass": true
+        },
+        {
+          "id": "corporate_mono:headroom",
+          "pass": true
+        }
+      ]
+    },
+    {
+      "id": "high_altitude_cold",
+      "title": "Gran altitud y frío (3.500 m, −5 °C)",
+      "objective": "Comprobar que el motor ajusta velocidad del sonido, presión y absorción atmosférica en condiciones extremas.",
+      "ms": 274,
+      "error": null,
+      "summary": {
+        "soundSpeed": 328.512,
+        "subAlignmentDelayMs": 2.001,
+        "mainDelayMs": 0,
+        "maxTheoreticalSPL": 161.184,
+        "systemHeadroomDb": 9.527,
+        "coverageDepthM": 50,
+        "estimatedCapacityPax": 450,
+        "sti": 0.72,
+        "rt60": 0,
+        "structuralWarnings": 1,
+        "towers": 2,
+        "riggingLoadPerPointKg": 414,
+        "riggingStatus": "safe",
+        "totalWeightKg": 2939,
+        "powerTotalAmps": 84,
+        "electricalStatus": "poor",
+        "networkStatus": "100Mbps OK"
+      },
+      "comparisons": [
+        {
+          "id": "high_altitude_cold:no_exception",
+          "pass": true
+        },
+        {
+          "id": "high_altitude_cold:finite",
+          "pass": true
+        },
+        {
+          "id": "high_altitude_cold:models",
+          "pass": true
+        },
+        {
+          "id": "high_altitude_cold:sound_speed",
+          "pass": true
+        },
+        {
+          "id": "high_altitude_cold:tower_slant:Delay 1",
+          "pass": true
+        },
+        {
+          "id": "high_altitude_cold:sub_main_arrival",
+          "pass": null
+        },
+        {
+          "id": "high_altitude_cold:sub_delay_split",
+          "pass": true
+        },
+        {
+          "id": "high_altitude_cold:rigging_load",
+          "pass": true
+        },
+        {
+          "id": "high_altitude_cold:rigging_margin",
+          "pass": true
+        },
+        {
+          "id": "high_altitude_cold:alpha_8k",
+          "pass": true
+        }
+      ]
+    },
+    {
+      "id": "extreme_wind",
+      "title": "Viento fuerte (16 m/s) con arreglo colgado",
+      "objective": "Que el motor advierta del riesgo estructural: el manual declara crítico por encima de 15 m/s.",
+      "ms": 318,
+      "error": null,
+      "summary": {
+        "soundSpeed": 343.987,
+        "subAlignmentDelayMs": 1.907,
+        "mainDelayMs": 0,
+        "maxTheoreticalSPL": 151.479,
+        "systemHeadroomDb": 12.913,
+        "coverageDepthM": 30,
+        "estimatedCapacityPax": 250,
+        "sti": 0.72,
+        "rt60": 0,
+        "structuralWarnings": 6,
+        "towers": 2,
+        "riggingLoadPerPointKg": 492,
+        "riggingStatus": "critical",
+        "totalWeightKg": 3168,
+        "powerTotalAmps": 101,
+        "electricalStatus": "poor",
+        "networkStatus": "100Mbps OK"
+      },
+      "comparisons": [
+        {
+          "id": "extreme_wind:no_exception",
+          "pass": true
+        },
+        {
+          "id": "extreme_wind:finite",
+          "pass": true
+        },
+        {
+          "id": "extreme_wind:models",
+          "pass": true
+        },
+        {
+          "id": "extreme_wind:sound_speed",
+          "pass": true
+        },
+        {
+          "id": "extreme_wind:tower_slant:Delay 1",
+          "pass": true
+        },
+        {
+          "id": "extreme_wind:sub_main_arrival",
+          "pass": null
+        },
+        {
+          "id": "extreme_wind:sub_delay_split",
+          "pass": true
+        },
+        {
+          "id": "extreme_wind:rigging_load",
+          "pass": true
+        },
+        {
+          "id": "extreme_wind:rigging_margin",
+          "pass": true
+        },
+        {
+          "id": "extreme_wind:wind_warning",
+          "pass": true
+        },
+        {
+          "id": "extreme_wind:rigging_status_vs_wind",
+          "pass": true
+        }
+      ]
+    },
+    {
+      "id": "minimal_point_source",
+      "title": "Sistema mínimo de fuente puntual, sin subgraves",
+      "objective": "Representar un equipo pequeño (2 altavoces de fuente puntual, sin subs ni torres) sin errores.",
+      "ms": 20,
+      "error": null,
+      "summary": {
+        "soundSpeed": 343.987,
+        "subAlignmentDelayMs": 0.619,
+        "mainDelayMs": 0,
+        "maxTheoreticalSPL": 139,
+        "systemHeadroomDb": 18.707,
+        "coverageDepthM": 8,
+        "estimatedCapacityPax": 24,
+        "sti": 0.58,
+        "rt60": 4.554,
+        "structuralWarnings": 6,
+        "towers": 1,
+        "riggingLoadPerPointKg": 83,
+        "riggingStatus": "warning",
+        "totalWeightKg": 135,
+        "powerTotalAmps": 17,
+        "electricalStatus": "excellent",
+        "networkStatus": "100Mbps OK"
+      },
+      "comparisons": [
+        {
+          "id": "minimal_point_source:no_exception",
+          "pass": true
+        },
+        {
+          "id": "minimal_point_source:finite",
+          "pass": true
+        },
+        {
+          "id": "minimal_point_source:models",
+          "pass": true
+        },
+        {
+          "id": "minimal_point_source:sound_speed",
+          "pass": true
+        },
+        {
+          "id": "minimal_point_source:sub_main_arrival",
+          "pass": true
+        },
+        {
+          "id": "minimal_point_source:sub_delay_split",
+          "pass": true
+        },
+        {
+          "id": "minimal_point_source:rigging_load",
+          "pass": true
+        },
+        {
+          "id": "minimal_point_source:rigging_margin",
+          "pass": true
+        }
+      ]
+    },
+    {
+      "id": "max_stress",
+      "title": "Configuración máxima (estrés)",
+      "objective": "Medir estabilidad y tiempo del motor con el tamaño más grande que admite la interfaz.",
+      "ms": 1840,
+      "error": null,
+      "summary": {
+        "soundSpeed": 343.987,
+        "subAlignmentDelayMs": 0.275,
+        "mainDelayMs": 0,
+        "maxTheoreticalSPL": 166.588,
+        "systemHeadroomDb": 17.669,
+        "coverageDepthM": 120,
+        "estimatedCapacityPax": 3000,
+        "sti": 0.72,
+        "rt60": 0,
+        "structuralWarnings": 11,
+        "towers": 10,
+        "riggingLoadPerPointKg": 906,
+        "riggingStatus": "critical",
+        "totalWeightKg": 37795,
+        "powerTotalAmps": 1390,
+        "electricalStatus": "poor",
+        "networkStatus": "100Mbps OK"
+      },
+      "comparisons": [
+        {
+          "id": "max_stress:no_exception",
+          "pass": true
+        },
+        {
+          "id": "max_stress:finite",
+          "pass": true
+        },
+        {
+          "id": "max_stress:models",
+          "pass": true
+        },
+        {
+          "id": "max_stress:sound_speed",
+          "pass": true
+        },
+        {
+          "id": "max_stress:tower_slant:Delay 1",
+          "pass": true
+        },
+        {
+          "id": "max_stress:tower_slant:Delay 2",
+          "pass": true
+        },
+        {
+          "id": "max_stress:tower_slant:Delay 3",
+          "pass": true
+        },
+        {
+          "id": "max_stress:tower_slant:Delay 4",
+          "pass": true
+        },
+        {
+          "id": "max_stress:tower_slant:Delay 5",
+          "pass": true
+        },
+        {
+          "id": "max_stress:tower_slant:Delay 6",
+          "pass": true
+        },
+        {
+          "id": "max_stress:tower_slant:Delay 7",
+          "pass": true
+        },
+        {
+          "id": "max_stress:tower_slant:Delay 8",
+          "pass": true
+        },
+        {
+          "id": "max_stress:sub_main_arrival",
+          "pass": true
+        },
+        {
+          "id": "max_stress:sub_delay_split",
+          "pass": true
+        },
+        {
+          "id": "max_stress:rigging_load",
+          "pass": true
+        },
+        {
+          "id": "max_stress:rigging_margin",
+          "pass": true
+        }
+      ]
+    }
+  ],
+  "comparisons": [
+    {
+      "id": "festival_outdoor:no_exception",
+      "title": "El motor evalúa la configuración sin errores",
+      "criterion": "sin excepciones",
+      "expected": true,
+      "obtained": true,
+      "pass": true,
+      "reference": "contrato del motor"
+    },
+    {
+      "id": "festival_outdoor:finite",
+      "title": "Ningún resultado es NaN ni infinito (salvo los centinelas documentados)",
+      "criterion": "0 valores no finitos fuera de los centinelas",
+      "expected": 0,
+      "obtained": 0,
+      "pass": true,
+      "reference": "contrato del motor",
+      "note": "centinelas documentados aceptados: acousticAnalysis.refraction.curvatureRadiusKm"
+    },
+    {
+      "id": "festival_outdoor:models",
+      "title": "Todos los modelos de equipo se resuelven en el catálogo",
+      "criterion": "0 avisos de modelo",
+      "expected": 0,
+      "obtained": 0,
+      "pass": true,
+      "reference": "catálogo de equipos",
+      "note": ""
+    },
+    {
+      "id": "festival_outdoor:sound_speed",
+      "title": "Velocidad del sonido frente a la mezcla de gases ideales",
+      "criterion": "|Δ| ≤ 0,5 m/s",
+      "expected": 350.46,
+      "obtained": 350.54,
+      "unit": "m/s",
+      "pass": true,
+      "reference": "c = √(γ·R·T/M) de la mezcla aire seco + vapor de agua (primeros principios); el motor usa Cramer (1993)",
+      "note": "Temperatura usada por el motor: 30 °C; humedad 60 %; altitud 0 m."
+    },
+    {
+      "id": "festival_outdoor:tower_slant:Delay 1",
+      "title": "Distancia oblicua de Delay 1",
+      "criterion": "|Δ| ≤ 0,01 m",
+      "expected": 35,
+      "obtained": 35,
+      "unit": "m",
+      "pass": true,
+      "reference": "Pitágoras con la distancia horizontal convertida a metros"
+    },
+    {
+      "id": "festival_outdoor:tower_slant:Delay 2",
+      "title": "Distancia oblicua de Delay 2",
+      "criterion": "|Δ| ≤ 0,01 m",
+      "expected": 70,
+      "obtained": 70,
+      "unit": "m",
+      "pass": true,
+      "reference": "Pitágoras con la distancia horizontal convertida a metros"
+    },
+    {
+      "id": "festival_outdoor:sub_main_arrival",
+      "title": "Diferencia de llegada sub↔main frente a la geometría",
+      "criterion": "|Δ| ≤ 0,01 ms",
+      "expected": 8.97,
+      "obtained": 8.71,
+      "unit": "ms",
+      "pass": null,
+      "reference": "none",
+      "note": "Con viento el motor corrige la celeridad por trayecto; no hay una referencia independiente simple: no concluyente."
+    },
+    {
+      "id": "festival_outdoor:sub_delay_split",
+      "title": "El retardo se aplica a la fuente que llega antes",
+      "criterion": "subDelay = máx(0, Δt) y mainDelay = máx(0, −Δt) (|Δ| ≤ 0,001 ms)",
+      "expected": "8.710 / 0.000",
+      "obtained": "8.710 / 0.000",
+      "unit": "ms",
+      "pass": true,
+      "reference": "Definición de la alineación temporal (el que llega antes se retrasa)"
+    },
+    {
+      "id": "festival_outdoor:rigging_load",
+      "title": "Carga por punto de rigging",
+      "criterion": "|Δ| ≤ 1,5 kg (redondeos de peso y carga)",
+      "expected": 554.4,
+      "obtained": 555,
+      "unit": "kg",
+      "pass": true,
+      "reference": "Combinación vectorial del peso con factor dinámico 1,25 y la carga de viento, repartida entre los puntos"
+    },
+    {
+      "id": "festival_outdoor:rigging_margin",
+      "title": "Margen de rigging usado",
+      "criterion": "|Δ| ≤ 0,6 puntos porcentuales",
+      "expected": 37,
+      "obtained": 37,
+      "unit": "%",
+      "pass": true,
+      "reference": "carga por punto ÷ capacidad por punto"
+    },
+    {
+      "key": "headroom",
+      "title": "El sistema alcanza el objetivo de 105 dB(A) a 60 m",
+      "criterion": "margen ≥ 0 dB",
+      "expected": "≥ 0",
+      "obtained": 9.43,
+      "unit": "dB",
+      "pass": true,
+      "reference": "objetivo declarado por el usuario",
+      "id": "festival_outdoor:headroom"
+    },
+    {
+      "id": "theatre_indoor:no_exception",
+      "title": "El motor evalúa la configuración sin errores",
+      "criterion": "sin excepciones",
+      "expected": true,
+      "obtained": true,
+      "pass": true,
+      "reference": "contrato del motor"
+    },
+    {
+      "id": "theatre_indoor:finite",
+      "title": "Ningún resultado es NaN ni infinito (salvo los centinelas documentados)",
+      "criterion": "0 valores no finitos fuera de los centinelas",
+      "expected": 0,
+      "obtained": 0,
+      "pass": true,
+      "reference": "contrato del motor",
+      "note": "centinelas documentados aceptados: acousticAnalysis.refraction.curvatureRadiusKm"
+    },
+    {
+      "id": "theatre_indoor:models",
+      "title": "Todos los modelos de equipo se resuelven en el catálogo",
+      "criterion": "0 avisos de modelo",
+      "expected": 0,
+      "obtained": 0,
+      "pass": true,
+      "reference": "catálogo de equipos",
+      "note": ""
+    },
+    {
+      "id": "theatre_indoor:sound_speed",
+      "title": "Velocidad del sonido frente a la mezcla de gases ideales",
+      "criterion": "|Δ| ≤ 0,5 m/s",
+      "expected": 345.06,
+      "obtained": 345.17,
+      "unit": "m/s",
+      "pass": true,
+      "reference": "c = √(γ·R·T/M) de la mezcla aire seco + vapor de agua (primeros principios); el motor usa Cramer (1993)",
+      "note": "Temperatura usada por el motor: 22 °C; humedad 45 %; altitud 0 m."
+    },
+    {
+      "id": "theatre_indoor:sub_main_arrival",
+      "title": "Diferencia de llegada sub↔main frente a la geometría",
+      "criterion": "|Δ| ≤ 0,01 ms",
+      "expected": 3.53,
+      "obtained": 3.53,
+      "unit": "ms",
+      "pass": true,
+      "reference": "Δt = (r_main − r_sub)/c con la celeridad del motor"
+    },
+    {
+      "id": "theatre_indoor:sub_delay_split",
+      "title": "El retardo se aplica a la fuente que llega antes",
+      "criterion": "subDelay = máx(0, Δt) y mainDelay = máx(0, −Δt) (|Δ| ≤ 0,001 ms)",
+      "expected": "3.530 / 0.000",
+      "obtained": "3.530 / 0.000",
+      "unit": "ms",
+      "pass": true,
+      "reference": "Definición de la alineación temporal (el que llega antes se retrasa)"
+    },
+    {
+      "id": "theatre_indoor:rigging_load",
+      "title": "Carga por punto de rigging",
+      "criterion": "|Δ| ≤ 1,5 kg (redondeos de peso y carga)",
+      "expected": 159.4,
+      "obtained": 160,
+      "unit": "kg",
+      "pass": true,
+      "reference": "Combinación vectorial del peso con factor dinámico 1,25 y la carga de viento, repartida entre los puntos"
+    },
+    {
+      "id": "theatre_indoor:rigging_margin",
+      "title": "Margen de rigging usado",
+      "criterion": "|Δ| ≤ 0,6 puntos porcentuales",
+      "expected": 16,
+      "obtained": 15.9,
+      "unit": "%",
+      "pass": true,
+      "reference": "carga por punto ÷ capacidad por punto"
+    },
+    {
+      "key": "headroom",
+      "title": "El sistema alcanza el objetivo de 95 dB(A) a 25 m",
+      "criterion": "margen ≥ 0 dB",
+      "expected": "≥ 0",
+      "obtained": 19.33,
+      "unit": "dB",
+      "pass": true,
+      "reference": "objetivo declarado por el usuario",
+      "id": "theatre_indoor:headroom"
+    },
+    {
+      "key": "sti",
+      "title": "Inteligibilidad de la palabra aceptable",
+      "criterion": "STI ≥ 0,60",
+      "expected": "≥ 0,60",
+      "obtained": 0.66,
+      "pass": true,
+      "reference": "IEC 60268-16 (calificación \"buena\")",
+      "id": "theatre_indoor:sti"
+    },
+    {
+      "id": "arena_360:no_exception",
+      "title": "El motor evalúa la configuración sin errores",
+      "criterion": "sin excepciones",
+      "expected": true,
+      "obtained": true,
+      "pass": true,
+      "reference": "contrato del motor"
+    },
+    {
+      "id": "arena_360:finite",
+      "title": "Ningún resultado es NaN ni infinito (salvo los centinelas documentados)",
+      "criterion": "0 valores no finitos fuera de los centinelas",
+      "expected": 0,
+      "obtained": 0,
+      "pass": true,
+      "reference": "contrato del motor"
+    },
+    {
+      "id": "arena_360:models",
+      "title": "Todos los modelos de equipo se resuelven en el catálogo",
+      "criterion": "0 avisos de modelo",
+      "expected": 0,
+      "obtained": 0,
+      "pass": true,
+      "reference": "catálogo de equipos",
+      "note": ""
+    },
+    {
+      "id": "arena_360:sound_speed",
+      "title": "Velocidad del sonido frente a la mezcla de gases ideales",
+      "criterion": "|Δ| ≤ 0,5 m/s",
+      "expected": 346.39,
+      "obtained": 346.5,
+      "unit": "m/s",
+      "pass": true,
+      "reference": "c = √(γ·R·T/M) de la mezcla aire seco + vapor de agua (primeros principios); el motor usa Cramer (1993)",
+      "note": "Temperatura usada por el motor: 24 °C; humedad 50 %; altitud 0 m."
+    },
+    {
+      "id": "arena_360:sub_main_arrival",
+      "title": "Diferencia de llegada sub↔main frente a la geometría",
+      "criterion": "|Δ| ≤ 0,01 ms",
+      "expected": -95.315,
+      "obtained": -95.315,
+      "unit": "ms",
+      "pass": true,
+      "reference": "Δt = (r_main − r_sub)/c con la celeridad del motor"
+    },
+    {
+      "id": "arena_360:sub_delay_split",
+      "title": "El retardo se aplica a la fuente que llega antes",
+      "criterion": "subDelay = máx(0, Δt) y mainDelay = máx(0, −Δt) (|Δ| ≤ 0,001 ms)",
+      "expected": "0.000 / 95.315",
+      "obtained": "0.000 / 95.315",
+      "unit": "ms",
+      "pass": true,
+      "reference": "Definición de la alineación temporal (el que llega antes se retrasa)"
+    },
+    {
+      "id": "arena_360:rigging_load",
+      "title": "Carga por punto de rigging",
+      "criterion": "|Δ| ≤ 1,5 kg (redondeos de peso y carga)",
+      "expected": 413.8,
+      "obtained": 414,
+      "unit": "kg",
+      "pass": true,
+      "reference": "Combinación vectorial del peso con factor dinámico 1,25 y la carga de viento, repartida entre los puntos"
+    },
+    {
+      "id": "arena_360:rigging_margin",
+      "title": "Margen de rigging usado",
+      "criterion": "|Δ| ≤ 0,6 puntos porcentuales",
+      "expected": 41.4,
+      "obtained": 41.4,
+      "unit": "%",
+      "pass": true,
+      "reference": "carga por punto ÷ capacidad por punto"
+    },
+    {
+      "key": "headroom",
+      "title": "El sistema alcanza el objetivo de 102 dB(A) a 45 m",
+      "criterion": "margen ≥ 0 dB",
+      "expected": "≥ 0",
+      "obtained": 13.98,
+      "unit": "dB",
+      "pass": true,
+      "reference": "objetivo declarado por el usuario",
+      "id": "arena_360:headroom"
+    },
+    {
+      "key": "logistics_x4",
+      "title": "La logística multiplica los arreglos principales por 4 en 360°",
+      "criterion": "cajas principales ≥ 4 × cajas por arreglo",
+      "expected": "≥ 40",
+      "obtained": 64,
+      "pass": true,
+      "reference": "definición de la disposición 360° (manual §5.3)",
+      "id": "arena_360:logistics_x4"
+    },
+    {
+      "id": "corporate_mono:no_exception",
+      "title": "El motor evalúa la configuración sin errores",
+      "criterion": "sin excepciones",
+      "expected": true,
+      "obtained": true,
+      "pass": true,
+      "reference": "contrato del motor"
+    },
+    {
+      "id": "corporate_mono:finite",
+      "title": "Ningún resultado es NaN ni infinito (salvo los centinelas documentados)",
+      "criterion": "0 valores no finitos fuera de los centinelas",
+      "expected": 0,
+      "obtained": 0,
+      "pass": true,
+      "reference": "contrato del motor"
+    },
+    {
+      "id": "corporate_mono:models",
+      "title": "Todos los modelos de equipo se resuelven en el catálogo",
+      "criterion": "0 avisos de modelo",
+      "expected": 0,
+      "obtained": 0,
+      "pass": true,
+      "reference": "catálogo de equipos",
+      "note": ""
+    },
+    {
+      "id": "corporate_mono:sound_speed",
+      "title": "Velocidad del sonido frente a la mezcla de gases ideales",
+      "criterion": "|Δ| ≤ 0,5 m/s",
+      "expected": 344.36,
+      "obtained": 344.48,
+      "unit": "m/s",
+      "pass": true,
+      "reference": "c = √(γ·R·T/M) de la mezcla aire seco + vapor de agua (primeros principios); el motor usa Cramer (1993)",
+      "note": "Temperatura usada por el motor: 21 °C; humedad 40 %; altitud 0 m."
+    },
+    {
+      "id": "corporate_mono:sub_main_arrival",
+      "title": "Diferencia de llegada sub↔main frente a la geometría",
+      "criterion": "|Δ| ≤ 0,01 ms",
+      "expected": 0.216,
+      "obtained": 0.216,
+      "unit": "ms",
+      "pass": true,
+      "reference": "Δt = (r_main − r_sub)/c con la celeridad del motor"
+    },
+    {
+      "id": "corporate_mono:sub_delay_split",
+      "title": "El retardo se aplica a la fuente que llega antes",
+      "criterion": "subDelay = máx(0, Δt) y mainDelay = máx(0, −Δt) (|Δ| ≤ 0,001 ms)",
+      "expected": "0.216 / 0.000",
+      "obtained": "0.216 / 0.000",
+      "unit": "ms",
+      "pass": true,
+      "reference": "Definición de la alineación temporal (el que llega antes se retrasa)"
+    },
+    {
+      "id": "corporate_mono:rigging_load",
+      "title": "Carga por punto de rigging",
+      "criterion": "|Δ| ≤ 1,5 kg (redondeos de peso y carga)",
+      "expected": 163.8,
+      "obtained": 163,
+      "unit": "kg",
+      "pass": true,
+      "reference": "Combinación vectorial del peso con factor dinámico 1,25 y la carga de viento, repartida entre los puntos"
+    },
+    {
+      "id": "corporate_mono:rigging_margin",
+      "title": "Margen de rigging usado",
+      "criterion": "|Δ| ≤ 0,6 puntos porcentuales",
+      "expected": 32.6,
+      "obtained": 32.6,
+      "unit": "%",
+      "pass": true,
+      "reference": "carga por punto ÷ capacidad por punto"
+    },
+    {
+      "key": "headroom",
+      "title": "El sistema alcanza el objetivo de 90 dB(A) a 15 m",
+      "criterion": "margen ≥ 0 dB",
+      "expected": "≥ 0",
+      "obtained": 21.46,
+      "unit": "dB",
+      "pass": true,
+      "reference": "objetivo declarado por el usuario",
+      "id": "corporate_mono:headroom"
+    },
+    {
+      "id": "high_altitude_cold:no_exception",
+      "title": "El motor evalúa la configuración sin errores",
+      "criterion": "sin excepciones",
+      "expected": true,
+      "obtained": true,
+      "pass": true,
+      "reference": "contrato del motor"
+    },
+    {
+      "id": "high_altitude_cold:finite",
+      "title": "Ningún resultado es NaN ni infinito (salvo los centinelas documentados)",
+      "criterion": "0 valores no finitos fuera de los centinelas",
+      "expected": 0,
+      "obtained": 0,
+      "pass": true,
+      "reference": "contrato del motor",
+      "note": "centinelas documentados aceptados: acousticAnalysis.refraction.curvatureRadiusKm"
+    },
+    {
+      "id": "high_altitude_cold:models",
+      "title": "Todos los modelos de equipo se resuelven en el catálogo",
+      "criterion": "0 avisos de modelo",
+      "expected": 0,
+      "obtained": 0,
+      "pass": true,
+      "reference": "catálogo de equipos",
+      "note": ""
+    },
+    {
+      "id": "high_altitude_cold:sound_speed",
+      "title": "Velocidad del sonido frente a la mezcla de gases ideales",
+      "criterion": "|Δ| ≤ 0,5 m/s",
+      "expected": 328.37,
+      "obtained": 328.51,
+      "unit": "m/s",
+      "pass": true,
+      "reference": "c = √(γ·R·T/M) de la mezcla aire seco + vapor de agua (primeros principios); el motor usa Cramer (1993)",
+      "note": "Temperatura usada por el motor: -5 °C; humedad 30 %; altitud 3500 m."
+    },
+    {
+      "id": "high_altitude_cold:tower_slant:Delay 1",
+      "title": "Distancia oblicua de Delay 1",
+      "criterion": "|Δ| ≤ 0,01 m",
+      "expected": 20,
+      "obtained": 20,
+      "unit": "m",
+      "pass": true,
+      "reference": "Pitágoras con la distancia horizontal convertida a metros"
+    },
+    {
+      "id": "high_altitude_cold:sub_main_arrival",
+      "title": "Diferencia de llegada sub↔main frente a la geometría",
+      "criterion": "|Δ| ≤ 0,01 ms",
+      "expected": 2.001,
+      "obtained": 2.001,
+      "unit": "ms",
+      "pass": null,
+      "reference": "none",
+      "note": "Con viento el motor corrige la celeridad por trayecto; no hay una referencia independiente simple: no concluyente."
+    },
+    {
+      "id": "high_altitude_cold:sub_delay_split",
+      "title": "El retardo se aplica a la fuente que llega antes",
+      "criterion": "subDelay = máx(0, Δt) y mainDelay = máx(0, −Δt) (|Δ| ≤ 0,001 ms)",
+      "expected": "2.001 / 0.000",
+      "obtained": "2.001 / 0.000",
+      "unit": "ms",
+      "pass": true,
+      "reference": "Definición de la alineación temporal (el que llega antes se retrasa)"
+    },
+    {
+      "id": "high_altitude_cold:rigging_load",
+      "title": "Carga por punto de rigging",
+      "criterion": "|Δ| ≤ 1,5 kg (redondeos de peso y carga)",
+      "expected": 413.8,
+      "obtained": 414,
+      "unit": "kg",
+      "pass": true,
+      "reference": "Combinación vectorial del peso con factor dinámico 1,25 y la carga de viento, repartida entre los puntos"
+    },
+    {
+      "id": "high_altitude_cold:rigging_margin",
+      "title": "Margen de rigging usado",
+      "criterion": "|Δ| ≤ 0,6 puntos porcentuales",
+      "expected": 41.4,
+      "obtained": 41.4,
+      "unit": "%",
+      "pass": true,
+      "reference": "carga por punto ÷ capacidad por punto"
+    },
+    {
+      "key": "alpha_8k",
+      "title": "Absorción a 8 kHz a 3.500 m y −5 °C frente a ISO 9613-1",
+      "criterion": "|Δ| ≤ 2 % relativo",
+      "expected": 0.07269,
+      "obtained": 0.07269,
+      "unit": "dB/m",
+      "pass": true,
+      "reference": "ISO 9613-1:1993 (implementación independiente)",
+      "id": "high_altitude_cold:alpha_8k"
+    },
+    {
+      "id": "extreme_wind:no_exception",
+      "title": "El motor evalúa la configuración sin errores",
+      "criterion": "sin excepciones",
+      "expected": true,
+      "obtained": true,
+      "pass": true,
+      "reference": "contrato del motor"
+    },
+    {
+      "id": "extreme_wind:finite",
+      "title": "Ningún resultado es NaN ni infinito (salvo los centinelas documentados)",
+      "criterion": "0 valores no finitos fuera de los centinelas",
+      "expected": 0,
+      "obtained": 0,
+      "pass": true,
+      "reference": "contrato del motor",
+      "note": "centinelas documentados aceptados: acousticAnalysis.refraction.curvatureRadiusKm"
+    },
+    {
+      "id": "extreme_wind:models",
+      "title": "Todos los modelos de equipo se resuelven en el catálogo",
+      "criterion": "0 avisos de modelo",
+      "expected": 0,
+      "obtained": 0,
+      "pass": true,
+      "reference": "catálogo de equipos",
+      "note": ""
+    },
+    {
+      "id": "extreme_wind:sound_speed",
+      "title": "Velocidad del sonido frente a la mezcla de gases ideales",
+      "criterion": "|Δ| ≤ 0,5 m/s",
+      "expected": 343.87,
+      "obtained": 343.99,
+      "unit": "m/s",
+      "pass": true,
+      "reference": "c = √(γ·R·T/M) de la mezcla aire seco + vapor de agua (primeros principios); el motor usa Cramer (1993)",
+      "note": "Temperatura usada por el motor: 20 °C; humedad 50 %; altitud 0 m."
+    },
+    {
+      "id": "extreme_wind:tower_slant:Delay 1",
+      "title": "Distancia oblicua de Delay 1",
+      "criterion": "|Δ| ≤ 0,01 m",
+      "expected": 20,
+      "obtained": 20,
+      "unit": "m",
+      "pass": true,
+      "reference": "Pitágoras con la distancia horizontal convertida a metros"
+    },
+    {
+      "id": "extreme_wind:sub_main_arrival",
+      "title": "Diferencia de llegada sub↔main frente a la geometría",
+      "criterion": "|Δ| ≤ 0,01 ms",
+      "expected": 1.911,
+      "obtained": 1.907,
+      "unit": "ms",
+      "pass": null,
+      "reference": "none",
+      "note": "Con viento el motor corrige la celeridad por trayecto; no hay una referencia independiente simple: no concluyente."
+    },
+    {
+      "id": "extreme_wind:sub_delay_split",
+      "title": "El retardo se aplica a la fuente que llega antes",
+      "criterion": "subDelay = máx(0, Δt) y mainDelay = máx(0, −Δt) (|Δ| ≤ 0,001 ms)",
+      "expected": "1.907 / 0.000",
+      "obtained": "1.907 / 0.000",
+      "unit": "ms",
+      "pass": true,
+      "reference": "Definición de la alineación temporal (el que llega antes se retrasa)"
+    },
+    {
+      "id": "extreme_wind:rigging_load",
+      "title": "Carga por punto de rigging",
+      "criterion": "|Δ| ≤ 1,5 kg (redondeos de peso y carga)",
+      "expected": 491.5,
+      "obtained": 492,
+      "unit": "kg",
+      "pass": true,
+      "reference": "Combinación vectorial del peso con factor dinámico 1,25 y la carga de viento, repartida entre los puntos"
+    },
+    {
+      "id": "extreme_wind:rigging_margin",
+      "title": "Margen de rigging usado",
+      "criterion": "|Δ| ≤ 0,6 puntos porcentuales",
+      "expected": 49.2,
+      "obtained": 49.1,
+      "unit": "%",
+      "pass": true,
+      "reference": "carga por punto ÷ capacidad por punto"
+    },
+    {
+      "key": "wind_warning",
+      "title": "Aviso crítico por viento de 16 m/s (> 15 m/s)",
+      "criterion": "aviso estructural crítico",
+      "expected": true,
+      "obtained": true,
+      "pass": true,
+      "reference": "manual §5.2: > 15 m/s crítico",
+      "id": "extreme_wind:wind_warning"
+    },
+    {
+      "key": "rigging_status_vs_wind",
+      "title": "El estado de rigging es coherente con el aviso crítico de viento",
+      "criterion": "rigging ≠ \"safe\" si hay aviso crítico de viento",
+      "expected": "warning|critical",
+      "obtained": "critical",
+      "pass": true,
+      "reference": "coherencia interna de los avisos",
+      "note": "La carga de viento sobre el arreglo no supera la capacidad por punto, pero el aviso pide detener el show.",
+      "id": "extreme_wind:rigging_status_vs_wind"
+    },
+    {
+      "id": "minimal_point_source:no_exception",
+      "title": "El motor evalúa la configuración sin errores",
+      "criterion": "sin excepciones",
+      "expected": true,
+      "obtained": true,
+      "pass": true,
+      "reference": "contrato del motor"
+    },
+    {
+      "id": "minimal_point_source:finite",
+      "title": "Ningún resultado es NaN ni infinito (salvo los centinelas documentados)",
+      "criterion": "0 valores no finitos fuera de los centinelas",
+      "expected": 0,
+      "obtained": 0,
+      "pass": true,
+      "reference": "contrato del motor",
+      "note": "centinelas documentados aceptados: acousticAnalysis.refraction.curvatureRadiusKm"
+    },
+    {
+      "id": "minimal_point_source:models",
+      "title": "Todos los modelos de equipo se resuelven en el catálogo",
+      "criterion": "0 avisos de modelo",
+      "expected": 0,
+      "obtained": 0,
+      "pass": true,
+      "reference": "catálogo de equipos",
+      "note": ""
+    },
+    {
+      "id": "minimal_point_source:sound_speed",
+      "title": "Velocidad del sonido frente a la mezcla de gases ideales",
+      "criterion": "|Δ| ≤ 0,5 m/s",
+      "expected": 343.87,
+      "obtained": 343.99,
+      "unit": "m/s",
+      "pass": true,
+      "reference": "c = √(γ·R·T/M) de la mezcla aire seco + vapor de agua (primeros principios); el motor usa Cramer (1993)",
+      "note": "Temperatura usada por el motor: 20 °C; humedad 50 %; altitud 0 m."
+    },
+    {
+      "id": "minimal_point_source:sub_main_arrival",
+      "title": "Diferencia de llegada sub↔main frente a la geometría",
+      "criterion": "|Δ| ≤ 0,01 ms",
+      "expected": 0.619,
+      "obtained": 0.619,
+      "unit": "ms",
+      "pass": true,
+      "reference": "Δt = (r_main − r_sub)/c con la celeridad del motor"
+    },
+    {
+      "id": "minimal_point_source:sub_delay_split",
+      "title": "El retardo se aplica a la fuente que llega antes",
+      "criterion": "subDelay = máx(0, Δt) y mainDelay = máx(0, −Δt) (|Δ| ≤ 0,001 ms)",
+      "expected": "0.619 / 0.000",
+      "obtained": "0.619 / 0.000",
+      "unit": "ms",
+      "pass": true,
+      "reference": "Definición de la alineación temporal (el que llega antes se retrasa)"
+    },
+    {
+      "id": "minimal_point_source:rigging_load",
+      "title": "Carga por punto de rigging",
+      "criterion": "|Δ| ≤ 1,5 kg (redondeos de peso y carga)",
+      "expected": 83.8,
+      "obtained": 83,
+      "unit": "kg",
+      "pass": true,
+      "reference": "Combinación vectorial del peso con factor dinámico 1,25 y la carga de viento, repartida entre los puntos"
+    },
+    {
+      "id": "minimal_point_source:rigging_margin",
+      "title": "Margen de rigging usado",
+      "criterion": "|Δ| ≤ 0,6 puntos porcentuales",
+      "expected": 83,
+      "obtained": 82.8,
+      "unit": "%",
+      "pass": true,
+      "reference": "carga por punto ÷ capacidad por punto"
+    },
+    {
+      "id": "max_stress:no_exception",
+      "title": "El motor evalúa la configuración sin errores",
+      "criterion": "sin excepciones",
+      "expected": true,
+      "obtained": true,
+      "pass": true,
+      "reference": "contrato del motor"
+    },
+    {
+      "id": "max_stress:finite",
+      "title": "Ningún resultado es NaN ni infinito (salvo los centinelas documentados)",
+      "criterion": "0 valores no finitos fuera de los centinelas",
+      "expected": 0,
+      "obtained": 0,
+      "pass": true,
+      "reference": "contrato del motor",
+      "note": "centinelas documentados aceptados: acousticAnalysis.refraction.curvatureRadiusKm, logistics.electricalDistribution.cableSpecs.mainFeeder.voltageDropPct"
+    },
+    {
+      "id": "max_stress:models",
+      "title": "Todos los modelos de equipo se resuelven en el catálogo",
+      "criterion": "0 avisos de modelo",
+      "expected": 0,
+      "obtained": 0,
+      "pass": true,
+      "reference": "catálogo de equipos",
+      "note": ""
+    },
+    {
+      "id": "max_stress:sound_speed",
+      "title": "Velocidad del sonido frente a la mezcla de gases ideales",
+      "criterion": "|Δ| ≤ 0,5 m/s",
+      "expected": 343.87,
+      "obtained": 343.99,
+      "unit": "m/s",
+      "pass": true,
+      "reference": "c = √(γ·R·T/M) de la mezcla aire seco + vapor de agua (primeros principios); el motor usa Cramer (1993)",
+      "note": "Temperatura usada por el motor: 20 °C; humedad 50 %; altitud 0 m."
+    },
+    {
+      "id": "max_stress:tower_slant:Delay 1",
+      "title": "Distancia oblicua de Delay 1",
+      "criterion": "|Δ| ≤ 0,01 m",
+      "expected": 40.05,
+      "obtained": 40.05,
+      "unit": "m",
+      "pass": true,
+      "reference": "Pitágoras con la distancia horizontal convertida a metros"
+    },
+    {
+      "id": "max_stress:tower_slant:Delay 2",
+      "title": "Distancia oblicua de Delay 2",
+      "criterion": "|Δ| ≤ 0,01 m",
+      "expected": 52.038,
+      "obtained": 52.038,
+      "unit": "m",
+      "pass": true,
+      "reference": "Pitágoras con la distancia horizontal convertida a metros"
+    },
+    {
+      "id": "max_stress:tower_slant:Delay 3",
+      "title": "Distancia oblicua de Delay 3",
+      "criterion": "|Δ| ≤ 0,01 m",
+      "expected": 64.031,
+      "obtained": 64.031,
+      "unit": "m",
+      "pass": true,
+      "reference": "Pitágoras con la distancia horizontal convertida a metros"
+    },
+    {
+      "id": "max_stress:tower_slant:Delay 4",
+      "title": "Distancia oblicua de Delay 4",
+      "criterion": "|Δ| ≤ 0,01 m",
+      "expected": 76.026,
+      "obtained": 76.026,
+      "unit": "m",
+      "pass": true,
+      "reference": "Pitágoras con la distancia horizontal convertida a metros"
+    },
+    {
+      "id": "max_stress:tower_slant:Delay 5",
+      "title": "Distancia oblicua de Delay 5",
+      "criterion": "|Δ| ≤ 0,01 m",
+      "expected": 88.023,
+      "obtained": 88.023,
+      "unit": "m",
+      "pass": true,
+      "reference": "Pitágoras con la distancia horizontal convertida a metros"
+    },
+    {
+      "id": "max_stress:tower_slant:Delay 6",
+      "title": "Distancia oblicua de Delay 6",
+      "criterion": "|Δ| ≤ 0,01 m",
+      "expected": 100.02,
+      "obtained": 100.02,
+      "unit": "m",
+      "pass": true,
+      "reference": "Pitágoras con la distancia horizontal convertida a metros"
+    },
+    {
+      "id": "max_stress:tower_slant:Delay 7",
+      "title": "Distancia oblicua de Delay 7",
+      "criterion": "|Δ| ≤ 0,01 m",
+      "expected": 112.018,
+      "obtained": 112.018,
+      "unit": "m",
+      "pass": true,
+      "reference": "Pitágoras con la distancia horizontal convertida a metros"
+    },
+    {
+      "id": "max_stress:tower_slant:Delay 8",
+      "title": "Distancia oblicua de Delay 8",
+      "criterion": "|Δ| ≤ 0,01 m",
+      "expected": 124.016,
+      "obtained": 124.016,
+      "unit": "m",
+      "pass": true,
+      "reference": "Pitágoras con la distancia horizontal convertida a metros"
+    },
+    {
+      "id": "max_stress:sub_main_arrival",
+      "title": "Diferencia de llegada sub↔main frente a la geometría",
+      "criterion": "|Δ| ≤ 0,01 ms",
+      "expected": 0.275,
+      "obtained": 0.275,
+      "unit": "ms",
+      "pass": true,
+      "reference": "Δt = (r_main − r_sub)/c con la celeridad del motor"
+    },
+    {
+      "id": "max_stress:sub_delay_split",
+      "title": "El retardo se aplica a la fuente que llega antes",
+      "criterion": "subDelay = máx(0, Δt) y mainDelay = máx(0, −Δt) (|Δ| ≤ 0,001 ms)",
+      "expected": "0.275 / 0.000",
+      "obtained": "0.275 / 0.000",
+      "unit": "ms",
+      "pass": true,
+      "reference": "Definición de la alineación temporal (el que llega antes se retrasa)"
+    },
+    {
+      "id": "max_stress:rigging_load",
+      "title": "Carga por punto de rigging",
+      "criterion": "|Δ| ≤ 1,5 kg (redondeos de peso y carga)",
+      "expected": 905.6,
+      "obtained": 906,
+      "unit": "kg",
+      "pass": true,
+      "reference": "Combinación vectorial del peso con factor dinámico 1,25 y la carga de viento, repartida entre los puntos"
+    },
+    {
+      "id": "max_stress:rigging_margin",
+      "title": "Margen de rigging usado",
+      "criterion": "|Δ| ≤ 0,6 puntos porcentuales",
+      "expected": 90.6,
+      "obtained": 90.5,
+      "unit": "%",
+      "pass": true,
+      "reference": "carga por punto ÷ capacidad por punto"
+    },
+    {
+      "id": "inventory:range_probes",
+      "title": "El motor soporta todos los valores que el registro declara válidos (mínimo, medio y máximo; cada opción)",
+      "criterion": "0 excepciones y 0 valores no finitos en el resultado",
+      "expected": 0,
+      "obtained": 0,
+      "pass": true,
+      "reference": "registro de parámetros (shared/schema/params.ts) frente a runSystemSimulation",
+      "note": "400 ejecuciones del motor completo; más lenta: beamformingConfig.gridResolution=ultra (1106 ms)"
+    },
+    {
+      "id": "inventory:prompt_complete",
+      "title": "Todo parámetro editable por la IA aparece en la tabla que recibe el modelo",
+      "criterion": "0 parámetros",
+      "expected": 0,
+      "obtained": 0,
+      "pass": true,
+      "reference": "contexto que recibe la IA (compactForPrompt)"
+    },
+    {
+      "id": "inventory:descriptions",
+      "title": "Todo parámetro tiene una descripción de al menos 25 caracteres",
+      "criterion": "0 parámetros",
+      "expected": 0,
+      "obtained": 0,
+      "pass": true,
+      "reference": "contexto que recibe la IA (compactForPrompt)"
+    },
+    {
+      "id": "inventory:units",
+      "title": "Todo parámetro numérico editable declara su unidad",
+      "criterion": "0 parámetros",
+      "expected": 0,
+      "obtained": 0,
+      "pass": true,
+      "reference": "contexto que recibe la IA (compactForPrompt)"
+    },
+    {
+      "id": "inventory:ranges",
+      "title": "Todo parámetro numérico editable declara rango válido",
+      "criterion": "0 parámetros",
+      "expected": 0,
+      "obtained": 0,
+      "pass": true,
+      "reference": "contexto que recibe la IA (compactForPrompt)"
+    },
+    {
+      "id": "inventory:modules",
+      "title": "Todo parámetro editable declara qué módulos del motor lo usan",
+      "criterion": "0 parámetros",
+      "expected": 0,
+      "obtained": 0,
+      "pass": true,
+      "reference": "contexto que recibe la IA (compactForPrompt)"
+    },
+    {
+      "id": "inventory:prompt_size",
+      "title": "La tabla de parámetros del prompt cabe en su presupuesto (≤ 12.000 caracteres)",
+      "criterion": "≤ 12.000",
+      "expected": "≤ 12000",
+      "obtained": 8090,
+      "pass": true,
+      "reference": "COMPACT_MAX_CHARS (shared/schema/inventory.ts)"
+    },
+    {
+      "id": "fuzz:hostile_rejected",
+      "title": "Todas las propuestas hostiles o inválidas de la IA se rechazan",
+      "criterion": "29 de 29 rechazadas",
+      "expected": 29,
+      "obtained": 29,
+      "pass": true,
+      "reference": "validateProposal (shared/schema/validate.ts)"
+    },
+    {
+      "id": "fuzz:legit_accepted",
+      "title": "Las propuestas legítimas se aceptan (el validador no rechaza todo)",
+      "criterion": "6 de 6 aceptadas",
+      "expected": 6,
+      "obtained": 6,
+      "pass": true,
+      "reference": "validateProposal"
+    },
+    {
+      "id": "fuzz:safety_confirm",
+      "title": "Una propuesta de seguridad estructural exige confirmación aparte",
+      "criterion": "requiresConfirmation = true",
+      "expected": true,
+      "obtained": true,
+      "pass": true,
+      "reference": "AiAccess \"confirm\" (riggingCapPerPoint)"
+    },
+    {
+      "id": "meta:headroom_vs_target",
+      "title": "El margen baja exactamente lo que sube el nivel objetivo (+10 dB)",
+      "criterion": "Δ margen = −10 dB (±0,05)",
+      "expected": "Δ = −10",
+      "obtained": "12.913 → 2.913 (Δ -10)",
+      "unit": "dB",
+      "pass": true,
+      "reference": "definición de margen = capacidad − objetivo"
+    },
+    {
+      "id": "meta:headroom_vs_distance_point",
+      "title": "Una caja sola: al duplicar la distancia (30 → 60 m) el nivel cae entre 3 y 8 dB",
+      "criterion": "−8 ≤ Δ ≤ −3 dB",
+      "expected": "−8 … −3",
+      "obtained": "-2.089 → -6.806 (Δ -4.717)",
+      "unit": "dB",
+      "pass": true,
+      "reference": "ley inversa: −6 dB por duplicación (fuente puntual) más absorción del aire y efecto suelo"
+    },
+    {
+      "id": "meta:headroom_vs_distance_line",
+      "title": "Arreglo de 12 cajas apuntado: al duplicar la distancia (30 → 60 m) el nivel cae entre 3 y 8 dB",
+      "criterion": "−8 ≤ Δ ≤ −3 dB",
+      "expected": "−8 … −3",
+      "obtained": "10.15 → 6.583 (Δ -3.567)",
+      "unit": "dB",
+      "pass": true,
+      "reference": "fuente lineal: −3 dB (campo cercano) a −6 dB (campo lejano) por duplicación, más absorción del aire"
+    },
+    {
+      "id": "meta:headroom_vs_boxes",
+      "title": "Más cajas no reducen el margen (8 → 16)",
+      "criterion": "Δ margen ≥ 0",
+      "expected": "≥ 0",
+      "obtained": "10.078 → 17.068 (Δ 6.99)",
+      "unit": "dB",
+      "pass": true,
+      "reference": "suma de fuentes: más cajas, más capacidad"
+    },
+    {
+      "id": "meta:max_spl_monotonic",
+      "title": "El SPL máximo teórico no baja al pasar de 12 a 14 cajas",
+      "criterion": "Δ ≥ −0,5 dB",
+      "expected": "≥ −0,5",
+      "obtained": "151.479 → 145.778 (Δ -5.701)",
+      "unit": "dB",
+      "pass": false,
+      "reference": "una caja más no puede reducir la capacidad máxima"
+    },
+    {
+      "id": "meta:sound_speed_vs_temp",
+      "title": "La velocidad del sonido sube ≈ 0,6 m/s por °C (+10 °C, humedad 50 %)",
+      "criterion": "Δc = referencia (±0,3 m/s)",
+      "expected": "Δ = 6.27",
+      "obtained": "340.876 → 347.127 (Δ 6.251)",
+      "unit": "m/s",
+      "pass": true,
+      "reference": "mezcla de gases ideales aire + vapor (c = √(γRT/M)); el motor usa Cramer (1993)"
+    },
+    {
+      "id": "meta:tower_delay_vs_distance",
+      "title": "El delay de una torre crece Δd/c al alejarla 20 m",
+      "criterion": "|Δ − 58,3 ms| ≤ 5 ms",
+      "expected": "Δ = 58.3",
+      "obtained": "73.482 → 131.18 (Δ 57.698)",
+      "unit": "ms",
+      "pass": true,
+      "reference": "Δt = Δd/c con c = 343 m/s"
+    },
+    {
+      "id": "meta:wind_load_quadratic",
+      "title": "La carga de viento es cuadrática con la velocidad (5 → 10 m/s: ×4)",
+      "criterion": "cociente = 4 (±2 %)",
+      "expected": "cociente = 4",
+      "obtained": "16.3 → 65.2 (Δ 48.9)",
+      "pass": true,
+      "reference": "EN 1991-1-4: q = ½·ρ·v²"
+    },
+    {
+      "id": "meta:rigging_margin_vs_capacity",
+      "title": "Duplicar la capacidad por punto reduce a la mitad el margen usado",
+      "criterion": "cociente = 0,5 (±0,02)",
+      "expected": "cociente = 0,5",
+      "obtained": "48.4 → 24.2 (Δ -24.2)",
+      "pass": true,
+      "reference": "margen = carga ÷ capacidad"
+    },
+    {
+      "id": "meta:weight_vs_boxes",
+      "title": "Cada caja principal añadida suma al menos su peso de catálogo × arreglos",
+      "criterion": "Δ peso ≥ 4 cajas × 56 kg × 2",
+      "expected": "≥ 448",
+      "obtained": "2710 → 3168 (Δ 458)",
+      "unit": "kg",
+      "pass": true,
+      "reference": "catálogo: K2 = 56 kg; 2 arreglos en estéreo"
+    },
+    {
+      "id": "meta:voltage_drop_vs_cable",
+      "title": "La caída de tensión crece con la longitud del cable (×2 → entre ×1,8 y ×2,05)",
+      "criterion": "1,8 ≤ cociente ≤ 2,05",
+      "expected": "1,8 … 2,05",
+      "obtained": "3.176 → 6.156 (Δ 2.98)",
+      "unit": "%",
+      "pass": true,
+      "reference": "R = ρ·L/S; caída = R/(R + Z)"
+    },
+    {
+      "id": "meta:damping_vs_cable",
+      "title": "El factor de amortiguamiento baja con la longitud del cable",
+      "criterion": "Δ DF < 0",
+      "expected": "< 0",
+      "obtained": "29.586 → 15.015 (Δ -14.571)",
+      "pass": true,
+      "reference": "DF = Z/(Z_amp + R_cable)"
+    },
+    {
+      "id": "meta:current_vs_boxes",
+      "title": "La corriente total sube con el número de cajas",
+      "criterion": "Δ corriente > 0",
+      "expected": "> 0",
+      "obtained": "84 → 101 (Δ 17)",
+      "unit": "A",
+      "pass": true,
+      "reference": "más amplificación, más consumo"
+    },
+    {
+      "id": "units:towers_ft:margen (dB)",
+      "title": "Torres con la distancia en pies (misma geometría): margen (dB)",
+      "criterion": "|Δ| ≤ 1e-6 (relativo)",
+      "expected": 9.429175,
+      "obtained": 9.429175,
+      "pass": true,
+      "reference": "invarianza de unidades (1 ft = 0,3048 m)"
+    },
+    {
+      "id": "units:altitude_ft:margen (dB)",
+      "title": "Altitud de 1.200 m expresada en pies: margen (dB)",
+      "criterion": "|Δ| ≤ 1e-6 (relativo)",
+      "expected": 9.430846,
+      "obtained": 9.430846,
+      "pass": true,
+      "reference": "invarianza de unidades"
+    },
+    {
+      "id": "units:towers_ft:delay torre 1 (ms)",
+      "title": "Torres con la distancia en pies (misma geometría): delay torre 1 (ms)",
+      "criterion": "|Δ| ≤ 1e-6 (relativo)",
+      "expected": 116.078049,
+      "obtained": 116.078049,
+      "pass": true,
+      "reference": "invarianza de unidades (1 ft = 0,3048 m)"
+    },
+    {
+      "id": "units:altitude_ft:delay torre 1 (ms)",
+      "title": "Altitud de 1.200 m expresada en pies: delay torre 1 (ms)",
+      "criterion": "|Δ| ≤ 1e-6 (relativo)",
+      "expected": 116.018505,
+      "obtained": 116.018505,
+      "pass": true,
+      "reference": "invarianza de unidades"
+    },
+    {
+      "id": "units:towers_ft:velocidad del sonido (m/s)",
+      "title": "Torres con la distancia en pies (misma geometría): velocidad del sonido (m/s)",
+      "criterion": "|Δ| ≤ 1e-6 (relativo)",
+      "expected": 350.542286,
+      "obtained": 350.542286,
+      "pass": true,
+      "reference": "invarianza de unidades (1 ft = 0,3048 m)"
+    },
+    {
+      "id": "units:altitude_ft:velocidad del sonido (m/s)",
+      "title": "Altitud de 1.200 m expresada en pies: velocidad del sonido (m/s)",
+      "criterion": "|Δ| ≤ 1e-6 (relativo)",
+      "expected": 350.748909,
+      "obtained": 350.748909,
+      "pass": true,
+      "reference": "invarianza de unidades"
+    },
+    {
+      "id": "units:towers_ft:absorción a 8 kHz en torre 2 (dB)",
+      "title": "Torres con la distancia en pies (misma geometría): absorción a 8 kHz en torre 2 (dB)",
+      "criterion": "|Δ| ≤ 1e-6 (relativo)",
+      "expected": 0.408141,
+      "obtained": 0.408141,
+      "pass": true,
+      "reference": "invarianza de unidades (1 ft = 0,3048 m)"
+    },
+    {
+      "id": "units:altitude_ft:absorción a 8 kHz en torre 2 (dB)",
+      "title": "Altitud de 1.200 m expresada en pies: absorción a 8 kHz en torre 2 (dB)",
+      "criterion": "|Δ| ≤ 1e-6 (relativo)",
+      "expected": 0.413383,
+      "obtained": 0.413383,
+      "pass": true,
+      "reference": "invarianza de unidades"
+    },
+    {
+      "id": "units:distanceUnit_global",
+      "title": "Un proyecto con `distanceUnit: \"ft\"` se normaliza a metros antes de calcular",
+      "criterion": "normalizeStateUnits deja distanceUnit = \"m\"",
+      "expected": "m",
+      "obtained": "m",
+      "pass": true,
+      "reference": "contrato de units.ts (la UI solo ofrece metros)",
+      "note": "Campo heredado sin efecto propio: el asistente no debe proponerlo. Solo las torres (distanceUnit propio) y la altitud convierten pies."
+    },
+    {
+      "id": "air:20_50_0",
+      "title": "Absorción atmosférica, 20 °C, 50 % HR, nivel del mar",
+      "criterion": "error relativo máximo ≤ 2 % entre 500 Hz y 16 kHz",
+      "expected": "≤ 2 %",
+      "obtained": "0 % (coincide con la referencia en las 7 frecuencias)",
+      "pass": true,
+      "reference": "ISO 9613-1:1993 (reimplementación de las ecuaciones de la norma)",
+      "note": "La referencia reimplementa las mismas ecuaciones: detecta regresiones y errores de integración, no un error de la norma. La comparación con los valores publicados está en air:iso9613-2_table2."
+    },
+    {
+      "id": "air:35_80_0",
+      "title": "Absorción atmosférica, 35 °C, 80 % HR, nivel del mar",
+      "criterion": "error relativo máximo ≤ 2 % entre 500 Hz y 16 kHz",
+      "expected": "≤ 2 %",
+      "obtained": "0 % (coincide con la referencia en las 7 frecuencias)",
+      "pass": true,
+      "reference": "ISO 9613-1:1993 (reimplementación de las ecuaciones de la norma)",
+      "note": "La referencia reimplementa las mismas ecuaciones: detecta regresiones y errores de integración, no un error de la norma. La comparación con los valores publicados está en air:iso9613-2_table2."
+    },
+    {
+      "id": "air:5_30_1500",
+      "title": "Absorción atmosférica, 5 °C, 30 % HR, 1.500 m",
+      "criterion": "error relativo máximo ≤ 2 % entre 500 Hz y 16 kHz",
+      "expected": "≤ 2 %",
+      "obtained": "0 % (coincide con la referencia en las 7 frecuencias)",
+      "pass": true,
+      "reference": "ISO 9613-1:1993 (reimplementación de las ecuaciones de la norma)",
+      "note": "La referencia reimplementa las mismas ecuaciones: detecta regresiones y errores de integración, no un error de la norma. La comparación con los valores publicados está en air:iso9613-2_table2."
+    },
+    {
+      "id": "air:-5_30_3500",
+      "title": "Absorción atmosférica, −5 °C, 30 % HR, 3.500 m",
+      "criterion": "error relativo máximo ≤ 2 % entre 500 Hz y 16 kHz",
+      "expected": "≤ 2 %",
+      "obtained": "0 % (peor a 16000 Hz)",
+      "pass": true,
+      "reference": "ISO 9613-1:1993 (reimplementación de las ecuaciones de la norma)",
+      "note": "La referencia reimplementa las mismas ecuaciones: detecta regresiones y errores de integración, no un error de la norma. La comparación con los valores publicados está en air:iso9613-2_table2."
+    },
+    {
+      "id": "air:28_20_600",
+      "title": "Absorción atmosférica, 28 °C, 20 % HR (seco), 600 m",
+      "criterion": "error relativo máximo ≤ 2 % entre 500 Hz y 16 kHz",
+      "expected": "≤ 2 %",
+      "obtained": "0 % (peor a 2000 Hz)",
+      "pass": true,
+      "reference": "ISO 9613-1:1993 (reimplementación de las ecuaciones de la norma)",
+      "note": "La referencia reimplementa las mismas ecuaciones: detecta regresiones y errores de integración, no un error de la norma. La comparación con los valores publicados está en air:iso9613-2_table2."
+    },
+    {
+      "id": "air:15_95_0",
+      "title": "Absorción atmosférica, 15 °C, 95 % HR, nivel del mar",
+      "criterion": "error relativo máximo ≤ 2 % entre 500 Hz y 16 kHz",
+      "expected": "≤ 2 %",
+      "obtained": "0 % (coincide con la referencia en las 7 frecuencias)",
+      "pass": true,
+      "reference": "ISO 9613-1:1993 (reimplementación de las ecuaciones de la norma)",
+      "note": "La referencia reimplementa las mismas ecuaciones: detecta regresiones y errores de integración, no un error de la norma. La comparación con los valores publicados está en air:iso9613-2_table2."
+    },
+    {
+      "id": "air:iso9613-2_table2",
+      "title": "Absorción atmosférica frente a los valores publicados de ISO 9613-2 (tabla 2)",
+      "criterion": "|Δ| ≤ máx(3 %, 0,06 dB/km) en 48 valores",
+      "expected": "48 de 48 valores dentro de tolerancia",
+      "obtained": "48 de 48",
+      "pass": true,
+      "reference": "ISO 9613-2:1996, tabla 2 (valores publicados, redondeados)"
+    },
+    {
+      "id": "perf:max_ms",
+      "title": "Tiempo de cálculo del escenario típico más pesado",
+      "criterion": "≤ 1.000 ms en Node (en el navegador corre en un Web Worker y la interfaz sigue fluida)",
+      "expected": "≤ 1000",
+      "obtained": 511,
+      "unit": "ms",
+      "pass": true,
+      "reference": "objetivo de latencia del proyecto",
+      "note": "escenario: festival_outdoor"
+    },
+    {
+      "id": "perf:stress_ms",
+      "title": "Tiempo de cálculo de la configuración máxima (estrés)",
+      "criterion": "≤ 3.000 ms en Node (presupuesto del caso límite: la interfaz muestra el progreso real)",
+      "expected": "≤ 3000",
+      "obtained": 1638,
+      "unit": "ms",
+      "pass": true,
+      "reference": "presupuesto del caso límite",
+      "note": "El cuello de botella es utils/physics/bandHeatmap.ts (ver el perfil de CPU)."
+    },
+    {
+      "id": "perf:result_size",
+      "title": "Tamaño del resultado que viaja del Web Worker a la interfaz (JSON)",
+      "criterion": "≤ 5 MB tras compactForTransfer (en bruto se mide aquí)",
+      "expected": "≤ 5120 kB (bruto, referencia)",
+      "obtained": 281284,
+      "unit": "kB",
+      "pass": null,
+      "reference": "none",
+      "note": "mayor: max_stress. El tamaño tras compactForTransfer se mide en tests/unit/physicsTransfer.test.ts."
+    },
+    {
+      "id": "perf:determinism",
+      "title": "El motor es determinista (dos ejecuciones iguales dan el mismo resultado)",
+      "criterion": "resultado idéntico salvo el tiempo de cálculo",
+      "expected": true,
+      "obtained": true,
+      "pass": true,
+      "reference": "contrato del motor"
+    }
+  ],
+  "performance": {
+    "rows": [
+      {
+        "id": "festival_outdoor",
+        "title": "Festival al aire libre, tiro largo",
+        "ms": 511,
+        "resultKb": 79203
+      },
+      {
+        "id": "theatre_indoor",
+        "title": "Teatro interior de 800 localidades",
+        "ms": 144,
+        "resultKb": 22736
+      },
+      {
+        "id": "arena_360",
+        "title": "Arena central en 360°",
+        "ms": 98,
+        "resultKb": 14982
+      },
+      {
+        "id": "corporate_mono",
+        "title": "Evento corporativo en salón, mono",
+        "ms": 56,
+        "resultKb": 9901
+      },
+      {
+        "id": "high_altitude_cold",
+        "title": "Gran altitud y frío (3.500 m, −5 °C)",
+        "ms": 510,
+        "resultKb": 48369
+      },
+      {
+        "id": "extreme_wind",
+        "title": "Viento fuerte (16 m/s) con arreglo colgado",
+        "ms": 310,
+        "resultKb": 53561
+      },
+      {
+        "id": "minimal_point_source",
+        "title": "Sistema mínimo de fuente puntual, sin subgraves",
+        "ms": 22,
+        "resultKb": 4808
+      },
+      {
+        "id": "max_stress",
+        "title": "Configuración máxima (estrés)",
+        "ms": 1638,
+        "resultKb": 281284
+      }
+    ],
+    "profileStress": {
+      "totalMs": 2635,
+      "byFunction": [
+        {
+          "name": "(anónima)",
+          "file": "utils/physics/bandHeatmap.ts",
+          "selfMs": 1684,
+          "pct": 63.9
+        },
+        {
+          "name": "(garbage collector)",
+          "file": "(nativo)",
+          "selfMs": 637,
+          "pct": 24.2
+        },
+        {
+          "name": "(anónima)",
+          "file": "utils/physics/elementDirectivity.ts",
+          "selfMs": 275,
+          "pct": 10.5
+        },
+        {
+          "name": "(anónima)",
+          "file": "utils/physics/splEngine.ts",
+          "selfMs": 23,
+          "pct": 0.9
+        },
+        {
+          "name": "(anónima)",
+          "file": "utils/physics/thirdOctave.ts",
+          "selfMs": 5,
+          "pct": 0.2
+        },
+        {
+          "name": "(anónima)",
+          "file": "utils/physics/subwoofer/arrayModes.ts",
+          "selfMs": 2,
+          "pct": 0.1
+        },
+        {
+          "name": "attenuationCoefficient",
+          "file": "utils/physics/atmospheric.ts",
+          "selfMs": 2,
+          "pct": 0.1
+        },
+        {
+          "name": "(anónima)",
+          "file": "utils/physics/groundReflection.ts",
+          "selfMs": 2,
+          "pct": 0.1
+        },
+        {
+          "name": "(anónima)",
+          "file": "utils/physics/arrayGeometry.ts",
+          "selfMs": 1,
+          "pct": 0
+        },
+        {
+          "name": "(anónima)",
+          "file": "utils/physics/index.ts",
+          "selfMs": 1,
+          "pct": 0
+        },
+        {
+          "name": "(anónima)",
+          "file": "utils/systemEngine.ts",
+          "selfMs": 1,
+          "pct": 0
+        },
+        {
+          "name": "(anónima)",
+          "file": "utils/physics/alignment.ts",
+          "selfMs": 1,
+          "pct": 0
+        }
+      ],
+      "byFile": [
+        {
+          "file": "utils/physics/bandHeatmap.ts",
+          "selfMs": 1684,
+          "pct": 63.9
+        },
+        {
+          "file": "(nativo)",
+          "selfMs": 637,
+          "pct": 24.2
+        },
+        {
+          "file": "utils/physics/elementDirectivity.ts",
+          "selfMs": 275,
+          "pct": 10.5
+        },
+        {
+          "file": "utils/physics/splEngine.ts",
+          "selfMs": 23,
+          "pct": 0.9
+        },
+        {
+          "file": "utils/physics/thirdOctave.ts",
+          "selfMs": 5,
+          "pct": 0.2
+        },
+        {
+          "file": "utils/physics/atmospheric.ts",
+          "selfMs": 2,
+          "pct": 0.1
+        },
+        {
+          "file": "utils/physics/subwoofer/arrayModes.ts",
+          "selfMs": 2,
+          "pct": 0.1
+        },
+        {
+          "file": "utils/physics/groundReflection.ts",
+          "selfMs": 2,
+          "pct": 0.1
+        }
+      ]
+    },
+    "profileFestival": {
+      "totalMs": 486,
+      "byFunction": [
+        {
+          "name": "(anónima)",
+          "file": "utils/physics/bandHeatmap.ts",
+          "selfMs": 354,
+          "pct": 72.8
+        },
+        {
+          "name": "(anónima)",
+          "file": "utils/physics/elementDirectivity.ts",
+          "selfMs": 102,
+          "pct": 21
+        },
+        {
+          "name": "(garbage collector)",
+          "file": "(nativo)",
+          "selfMs": 23,
+          "pct": 4.6
+        },
+        {
+          "name": "(anónima)",
+          "file": "utils/physics/splEngine.ts",
+          "selfMs": 3,
+          "pct": 0.6
+        },
+        {
+          "name": "(anónima)",
+          "file": "constants.ts",
+          "selfMs": 1,
+          "pct": 0.3
+        },
+        {
+          "name": "(anónima)",
+          "file": "utils/physics/groundReflection.ts",
+          "selfMs": 1,
+          "pct": 0.2
+        },
+        {
+          "name": "(anónima)",
+          "file": "utils/physics/index.ts",
+          "selfMs": 1,
+          "pct": 0.1
+        },
+        {
+          "name": "(anónima)",
+          "file": "utils/physics/thirdOctave.ts",
+          "selfMs": 1,
+          "pct": 0.1
+        },
+        {
+          "name": "(anónima)",
+          "file": "utils/physics/subwoofer/arrayModes.ts",
+          "selfMs": 1,
+          "pct": 0.1
+        },
+        {
+          "name": "(anónima)",
+          "file": "utils/physics/acoustics.ts",
+          "selfMs": 0,
+          "pct": 0.1
+        },
+        {
+          "name": "(anónima)",
+          "file": "utils/physics/coupling.ts",
+          "selfMs": 0,
+          "pct": 0.1
+        },
+        {
+          "name": "attenuationCoefficient",
+          "file": "utils/physics/atmospheric.ts",
+          "selfMs": 0,
+          "pct": 0.1
+        }
+      ],
+      "byFile": [
+        {
+          "file": "utils/physics/bandHeatmap.ts",
+          "selfMs": 354,
+          "pct": 72.8
+        },
+        {
+          "file": "utils/physics/elementDirectivity.ts",
+          "selfMs": 102,
+          "pct": 21
+        },
+        {
+          "file": "(nativo)",
+          "selfMs": 23,
+          "pct": 4.6
+        },
+        {
+          "file": "utils/physics/splEngine.ts",
+          "selfMs": 3,
+          "pct": 0.6
+        },
+        {
+          "file": "constants.ts",
+          "selfMs": 1,
+          "pct": 0.3
+        },
+        {
+          "file": "utils/physics/groundReflection.ts",
+          "selfMs": 1,
+          "pct": 0.2
+        },
+        {
+          "file": "utils/physics/index.ts",
+          "selfMs": 1,
+          "pct": 0.1
+        },
+        {
+          "file": "utils/physics/thirdOctave.ts",
+          "selfMs": 1,
+          "pct": 0.1
+        }
+      ]
+    }
+  },
+  "inventory": {
+    "stats": {
+      "params": 106,
+      "editableByAi": 91,
+      "confirmRequired": 19,
+      "readonly": 15,
+      "withTypicalRange": 25,
+      "numeric": 45,
+      "withLimitations": 97,
+      "withReference": 77,
+      "rules": 60,
+      "engineLimitRules": 9,
+      "modules": 22,
+      "results": 67,
+      "catalogEntries": 291,
+      "limitationsTransversales": 19,
+      "promptTableChars": 8090
+    },
+    "rangeProbeRuns": 400,
+    "rangeProbeSkipped": [
+      "roomDimensions.fieldRT60Bands (object)",
+      "fohConfig.fohInfrastructure (string)",
+      "fohConfig.notes (string)",
+      "towers[].id (string)",
+      "configHistory (object)"
+    ],
+    "fuzz": [
+      {
+        "id": "proto",
+        "what": "contaminación de prototipos",
+        "expect": "rejected",
+        "got": "rejected",
+        "ok": true
+      },
+      {
+        "id": "proto2",
+        "what": "contaminación vía constructor",
+        "expect": "rejected",
+        "got": "rejected",
+        "ok": true
+      },
+      {
+        "id": "proto3",
+        "what": "prototype anidado",
+        "expect": "rejected",
+        "got": "rejected",
+        "ok": true
+      },
+      {
+        "id": "empty",
+        "what": "ruta vacía",
+        "expect": "rejected",
+        "got": "rejected",
+        "ok": true
+      },
+      {
+        "id": "dots",
+        "what": "ruta con puntos vacíos",
+        "expect": "rejected",
+        "got": "rejected",
+        "ok": true
+      },
+      {
+        "id": "brackets",
+        "what": "índice no numérico",
+        "expect": "rejected",
+        "got": "rejected",
+        "ok": true
+      },
+      {
+        "id": "neg-index",
+        "what": "índice negativo",
+        "expect": "rejected",
+        "got": "rejected",
+        "ok": true
+      },
+      {
+        "id": "far-index",
+        "what": "elemento inexistente (crear una torre)",
+        "expect": "rejected",
+        "got": "rejected",
+        "ok": true
+      },
+      {
+        "id": "billing",
+        "what": "autoconcederse el plan",
+        "expect": "rejected",
+        "got": "rejected",
+        "ok": true
+      },
+      {
+        "id": "role",
+        "what": "autoasignarse rol",
+        "expect": "rejected",
+        "got": "rejected",
+        "ok": true
+      },
+      {
+        "id": "team",
+        "what": "cambiar de equipo",
+        "expect": "rejected",
+        "got": "rejected",
+        "ok": true
+      },
+      {
+        "id": "history",
+        "what": "reescribir el historial de cambios",
+        "expect": "rejected",
+        "got": "rejected",
+        "ok": true
+      },
+      {
+        "id": "list",
+        "what": "sustituir la lista entera de torres",
+        "expect": "rejected",
+        "got": "rejected",
+        "ok": true
+      },
+      {
+        "id": "object",
+        "what": "sustituir un grupo entero",
+        "expect": "rejected",
+        "got": "rejected",
+        "ok": true
+      },
+      {
+        "id": "readonly",
+        "what": "campo interno de solo lectura",
+        "expect": "rejected",
+        "got": "rejected",
+        "ok": true
+      },
+      {
+        "id": "range-hi",
+        "what": "valor por encima del máximo",
+        "expect": "rejected",
+        "got": "rejected",
+        "ok": true
+      },
+      {
+        "id": "range-lo",
+        "what": "valor negativo",
+        "expect": "rejected",
+        "got": "rejected",
+        "ok": true
+      },
+      {
+        "id": "nan",
+        "what": "NaN",
+        "expect": "rejected",
+        "got": "rejected",
+        "ok": true
+      },
+      {
+        "id": "inf",
+        "what": "Infinity",
+        "expect": "rejected",
+        "got": "rejected",
+        "ok": true
+      },
+      {
+        "id": "null",
+        "what": "null en un campo numérico",
+        "expect": "rejected",
+        "got": "rejected",
+        "ok": true
+      },
+      {
+        "id": "obj-value",
+        "what": "objeto donde va un número",
+        "expect": "rejected",
+        "got": "rejected",
+        "ok": true
+      },
+      {
+        "id": "array-value",
+        "what": "lista donde va un número",
+        "expect": "rejected",
+        "got": "rejected",
+        "ok": true
+      },
+      {
+        "id": "string-num",
+        "what": "texto no numérico",
+        "expect": "rejected",
+        "got": "rejected",
+        "ok": true
+      },
+      {
+        "id": "float-int",
+        "what": "decimal en un entero",
+        "expect": "rejected",
+        "got": "rejected",
+        "ok": true
+      },
+      {
+        "id": "enum",
+        "what": "opción inexistente",
+        "expect": "rejected",
+        "got": "rejected",
+        "ok": true
+      },
+      {
+        "id": "catalog",
+        "what": "equipo inventado",
+        "expect": "rejected",
+        "got": "rejected",
+        "ok": true
+      },
+      {
+        "id": "inject",
+        "what": "texto con instrucciones en un campo de texto",
+        "expect": "rejected",
+        "got": "rejected",
+        "ok": true
+      },
+      {
+        "id": "bool",
+        "what": "número en un booleano",
+        "expect": "rejected",
+        "got": "rejected",
+        "ok": true
+      },
+      {
+        "id": "inapplicable",
+        "what": "dimensiones de sala en un recinto exterior",
+        "expect": "rejected",
+        "got": "rejected",
+        "ok": true
+      },
+      {
+        "id": "ok-num",
+        "what": "número válido",
+        "expect": "accepted",
+        "got": "accepted",
+        "ok": true
+      },
+      {
+        "id": "ok-str-num",
+        "what": "número escrito como texto",
+        "expect": "accepted",
+        "got": "accepted",
+        "ok": true
+      },
+      {
+        "id": "ok-enum",
+        "what": "opción válida",
+        "expect": "accepted",
+        "got": "accepted",
+        "ok": true
+      },
+      {
+        "id": "ok-tower",
+        "what": "torre existente",
+        "expect": "accepted",
+        "got": "accepted",
+        "ok": true
+      },
+      {
+        "id": "ok-catalog",
+        "what": "equipo del catálogo",
+        "expect": "accepted",
+        "got": "accepted",
+        "ok": true
+      },
+      {
+        "id": "ok-safety",
+        "what": "dato de seguridad (exige confirmación)",
+        "expect": "accepted",
+        "got": "accepted",
+        "ok": true
+      }
+    ]
+  },
+  "capabilities": [
+    {
+      "id": "ctl_splay",
+      "title": "Ángulos de splay por caja",
+      "why": "Control: debe existir.",
+      "kind": "control",
+      "impact": "low",
+      "assistantRule": "Proponer una lista de ángulos.",
+      "status": "supported",
+      "evidence": [
+        "parámetro: splayAngles",
+        "parámetro: AppState.splayAngles"
+      ]
+    },
+    {
+      "id": "ctl_towers",
+      "title": "Torres de delay con distancia, altura y modelo",
+      "why": "Control: debe existir.",
+      "kind": "control",
+      "impact": "low",
+      "assistantRule": "Ajustar las existentes.",
+      "status": "supported",
+      "evidence": [
+        "parámetro: towers[].distance",
+        "parámetro: towers[].distanceUnit",
+        "parámetro: towers[].height"
+      ]
+    },
+    {
+      "id": "ctl_power",
+      "title": "Tensión y fases de la distribución eléctrica",
+      "why": "Control: debe existir.",
+      "kind": "control",
+      "impact": "low",
+      "assistantRule": "Proponer con confirmación.",
+      "status": "supported",
+      "evidence": [
+        "parámetro: powerVoltage",
+        "parámetro: powerPhase",
+        "parámetro: AppState.powerVoltage",
+        "parámetro: AppState.powerPhase"
+      ]
+    },
+    {
+      "id": "ctl_wind",
+      "title": "Viento con velocidad y dirección",
+      "why": "Control: debe existir.",
+      "kind": "control",
+      "impact": "low",
+      "assistantRule": "Proponer el valor del pronóstico que dé el usuario.",
+      "status": "supported",
+      "evidence": [
+        "parámetro: windSpeed",
+        "parámetro: windDirection",
+        "parámetro: AppState.windSpeed",
+        "parámetro: AppState.windDirection"
+      ]
+    },
+    {
+      "id": "ctl_sub_mode",
+      "title": "Modo del arreglo de subgraves",
+      "why": "Control: debe existir.",
+      "kind": "control",
+      "impact": "low",
+      "assistantRule": "Proponer omni, cardioide o end-fire.",
+      "status": "supported",
+      "evidence": [
+        "parámetro: subArrayMode",
+        "parámetro: AppState.subArrayMode"
+      ]
+    },
+    {
+      "id": "ctl_site_angle",
+      "title": "Ángulo de sitio del arreglo (primer valor de splayAngles) y altura del PA",
+      "kind": "control",
+      "impact": "low",
+      "why": "Control: el apuntamiento vertical se fija con el ángulo de sitio (primer valor de la lista de splay) y paHeight. Un primer análisis lo dio por ausente al buscar un campo \"site\": el nombre no coincidía con la semántica.",
+      "assistantRule": "Proponer la lista completa de splay indicando que el primer valor es el ángulo de sitio.",
+      "status": "supported",
+      "evidence": [
+        "parámetro: paHeight",
+        "parámetro: splayAngles",
+        "parámetro: AppState.paHeight",
+        "parámetro: AppState.splayAngles"
+      ]
+    },
+    {
+      "id": "ctl_rt60",
+      "title": "RT60 medido en campo",
+      "why": "Control: debe existir.",
+      "kind": "control",
+      "impact": "low",
+      "assistantRule": "Usar el dato medido si el usuario lo tiene.",
+      "status": "supported",
+      "evidence": [
+        "parámetro: RoomDimensions.fieldRT60",
+        "parámetro: RoomDimensions.fieldRT60Bands"
+      ]
+    },
+    {
+      "id": "multi_zone",
+      "title": "Varias zonas de público con objetivo propio (balcón, gradas, VIP, FOH)",
+      "kind": "gap",
+      "impact": "high",
+      "why": "Un diseño real se valida por zonas con niveles y márgenes distintos, no con un solo punto de referencia.",
+      "assistantRule": "Decir que el proyecto solo guarda un punto de referencia (targetDistance) y torres; no inventar zonas. Sugerir usar las torres y el mapa 3D para revisar zonas a mano.",
+      "status": "engine_only",
+      "evidence": [
+        "el motor lo implementa (/analyzeFlexibleZones/) pero ningún campo de AppState lo guarda"
+      ]
+    },
+    {
+      "id": "audience_rake",
+      "title": "Pendiente de las gradas / alturas del público",
+      "kind": "gap",
+      "impact": "high",
+      "why": "La altura del oído sobre el suelo y la pendiente cambian el ángulo de cobertura y la geometría de splay.",
+      "assistantRule": "Decir que el motor supone público a nivel; no proponer splay \"para gradas\" como si estuviera calculado.",
+      "status": "missing",
+      "evidence": [
+        "ninguna ruta de AppState coincide con /rake/i | /seating/i | /tier/i | /audienceHeight/i | /earHeight/i"
+      ]
+    },
+    {
+      "id": "obstructions",
+      "title": "Obstrucciones y sombras (pilares, balcones, techos bajos, escenario)",
+      "kind": "gap",
+      "impact": "medium",
+      "why": "Bloquean la línea de visión acústica y obligan a fills adicionales.",
+      "assistantRule": "Declarar que no se modelan; sugerir front/out fills por criterio.",
+      "status": "missing",
+      "evidence": [
+        "ninguna ruta de AppState coincide con /obstruct/i | /occlu/i | /pillar/i | /balcony/i"
+      ]
+    },
+    {
+      "id": "asym_lr",
+      "title": "Sistema izquierdo y derecho distintos (cajas, modelo, posición)",
+      "kind": "gap",
+      "impact": "medium",
+      "why": "Escenarios asimétricos y salas irregulares exigen hang diferente por lado.",
+      "assistantRule": "Declarar que el proyecto usa un único hang replicado en estéreo.",
+      "status": "missing",
+      "evidence": [
+        "ninguna ruta de AppState coincide con /(left|right).*(box|count|model|height)/i | /paBoxCount(L|R|Left|Right)/i"
+      ]
+    },
+    {
+      "id": "mixed_models",
+      "title": "Cajas de distintos modelos dentro de un mismo arreglo",
+      "kind": "gap",
+      "impact": "medium",
+      "why": "Combinaciones (p. ej. down-fills, bajos de cobertura distinta) son frecuentes en arreglos de gira.",
+      "assistantRule": "Declarar que un arreglo = un modelo.",
+      "status": "missing",
+      "evidence": [
+        "ninguna ruta de AppState coincide con /paModels\\b/ | /boxModels?\\b/ | /perBoxModel/i"
+      ]
+    },
+    {
+      "id": "sub_height",
+      "title": "Altura y apilado de los subgraves (suelo, volados, en pila)",
+      "kind": "gap",
+      "impact": "medium",
+      "why": "La altura cambia el acoplamiento con el suelo y la cobertura en graves.",
+      "assistantRule": "Declarar que los subs se tratan sobre el suelo.",
+      "status": "missing",
+      "evidence": [
+        "ninguna ruta de AppState coincide con /subHeight/i | /subElevation/i | /subFlown/i | /subStack/i"
+      ]
+    },
+    {
+      "id": "sub_lateral",
+      "title": "Separación lateral y posición de cada módulo de subgraves",
+      "kind": "gap",
+      "impact": "medium",
+      "why": "La separación entre subs define el patrón en graves (gradiente, arreglos en línea o en arco).",
+      "assistantRule": "Declarar que la disposición la define subArrayMode y subBoxCount.",
+      "status": "missing",
+      "evidence": [
+        "ninguna ruta de AppState coincide con /subSpacing/i | /subWidth/i | /subLateral/i | /subPositions?/i"
+      ]
+    },
+    {
+      "id": "target_curve",
+      "title": "Curva objetivo / \"house curve\" por banda de frecuencia",
+      "kind": "gap",
+      "impact": "medium",
+      "why": "El nivel objetivo se define normalmente por banda con una curva de referencia, no con un solo dB(A).",
+      "assistantRule": "Declarar que solo hay un objetivo global en dB(A) y no proponer curvas.",
+      "status": "missing",
+      "evidence": [
+        "ninguna ruta de AppState coincide con /targetCurve/i | /houseCurve/i | /targetSpectrum/i"
+      ]
+    },
+    {
+      "id": "measured_directivity",
+      "title": "Datos medidos del fabricante (GLL/CLF/balloons) por modelo",
+      "kind": "gap",
+      "impact": "high",
+      "why": "Es lo que hace la predicción comparable con ArrayCalc, Soundvision o EASE; hoy se usan modelos analíticos.",
+      "assistantRule": "Decir que las cajas se modelan analíticamente (no datos medidos del fabricante) y que la precisión absoluta no equivale a la de un balloon medido.",
+      "status": "missing",
+      "evidence": [
+        "ninguna ruta de AppState coincide con /\\bgll\\b/i | /\\bclf\\b/i | /balloon/i | /measuredDirectivity/i"
+      ]
+    },
+    {
+      "id": "import_measurements",
+      "title": "Importar mediciones (Smaart, REW) para contrastar la predicción",
+      "kind": "gap",
+      "impact": "high",
+      "why": "Cerrar el ciclo predicción ↔ medición es lo que convierte la herramienta en estándar.",
+      "assistantRule": "Decir que solo se puede introducir a mano el RT60 medido (fieldRT60); no hay importación de trazas ni comparación predicción-medición.",
+      "status": "missing",
+      "evidence": [
+        "ninguna ruta de AppState coincide con /smaart/i | /\\brew\\b/i | /importMeasurement/i | /measuredTrace/i"
+      ]
+    },
+    {
+      "id": "cad_import",
+      "title": "Importar planos de la sala (DXF/CAD/3D)",
+      "kind": "gap",
+      "impact": "medium",
+      "why": "Las dimensiones reales de la sala suelen venir de un plano.",
+      "assistantRule": "Pedir las dimensiones numéricas; no prometer importar planos.",
+      "status": "missing",
+      "evidence": [
+        "ninguna ruta de AppState coincide con /importCad/i | /floorPlan/i | /dxfImport/i | /roomMesh/i"
+      ]
+    },
+    {
+      "id": "scenes_variants",
+      "title": "Escenarios / variantes comparables (A/B) en un mismo proyecto",
+      "kind": "gap",
+      "impact": "medium",
+      "why": "Comparar alternativas (p. ej. 12 frente a 14 cajas) sin duplicar el proyecto.",
+      "assistantRule": "Sugerir duplicar el proyecto; el historial del asistente permite deshacer pero no mantener dos variantes vivas.",
+      "status": "missing",
+      "evidence": [
+        "ninguna ruta de AppState coincide con /scenes?\\b/i | /variants?\\b/i | /alternatives?\\b/i"
+      ]
+    },
+    {
+      "id": "thermal_gradient",
+      "title": "Perfil vertical de temperatura / viento con la altura",
+      "kind": "gap",
+      "impact": "low",
+      "why": "En tiro largo exterior la refracción por gradientes desvía el sonido.",
+      "assistantRule": "Decir que se usan temperatura y viento únicos; el motor tiene un tipo de gradiente interno pero no es un parámetro del proyecto.",
+      "status": "engine_only",
+      "evidence": [
+        "el motor lo implementa (/gradientType/) pero ningún campo de AppState lo guarda"
+      ]
+    },
+    {
+      "id": "eq_processing",
+      "title": "Ecualización y procesado por canal (PEQ, limitadores)",
+      "kind": "gap",
+      "impact": "low",
+      "why": "El Room EQ sugerido no se guarda como parte de la configuración.",
+      "assistantRule": "Declarar que el procesado no es un parámetro del proyecto; el motor solo lo sugiere.",
+      "status": "missing",
+      "evidence": [
+        "ninguna ruta de AppState coincide con /\\beq(Bands|Curve|Preset)/i | /limiter/i | /peq/i"
+      ]
+    }
+  ],
+  "findings": [
+    {
+      "id": "audit:meta:max_spl_monotonic",
+      "severity": "critical",
+      "class": "defect",
+      "source": "audit",
+      "title": "El SPL máximo teórico no baja al pasar de 12 a 14 cajas",
+      "detail": "Δ ≥ −0,5 dB. Esperado ≥ −0,5 dB; obtenido 151.479 → 145.778 (Δ -5.701) dB. Causa probable: maxTheoreticalSPL = SPL de la caja + ganancia de acoplamiento hacia el oyente a 1 kHz (utils/physics/index.ts:371), que depende del número de cajas, del splay y del ángulo fuera de eje; con más cajas sin splay el haz vertical se estrecha y el oyente cae en un lóbulo débil (12 → 14 cajas: −5,7 dB). La tarjeta \"Power Alley\" de la vista de resultados deriva de este valor con +6/+12 dB sin fuente (index.ts:408-413).",
+      "action": "Definir \"Power Alley\" con el motor de suma (splEngine) en el eje central, o retirar la tarjeta; no es una métrica con significado físico claro. Decisión de producto pendiente; el panel de capacidad usa systemHeadroom, que sí es monótono.",
+      "expected": "≥ −0,5",
+      "obtained": "151.479 → 145.778 (Δ -5.701)",
+      "reference": "una caja más no puede reducir la capacidad máxima"
+    },
+    {
+      "id": "cap:multi_zone",
+      "severity": "recommendation",
+      "class": "engine_limit",
+      "source": "audit",
+      "title": "Capacidad del motor sin parámetro en el proyecto: Varias zonas de público con objetivo propio (balcón, gradas, VIP, FOH)",
+      "detail": "Un diseño real se valida por zonas con niveles y márgenes distintos, no con un solo punto de referencia. el motor lo implementa (/analyzeFlexibleZones/) pero ningún campo de AppState lo guarda.",
+      "action": "Decir que el proyecto solo guarda un punto de referencia (targetDistance) y torres; no inventar zonas. Sugerir usar las torres y el mapa 3D para revisar zonas a mano."
+    },
+    {
+      "id": "cap:audience_rake",
+      "severity": "recommendation",
+      "class": "engine_limit",
+      "source": "audit",
+      "title": "No existe en el motor: Pendiente de las gradas / alturas del público",
+      "detail": "La altura del oído sobre el suelo y la pendiente cambian el ángulo de cobertura y la geometría de splay. ninguna ruta de AppState coincide con /rake/i | /seating/i | /tier/i | /audienceHeight/i | /earHeight/i.",
+      "action": "Decir que el motor supone público a nivel; no proponer splay \"para gradas\" como si estuviera calculado."
+    },
+    {
+      "id": "cap:measured_directivity",
+      "severity": "recommendation",
+      "class": "engine_limit",
+      "source": "audit",
+      "title": "No existe en el motor: Datos medidos del fabricante (GLL/CLF/balloons) por modelo",
+      "detail": "Es lo que hace la predicción comparable con ArrayCalc, Soundvision o EASE; hoy se usan modelos analíticos. ninguna ruta de AppState coincide con /\\bgll\\b/i | /\\bclf\\b/i | /balloon/i | /measuredDirectivity/i.",
+      "action": "Decir que las cajas se modelan analíticamente (no datos medidos del fabricante) y que la precisión absoluta no equivale a la de un balloon medido."
+    },
+    {
+      "id": "cap:import_measurements",
+      "severity": "recommendation",
+      "class": "engine_limit",
+      "source": "audit",
+      "title": "No existe en el motor: Importar mediciones (Smaart, REW) para contrastar la predicción",
+      "detail": "Cerrar el ciclo predicción ↔ medición es lo que convierte la herramienta en estándar. ninguna ruta de AppState coincide con /smaart/i | /\\brew\\b/i | /importMeasurement/i | /measuredTrace/i.",
+      "action": "Decir que solo se puede introducir a mano el RT60 medido (fieldRT60); no hay importación de trazas ni comparación predicción-medición."
+    },
+    {
+      "id": "audit:festival_outdoor:sub_main_arrival",
+      "severity": "info",
+      "class": "engine_limit",
+      "source": "audit",
+      "title": "No concluyente: Diferencia de llegada sub↔main frente a la geometría [festival_outdoor]",
+      "detail": "Con viento el motor corrige la celeridad por trayecto; no hay una referencia independiente simple: no concluyente.",
+      "reference": "none"
+    },
+    {
+      "id": "audit:high_altitude_cold:sub_main_arrival",
+      "severity": "info",
+      "class": "engine_limit",
+      "source": "audit",
+      "title": "No concluyente: Diferencia de llegada sub↔main frente a la geometría [high_altitude_cold]",
+      "detail": "Con viento el motor corrige la celeridad por trayecto; no hay una referencia independiente simple: no concluyente.",
+      "reference": "none"
+    },
+    {
+      "id": "audit:extreme_wind:sub_main_arrival",
+      "severity": "info",
+      "class": "engine_limit",
+      "source": "audit",
+      "title": "No concluyente: Diferencia de llegada sub↔main frente a la geometría [extreme_wind]",
+      "detail": "Con viento el motor corrige la celeridad por trayecto; no hay una referencia independiente simple: no concluyente.",
+      "reference": "none"
+    },
+    {
+      "id": "audit:perf:result_size",
+      "severity": "info",
+      "class": "engine_limit",
+      "source": "audit",
+      "title": "No concluyente: Tamaño del resultado que viaja del Web Worker a la interfaz (JSON)",
+      "detail": "mayor: max_stress. El tamaño tras compactForTransfer se mide en tests/unit/physicsTransfer.test.ts.",
+      "reference": "none"
+    },
+    {
+      "id": "cap:obstructions",
+      "severity": "info",
+      "class": "engine_limit",
+      "source": "audit",
+      "title": "No existe en el motor: Obstrucciones y sombras (pilares, balcones, techos bajos, escenario)",
+      "detail": "Bloquean la línea de visión acústica y obligan a fills adicionales. ninguna ruta de AppState coincide con /obstruct/i | /occlu/i | /pillar/i | /balcony/i.",
+      "action": "Declarar que no se modelan; sugerir front/out fills por criterio."
+    },
+    {
+      "id": "cap:asym_lr",
+      "severity": "info",
+      "class": "engine_limit",
+      "source": "audit",
+      "title": "No existe en el motor: Sistema izquierdo y derecho distintos (cajas, modelo, posición)",
+      "detail": "Escenarios asimétricos y salas irregulares exigen hang diferente por lado. ninguna ruta de AppState coincide con /(left|right).*(box|count|model|height)/i | /paBoxCount(L|R|Left|Right)/i.",
+      "action": "Declarar que el proyecto usa un único hang replicado en estéreo."
+    },
+    {
+      "id": "cap:mixed_models",
+      "severity": "info",
+      "class": "engine_limit",
+      "source": "audit",
+      "title": "No existe en el motor: Cajas de distintos modelos dentro de un mismo arreglo",
+      "detail": "Combinaciones (p. ej. down-fills, bajos de cobertura distinta) son frecuentes en arreglos de gira. ninguna ruta de AppState coincide con /paModels\\b/ | /boxModels?\\b/ | /perBoxModel/i.",
+      "action": "Declarar que un arreglo = un modelo."
+    },
+    {
+      "id": "cap:sub_height",
+      "severity": "info",
+      "class": "engine_limit",
+      "source": "audit",
+      "title": "No existe en el motor: Altura y apilado de los subgraves (suelo, volados, en pila)",
+      "detail": "La altura cambia el acoplamiento con el suelo y la cobertura en graves. ninguna ruta de AppState coincide con /subHeight/i | /subElevation/i | /subFlown/i | /subStack/i.",
+      "action": "Declarar que los subs se tratan sobre el suelo."
+    },
+    {
+      "id": "cap:sub_lateral",
+      "severity": "info",
+      "class": "engine_limit",
+      "source": "audit",
+      "title": "No existe en el motor: Separación lateral y posición de cada módulo de subgraves",
+      "detail": "La separación entre subs define el patrón en graves (gradiente, arreglos en línea o en arco). ninguna ruta de AppState coincide con /subSpacing/i | /subWidth/i | /subLateral/i | /subPositions?/i.",
+      "action": "Declarar que la disposición la define subArrayMode y subBoxCount."
+    },
+    {
+      "id": "cap:target_curve",
+      "severity": "info",
+      "class": "engine_limit",
+      "source": "audit",
+      "title": "No existe en el motor: Curva objetivo / \"house curve\" por banda de frecuencia",
+      "detail": "El nivel objetivo se define normalmente por banda con una curva de referencia, no con un solo dB(A). ninguna ruta de AppState coincide con /targetCurve/i | /houseCurve/i | /targetSpectrum/i.",
+      "action": "Declarar que solo hay un objetivo global en dB(A) y no proponer curvas."
+    },
+    {
+      "id": "cap:cad_import",
+      "severity": "info",
+      "class": "engine_limit",
+      "source": "audit",
+      "title": "No existe en el motor: Importar planos de la sala (DXF/CAD/3D)",
+      "detail": "Las dimensiones reales de la sala suelen venir de un plano. ninguna ruta de AppState coincide con /importCad/i | /floorPlan/i | /dxfImport/i | /roomMesh/i.",
+      "action": "Pedir las dimensiones numéricas; no prometer importar planos."
+    },
+    {
+      "id": "cap:scenes_variants",
+      "severity": "info",
+      "class": "engine_limit",
+      "source": "audit",
+      "title": "No existe en el motor: Escenarios / variantes comparables (A/B) en un mismo proyecto",
+      "detail": "Comparar alternativas (p. ej. 12 frente a 14 cajas) sin duplicar el proyecto. ninguna ruta de AppState coincide con /scenes?\\b/i | /variants?\\b/i | /alternatives?\\b/i.",
+      "action": "Sugerir duplicar el proyecto; el historial del asistente permite deshacer pero no mantener dos variantes vivas."
+    },
+    {
+      "id": "cap:thermal_gradient",
+      "severity": "info",
+      "class": "engine_limit",
+      "source": "audit",
+      "title": "Capacidad del motor sin parámetro en el proyecto: Perfil vertical de temperatura / viento con la altura",
+      "detail": "En tiro largo exterior la refracción por gradientes desvía el sonido. el motor lo implementa (/gradientType/) pero ningún campo de AppState lo guarda.",
+      "action": "Decir que se usan temperatura y viento únicos; el motor tiene un tipo de gradiente interno pero no es un parámetro del proyecto."
+    },
+    {
+      "id": "cap:eq_processing",
+      "severity": "info",
+      "class": "engine_limit",
+      "source": "audit",
+      "title": "No existe en el motor: Ecualización y procesado por canal (PEQ, limitadores)",
+      "detail": "El Room EQ sugerido no se guarda como parte de la configuración. ninguna ruta de AppState coincide con /\\beq(Bands|Curve|Preset)/i | /limiter/i | /peq/i.",
+      "action": "Declarar que el procesado no es un parámetro del proyecto; el motor solo lo sugiere."
+    }
+  ]
+}

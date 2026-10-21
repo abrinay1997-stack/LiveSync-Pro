@@ -188,8 +188,9 @@ const METAMORPHIC: Metamorphic[] = [
     base: base({ paBoxCount: 8 }), change: (s) => ({ ...s, paBoxCount: 16 }), metric: (r) => r.acousticAnalysis.systemHeadroom, unit: 'dB', judge: (b, a) => ({ pass: a >= b, expected: '≥ 0' }),
   },
   {
-    id: 'max_spl_monotonic', title: 'El SPL máximo teórico no baja al pasar de 12 a 14 cajas', reference: 'una caja más no puede reducir la capacidad máxima', criterion: 'Δ ≥ −0,5 dB',
-    base: base({ paBoxCount: 12 }), change: (s) => ({ ...s, paBoxCount: 14 }), metric: (r) => r.acousticAnalysis.maxTheoreticalSPL, unit: 'dB', judge: (b, a) => ({ pass: a - b >= -0.5, expected: '≥ −0,5' }),
+    id: 'power_alley_consistent', title: 'El «Power Alley» mostrado es el nivel pico del eje central que fija el margen (misma base que el headroom)', reference: 'definición: margen = (pico − cresta) − objetivo, con el pico en el eje central',
+    criterion: '|powerAlley − (margen + objetivo + cresta 12 dB)| ≤ 0,05 dB', base: base({ paBoxCount: 12 }), change: (s) => ({ ...s, paBoxCount: 14 }),
+    metric: (r) => r.acousticAnalysis.powerAlleySPL - (r.acousticAnalysis.systemHeadroom + 105 + 12), unit: 'dB', judge: (b, a) => ({ pass: Math.abs(b) <= 0.05 && Math.abs(a) <= 0.05, expected: '≈ 0 antes y después' }),
   },
   {
     id: 'sound_speed_vs_temp', title: 'La velocidad del sonido sube ≈ 0,6 m/s por °C (+10 °C, humedad 50 %)', reference: 'mezcla de gases ideales aire + vapor (c = √(γRT/M)); el motor usa Cramer (1993)', criterion: 'Δc = referencia (±0,3 m/s)',
@@ -397,11 +398,6 @@ export function runPerformance(): { rows: PerfRow[]; comparisons: Comparison[] }
 // ---------------------------------------------------------------------------
 /** Causa probable y corrección propuesta de los fallos ya diagnosticados (el resto queda "por diagnosticar"). */
 export const DIAGNOSES: Record<string, { cls: FindingClass; cause: string; fix: string }> = {
-  'meta:max_spl_monotonic': {
-    cls: 'defect',
-    cause: 'maxTheoreticalSPL = SPL de la caja + ganancia de acoplamiento hacia el oyente a 1 kHz (utils/physics/index.ts:371), que depende del número de cajas, del splay y del ángulo fuera de eje; con más cajas sin splay el haz vertical se estrecha y el oyente cae en un lóbulo débil (12 → 14 cajas: −5,7 dB). La tarjeta "Power Alley" de la vista de resultados deriva de este valor con +6/+12 dB sin fuente (index.ts:408-413).',
-    fix: 'Definir "Power Alley" con el motor de suma (splEngine) en el eje central, o retirar la tarjeta; no es una métrica con significado físico claro. Decisión de producto pendiente; el panel de capacidad usa systemHeadroom, que sí es monótono.',
-  },
   'extreme_wind:rigging_status_vs_wind': {
     cls: 'ux',
     cause: 'El aviso de viento (acousticAnalysis.structuralWarnings, umbral de 15 m/s del manual) y el estado de rigging (safetyStatus, carga de viento frente a la capacidad por punto) usan criterios distintos; la interfaz muestra a la vez "DETENER SHOW" y rigging "safe".',

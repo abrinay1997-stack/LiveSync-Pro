@@ -404,14 +404,6 @@ export const calculateAcousticAnalysis = (
         couplingOptions
     );
 
-    // Power Alley Logic
-    let powerAlleySPL = maxTheoreticalSPL;
-    if (state.mainPASetup === 'stereo' && state.stageLayout === 'proscenium') {
-        powerAlleySPL = (maxTheoreticalSPL - 3) + 6; // +6dB summation on center axis
-    } else if (state.stageLayout === 'arena_360' || state.stageLayout === 'circular') {
-        powerAlleySPL = maxTheoreticalSPL + 12;
-    }
-
     const distLoss = 20 * Math.log10(state.targetDistance);
     const paRequiredSPLAt1m = state.targetSPL + distLoss;
 
@@ -440,6 +432,11 @@ export const calculateAcousticAnalysis = (
     // dB(A). Antes se comparaba el nivel PLANO (Z) con el objetivo A (ronda 4, corrección 4):
     // con la suma coherente de los subs, el headroom lo fijaban los subgraves.
     const systemProgramAtTarget = systemLevelAtPoint(systemSources, targetPoint, splEnv, 'program', 'A');
+
+    // «Power alley»: nivel pico en el EJE CENTRAL (x = 0) a la distancia objetivo, donde se suman los arreglos izquierdo y
+    // derecho (y subs, torres y fills). Es el mismo valor con el que se calcula el margen. Antes se derivaba del SPL a 1 m
+    // + 3/+6/+12 dB sin fuente según el layout, y cambiaba de forma no monótona con las cajas (auditoría del configurador, 2026-10).
+    const powerAlleySPL = systemProgramAtTarget;
 
     // HEADROOM (LEQ, D1): el LEQ sostenible = pico entregado − factor de cresta.
     // Headroom = LEQ sostenible − objetivo LEQ. Conservador (usa 'program', no

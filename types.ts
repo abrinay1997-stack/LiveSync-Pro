@@ -2,6 +2,7 @@
 export interface AcousticAnalysis {
   maxTheoreticalSPL: number;
   maxSubSPL: number;
+  /** Nivel pico (dB(A)) en el eje central a la distancia objetivo, donde se suman los arreglos L y R (el mismo que fija el margen). */
   powerAlleySPL: number;
   paRequiredSPLAt1m: number;
   lineArrayTransitionDist: number;
