@@ -26,6 +26,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx tsc --noEmit
+      # El inventario técnico que lee la IA (worker/knowledge/app-inventory.json) debe estar al día con el código.
+      - run: npm run inventory:check
       - run: npx vitest run
       # Plataforma unificada: manual y base científica (repos públicos) en los commits de platform.json.
       - name: Versiones fijadas de la plataforma
