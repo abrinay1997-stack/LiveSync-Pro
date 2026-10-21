@@ -1,0 +1,67 @@
+import React, { useCallback, useMemo } from 'react';
+import type { AppState, CalculationResult } from '../../types';
+import type { UnifiedAnalysisResult } from '../../utils/physics/unifiedAnalysis/types';
+import type { Issue, RuleSpec } from '../../shared/schema/types';
+import { collectFindings, engineSummary } from '../../lib/audit/findings';
+import { runCoherenceChecks } from '../../lib/audit/checks';
+import { undoChangeSet } from '../../lib/wizard/history';
+import { FindingsPanel } from './FindingsPanel';
+
+interface ResultsFindingsProps {
+  state: AppState;
+  result: CalculationResult | null;
+  /** Análisis unificado (puede llegar después: el panel se actualiza solo). */
+  unified: UnifiedAnalysisResult | null;
+  analyzing: boolean;
+  /** Incidencias de las reglas deterministas sobre la configuración actual. */
+  issues?: Issue[];
+  rules?: Pick<RuleSpec, 'id' | 'kind'>[];
+  /** Aplica un estado completo al proyecto (para deshacer cambios del asistente). */
+  onUpdateState?: (next: Partial<AppState>) => void;
+}
+
+/**
+ * Hallazgos de la vista de resultados: reúne reglas, motor, análisis unificado y pruebas de coherencia en un solo
+ * panel (críticos, avisos y recomendaciones) y muestra el historial de cambios del asistente con "Deshacer".
+ */
+export const ResultsFindings: React.FC<ResultsFindingsProps> = ({ state, result, unified, analyzing, issues, rules, onUpdateState }) => {
+  const checks = useMemo(() => (result ? runCoherenceChecks(state, result) : []), [state, result]);
+  const findings = useMemo(
+    () => collectFindings({ issues, rules, result, unified, checks }),
+    [issues, rules, result, unified, checks],
+  );
+  const changes = useMemo(() => [...(state.configHistory ?? [])].sort((a, b) => b.at - a.at), [state.configHistory]);
+
+  const onUndo = useCallback(
+    (id: string) => {
+      const undone = undoChangeSet(state as unknown as Record<string, unknown>, id);
+      if (undone && onUpdateState) onUpdateState(undone.next as unknown as AppState);
+    },
+    [state, onUpdateState],
+  );
+
+  const technical = useMemo(() => ({ engine: engineSummary(result), checks, findings }), [result, checks, findings]);
+  const onExport = useCallback(() => {
+    const blob = new Blob([JSON.stringify({ generatedAt: new Date().toISOString(), ...technical }, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'hallazgos-livesync.json';
+    a.click();
+    URL.revokeObjectURL(url);
+  }, [technical]);
+
+  if (!result) return null;
+  return (
+    <FindingsPanel
+      className="mb-8"
+      findings={findings}
+      checks={checks}
+      changes={changes}
+      onUndo={onUpdateState ? onUndo : undefined}
+      technical={technical}
+      onExport={onExport}
+      statusText={analyzing ? 'Analizando el sistema…' : 'Análisis completado'}
+    />
+  );
+};

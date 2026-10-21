@@ -1,9 +1,12 @@
-import React, { lazy, Suspense } from 'react';
+import React, { lazy, Suspense, useState } from 'react';
 import { Activity, Cuboid, ClipboardCopy, CheckCircle2, FileDown, PenTool, ArrowLeft, Lock } from 'lucide-react';
 import { CalculationResult, AppState } from '../../types';
 import type { UpgradeReason } from '../../lib/plan';
 import { ResultsVisualizer } from '../ResultsVisualizer';
 import { HelpTopicKey } from '../HelpSystem';
+import type { UnifiedAnalysisResult } from '../../utils/physics/unifiedAnalysis/types';
+import type { Issue, RuleSpec } from '../../shared/schema/types';
+import { ResultsFindings } from '../audit/ResultsFindings';
 
 // Three.js solo se descarga al abrir la vista 3D.
 const Visualizer3D = lazy(() => import('../Visualizer3D').then((m) => ({ default: m.Visualizer3D })));
@@ -25,6 +28,11 @@ interface ResultsViewProps {
   /** Plan con exportación DXF (Pro). En Gratis el botón CAD abre el paywall. */
   canExportCad?: boolean;
   onRequireUpgrade?: (reason: UpgradeReason) => void;
+  /** Incidencias de las reglas deterministas (inventario) y su catálogo, para el panel de hallazgos. */
+  issues?: Issue[];
+  rules?: Pick<RuleSpec, 'id' | 'kind'>[];
+  /** Aplica un estado al proyecto (deshacer los cambios del asistente desde el panel). */
+  onUpdateState?: (next: Partial<AppState>) => void;
 }
 
 export const ResultsView: React.FC<ResultsViewProps> = ({
@@ -42,7 +50,16 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
   cleanPdf = true,
   canExportCad = true,
   onRequireUpgrade,
+  issues,
+  rules,
+  onUpdateState,
 }) => {
+  const [unified, setUnified] = useState<UnifiedAnalysisResult | null>(null);
+  const [analyzing, setAnalyzing] = useState(false);
+  const onUnified = React.useCallback((r: UnifiedAnalysisResult | null, busy: boolean) => {
+    setUnified(r);
+    setAnalyzing(busy);
+  }, []);
   return (
     <div className="animate-in slide-in-from-right duration-700 px-4 md:px-0">
       <div className="flex flex-col md:flex-row items-center justify-between mb-6 bg-slate-950/40 px-4 md:px-6 py-4 rounded-2xl border border-white/10 backdrop-blur-xl shadow-2xl gap-4">
@@ -109,7 +126,8 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
           </div>
         </div>
       )}
-      <ResultsVisualizer result={result} state={state} onOpenHelp={onOpenHelp} />
+      <ResultsFindings state={state} result={result} unified={unified} analyzing={analyzing} issues={issues} rules={rules} onUpdateState={onUpdateState} />
+      <ResultsVisualizer result={result} state={state} onOpenHelp={onOpenHelp} onUnified={onUnified} />
       <div className="mt-20 flex justify-center pb-12">
         <button
           onClick={onBackToInput}

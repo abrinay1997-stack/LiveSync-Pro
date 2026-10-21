@@ -492,6 +492,7 @@ ${JSON.stringify(result, null, 2)}
                 cleanPdf={features.export_clean_pdf}
                 canExportCad={features.export_cad}
                 onRequireUpgrade={requireUpgrade}
+                onUpdateState={actions.updateProjectData}
               />
             )}
           </div>

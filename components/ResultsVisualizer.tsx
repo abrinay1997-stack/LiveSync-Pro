@@ -15,6 +15,8 @@ interface Props {
   result: CalculationResult | null;
   state: AppState;
   onOpenHelp: (topic: HelpTopicKey) => void;
+  /** Notifica el análisis unificado (y si sigue en curso) para el panel de hallazgos de la vista de resultados. */
+  onUnified?: (result: UnifiedAnalysisResult | null, analyzing: boolean) => void;
 }
 
 const MetricCard = ({ label, value, unit, subtext, colorClass = "text-white", helpTopic, onOpenHelp }: any) => (
@@ -32,7 +34,7 @@ const MetricCard = ({ label, value, unit, subtext, colorClass = "text-white", he
   </div>
 );
 
-export const ResultsVisualizer: React.FC<Props> = ({ result, state, onOpenHelp }) => {
+export const ResultsVisualizer: React.FC<Props> = ({ result, state, onOpenHelp, onUnified }) => {
   const [activeAnalysisTab, setActiveAnalysisTab] = useState<'eq' | 'impulse'>('eq');
   const [unifiedAnalysisResult, setUnifiedAnalysisResult] = useState<UnifiedAnalysisResult | null>(null);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
@@ -59,6 +61,10 @@ export const ResultsVisualizer: React.FC<Props> = ({ result, state, onOpenHelp }
   }, [runAnalysis]);
 
   const handleReanalyze = runAnalysis;
+
+  useEffect(() => {
+    onUnified?.(unifiedAnalysisResult, isAnalyzing);
+  }, [unifiedAnalysisResult, isAnalyzing, onUnified]);
 
   if (!result) return null;
 
