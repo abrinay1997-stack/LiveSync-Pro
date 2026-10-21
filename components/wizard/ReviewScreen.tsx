@@ -59,6 +59,17 @@ export const ReviewScreen: React.FC<ReviewScreenProps> = ({
     </tr>
   );
 
+  // En el análisis guiado el progreso real (con duraciones) va arriba mientras trabaja y, al terminar, queda plegado.
+  const progressNode =
+    progress.length === 0 ? null : analyze && !busy ? (
+      <details className="text-xs text-neutral-500">
+        <summary className="cursor-pointer select-none text-center">Cómo se hizo este análisis</summary>
+        <div className="mt-3"><ProgressTimeline events={progress} busy={false} className="mx-auto max-w-sm" /></div>
+      </details>
+    ) : (
+      <ProgressTimeline events={progress} busy={!!busy} className="mx-auto max-w-sm" />
+    );
+
   return (
     <div className="space-y-8 text-left">
       <div className="text-center">
@@ -73,6 +84,13 @@ export const ReviewScreen: React.FC<ReviewScreenProps> = ({
         <div role="alert" className="rounded-xl border border-red-500/30 px-4 py-3 text-xs text-red-300">
           Hay valores no válidos que impiden aplicar: {Object.entries(errors).slice(0, 4).map(([p, m]) => `${getParamSpec(inventory, p)?.label ?? p} (${m})`).join('; ')}.
         </div>
+      )}
+
+      {analyze && (
+        <>
+          {progressNode}
+          {aiSection}
+        </>
       )}
 
       <section aria-label="Cambios">
@@ -109,7 +127,7 @@ export const ReviewScreen: React.FC<ReviewScreenProps> = ({
           )}
         </div>
         {costHint && onAskAi && <p className="text-center text-[11px] text-neutral-600">{costHint}</p>}
-        {progress.length > 0 && <ProgressTimeline events={progress} busy={!!busy} className="mx-auto max-w-sm" />}
+        {!analyze && progressNode}
 
         {review && (
           <>
@@ -141,7 +159,7 @@ export const ReviewScreen: React.FC<ReviewScreenProps> = ({
         {!review && issues.length > 0 && <p className="text-center text-xs text-amber-500/90">{issues.length} aviso(s) de las reglas; compruébalos con el motor.</p>}
       </section>
 
-      {aiSection}
+      {!analyze && aiSection}
 
       {confirmChanges.length > 0 && (
         <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-amber-500/30 px-4 py-3 text-xs leading-relaxed text-amber-200/90">

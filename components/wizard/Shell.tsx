@@ -10,6 +10,8 @@ interface ShellProps {
   onClose: () => void;
   /** Mensaje bajo la pantalla (p. ej. «Enter para continuar»). */
   footer?: React.ReactNode;
+  /** Sin barra ni porcentaje (el análisis guiado no tiene pasos). */
+  hideProgress?: boolean;
   children: React.ReactNode;
 }
 
@@ -17,11 +19,15 @@ interface ShellProps {
  * Marco del asistente: lienzo casi negro, barra de porcentaje de 2 px arriba, atrás/cerrar en las esquinas y el
  * contenido centrado. Nada más: una pregunta por pantalla.
  */
-export const Shell: React.FC<ShellProps> = ({ percent, title, canGoBack, onBack, onClose, footer, children }) => (
+export const Shell: React.FC<ShellProps> = ({ percent, title, canGoBack, onBack, onClose, footer, hideProgress, children }) => (
   <div className="fixed inset-0 z-[130] flex flex-col bg-[#0a0a0a] text-white" role="dialog" aria-modal="true" aria-label={`Asistente de configuración: ${title}`}>
-    <div className="h-[2px] w-full bg-white/10" role="progressbar" aria-label="Progreso del asistente" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}>
-      <div className="h-full bg-white transition-[width] duration-500 ease-out" style={{ width: `${percent}%` }} />
-    </div>
+    {hideProgress ? (
+      <div className="h-[2px] w-full" aria-hidden />
+    ) : (
+      <div className="h-[2px] w-full bg-white/10" role="progressbar" aria-label="Progreso del asistente" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}>
+        <div className="h-full bg-white transition-[width] duration-500 ease-out" style={{ width: `${percent}%` }} />
+      </div>
+    )}
     <header className="flex items-center justify-between px-4 py-3 sm:px-6">
       <button
         type="button"
@@ -34,7 +40,7 @@ export const Shell: React.FC<ShellProps> = ({ percent, title, canGoBack, onBack,
       </button>
       <p className="max-w-[50%] truncate text-xs text-neutral-600" title={title}>{title}</p>
       <div className="flex items-center gap-2">
-        <span className="text-xs tabular-nums text-neutral-500" aria-hidden>{percent} %</span>
+        {!hideProgress && <span className="text-xs tabular-nums text-neutral-500" aria-hidden>{percent} %</span>}
         <button
           type="button"
           onClick={onClose}

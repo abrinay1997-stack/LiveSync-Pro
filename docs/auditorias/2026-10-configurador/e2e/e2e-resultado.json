@@ -1,6 +1,6 @@
 {
   "base": "http://localhost:8811",
-  "at": "2026-10-21T10:08:20.022Z",
+  "at": "2026-10-21T21:28:07.291Z",
   "steps": [
     {
       "name": "Project Hub visible tras iniciar sesión",
@@ -183,6 +183,51 @@
       "detail": "{\"spl\":105,\"mode\":\"omni\"}"
     },
     {
+      "name": "El panel ofrece «Analizar mi diseño y proponer cambios»",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Análisis guiado: «Análisis de tu diseño»",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "El análisis no hace preguntas: va directo a los hallazgos y a las propuestas",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "El motor calcula y la IA resume su revisión",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Una sola llamada a la IA, con el RESUMEN del motor (métricas y hallazgos) y no el resultado crudo",
+      "ok": true,
+      "detail": "{\"engineDigest\":true,\"rawResult\":false,\"noResultsNotice\":false}"
+    },
+    {
+      "name": "Los cambios elegidos aparecen como cambios (antes → después)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Se vuelve a comprobar con el motor (antes → después) sin pedirlo",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Pantalla final «Listo» del análisis",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "La propuesta aplicada llegó al proyecto en la nube (targetSPL 105 → 100)",
+      "ok": true,
+      "detail": "{\"spl\":100}"
+    },
+    {
       "name": "Método manual: la pantalla de configuración de siempre",
       "ok": true,
       "detail": ""
@@ -201,6 +246,11 @@
       "name": "El Ingeniero IA responde (proveedor único simulado)",
       "ok": true,
       "detail": ""
+    },
+    {
+      "name": "El chat calculó con el motor (no tenía resultados) y la IA recibió el RESUMEN del motor, no el resultado crudo",
+      "ok": true,
+      "detail": "{\"engineDigest\":true,\"rawResult\":false,\"noResultsNotice\":false}"
     },
     {
       "name": "Sin selector de modelo ni nombres de proveedor en el panel de IA",

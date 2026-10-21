@@ -189,6 +189,34 @@ async function recorrido() {
   }
   log('El proyecto en la nube volvió a targetSPL 105 tras deshacer', stateRow?.[0]?.spl === 105, JSON.stringify(stateRow?.[0]));
 
+  // 3b. «Analizar mi diseño»: el motor calcula, la IA lee sus hallazgos y propone cambios de parámetros
+  const callsBeforeAnalyze = (await serverLog()).calls.length;
+  await page.getByRole('button', { name: /Abrir asistente de ingeniería con IA/ }).click();
+  const analyzeBtn = page.getByRole('button', { name: /Analizar mi diseño y proponer cambios/ });
+  await visible('El panel ofrece «Analizar mi diseño y proponer cambios»', analyzeBtn);
+  await analyzeBtn.click();
+  await visible('Análisis guiado: «Análisis de tu diseño»', page.getByRole('heading', { name: 'Análisis de tu diseño' }));
+  log('El análisis no hace preguntas: va directo a los hallazgos y a las propuestas', (await page.getByRole('heading', { name: '¿Qué tipo de evento es?' }).count()) === 0);
+  await visible('El motor calcula y la IA resume su revisión', page.getByText(/Revisión: el objetivo de nivel es alto/), 90000);
+  await shot('17-analisis');
+  const analyzeCalls = (await serverLog()).calls.slice(callsBeforeAnalyze).filter((c) => c.kind === 'configure/review');
+  log('Una sola llamada a la IA, con el RESUMEN del motor (métricas y hallazgos) y no el resultado crudo', analyzeCalls.length === 1 && analyzeCalls[0].meta?.engineDigest === true && analyzeCalls[0].meta?.rawResult === false, JSON.stringify(analyzeCalls[0]?.meta));
+  await page.getByRole('button', { name: /^Usar \d+ sugerencia/ }).click();
+  await visible('Los cambios elegidos aparecen como cambios (antes → después)', page.getByText(/Cambios respecto al proyecto actual \(1\)/));
+  await page.waitForFunction(() => /resultado del motor/i.test(document.body.innerText), null, { timeout: 120000 });
+  await page.waitForTimeout(300);
+  await shot('18-analisis-cambios');
+  log('Se vuelve a comprobar con el motor (antes → después) sin pedirlo', /Margen sobre el objetivo/i.test(await page.locator('body').innerText()));
+  await page.getByRole('button', { name: /^Aplicar 1 cambio/ }).click();
+  await visible('Pantalla final «Listo» del análisis', page.getByRole('heading', { name: 'Listo' }));
+  let analyzed;
+  for (let i = 0; i < 12; i++) {
+    analyzed = await sql("select json_extract(data,'$.targetSPL') as spl from projects order by updated_at desc limit 1");
+    if (analyzed?.[0]?.spl === 100) break;
+    await page.waitForTimeout(1000);
+  }
+  log('La propuesta aplicada llegó al proyecto en la nube (targetSPL 105 → 100)', analyzed?.[0]?.spl === 100, JSON.stringify(analyzed?.[0]));
+
   // 4. Configuración manual intacta (proyecto nuevo, método manual)
   await page.goto(`${BASE}/`);
   await page.waitForLoadState('networkidle');
@@ -207,6 +235,8 @@ async function recorrido() {
   await page.getByLabel('Pregunta para el asistente').fill('¿Cómo se calcula el delay de una torre?');
   await page.getByRole('button', { name: 'Enviar pregunta' }).click();
   await visible('El Ingeniero IA responde (proveedor único simulado)', page.getByText(/Respuesta de prueba del asistente simulado/), 30000);
+  const chatCall = (await serverLog()).calls.slice(lBefore).find((c) => c.kind === 'chat');
+  log('El chat calculó con el motor (no tenía resultados) y la IA recibió el RESUMEN del motor, no el resultado crudo', chatCall?.meta?.engineDigest === true && chatCall?.meta?.rawResult === false && chatCall?.meta?.noResultsNotice === false, JSON.stringify(chatCall?.meta));
   await shot('16-ingeniero-ia');
   const aiPanel = page.getByRole('complementary', { name: /Asistente de ingeniería con IA/ });
   const aiText = await aiPanel.innerText();

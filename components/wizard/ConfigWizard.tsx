@@ -902,7 +902,7 @@ export const ConfigWizard: React.FC<ConfigWizardProps> = ({ projectId, projectNa
   const showFooter = !applied && (question !== null || currentId === GATE) ;
 
   return (
-    <Shell percent={percent} title={projectName} canGoBack={!applied && idx > 0 && busy !== 'ai'} onBack={goBack} onClose={close} footer={showFooter ? footerKeys : undefined}>
+    <Shell percent={percent} hideProgress={analyze && !applied} title={projectName} canGoBack={!applied && idx > 0 && busy !== 'ai'} onBack={goBack} onClose={close} footer={showFooter ? footerKeys : undefined}>
       {body}
     </Shell>
   );

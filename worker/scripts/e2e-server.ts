@@ -51,7 +51,7 @@ function serveAsset(pathname: string): Response {
 // --- Proveedor de IA simulado (Meta Muse Spark, Chat Completions compatible con OpenAI) -------------------------------
 const MUSE_URL = 'https://api.meta.ai/v1/chat/completions';
 const enc = new TextEncoder();
-const log: { at: string; kind: string; detail: string }[] = [];
+const log: { at: string; kind: string; detail: string; meta?: Record<string, boolean> }[] = [];
 
 /** Respuesta NDJSON del modo configuración, según palabras de la solicitud del usuario. */
 function configureAnswer(userMessage: string, intent: string): string[] {
@@ -94,7 +94,17 @@ function museResponse(body: any): Response {
   const isConfigure = system.includes('modo de configuración asistida');
   const intent = /Tarea \(intent "(\w+)"\)/.exec(user)?.[1] ?? 'prefill';
   const chunks = isConfigure ? configureAnswer(user, intent) : ['Respuesta de prueba del asistente simulado. ', 'El delay de una torre es la distancia entre el PA y la torre dividida por la velocidad del sonido [1].'];
-  log.push({ at: new Date().toISOString(), kind: isConfigure ? `configure/${intent}` : 'chat', detail: `system=${system.length} chars, user=${user.length} chars` });
+  log.push({
+    at: new Date().toISOString(),
+    kind: isConfigure ? `configure/${intent}` : 'chat',
+    detail: `system=${system.length} chars, user=${user.length} chars`,
+    // Qué datos del motor viajaron (solo booleanos): el resumen (métricas y hallazgos) y NO el resultado crudo.
+    meta: {
+      engineDigest: /"metricas"/.test(user) && /"hallazgos"/.test(user),
+      rawResult: /frequencyResponse|impulseResponse|heatmap/i.test(user),
+      noResultsNotice: /no se ha calculado/.test(user),
+    },
+  });
   return new Response(
     new ReadableStream({
       async start(c) {
