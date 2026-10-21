@@ -156,6 +156,11 @@ export function validateValue(spec: ParamSpec, raw: unknown, inv?: Pick<AppInven
   const warnings: string[] = [];
   const bad = (reason: RejectionReason, message: string): ValueCheck => ({ ok: false, reason, message });
 
+  // «Sin valor» es un estado legítimo de los parámetros cuyo valor por defecto del proyecto es null (p. ej. la marca
+  // del amplificador: sin marca el motor usa una estimación genérica). Antes el valor por defecto de un proyecto nuevo
+  // no pasaba la validación y el asistente no dejaba aplicar (detectado en el E2E).
+  if (raw === null && spec.default === null) return { ok: true, value: null, warnings };
+
   switch (spec.kind) {
     case 'number':
     case 'integer': {
