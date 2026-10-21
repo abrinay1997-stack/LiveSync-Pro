@@ -141,9 +141,11 @@ cuesta menos por persona. Importes en una sola fuente, `lib/plan.ts` (`PLAN_PRIC
 - **Clientes actuales**: conservan su precio anterior (anual de 97/199/499 USD) mientras renueven; el servidor
   sigue reconociendo esos precios (`STRIPE_PRICE_<PLAN>`).
 - **Economía por usuario Pro mensual**: Stripe ≈ 1,0–1,5 USD por cobro (2,9 % + 0,30 + 0,7 % de Billing; más con
-  tarjeta extranjera); Cloudflare, céntimos. El riesgo es la IA: con el presupuesto diario actual (0,50 USD/día)
-  un usuario intensivo podría costar hasta ≈ 15 USD/mes. **Pendiente de decisión del dueño**: tope mensual de IA
-  (propuesta: 5 USD/mes por usuario de pago).
+  tarjeta extranjera); Cloudflare, céntimos. La IA ya no es un riesgo de coste (actualización 2026-10-21): el
+  proveedor único es Meta Muse Spark contributor (≈ 0,10 / 0,20 USD por millón de tokens de entrada / salida, a verificar
+  en staging), de modo que el presupuesto diario de 0,50 USD por usuario es prácticamente inalcanzable y **no hace falta
+  un tope mensual**. Contrapartida: el tier contributor permite a Meta usar las conversaciones para mejorar sus modelos
+  (se avisa en la interfaz y en `/privacidad/`); si un cliente corporativo lo rechaza, basta cambiar `META_MODEL` a una versión sin ese uso.
 - **Riesgo**: bajas en temporada baja con el mensual (lo compensa el anual) y sensibilidad al precio en
   Latinoamérica (más adelante: precios en moneda local con Stripe).
 - **Fundadores** (30 %): Pro a 14 USD/mes o 139,30 USD/año.

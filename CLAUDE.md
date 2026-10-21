@@ -192,7 +192,7 @@ no modifica el proyecto. **La IA propone, el código valida, el usuario decide:*
 proyecto. **Registro de ejecuciones:** `/api/config-runs` (D1 `config_runs`, migración 0005; solo el propietario, redacta
 secretos y correos, ≤ 120 kB, 200 por usuario, 180 días). El contexto del proyecto viaja en `<project_context>` (con `<`
 escapado) dentro del mensaje del usuario (nunca en el system prompt, para no romper la caché). **Base de conocimiento:**
-`worker/knowledge/corpus.json` (44 secciones del manual + 136 conceptos científicos) con recuperación BM25 en memoria
+`worker/knowledge/corpus.json` (46 secciones del manual + 136 conceptos científicos) con recuperación BM25 en memoria
 (`ai/knowledge.ts`, genérica); el modelo cita `[n]` y la UI muestra las fuentes. UI: `components/ai/AssistantPanel.tsx`.
 Precios en `ai/pricing.ts` (verificar antes de producción).
 
@@ -200,7 +200,7 @@ Precios en `ai/pricing.ts` (verificar antes de producción).
 "La física es gratis": el plan **Gratis** (sin tarjeta) tiene el motor completo, 3 proyectos propios en la
 nube (`FREE_PROJECT_LIMIT`, inserción atómica; los proyectos que ya existían se conservan y se editan),
 mapa por bandas solo a 1 kHz, PDF con pie y **3 preguntas de bienvenida** al Ingeniero IA de por vida
-(Sonnet 5.5, ≤ 2.000 tokens, reserva atómica con tope global diario `AI_FREE_DAILY_USD`, filas
+(el mismo proveedor único, ≤ 2.000 tokens, reserva atómica con tope global diario `AI_FREE_DAILY_USD`, filas
 `ai_usage.plan = 'free'`, migración 0004; conversación corta, reserva con cota superior en bytes, tope de
 0.10 USD por pregunta y 10 por IP/día; `AI_FREE_DAILY_USD="0"` la apaga). **Pro** desbloquea exportación DXF y PDF sin
 marca, nube ilimitada, todas las bandas e IA completa (salida máx. 4.000 tokens). El servidor publica
@@ -212,8 +212,8 @@ sigue siendo "plan de pago vigente". Oferta "Fundadores": código promocional de
 (`lib/plan.ts: PLAN_PRICES`, selector `components/billing/IntervalToggle.tsx` en landing, Planes, paywall,
 Directorio y Project Hub). Servidor: `STRIPE_PRICE_<PLAN>_MONTHLY` / `_ANNUAL` (los únicos que se venden; checkout
 con `interval`) y los anteriores `STRIPE_PRICE_<PLAN>` (anuales de 97/199/499) solo reconocidos para quien ya los
-paga (`lib/stripe.ts: tierForPrice`). Tests: `worker/test/billing-intervals.test.ts`. Pendiente del dueño: tope
-mensual de IA (propuesta 5 USD/mes; hoy solo hay tope diario de 0.50).
+paga (`lib/stripe.ts: tierForPrice`). Tests: `worker/test/billing-intervals.test.ts`. El tope mensual de IA ya
+no hace falta con el modelo barato (tope diario de 0.50 USD por usuario; verificar precios en staging).
 
 ### 4.6 Configurador asistido, inventario técnico y auditoría (`shared/schema/`, `components/wizard/`, `scripts/audit/`)
 Plan y estado: `docs/PLAN_IA_CONFIGURADOR.md`. Informe con evidencias: `docs/auditorias/2026-10-configurador/INFORME.md`.
