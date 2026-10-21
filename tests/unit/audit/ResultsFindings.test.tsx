@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { ResultsFindings } from '../../../components/audit/ResultsFindings';
 import { REFERENCE_STATE } from '../../fixtures/referenceProject';
 import { runSystemSimulation } from '../../../utils/systemEngine';
@@ -22,6 +22,14 @@ describe('ResultsFindings (panel de hallazgos en la vista de resultados)', () =>
     expect(screen.getByText('Analizando el sistema…')).toBeTruthy();
     // el aviso crítico de viento llega como hallazgo crítico
     expect(screen.getAllByText(/DETENER SHOW/).length).toBeGreaterThan(0);
+  });
+
+  it('las reglas deterministas del inventario aportan sus hallazgos (se cargan bajo demanda)', async () => {
+    const result = runSystemSimulation(state0);
+    render(<ResultsFindings state={state0} result={result} unified={null} analyzing={false} />);
+    // El proyecto de referencia tiene 11 ángulos de splay para 12 cajas y la tierra sin verificar.
+    await waitFor(() => expect(screen.getAllByText(/ángulos de splay para 12 cajas/).length).toBeGreaterThan(0));
+    expect(screen.getAllByText(/tierra física no está verificada/).length).toBeGreaterThan(0);
   });
 
   it('las pruebas de coherencia aparecen en su pestaña y todas superan el criterio con el proyecto de referencia', () => {

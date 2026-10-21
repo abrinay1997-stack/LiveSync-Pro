@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import type { AppState, CalculationResult } from '../../types';
 import type { UnifiedAnalysisResult } from '../../utils/physics/unifiedAnalysis/types';
 import type { Issue, RuleSpec } from '../../shared/schema/types';
@@ -6,6 +6,18 @@ import { collectFindings, engineSummary } from '../../lib/audit/findings';
 import { runCoherenceChecks } from '../../lib/audit/checks';
 import { undoChangeSet } from '../../lib/wizard/history';
 import { FindingsPanel } from './FindingsPanel';
+
+type RuleKit = { run: (state: AppState) => Issue[]; specs: RuleSpec[] };
+let ruleKit: Promise<RuleKit> | null = null;
+
+/** Reglas deterministas del inventario: se cargan una vez, bajo demanda (no pesan en la carga inicial). */
+function loadRuleKit(): Promise<RuleKit> {
+  ruleKit ??= Promise.all([import('../../shared/schema/rules'), import('../../shared/schema/inventory')]).then(([rules, inv]) => {
+    const catalogs = inv.buildCatalogs();
+    return { run: (s) => rules.runRules(s as unknown as Record<string, unknown>, { catalogs }), specs: rules.ruleSpecs() };
+  });
+  return ruleKit;
+}
 
 interface ResultsFindingsProps {
   state: AppState;
@@ -24,7 +36,16 @@ interface ResultsFindingsProps {
  * Hallazgos de la vista de resultados: reúne reglas, motor, análisis unificado y pruebas de coherencia en un solo
  * panel (críticos, avisos y recomendaciones) y muestra el historial de cambios del asistente con "Deshacer".
  */
-export const ResultsFindings: React.FC<ResultsFindingsProps> = ({ state, result, unified, analyzing, issues, rules, onUpdateState }) => {
+export const ResultsFindings: React.FC<ResultsFindingsProps> = ({ state, result, unified, analyzing, issues: issuesProp, rules: rulesProp, onUpdateState }) => {
+  const [kit, setKit] = useState<RuleKit | null>(null);
+  useEffect(() => {
+    if (issuesProp) return;
+    let alive = true;
+    loadRuleKit().then((k) => alive && setKit(k)).catch((e) => console.error('No se pudieron cargar las reglas', e));
+    return () => { alive = false; };
+  }, [issuesProp]);
+  const issues = useMemo(() => issuesProp ?? (kit ? kit.run(state) : undefined), [issuesProp, kit, state]);
+  const rules = rulesProp ?? kit?.specs;
   const checks = useMemo(() => (result ? runCoherenceChecks(state, result) : []), [state, result]);
   const findings = useMemo(
     () => collectFindings({ issues, rules, result, unified, checks }),

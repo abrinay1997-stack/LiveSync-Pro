@@ -76,6 +76,11 @@ export const NEEDS: Need[] = [
   { id: 'ctl_power', title: 'Tensión y fases de la distribución eléctrica', why: 'Control: debe existir.', kind: 'control', impact: 'low', state: [/\bpowerVoltage\b/, /\bpowerPhase\b/], assistantRule: 'Proponer con confirmación.' },
   { id: 'ctl_wind', title: 'Viento con velocidad y dirección', why: 'Control: debe existir.', kind: 'control', impact: 'low', state: [/\bwindSpeed\b/, /\bwindDirection\b/], assistantRule: 'Proponer el valor del pronóstico que dé el usuario.' },
   { id: 'ctl_sub_mode', title: 'Modo del arreglo de subgraves', why: 'Control: debe existir.', kind: 'control', impact: 'low', state: [/\bsubArrayMode\b/], assistantRule: 'Proponer omni, cardioide o end-fire.' },
+  {
+    id: 'ctl_site_angle', title: 'Ángulo de sitio del arreglo (primer valor de splayAngles) y altura del PA', kind: 'control', impact: 'low',
+    why: 'Control: el apuntamiento vertical se fija con el ángulo de sitio (primer valor de la lista de splay) y paHeight. Un primer análisis lo dio por ausente al buscar un campo "site": el nombre no coincidía con la semántica.',
+    state: [/\bsplayAngles\b/, /\bpaHeight\b/], assistantRule: 'Proponer la lista completa de splay indicando que el primer valor es el ángulo de sitio.',
+  },
   { id: 'ctl_rt60', title: 'RT60 medido en campo', why: 'Control: debe existir.', kind: 'control', impact: 'low', state: [/RoomDimensions\.fieldRT60/], assistantRule: 'Usar el dato medido si el usuario lo tiene.' },
 
   // --- Necesidades profesionales que el proyecto podría no poder expresar ---
@@ -101,11 +106,6 @@ export const NEEDS: Need[] = [
   {
     id: 'mixed_models', title: 'Cajas de distintos modelos dentro de un mismo arreglo', kind: 'gap', impact: 'medium',
     why: 'Combinaciones (p. ej. down-fills, bajos de cobertura distinta) son frecuentes en arreglos de gira.', state: [/paModels\b/, /boxModels?\b/, /perBoxModel/i], assistantRule: 'Declarar que un arreglo = un modelo.',
-  },
-  {
-    id: 'array_site_angle', title: 'Ángulo de inclinación general del arreglo (site) y altura del bumper por separado', kind: 'gap', impact: 'high',
-    why: 'El apuntamiento vertical se fija con el site y el splay; sin él, el asistente no puede decir dónde apunta la primera caja.', state: [/site(Angle)?\b/i, /\btilt\b/i, /aimAngle/i, /bumperAngle/i],
-    assistantRule: 'Decir que el apuntamiento resulta del splay y de la altura; no proponer un "site" como parámetro.',
   },
   {
     id: 'sub_height', title: 'Altura y apilado de los subgraves (suelo, volados, en pila)', kind: 'gap', impact: 'medium',

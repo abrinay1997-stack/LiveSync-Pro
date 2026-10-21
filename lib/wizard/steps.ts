@@ -158,7 +158,6 @@ export const WIZARD_STEPS: WizardStep[] = [
       { path: 'networkConfig.sampleRate' },
       { path: 'networkConfig.bitDepth' },
       { path: 'networkConfig.channelCount' },
-      { path: 'networkConfig.redundancy' },
     ],
   },
 ];

@@ -25,6 +25,7 @@ const ProjectHub = named(() => import('./components/ProjectHub'), 'ProjectHub');
 const ConfigurationView = named(() => import('./components/app/ConfigurationView'), 'ConfigurationView');
 const ResultsView = named(() => import('./components/app/ResultsView'), 'ResultsView');
 const AssistantPanel = named(() => import('./components/ai/AssistantPanel'), 'AssistantPanel');
+const ConfigWizardHost = named(() => import('./components/wizard/ConfigWizardHost'), 'ConfigWizardHost');
 const UpgradeModal = named(() => import('./components/billing/UpgradeModal'), 'UpgradeModal');
 const PlansView = named(() => import('./components/billing/PlansView'), 'PlansView');
 
@@ -500,6 +501,22 @@ ${JSON.stringify(result, null, 2)}
         </Suspense>
         </ChunkErrorBoundary>
       </main>
+
+      {/* Asistente guiado de configuración (carga el inventario y el motor solo al abrirse). */}
+      {wizardOpen && activeProjectId && currentUser && (
+        <Suspense fallback={null}>
+          <ConfigWizardHost
+            projectId={activeProjectId}
+            projectName={activeProject?.name ?? ''}
+            state={state}
+            features={features}
+            onApply={(next) => actions.updateProjectData(next)}
+            onClose={() => setWizardOpen(false)}
+            onCalculate={() => { setWizardOpen(false); calculate(); }}
+            onTrialSync={actions.consumeAiTrial}
+          />
+        </Suspense>
+      )}
 
       {/* Ingeniero IA para todo usuario con sesión y proyecto abierto: en Gratis, 3 preguntas de bienvenida. */}
       {activeProjectId && currentUser && (
