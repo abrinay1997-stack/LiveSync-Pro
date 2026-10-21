@@ -18,8 +18,9 @@ simulado que habla el mismo protocolo. Lo que falta y cómo afecta está en §7.
 | Verificación | Resultado |
 |---|---|
 | Suite de la raíz (física, asistente, auditoría, esquema) | ver §6 (todo en verde) |
-| Suite del Worker (API, seguridad, IA, registro) contra D1 local | 283 tests en verde, `tsc` limpio |
-| Auditoría técnica (`scripts/run-config-audit.ts`) | **124 superadas · 0 falladas · 4 no concluyentes** de 128 |
+| Suite del Worker (API, seguridad, IA, registro) contra D1 local | 312 tests en verde, `tsc` limpio |
+| Auditoría de seguridad independiente de la IA (21-oct) | 0 críticos · 0 altos · 3 medios y 8 bajos, **todos corregidos** con pruebas de explotación (`docs/SEGURIDAD.md`) |
+| Auditoría técnica (`scripts/run-config-audit.ts`) | **124 superadas · 0 falladas · 4 no concluyentes** de 128 (commit `35af3a2`, sin cambios pendientes). El criterio de rendimiento depende del reloj: una primera pasada dio 1021 ms frente a ≤ 1000 ms en «Festival, tiro largo» y se repitió en la misma máquina inactiva |
 | E2E en Chromium (Worker real + SPA + IA simulada) | **43 / 43** comprobaciones, 0 errores de consola |
 | `npm run inventory:check` (inventario al día con el código) | en verde, ahora también en CI |
 
