@@ -94,9 +94,11 @@ const resolveModel = (ctx: RuleContext, raw: unknown, catalogs: CatalogId[]): Mo
     if (!cat) continue;
     const byId = cat.entries.find((e) => e.id.toLowerCase() === lower || String(e.specs.stableId ?? '').toLowerCase() === lower);
     if (byId) return { entry: byId, catalog: cid, how: 'id' };
-    const byName = cat.entries.filter((e) => `${e.brand ?? ''} ${e.name}`.trim().toLowerCase() === lower || e.name.toLowerCase() === lower);
+    // `name` = «Marca Modelo»; el id = «Marca Modelo (SPL nnn)». El motor también acepta el modelo sin marca.
+    const modelOnly = (e: CatalogEntry): string => (e.brand && e.id.startsWith(`${e.brand} `) ? e.id.slice(e.brand.length + 1) : e.id);
+    const byName = cat.entries.filter((e) => e.name.toLowerCase() === lower || modelOnly(e).toLowerCase() === lower);
     if (byName.length === 1) return { entry: byName[0], catalog: cid, how: 'name' };
-    const norm = cat.entries.filter((e) => normalizeModelKey(`${e.brand ?? ''} ${e.name}`) === key || normalizeModelKey(e.name) === key);
+    const norm = cat.entries.filter((e) => normalizeModelKey(e.name) === key || normalizeModelKey(modelOnly(e)) === key);
     if (norm.length === 1) return { entry: norm[0], catalog: cid, how: 'normalized' };
   }
   const alias = MODEL_ALIASES[key];
@@ -121,27 +123,28 @@ const elementHeightOf = (entry: CatalogEntry | undefined): number => {
   }
 };
 
-/** Cadena de un line array (arrayGeometry.ts computeLineArrayChain): z del centro de la última caja respecto a la primera. */
+/**
+ * Desplazamiento vertical (m) del centro de la última caja respecto al de la primera en un line array colgado
+ * (arrayGeometry.ts computeLineArrayChain: bisagras frontales, ángulos acumulados desde el sitio). Negativo = baja.
+ */
 const chainBottomDrop = (boxCount: number, splays: number[], h: number): number => {
+  if (boxCount <= 0) return 0;
   const rad = Math.PI / 180;
-  let cum = 0;
   const tilts: number[] = [];
+  let cum = 0;
   for (let i = 0; i < boxCount; i++) {
     const sp = splays[i];
     cum += Number.isFinite(sp) ? sp : 0;
     tilts.push(cum);
   }
-  if (boxCount <= 0) return 0;
-  let z = 0;
-  let hz = (h / 2) * Math.cos(tilts[0] * rad); // bisagra superior respecto al centro de la caja 1
-  let lastCentre = 0;
+  let hingeZ = (h / 2) * Math.cos(tilts[0] * rad); // bisagra superior de la caja 1 respecto a su centro
+  let centreZ = 0;
   for (let i = 0; i < boxCount; i++) {
-    const uz = -Math.cos(tilts[i] * rad);
-    lastCentre = hz + (h / 2) * uz;
-    hz += h * uz;
+    const dz = -Math.cos(tilts[i] * rad);
+    centreZ = hingeZ + (h / 2) * dz;
+    hingeZ += h * dz;
   }
-  z = lastCentre;
-  return z; // negativo: cuánto baja el centro de la última caja respecto al de la primera
+  return centreZ;
 };
 
 // ---------------------------------------------------------------------------
@@ -572,9 +575,9 @@ export const RULES: Rule[] = [
   },
   {
     id: 'sub-mode-without-subs', title: 'Topología de subs sin subs', kind: 'dependency', severity: 'info',
-    description: 'La topología, el modelo y el offset de subs no tienen efecto si no hay subwoofers.',
+    description: 'Sin subwoofers, la topología, el modelo y el offset de subs no describen ningún sistema real. El motor igualmente calcula retardo, polaridad y SPL máximo de subs con esos valores.',
     paths: ['subArrayMode', 'subBoxCount'],
-    check: (s) => (num(s.subBoxCount) === 0 && s.subArrayMode && s.subArrayMode !== 'omni' ? [{ message: `Hay una topología ${s.subArrayMode} configurada pero 0 subs: no tiene efecto.` }] : [])
+    check: (s) => (num(s.subBoxCount) === 0 && s.subArrayMode && s.subArrayMode !== 'omni' ? [{ message: `Hay una topología ${s.subArrayMode} configurada pero 0 subs: el motor aún calcula retardo y polaridad de subs, pero esos resultados no describen ningún sistema real.` }] : [])
   },
   {
     id: 'indoor-omni-subs', title: 'Subs omnidireccionales en recinto cerrado', kind: 'compatibility', severity: 'warning',
@@ -687,11 +690,11 @@ export const RULES: Rule[] = [
   },
   {
     id: 'wind-ignored-indoor', title: 'Viento configurado en un recinto cerrado', kind: 'dependency', severity: 'info',
-    description: 'En interior el motor ignora el viento y su dirección.',
+    description: 'En interior el motor ignora el viento y su dirección en el retardo, la velocidad del sonido y el rigging; solo reduce el índice de coherencia prevista.',
     paths: ['windSpeed', 'venueType'],
     check: (s) => {
       const w = num(s.windSpeed);
-      return isIndoor(s) && w !== undefined && w > 0 ? [{ message: `Hay ${f1(w)} m/s de viento pero el recinto es interior: se ignora.`, suggestion: [{ path: 'windSpeed', value: 0, why: 'En interior el viento no se aplica.' }] }] : [];
+      return isIndoor(s) && w !== undefined && w > 0 ? [{ message: `Hay ${f1(w)} m/s de viento pero el recinto es interior: no entra en el retardo ni en el rigging (solo reduce el índice de coherencia prevista).`, suggestion: [{ path: 'windSpeed', value: 0, why: 'En interior el viento no se aplica.' }] }] : [];
     }
   },
   {
@@ -875,10 +878,10 @@ export const RULES: Rule[] = [
   },
   {
     id: 'third-harmonic-ignored-single', title: '3.er armónico medido sin efecto en monofásico', kind: 'dependency', severity: 'info',
-    description: 'En monofásico el neutro lleva toda la corriente de fase y el motor no usa el 3.er armónico.',
+    description: 'En monofásico el neutro lleva toda la corriente de fase: el 3.er armónico indicado solo se muestra en el análisis y no cambia el neutro ni la sección del cable.',
     paths: ['thirdHarmonicPct', 'powerPhase'],
     reference: 'index.ts / electrical.ts harmonicCableSizing (solo trifásico).',
-    check: (s) => (num(s.thirdHarmonicPct) !== undefined && s.powerPhase === 'single' ? [{ message: 'Hay un 3.er armónico indicado pero la alimentación es monofásica: no se usa.' }] : [])
+    check: (s) => (num(s.thirdHarmonicPct) !== undefined && s.powerPhase === 'single' ? [{ message: 'Hay un 3.er armónico indicado pero la alimentación es monofásica: no cambia el neutro ni el cable (solo se muestra en el análisis).' }] : [])
   },
   {
     id: 'third-harmonic-neutral-governs', title: 'El neutro fija la sección del cable principal', kind: 'range', severity: 'info',
@@ -1026,10 +1029,10 @@ export const RULES: Rule[] = [
   },
   {
     id: 'layout-ignores-mainpa-setup', title: 'Estéreo/mono ignorado por el layout', kind: 'dependency', severity: 'info',
-    description: 'Solo el layout «Proscenium» usa «Configuración» (estéreo/mono); los demás fijan por sí mismos el número de arrays.',
+    description: 'Solo el layout «Proscenium» usa «Configuración» (estéreo/mono) en la simulación; los demás fijan por sí mismos el número de arrays (la lista de materiales sí lee el valor).',
     paths: ['stageLayout', 'mainPASetup'],
     reference: 'systemEngine.ts (mainArraysCount).',
-    check: (s) => (s.stageLayout && s.stageLayout !== 'proscenium' ? [{ message: `Con el layout «${s.stageLayout}» el motor usa ${layoutMultiplier(s.stageLayout)} arrays y la «Configuración» estéreo/mono no tiene efecto.` }] : [])
+    check: (s) => (s.stageLayout && s.stageLayout !== 'proscenium' ? [{ message: `Con el layout «${s.stageLayout}» el motor usa ${layoutMultiplier(s.stageLayout)} arrays y la «Configuración» estéreo/mono solo cambia la lista de materiales, no la simulación.` }] : [])
   },
   {
     id: 'multizone-orientation', title: 'Layouts multizona sin orientación por zona', kind: 'engine-limit', severity: 'info',

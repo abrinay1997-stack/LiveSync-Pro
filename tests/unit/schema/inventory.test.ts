@@ -66,6 +66,7 @@ describe('(f) Catálogos: los ids son exactamente lo que guarda el proyecto', ()
         expect(m!.optionValue, e.id).toBe(e.id);
         expect(m!.model.category).toBe(category);
         if (catalogId !== 'speakers.fill') expect(m!.brand).toBe(e.brand);
+        expect(e.name, e.id).toBe(`${m!.brand} ${m!.model.name.replace(/\s*\(SPL\s*[\d.]+\)\s*$/i, '')}`);
         if (e.specs.stableId) expect(m!.id).toBe(e.specs.stableId);
         if (catalogId !== 'speakers.fill') {
           expect(e.specs.spl, e.id).toBe(m!.model.spl);
@@ -133,6 +134,14 @@ describe('(f) Catálogos: los ids son exactamente lo que guarda el proyecto', ()
     const spec = getParamSpec(inv, 'paModel')!;
     expect(validateValue(spec, DEFAULT_SPEAKER_MODELS.pa, inv).ok).toBe(true);
     expect(validateValue(spec, 'Inexistente X1', inv).ok).toBe(false);
+    // Lo que escribiría una persona o un modelo de lenguaje se normaliza al id exacto que guarda el proyecto.
+    for (const raw of ['L-Acoustics K2', 'l-acoustics k2', 'L-Acoustics K2 (SPL 147)']) {
+      const r = validateValue(spec, raw, inv);
+      expect(r.ok, raw).toBe(true);
+      if (r.ok) expect(r.value).toBe(DEFAULT_SPEAKER_MODELS.pa);
+    }
+    const amp = validateValue(getParamSpec(inv, 'amplifierModel')!, 'Lab.gruppen PLM 20000Q', inv);
+    expect(amp.ok && amp.value).toBe('PLM 20000Q');
     const sub = getParamSpec(inv, 'subModel')!;
     expect(validateValue(sub, cat('speakers.sub').entries[0].id, inv).ok).toBe(true);
     expect(validateValue(sub, DEFAULT_SPEAKER_MODELS.pa, inv).ok).toBe(false); // un top no es un sub
@@ -205,7 +214,7 @@ describe('Tabla compacta para el prompt', () => {
     expect(rows).toHaveLength(writable.length);
     for (const row of rows) expect(row.split('|')).toHaveLength(8);
     expect(rows.some((r) => r.startsWith('paBoxCount|') && r.includes('|c|'))).toBe(true);
-    expect(rows.some((r) => r.startsWith('venueType|') && r.includes('outdoor/indoor/semi-outdoor'))).toBe(true);
+    expect(rows.some((r) => r.startsWith('venueType|') && r.includes('outdoor,indoor,semi-outdoor'))).toBe(true);
     expect(table).not.toContain('configHistory');
   });
 });

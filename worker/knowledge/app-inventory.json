@@ -165,7 +165,7 @@
    "step": 0.1,
    "typicalMin": 0,
    "typicalMax": 10,
-   "description": "Viento en el recinto. Corrige el tiempo de vuelo del sonido por trayecto y calcula la carga de viento sobre el array. En interior no se aplica. Debe ser la ráfaga de diseño a la altura del array, no la media de una estación meteorológica.",
+   "description": "Viento en el recinto. Corrige el tiempo de vuelo del sonido por trayecto y calcula la carga de viento sobre el array. En interior no se aplica a la velocidad del sonido ni al rigging (solo entra en el índice de coherencia prevista). Debe ser la ráfaga de diseño a la altura del array, no la media de una estación meteorológica.",
    "relatedTo": ["windDirection", "venueType", "paBoxCount", "riggingCapPerPoint"],
    "appliesWhen": [{"path": "venueType", "op": "neq", "value": "indoor"}],
    "appliesWhenText": "Solo en exterior o carpa; en interior el viento se ignora.",
@@ -175,6 +175,7 @@
     "El cálculo de rigging interpreta este valor como RÁFAGA de diseño a la altura del array; la media de 10 min a 10 m que da una API meteorológica subestima la presión (rigging.ts).",
     "Viento uniforme (sin perfil de altura ni turbulencia); la refracción por gradiente de viento no se modela.",
     "Los avisos de viento (PELIGRO/CRÍTICO) solo se emiten en exterior, no en carpa, aunque en carpa el viento sí se aplica al retardo y al rigging.",
+    "En interior el viento no entra en la velocidad del sonido, el retardo ni la carga de viento, pero SÍ reduce el índice acousticAnalysis.predictedCoherence (con 12 m/s pasa de 0.83 a 0.33 en el proyecto base): la fórmula no distingue el recinto.",
     "El motor acepta hasta 1000 m/s sin fallar, sin sentido físico."
    ],
    "default": 0
@@ -242,7 +243,7 @@
    "description": "Margen que se añade al retardo de las torres para que lleguen un poco después del PA y la imagen sonora siga en el escenario (efecto de precedencia). Con 5–30 ms el motor recomienda la torre +3 dB sobre el main; con 0 ms (matemático) o fuera de la ventana, a igual nivel.",
    "relatedTo": ["towers[].distance", "towers[].height"],
    "usedBy": ["alignment", "splEngine", "beamforming", "resultsView"],
-   "reference": "Haas, JAES 20(2), 1972: ventana de fusión 5–30 ms (HAAS_FUSION_WINDOW_MS en alignment.ts). Manual: festivales 10–15 ms; presets 5 / 12 / 15 ms.",
+   "reference": "Haas, JAES 20(2), 1972: ventana de fusión 5–30 ms (HAAS_FUSION_WINDOW_MS en alignment.ts). La interfaz recomienda 10–15 ms para festivales; los presets usan 5 / 12 / 15 ms.",
    "limitations": [
     "La ventana 5–30 ms es la intersección conservadora de las cifras de la literatura (cifras exactas del artículo sin verificar).",
     "Los presets «Corporativo/Concierto/Festival» lo cambian junto con «SPL Objetivo» y «Distancia FOH»."
@@ -376,8 +377,11 @@
    "description": "Porcentaje de llenado del recinto. Calienta y humedece el aire (más en interior que en exterior), añade absorción del público a HF y reduce el RT60 en interior.",
    "relatedTo": ["venueType", "temperature", "humidity"],
    "usedBy": ["acoustics", "splEngine", "roomEQ", "alignment"],
-   "reference": "Manual §5.2 E: exterior +1 °C por cada 20 %, interior +5 °C lleno; humedad +5 % / +20 %.",
-   "limitations": ["Los factores de calor y humedad por tipo de recinto son estimaciones del motor (acoustics.ts calculateOccupancyCorrection)."],
+   "reference": "acoustics.ts calculateOccupancyCorrection: ΔT = 5 °C × ocupación × factor (exterior 0.2, carpa 0.5, interior 1.0); ΔHR = 100 % × ocupación × (0.02 / 0.10 / 0.15).",
+   "limitations": [
+    "Los factores de calor y humedad por tipo de recinto son estimaciones del motor.",
+    "El Manual §5.2 E da otras cifras (exterior +1 °C por cada 20 %, humedad +5 % / +20 %) que no coinciden con el motor ni con el panel «Impacto Acústico» de la interfaz."
+   ],
    "default": 0
   },
   {
@@ -694,7 +698,7 @@
    "usedBy": ["splEngine", "logistics", "alignment", "beamforming", "acoustics", "dxfExport", "visualizer3d", "pdfReport"],
    "reference": "Manual §6.1 A.",
    "limitations": [
-    "En layouts distintos de proscenio no tiene efecto en el motor.",
+    "En layouts distintos de proscenio no cambia la simulación (cajas, amplificadores, margen, mapas); solo cambia el listado de materiales.",
     "El listado de materiales (BOM) usa «estéreo ? 2 : 1» como multiplicador de arrays de rigging y torres aunque el layout tenga 3 o 4 zonas (index.ts generateBillOfMaterials)."
    ],
    "default": "stereo"
@@ -848,6 +852,7 @@
    "reference": "Manual §6.2 H: típico 8–16 en recintos pequeños/medianos, festivales 24–48.",
    "limitations": [
     "Los subs se agrupan en un único bloque centrado en x = 0 a la profundidad «Offset Físico Subs»; no hay subs laterales ni distribuidos.",
+    "Con 0 subs el motor sigue calculando la alineación sub↔main (retardo, polaridad, suma de fase) y el SPL máximo de subs con el modelo elegido: esos resultados no describen ningún sistema real.",
     "El motor acepta valores mayores que 64 sin fallar, pero la interfaz limita a 64."
    ],
    "default": 12
@@ -1402,7 +1407,6 @@
    "step": 0.5,
    "description": "Distancia horizontal desde la línea del PA hasta la torre. Con la altura da la distancia oblicua y el retardo de alineación.",
    "relatedTo": ["towers[].height", "precedenceMs", "targetDistance", "roomDimensions.length"],
-   "appliesWhenText": "Cada fila de «Torres de Delay» (elemento de towers).",
    "usedBy": ["alignment", "splEngine", "beamforming", "logistics", "acoustics", "unifiedAnalysis", "dxfExport", "visualizer3d", "pdfReport"],
    "reference": "Manual §10.2.2.",
    "limitations": ["Todas las posiciones de una fila están a la misma distancia (misma profundidad), separadas lateralmente por «Ancho L/R»."],
@@ -1830,13 +1834,16 @@
    "step": 1,
    "typicalMin": 0,
    "typicalMax": 33,
-   "description": "Contenido del 3.er armónico en la corriente de fase, medido con un analizador de red o tomado de la hoja del fabricante. Dimensiona el neutro y el cable principal. Vacío = cota √(1 − PF²).",
+   "description": "Contenido del 3.er armónico en la corriente de fase, medido con un analizador de red o tomado de la hoja del fabricante. En trifásico dimensiona el neutro y el cable principal. Vacío = cota √(1 − PF²).",
    "relatedTo": ["powerPhase", "amplifierModel"],
    "appliesWhen": [{"path": "powerPhase", "op": "eq", "value": "three"}],
-   "appliesWhenText": "Solo en trifásico (en monofásico el neutro lleva toda la corriente de fase).",
+   "appliesWhenText": "Solo en trifásico: en monofásico el neutro ya lleva toda la corriente de fase y el valor solo se muestra en el análisis.",
    "usedBy": ["electrical", "logistics"],
    "reference": "IEC 60364-5-52:2009 Anexo E, Tabla E.52.1 (según electrical.ts): 0–15 %, 15–33 % por fase; 33–45 % y > 45 % lo fija el neutro.",
-   "limitations": ["Carga trifásica equilibrada y triplen dominado por el 3.er armónico."]
+   "limitations": [
+    "Carga trifásica equilibrada y triplen dominado por el 3.er armónico.",
+    "En monofásico solo cambian campos informativos de powerAnalysis (thirdHarmonicPct, thirdHarmonicSource, neutralFundamentalA, neutralTriplenA); el neutro y la sección del cable no cambian."
+   ]
   },
   {
    "kind": "enum",
@@ -2250,7 +2257,7 @@
   {
    "id": "sub-mode-without-subs",
    "title": "Topología de subs sin subs",
-   "description": "La topología, el modelo y el offset de subs no tienen efecto si no hay subwoofers.",
+   "description": "Sin subwoofers, la topología, el modelo y el offset de subs no describen ningún sistema real. El motor igualmente calcula retardo, polaridad y SPL máximo de subs con esos valores.",
    "severity": "info",
    "kind": "dependency",
    "paths": ["subArrayMode", "subBoxCount"]
@@ -2337,7 +2344,7 @@
   {
    "id": "wind-ignored-indoor",
    "title": "Viento configurado en un recinto cerrado",
-   "description": "En interior el motor ignora el viento y su dirección.",
+   "description": "En interior el motor ignora el viento y su dirección en el retardo, la velocidad del sonido y el rigging; solo reduce el índice de coherencia prevista.",
    "severity": "info",
    "kind": "dependency",
    "paths": ["windSpeed", "venueType"]
@@ -2462,7 +2469,7 @@
   {
    "id": "third-harmonic-ignored-single",
    "title": "3.er armónico medido sin efecto en monofásico",
-   "description": "En monofásico el neutro lleva toda la corriente de fase y el motor no usa el 3.er armónico.",
+   "description": "En monofásico el neutro lleva toda la corriente de fase: el 3.er armónico indicado solo se muestra en el análisis y no cambia el neutro ni la sección del cable.",
    "severity": "info",
    "kind": "dependency",
    "paths": ["thirdHarmonicPct", "powerPhase"],
@@ -2560,7 +2567,7 @@
   {
    "id": "layout-ignores-mainpa-setup",
    "title": "Estéreo/mono ignorado por el layout",
-   "description": "Solo el layout «Proscenium» usa «Configuración» (estéreo/mono); los demás fijan por sí mismos el número de arrays.",
+   "description": "Solo el layout «Proscenium» usa «Configuración» (estéreo/mono) en la simulación; los demás fijan por sí mismos el número de arrays (la lista de materiales sí lee el valor).",
    "severity": "info",
    "kind": "dependency",
    "paths": ["stageLayout", "mainPASetup"],
@@ -3664,422 +3671,412 @@
    "entries": [
     {
      "id": "L-Acoustics K1 (SPL 149)",
-     "name": "K1 (SPL 149)",
+     "name": "L-Acoustics K1",
      "brand": "L-Acoustics",
      "specs": {"spl": 149, "weightKg": 106, "type": "line_array_large", "verticalDispersionDeg": 5, "elementHeightM": 0.44, "horizontalDispersionDeg": 90, "hasDimensions": true, "stableId": "l-acoustics.k1"}
     },
     {
      "id": "L-Acoustics K2 (SPL 147)",
-     "name": "K2 (SPL 147)",
+     "name": "L-Acoustics K2",
      "brand": "L-Acoustics",
      "specs": {"spl": 147, "weightKg": 56, "type": "line_array_large", "verticalDispersionDeg": 10, "elementHeightM": 0.35, "horizontalDispersionDeg": 70, "hasDimensions": true, "stableId": "l-acoustics.k2"}
     },
     {
      "id": "L-Acoustics K3 (SPL 143)",
-     "name": "K3 (SPL 143)",
+     "name": "L-Acoustics K3",
      "brand": "L-Acoustics",
      "specs": {"spl": 143, "weightKg": 43, "type": "line_array_medium", "verticalDispersionDeg": 10, "elementHeightM": 0.31, "horizontalDispersionDeg": 70, "hasDimensions": true, "stableId": "l-acoustics.k3"}
     },
     {
      "id": "L-Acoustics Kara II (SPL 142)",
-     "name": "Kara II (SPL 142)",
+     "name": "L-Acoustics Kara II",
      "brand": "L-Acoustics",
      "specs": {"spl": 142, "weightKg": 26, "type": "line_array_medium", "verticalDispersionDeg": 10, "elementHeightM": 0.25, "horizontalDispersionDeg": 70, "stableId": "l-acoustics.kara-ii"}
     },
     {
      "id": "L-Acoustics Kiva II (SPL 138)",
-     "name": "Kiva II (SPL 138)",
+     "name": "L-Acoustics Kiva II",
      "brand": "L-Acoustics",
      "specs": {"spl": 138, "weightKg": 14, "type": "line_array_medium", "verticalDispersionDeg": 15, "elementHeightM": 0.17, "horizontalDispersionDeg": 100, "stableId": "l-acoustics.kiva-ii"}
     },
     {
      "id": "Meyer Sound Panther (SPL 150)",
-     "name": "Panther (SPL 150)",
+     "name": "Meyer Sound Panther",
      "brand": "Meyer Sound",
      "specs": {"spl": 150, "weightKg": 68, "type": "line_array_large", "verticalDispersionDeg": 7, "elementHeightM": 0.28, "horizontalDispersionDeg": 95, "hasDimensions": true, "stableId": "meyer-sound.panther"}
     },
     {
      "id": "Meyer Sound LEO-M (SPL 146)",
-     "name": "LEO-M (SPL 146)",
+     "name": "Meyer Sound LEO-M",
      "brand": "Meyer Sound",
      "specs": {"spl": 146, "weightKg": 120, "type": "line_array_large", "verticalDispersionDeg": 5, "stableId": "meyer-sound.leo-m"}
     },
     {
      "id": "Meyer Sound Lyon-M (SPL 144)",
-     "name": "Lyon-M (SPL 144)",
+     "name": "Meyer Sound Lyon-M",
      "brand": "Meyer Sound",
      "specs": {"spl": 144, "weightKg": 90, "type": "line_array_large", "verticalDispersionDeg": 9, "stableId": "meyer-sound.lyon-m"}
     },
     {
      "id": "Meyer Sound Leopard (SPL 139)",
-     "name": "Leopard (SPL 139)",
+     "name": "Meyer Sound Leopard",
      "brand": "Meyer Sound",
      "specs": {"spl": 139, "weightKg": 34, "type": "line_array_medium", "verticalDispersionDeg": 10, "horizontalDispersionDeg": 110, "hasDimensions": true, "stableId": "meyer-sound.leopard"}
     },
     {
      "id": "Meyer Sound LINA (SPL 138)",
-     "name": "LINA (SPL 138)",
+     "name": "Meyer Sound LINA",
      "brand": "Meyer Sound",
      "specs": {"spl": 138, "weightKg": 19, "type": "line_array_medium", "verticalDispersionDeg": 15, "horizontalDispersionDeg": 100, "stableId": "meyer-sound.lina"}
     },
     {
      "id": "d&b audiotechnik GSL8 (SPL 150)",
-     "name": "GSL8 (SPL 150)",
+     "name": "d&b audiotechnik GSL8",
      "brand": "d&b audiotechnik",
      "specs": {"spl": 150, "weightKg": 80, "type": "line_array_large", "verticalDispersionDeg": 7, "elementHeightM": 0.37, "horizontalDispersionDeg": 80, "hasDimensions": true, "stableId": "db-audiotechnik.gsl8"}
     },
     {
      "id": "d&b audiotechnik KSL8 (SPL 145)",
-     "name": "KSL8 (SPL 145)",
+     "name": "d&b audiotechnik KSL8",
      "brand": "d&b audiotechnik",
      "specs": {"spl": 145, "weightKg": 58, "type": "line_array_large", "verticalDispersionDeg": 7, "horizontalDispersionDeg": 80, "hasDimensions": true, "stableId": "db-audiotechnik.ksl8"}
     },
     {
      "id": "d&b audiotechnik J8 (SPL 145)",
-     "name": "J8 (SPL 145)",
+     "name": "d&b audiotechnik J8",
      "brand": "d&b audiotechnik",
      "specs": {"spl": 145, "weightKg": 60, "type": "line_array_large", "verticalDispersionDeg": 7, "horizontalDispersionDeg": 80, "hasDimensions": true, "stableId": "db-audiotechnik.j8"}
     },
     {
      "id": "d&b audiotechnik V8 (SPL 142)",
-     "name": "V8 (SPL 142)",
+     "name": "d&b audiotechnik V8",
      "brand": "d&b audiotechnik",
      "specs": {"spl": 142, "weightKg": 34, "type": "line_array_medium", "verticalDispersionDeg": 10, "horizontalDispersionDeg": 80, "hasDimensions": true, "stableId": "db-audiotechnik.v8"}
     },
     {
      "id": "d&b audiotechnik Y8 (SPL 139)",
-     "name": "Y8 (SPL 139)",
+     "name": "d&b audiotechnik Y8",
      "brand": "d&b audiotechnik",
      "specs": {"spl": 139, "weightKg": 20, "type": "line_array_medium", "verticalDispersionDeg": 14, "horizontalDispersionDeg": 80, "hasDimensions": true, "stableId": "db-audiotechnik.y8"}
     },
     {
      "id": "JBL Professional VTX A12 (SPL 146)",
-     "name": "VTX A12 (SPL 146)",
+     "name": "JBL Professional VTX A12",
      "brand": "JBL Professional",
      "specs": {"spl": 146, "weightKg": 61, "type": "line_array_large", "verticalDispersionDeg": 10, "horizontalDispersionDeg": 90, "hasDimensions": true, "stableId": "jbl.vtx-a12"}
     },
     {
      "id": "JBL Professional VTX V25 (SPL 147)",
-     "name": "VTX V25 (SPL 147)",
+     "name": "JBL Professional VTX V25",
      "brand": "JBL Professional",
      "specs": {"spl": 147, "weightKg": 88, "type": "line_array_large", "verticalDispersionDeg": 10, "horizontalDispersionDeg": 90, "stableId": "jbl.vtx-v25"}
     },
     {
      "id": "JBL Professional VTX A8 (SPL 139)",
-     "name": "VTX A8 (SPL 139)",
+     "name": "JBL Professional VTX A8",
      "brand": "JBL Professional",
      "specs": {"spl": 139, "weightKg": 29, "type": "line_array_medium", "verticalDispersionDeg": 10, "horizontalDispersionDeg": 110, "stableId": "jbl.vtx-a8"}
     },
     {
      "id": "JBL Professional VRX932LA-1 (SPL 130)",
-     "name": "VRX932LA-1 (SPL 130)",
+     "name": "JBL Professional VRX932LA-1",
      "brand": "JBL Professional",
      "specs": {"spl": 130, "weightKg": 21, "type": "line_array_medium", "verticalDispersionDeg": 15, "stableId": "jbl.vrx932la-1"}
     },
     {
      "id": "JBL Professional SRX910LA (SPL 137)",
-     "name": "SRX910LA (SPL 137)",
+     "name": "JBL Professional SRX910LA",
      "brand": "JBL Professional",
      "specs": {"spl": 137, "weightKg": 27, "type": "line_array_medium", "verticalDispersionDeg": 10, "stableId": "jbl.srx910la"}
     },
     {
      "id": "Adamson E15 (SPL 147)",
-     "name": "E15 (SPL 147)",
+     "name": "Adamson E15",
      "brand": "Adamson",
      "specs": {"spl": 147, "weightKg": 80, "type": "line_array_large", "verticalDispersionDeg": 6, "horizontalDispersionDeg": 90, "stableId": "adamson.e15"}
     },
-    {"id": "Adamson E12 (SPL 145)", "name": "E12 (SPL 145)", "brand": "Adamson", "specs": {"spl": 145, "weightKg": 60, "type": "line_array_large", "verticalDispersionDeg": 8, "stableId": "adamson.e12"}},
+    {"id": "Adamson E12 (SPL 145)", "name": "Adamson E12", "brand": "Adamson", "specs": {"spl": 145, "weightKg": 60, "type": "line_array_large", "verticalDispersionDeg": 8, "stableId": "adamson.e12"}},
     {
      "id": "Adamson S10 (SPL 141)",
-     "name": "S10 (SPL 141)",
+     "name": "Adamson S10",
      "brand": "Adamson",
      "specs": {"spl": 141, "weightKg": 27, "type": "line_array_medium", "verticalDispersionDeg": 10, "horizontalDispersionDeg": 110, "stableId": "adamson.s10"}
     },
     {
      "id": "Adamson CS10 (SPL 141)",
-     "name": "CS10 (SPL 141)",
+     "name": "Adamson CS10",
      "brand": "Adamson",
      "specs": {"spl": 141, "weightKg": 31, "type": "line_array_medium", "verticalDispersionDeg": 10, "horizontalDispersionDeg": 110, "stableId": "adamson.cs10"}
     },
     {
      "id": "RCF HDL 50-A 4K (SPL 143)",
-     "name": "HDL 50-A 4K (SPL 143)",
+     "name": "RCF HDL 50-A 4K",
      "brand": "RCF",
      "specs": {"spl": 143, "weightKg": 58, "type": "line_array_large", "verticalDispersionDeg": 10, "horizontalDispersionDeg": 90, "stableId": "rcf.hdl-50-a-4k"}
     },
     {
      "id": "RCF HDL 30-A (SPL 137)",
-     "name": "HDL 30-A (SPL 137)",
+     "name": "RCF HDL 30-A",
      "brand": "RCF",
      "specs": {"spl": 137, "weightKg": 25, "type": "line_array_medium", "verticalDispersionDeg": 15, "horizontalDispersionDeg": 100, "stableId": "rcf.hdl-30-a"}
     },
-    {
-     "id": "RCF HDL 20-A (SPL 135)",
-     "name": "HDL 20-A (SPL 135)",
-     "brand": "RCF",
-     "specs": {"spl": 135, "weightKg": 30, "type": "line_array_medium", "verticalDispersionDeg": 10, "stableId": "rcf.hdl-20-a"}
-    },
+    {"id": "RCF HDL 20-A (SPL 135)", "name": "RCF HDL 20-A", "brand": "RCF", "specs": {"spl": 135, "weightKg": 30, "type": "line_array_medium", "verticalDispersionDeg": 10, "stableId": "rcf.hdl-20-a"}},
     {
      "id": "RCF HDL 6-A (SPL 131)",
-     "name": "HDL 6-A (SPL 131)",
+     "name": "RCF HDL 6-A",
      "brand": "RCF",
      "specs": {"spl": 131, "weightKg": 11, "type": "line_array_medium", "verticalDispersionDeg": 10, "horizontalDispersionDeg": 100, "stableId": "rcf.hdl-6-a"}
     },
     {
      "id": "Electro-Voice (EV) X1-212/90 (SPL 143)",
-     "name": "X1-212/90 (SPL 143)",
+     "name": "Electro-Voice (EV) X1-212/90",
      "brand": "Electro-Voice (EV)",
      "specs": {"spl": 143, "weightKg": 42, "type": "line_array_medium", "verticalDispersionDeg": 10, "horizontalDispersionDeg": 90, "stableId": "electro-voice.x1-212-90"}
     },
     {
      "id": "Electro-Voice (EV) X2-212/90 (SPL 146)",
-     "name": "X2-212/90 (SPL 146)",
+     "name": "Electro-Voice (EV) X2-212/90",
      "brand": "Electro-Voice (EV)",
      "specs": {"spl": 146, "weightKg": 42, "type": "line_array_large", "verticalDispersionDeg": 10, "horizontalDispersionDeg": 90, "stableId": "electro-voice.x2-212-90"}
     },
     {
      "id": "Electro-Voice (EV) ETX-35P (SPL 136)",
-     "name": "ETX-35P (SPL 136)",
+     "name": "Electro-Voice (EV) ETX-35P",
      "brand": "Electro-Voice (EV)",
      "specs": {"spl": 136, "weightKg": 38, "type": "point_source_single", "verticalDispersionDeg": 40, "stableId": "electro-voice.etx-35p"}
     },
     {
      "id": "Audio Center AVANDA 212A (SPL 142)",
-     "name": "AVANDA 212A (SPL 142)",
+     "name": "Audio Center AVANDA 212A",
      "brand": "Audio Center",
      "specs": {"spl": 142, "weightKg": 67, "type": "line_array_large", "verticalDispersionDeg": 7, "stableId": "audio-center.avanda-212a"}
     },
     {
      "id": "Audio Center K-LA212-DSP (SPL 139)",
-     "name": "K-LA212-DSP (SPL 139)",
+     "name": "Audio Center K-LA212-DSP",
      "brand": "Audio Center",
      "specs": {"spl": 139, "weightKg": 55, "type": "line_array_medium", "verticalDispersionDeg": 10, "stableId": "audio-center.k-la212-dsp"}
     },
     {
      "id": "Audio Center K-LA210-DSP (SPL 135)",
-     "name": "K-LA210-DSP (SPL 135)",
+     "name": "Audio Center K-LA210-DSP",
      "brand": "Audio Center",
      "specs": {"spl": 135, "weightKg": 36, "type": "line_array_medium", "verticalDispersionDeg": 10, "stableId": "audio-center.k-la210-dsp"}
     },
     {
      "id": "Audio Center Artis T45-DSP (SPL 136)",
-     "name": "Artis T45-DSP (SPL 136)",
+     "name": "Audio Center Artis T45-DSP",
      "brand": "Audio Center",
      "specs": {"spl": 136, "weightKg": 12, "type": "line_array_medium", "verticalDispersionDeg": 20, "stableId": "audio-center.artis-t45-dsp"}
     },
     {
      "id": "FBT Horizon VHA 406A (SPL 133)",
-     "name": "Horizon VHA 406A (SPL 133)",
+     "name": "FBT Horizon VHA 406A",
      "brand": "FBT",
      "specs": {"spl": 133, "weightKg": 29, "type": "line_array_medium", "verticalDispersionDeg": 20, "stableId": "fbt.horizon-vha-406a"}
     },
     {
      "id": "FBT MUSE 210LA (SPL 135)",
-     "name": "MUSE 210LA (SPL 135)",
+     "name": "FBT MUSE 210LA",
      "brand": "FBT",
      "specs": {"spl": 135, "weightKg": 37, "type": "line_array_medium", "verticalDispersionDeg": 10, "stableId": "fbt.muse-210la"}
     },
     {
      "id": "FBT Mitus 206L (SPL 133)",
-     "name": "Mitus 206L (SPL 133)",
+     "name": "FBT Mitus 206L",
      "brand": "FBT",
      "specs": {"spl": 133, "weightKg": 14, "type": "line_array_medium", "verticalDispersionDeg": 10, "stableId": "fbt.mitus-206l"}
     },
     {
      "id": "FBT Vertus CS 1000 (System) (SPL 129)",
-     "name": "Vertus CS 1000 (System) (SPL 129)",
+     "name": "FBT Vertus CS 1000 (System)",
      "brand": "FBT",
      "specs": {"spl": 129, "weightKg": 31, "type": "line_array_medium", "verticalDispersionDeg": 30, "stableId": "fbt.vertus-cs-1000-system"}
     },
     {
      "id": "BassBoss DV12-MK3 (SPL 138)",
-     "name": "DV12-MK3 (SPL 138)",
+     "name": "BassBoss DV12-MK3",
      "brand": "BassBoss",
      "specs": {"spl": 138, "weightKg": 28, "type": "point_source_single", "verticalDispersionDeg": 40, "stableId": "bassboss.dv12-mk3"}
     },
     {
      "id": "BassBoss AT212 (SPL 142)",
-     "name": "AT212 (SPL 142)",
+     "name": "BassBoss AT212",
      "brand": "BassBoss",
      "specs": {"spl": 142, "weightKg": 39, "type": "point_source_single", "verticalDispersionDeg": 50, "stableId": "bassboss.at212"}
     },
     {
      "id": "Yamaha DZR12 (SPL 139)",
-     "name": "DZR12 (SPL 139)",
+     "name": "Yamaha DZR12",
      "brand": "Yamaha",
      "specs": {"spl": 139, "weightKg": 21, "type": "point_source_single", "verticalDispersionDeg": 60, "stableId": "yamaha.dzr12"}
     },
     {
      "id": "Yamaha DZR15 (SPL 139)",
-     "name": "DZR15 (SPL 139)",
+     "name": "Yamaha DZR15",
      "brand": "Yamaha",
      "specs": {"spl": 139, "weightKg": 25, "type": "point_source_single", "verticalDispersionDeg": 50, "stableId": "yamaha.dzr15"}
     },
     {
      "id": "Yamaha DZR315 (SPL 143)",
-     "name": "DZR315 (SPL 143)",
+     "name": "Yamaha DZR315",
      "brand": "Yamaha",
      "specs": {"spl": 143, "weightKg": 41, "type": "point_source_single", "verticalDispersionDeg": 50, "stableId": "yamaha.dzr315"}
     },
     {
      "id": "Bose Professional ShowMatch SM5 (SPL 145)",
-     "name": "ShowMatch SM5 (SPL 145)",
+     "name": "Bose Professional ShowMatch SM5",
      "brand": "Bose Professional",
      "specs": {"spl": 145, "weightKg": 29, "type": "line_array_large", "verticalDispersionDeg": 5, "stableId": "bose.showmatch-sm5"}
     },
     {
      "id": "Bose Professional F1 Model 812 (SPL 132)",
-     "name": "F1 Model 812 (SPL 132)",
+     "name": "Bose Professional F1 Model 812",
      "brand": "Bose Professional",
      "specs": {"spl": 132, "weightKg": 20, "type": "point_source_single", "verticalDispersionDeg": 40, "stableId": "bose.f1-model-812"}
     },
     {
      "id": "Bose Professional L1 Pro32 (SPL 128)",
-     "name": "L1 Pro32 (SPL 128)",
+     "name": "Bose Professional L1 Pro32",
      "brand": "Bose Professional",
      "specs": {"spl": 128, "weightKg": 13, "type": "line_array_medium", "verticalDispersionDeg": 0, "stableId": "bose.l1-pro32"}
     },
     {
      "id": "DAS Audio LARA (SPL 146)",
-     "name": "LARA (SPL 146)",
+     "name": "DAS Audio LARA",
      "brand": "DAS Audio",
      "specs": {"spl": 146, "weightKg": 89, "type": "line_array_large", "verticalDispersionDeg": 8, "stableId": "das-audio.lara"}
     },
     {
      "id": "DAS Audio AERO-40A (SPL 138)",
-     "name": "AERO-40A (SPL 138)",
+     "name": "DAS Audio AERO-40A",
      "brand": "DAS Audio",
      "specs": {"spl": 138, "weightKg": 68, "type": "line_array_medium", "verticalDispersionDeg": 10, "stableId": "das-audio.aero-40a"}
     },
     {
      "id": "DAS Audio EVENT-210A (SPL 134)",
-     "name": "EVENT-210A (SPL 134)",
+     "name": "DAS Audio EVENT-210A",
      "brand": "DAS Audio",
      "specs": {"spl": 134, "weightKg": 34, "type": "line_array_medium", "verticalDispersionDeg": 10, "stableId": "das-audio.event-210a"}
     },
     {
      "id": "Mackie DRM12A (SPL 135)",
-     "name": "DRM12A (SPL 135)",
+     "name": "Mackie DRM12A",
      "brand": "Mackie",
      "specs": {"spl": 135, "weightKg": 25, "type": "line_array_medium", "verticalDispersionDeg": 20, "stableId": "mackie.drm12a"}
     },
     {
      "id": "Mackie SRM215 V-Class (SPL 136)",
-     "name": "SRM215 V-Class (SPL 136)",
+     "name": "Mackie SRM215 V-Class",
      "brand": "Mackie",
      "specs": {"spl": 136, "weightKg": 22, "type": "point_source_single", "verticalDispersionDeg": 60, "stableId": "mackie.srm215-v-class"}
     },
     {
      "id": "Mackie Thump215 (SPL 129)",
-     "name": "Thump215 (SPL 129)",
+     "name": "Mackie Thump215",
      "brand": "Mackie",
      "specs": {"spl": 129, "weightKg": 15, "type": "point_source_single", "verticalDispersionDeg": 60, "stableId": "mackie.thump215"}
     },
     {
      "id": "LD Systems MAUI 44 G2 (SPL 132)",
-     "name": "MAUI 44 G2 (SPL 132)",
+     "name": "LD Systems MAUI 44 G2",
      "brand": "LD Systems",
      "specs": {"spl": 132, "weightKg": 47, "type": "line_array_medium", "verticalDispersionDeg": 20, "stableId": "ld-systems.maui-44-g2"}
     },
     {
      "id": "LD Systems STINGER G3 12 (SPL 131)",
-     "name": "STINGER G3 12 (SPL 131)",
+     "name": "LD Systems STINGER G3 12",
      "brand": "LD Systems",
      "specs": {"spl": 131, "weightKg": 20, "type": "point_source_single", "verticalDispersionDeg": 50, "stableId": "ld-systems.stinger-g3-12"}
     },
     {
      "id": "Alto Professional TS415 (SPL 135)",
-     "name": "TS415 (SPL 135)",
+     "name": "Alto Professional TS415",
      "brand": "Alto Professional",
      "specs": {"spl": 135, "weightKg": 17, "type": "point_source_single", "verticalDispersionDeg": 50, "stableId": "alto.ts415"}
     },
     {
      "id": "Alto Professional TS412 (SPL 132)",
-     "name": "TS412 (SPL 132)",
+     "name": "Alto Professional TS412",
      "brand": "Alto Professional",
      "specs": {"spl": 132, "weightKg": 15, "type": "point_source_single", "verticalDispersionDeg": 50, "stableId": "alto.ts412"}
     },
     {
      "id": "Peavey Versarray 112 (SPL 132)",
-     "name": "Versarray 112 (SPL 132)",
+     "name": "Peavey Versarray 112",
      "brand": "Peavey",
      "specs": {"spl": 132, "weightKg": 25, "type": "line_array_medium", "verticalDispersionDeg": 15, "stableId": "peavey.versarray-112"}
     },
-    {
-     "id": "Peavey SP 2 (SPL 131)",
-     "name": "SP 2 (SPL 131)",
-     "brand": "Peavey",
-     "specs": {"spl": 131, "weightKg": 34, "type": "point_source_single", "verticalDispersionDeg": 40, "stableId": "peavey.sp-2"}
-    },
+    {"id": "Peavey SP 2 (SPL 131)", "name": "Peavey SP 2", "brand": "Peavey", "specs": {"spl": 131, "weightKg": 34, "type": "point_source_single", "verticalDispersionDeg": 40, "stableId": "peavey.sp-2"}},
     {
      "id": "Soundbarrier Core 82P (SPL 136)",
-     "name": "Core 82P (SPL 136)",
+     "name": "Soundbarrier Core 82P",
      "brand": "Soundbarrier",
      "specs": {"spl": 136, "weightKg": 26, "type": "line_array_medium", "verticalDispersionDeg": 10, "stableId": "soundbarrier.core-82p"}
     },
     {
      "id": "Soundbarrier SBLA210 (SPL 137)",
-     "name": "SBLA210 (SPL 137)",
+     "name": "Soundbarrier SBLA210",
      "brand": "Soundbarrier",
      "specs": {"spl": 137, "weightKg": 28, "type": "line_array_medium", "verticalDispersionDeg": 8, "stableId": "soundbarrier.sbla210"}
     },
     {
      "id": "Soundbarrier Core 102A (SPL 136)",
-     "name": "Core 102A (SPL 136)",
+     "name": "Soundbarrier Core 102A",
      "brand": "Soundbarrier",
      "specs": {"spl": 136, "weightKg": 36, "type": "line_array_medium", "verticalDispersionDeg": 10, "stableId": "soundbarrier.core-102a"}
     },
     {
      "id": "Gemini WRX-843 (Column) (SPL 126)",
-     "name": "WRX-843 (Column) (SPL 126)",
+     "name": "Gemini WRX-843 (Column)",
      "brand": "Gemini",
      "specs": {"spl": 126, "weightKg": 11, "type": "line_array_medium", "verticalDispersionDeg": 40, "stableId": "gemini.wrx-843-column"}
     },
     {
      "id": "Gemini GD-L115BT (SPL 120)",
-     "name": "GD-L115BT (SPL 120)",
+     "name": "Gemini GD-L115BT",
      "brand": "Gemini",
      "specs": {"spl": 120, "weightKg": 18, "type": "point_source_single", "verticalDispersionDeg": 60, "stableId": "gemini.gd-l115bt"}
     },
     {
      "id": "K-array Mugello-KH2 (SPL 136)",
-     "name": "Mugello-KH2 (SPL 136)",
+     "name": "K-array Mugello-KH2",
      "brand": "K-array",
      "specs": {"spl": 136, "weightKg": 29, "type": "line_array_medium", "verticalDispersionDeg": 20, "stableId": "k-array.mugello-kh2"}
     },
     {
      "id": "K-array KR802 (SPL 138)",
-     "name": "KR802 (SPL 138)",
+     "name": "K-array KR802",
      "brand": "K-array",
      "specs": {"spl": 138, "weightKg": 25, "type": "line_array_medium", "verticalDispersionDeg": 10, "stableId": "k-array.kr802"}
     },
     {
      "id": "Crest Audio Versarray 212 (SPL 138)",
-     "name": "Versarray 212 (SPL 138)",
+     "name": "Crest Audio Versarray 212",
      "brand": "Crest Audio",
      "specs": {"spl": 138, "weightKg": 38, "type": "line_array_medium", "verticalDispersionDeg": 15, "stableId": "crest-audio.versarray-212"}
     },
     {
      "id": "Soundking G210A (SPL 136)",
-     "name": "G210A (SPL 136)",
+     "name": "Soundking G210A",
      "brand": "Soundking",
      "specs": {"spl": 136, "weightKg": 32, "type": "line_array_medium", "verticalDispersionDeg": 10, "stableId": "soundking.g210a"}
     },
     {
      "id": "Soundking L10 (SPL 131)",
-     "name": "L10 (SPL 131)",
+     "name": "Soundking L10",
      "brand": "Soundking",
      "specs": {"spl": 131, "weightKg": 18, "type": "point_source_single", "verticalDispersionDeg": 45, "stableId": "soundking.l10"}
     },
     {
      "id": "Steren Pro BAF-1595 (SPL 125)",
-     "name": "BAF-1595 (SPL 125)",
+     "name": "Steren Pro BAF-1595",
      "brand": "Steren Pro",
      "specs": {"spl": 125, "weightKg": 21, "type": "point_source_single", "verticalDispersionDeg": 60, "stableId": "steren.baf-1595"}
     },
     {
      "id": "Behringer B115D (SPL 126)",
-     "name": "B115D (SPL 126)",
+     "name": "Behringer B115D",
      "brand": "Behringer",
      "specs": {"spl": 126, "weightKg": 17, "type": "point_source_single", "verticalDispersionDeg": 50, "stableId": "behringer.b115d"}
     }
@@ -4091,166 +4088,151 @@
    "entries": [
     {
      "id": "L-Acoustics KS28 (SPL 145)",
-     "name": "KS28 (SPL 145)",
+     "name": "L-Acoustics KS28",
      "brand": "L-Acoustics",
      "specs": {"spl": 145, "weightKg": 79, "type": "subwoofer", "verticalDispersionDeg": 0, "stableId": "l-acoustics.ks28"}
     },
     {
      "id": "L-Acoustics SB28 (SPL 142)",
-     "name": "SB28 (SPL 142)",
+     "name": "L-Acoustics SB28",
      "brand": "L-Acoustics",
      "specs": {"spl": 142, "weightKg": 93, "type": "subwoofer", "verticalDispersionDeg": 0, "stableId": "l-acoustics.sb28"}
     },
     {
      "id": "Meyer Sound 1100-LFC (SPL 140)",
-     "name": "1100-LFC (SPL 140)",
+     "name": "Meyer Sound 1100-LFC",
      "brand": "Meyer Sound",
      "specs": {"spl": 140, "weightKg": 113, "type": "subwoofer", "verticalDispersionDeg": 0, "stableId": "meyer-sound.1100-lfc"}
     },
     {
      "id": "Meyer Sound 900-LFC (SPL 136)",
-     "name": "900-LFC (SPL 136)",
+     "name": "Meyer Sound 900-LFC",
      "brand": "Meyer Sound",
      "specs": {"spl": 136, "weightKg": 61, "type": "subwoofer", "verticalDispersionDeg": 0, "stableId": "meyer-sound.900-lfc"}
     },
     {
      "id": "Meyer Sound 750-LFC (SPL 135)",
-     "name": "750-LFC (SPL 135)",
+     "name": "Meyer Sound 750-LFC",
      "brand": "Meyer Sound",
      "specs": {"spl": 135, "weightKg": 47, "type": "subwoofer", "verticalDispersionDeg": 0, "stableId": "meyer-sound.750-lfc"}
     },
     {
      "id": "d&b audiotechnik SL-SUB (SPL 144)",
-     "name": "SL-SUB (SPL 144)",
+     "name": "d&b audiotechnik SL-SUB",
      "brand": "d&b audiotechnik",
      "specs": {"spl": 144, "weightKg": 138, "type": "subwoofer", "verticalDispersionDeg": 0, "stableId": "db-audiotechnik.sl-sub"}
     },
     {
      "id": "d&b audiotechnik J-SUB (SPL 139)",
-     "name": "J-SUB (SPL 139)",
+     "name": "d&b audiotechnik J-SUB",
      "brand": "d&b audiotechnik",
      "specs": {"spl": 139, "weightKg": 64, "type": "subwoofer", "verticalDispersionDeg": 0, "stableId": "db-audiotechnik.j-sub"}
     },
     {
      "id": "JBL Professional VTX B28 (SPL 141)",
-     "name": "VTX B28 (SPL 141)",
+     "name": "JBL Professional VTX B28",
      "brand": "JBL Professional",
      "specs": {"spl": 141, "weightKg": 87, "type": "subwoofer", "verticalDispersionDeg": 0, "stableId": "jbl.vtx-b28"}
     },
     {
      "id": "JBL Professional VTX G28 (SPL 142)",
-     "name": "VTX G28 (SPL 142)",
+     "name": "JBL Professional VTX G28",
      "brand": "JBL Professional",
      "specs": {"spl": 142, "weightKg": 93, "type": "subwoofer", "verticalDispersionDeg": 0, "stableId": "jbl.vtx-g28"}
     },
     {
      "id": "JBL Professional SRX928S (SPL 140)",
-     "name": "SRX928S (SPL 140)",
+     "name": "JBL Professional SRX928S",
      "brand": "JBL Professional",
      "specs": {"spl": 140, "weightKg": 70, "type": "subwoofer", "verticalDispersionDeg": 0, "stableId": "jbl.srx928s"}
     },
-    {"id": "Adamson E219 (SPL 144)", "name": "E219 (SPL 144)", "brand": "Adamson", "specs": {"spl": 144, "weightKg": 106, "type": "subwoofer", "verticalDispersionDeg": 0, "stableId": "adamson.e219"}},
-    {
-     "id": "RCF SUB 9006-AS (SPL 142)",
-     "name": "SUB 9006-AS (SPL 142)",
-     "brand": "RCF",
-     "specs": {"spl": 142, "weightKg": 86, "type": "subwoofer", "verticalDispersionDeg": 0, "stableId": "rcf.sub-9006-as"}
-    },
-    {
-     "id": "RCF SUB 8006-AS (SPL 137)",
-     "name": "SUB 8006-AS (SPL 137)",
-     "brand": "RCF",
-     "specs": {"spl": 137, "weightKg": 90, "type": "subwoofer", "verticalDispersionDeg": 0, "stableId": "rcf.sub-8006-as"}
-    },
+    {"id": "Adamson E219 (SPL 144)", "name": "Adamson E219", "brand": "Adamson", "specs": {"spl": 144, "weightKg": 106, "type": "subwoofer", "verticalDispersionDeg": 0, "stableId": "adamson.e219"}},
+    {"id": "RCF SUB 9006-AS (SPL 142)", "name": "RCF SUB 9006-AS", "brand": "RCF", "specs": {"spl": 142, "weightKg": 86, "type": "subwoofer", "verticalDispersionDeg": 0, "stableId": "rcf.sub-9006-as"}},
+    {"id": "RCF SUB 8006-AS (SPL 137)", "name": "RCF SUB 8006-AS", "brand": "RCF", "specs": {"spl": 137, "weightKg": 90, "type": "subwoofer", "verticalDispersionDeg": 0, "stableId": "rcf.sub-8006-as"}},
     {
      "id": "Electro-Voice (EV) X12-128 (SPL 145)",
-     "name": "X12-128 (SPL 145)",
+     "name": "Electro-Voice (EV) X12-128",
      "brand": "Electro-Voice (EV)",
      "specs": {"spl": 145, "weightKg": 88, "type": "subwoofer", "verticalDispersionDeg": 0, "stableId": "electro-voice.x12-128"}
     },
     {
      "id": "Electro-Voice (EV) ETX-18SP (SPL 135)",
-     "name": "ETX-18SP (SPL 135)",
+     "name": "Electro-Voice (EV) ETX-18SP",
      "brand": "Electro-Voice (EV)",
      "specs": {"spl": 135, "weightKg": 51, "type": "subwoofer", "verticalDispersionDeg": 0, "stableId": "electro-voice.etx-18sp"}
     },
     {
      "id": "Audio Center K-LA218-DSP (SPL 140)",
-     "name": "K-LA218-DSP (SPL 140)",
+     "name": "Audio Center K-LA218-DSP",
      "brand": "Audio Center",
      "specs": {"spl": 140, "weightKg": 101, "type": "subwoofer", "verticalDispersionDeg": 0, "stableId": "audio-center.k-la218-dsp"}
     },
     {
      "id": "Audio Center T115S-DSP (SPL 136)",
-     "name": "T115S-DSP (SPL 136)",
+     "name": "Audio Center T115S-DSP",
      "brand": "Audio Center",
      "specs": {"spl": 136, "weightKg": 35, "type": "subwoofer", "verticalDispersionDeg": 0, "stableId": "audio-center.t115s-dsp"}
     },
-    {"id": "FBT MUSE 218SA (SPL 149)", "name": "MUSE 218SA (SPL 149)", "brand": "FBT", "specs": {"spl": 149, "weightKg": 99, "type": "subwoofer", "verticalDispersionDeg": 0, "stableId": "fbt.muse-218sa"}},
+    {"id": "FBT MUSE 218SA (SPL 149)", "name": "FBT MUSE 218SA", "brand": "FBT", "specs": {"spl": 149, "weightKg": 99, "type": "subwoofer", "verticalDispersionDeg": 0, "stableId": "fbt.muse-218sa"}},
     {
      "id": "BassBoss ZV28-MK3 (SPL 146)",
-     "name": "ZV28-MK3 (SPL 146)",
+     "name": "BassBoss ZV28-MK3",
      "brand": "BassBoss",
      "specs": {"spl": 146, "weightKg": 102, "type": "subwoofer", "verticalDispersionDeg": 0, "stableId": "bassboss.zv28-mk3"}
     },
     {
      "id": "BassBoss SSP218-MK3 (SPL 142)",
-     "name": "SSP218-MK3 (SPL 142)",
+     "name": "BassBoss SSP218-MK3",
      "brand": "BassBoss",
      "specs": {"spl": 142, "weightKg": 90, "type": "subwoofer", "verticalDispersionDeg": 0, "stableId": "bassboss.ssp218-mk3"}
     },
-    {
-     "id": "Yamaha DXS18XLF (SPL 136)",
-     "name": "DXS18XLF (SPL 136)",
-     "brand": "Yamaha",
-     "specs": {"spl": 136, "weightKg": 48, "type": "subwoofer", "verticalDispersionDeg": 0, "stableId": "yamaha.dxs18xlf"}
-    },
+    {"id": "Yamaha DXS18XLF (SPL 136)", "name": "Yamaha DXS18XLF", "brand": "Yamaha", "specs": {"spl": 136, "weightKg": 48, "type": "subwoofer", "verticalDispersionDeg": 0, "stableId": "yamaha.dxs18xlf"}},
     {
      "id": "Bose Professional SMS118 (SPL 137)",
-     "name": "SMS118 (SPL 137)",
+     "name": "Bose Professional SMS118",
      "brand": "Bose Professional",
      "specs": {"spl": 137, "weightKg": 47, "type": "subwoofer", "verticalDispersionDeg": 0, "stableId": "bose.sms118"}
     },
     {
      "id": "Bose Professional F1 Subwoofer (SPL 130)",
-     "name": "F1 Subwoofer (SPL 130)",
+     "name": "Bose Professional F1 Subwoofer",
      "brand": "Bose Professional",
      "specs": {"spl": 130, "weightKg": 25, "type": "subwoofer", "verticalDispersionDeg": 0, "stableId": "bose.f1-subwoofer"}
     },
     {
      "id": "DAS Audio UX-218A (SPL 143)",
-     "name": "UX-218A (SPL 143)",
+     "name": "DAS Audio UX-218A",
      "brand": "DAS Audio",
      "specs": {"spl": 143, "weightKg": 92, "type": "subwoofer", "verticalDispersionDeg": 0, "stableId": "das-audio.ux-218a"}
     },
-    {"id": "Mackie DRM18S (SPL 135)", "name": "DRM18S (SPL 135)", "brand": "Mackie", "specs": {"spl": 135, "weightKg": 40, "type": "subwoofer", "verticalDispersionDeg": 0, "stableId": "mackie.drm18s"}},
+    {"id": "Mackie DRM18S (SPL 135)", "name": "Mackie DRM18S", "brand": "Mackie", "specs": {"spl": 135, "weightKg": 40, "type": "subwoofer", "verticalDispersionDeg": 0, "stableId": "mackie.drm18s"}},
     {
      "id": "Alto Professional TS318S (SPL 133)",
-     "name": "TS318S (SPL 133)",
+     "name": "Alto Professional TS318S",
      "brand": "Alto Professional",
      "specs": {"spl": 133, "weightKg": 39, "type": "subwoofer", "verticalDispersionDeg": 0, "stableId": "alto.ts318s"}
     },
     {
      "id": "Peavey SP 218 Sub (SPL 141)",
-     "name": "SP 218 Sub (SPL 141)",
+     "name": "Peavey SP 218 Sub",
      "brand": "Peavey",
      "specs": {"spl": 141, "weightKg": 66, "type": "subwoofer", "verticalDispersionDeg": 0, "stableId": "peavey.sp-218-sub"}
     },
     {
      "id": "Soundbarrier Core 8218SA (SPL 131)",
-     "name": "Core 8218SA (SPL 131)",
+     "name": "Soundbarrier Core 8218SA",
      "brand": "Soundbarrier",
      "specs": {"spl": 131, "weightKg": 61, "type": "subwoofer", "verticalDispersionDeg": 0, "stableId": "soundbarrier.core-8218sa"}
     },
     {
      "id": "Gemini WRX-843 (Sub) (SPL 126)",
-     "name": "WRX-843 (Sub) (SPL 126)",
+     "name": "Gemini WRX-843 (Sub)",
      "brand": "Gemini",
      "specs": {"spl": 126, "weightKg": 13, "type": "subwoofer", "verticalDispersionDeg": 0, "stableId": "gemini.wrx-843-sub"}
     },
     {
      "id": "Behringer B1800XP (SPL 129)",
-     "name": "B1800XP (SPL 129)",
+     "name": "Behringer B1800XP",
      "brand": "Behringer",
      "specs": {"spl": 129, "weightKg": 35, "type": "subwoofer", "verticalDispersionDeg": 0, "stableId": "behringer.b1800xp"}
     }
@@ -4260,77 +4242,77 @@
    "id": "speakers.fill",
    "label": "Cajas de frontfill y outfill (la lista de la interfaz es la de las cajas «top»; mismas entradas que speakers.top, datos allí)",
    "entries": [
-    {"id": "L-Acoustics K1 (SPL 149)", "name": "K1 (SPL 149)", "specs": {}},
-    {"id": "L-Acoustics K2 (SPL 147)", "name": "K2 (SPL 147)", "specs": {}},
-    {"id": "L-Acoustics K3 (SPL 143)", "name": "K3 (SPL 143)", "specs": {}},
-    {"id": "L-Acoustics Kara II (SPL 142)", "name": "Kara II (SPL 142)", "specs": {}},
-    {"id": "L-Acoustics Kiva II (SPL 138)", "name": "Kiva II (SPL 138)", "specs": {}},
-    {"id": "Meyer Sound Panther (SPL 150)", "name": "Panther (SPL 150)", "specs": {}},
-    {"id": "Meyer Sound LEO-M (SPL 146)", "name": "LEO-M (SPL 146)", "specs": {}},
-    {"id": "Meyer Sound Lyon-M (SPL 144)", "name": "Lyon-M (SPL 144)", "specs": {}},
-    {"id": "Meyer Sound Leopard (SPL 139)", "name": "Leopard (SPL 139)", "specs": {}},
-    {"id": "Meyer Sound LINA (SPL 138)", "name": "LINA (SPL 138)", "specs": {}},
-    {"id": "d&b audiotechnik GSL8 (SPL 150)", "name": "GSL8 (SPL 150)", "specs": {}},
-    {"id": "d&b audiotechnik KSL8 (SPL 145)", "name": "KSL8 (SPL 145)", "specs": {}},
-    {"id": "d&b audiotechnik J8 (SPL 145)", "name": "J8 (SPL 145)", "specs": {}},
-    {"id": "d&b audiotechnik V8 (SPL 142)", "name": "V8 (SPL 142)", "specs": {}},
-    {"id": "d&b audiotechnik Y8 (SPL 139)", "name": "Y8 (SPL 139)", "specs": {}},
-    {"id": "JBL Professional VTX A12 (SPL 146)", "name": "VTX A12 (SPL 146)", "specs": {}},
-    {"id": "JBL Professional VTX V25 (SPL 147)", "name": "VTX V25 (SPL 147)", "specs": {}},
-    {"id": "JBL Professional VTX A8 (SPL 139)", "name": "VTX A8 (SPL 139)", "specs": {}},
-    {"id": "JBL Professional VRX932LA-1 (SPL 130)", "name": "VRX932LA-1 (SPL 130)", "specs": {}},
-    {"id": "JBL Professional SRX910LA (SPL 137)", "name": "SRX910LA (SPL 137)", "specs": {}},
-    {"id": "Adamson E15 (SPL 147)", "name": "E15 (SPL 147)", "specs": {}},
-    {"id": "Adamson E12 (SPL 145)", "name": "E12 (SPL 145)", "specs": {}},
-    {"id": "Adamson S10 (SPL 141)", "name": "S10 (SPL 141)", "specs": {}},
-    {"id": "Adamson CS10 (SPL 141)", "name": "CS10 (SPL 141)", "specs": {}},
-    {"id": "RCF HDL 50-A 4K (SPL 143)", "name": "HDL 50-A 4K (SPL 143)", "specs": {}},
-    {"id": "RCF HDL 30-A (SPL 137)", "name": "HDL 30-A (SPL 137)", "specs": {}},
-    {"id": "RCF HDL 20-A (SPL 135)", "name": "HDL 20-A (SPL 135)", "specs": {}},
-    {"id": "RCF HDL 6-A (SPL 131)", "name": "HDL 6-A (SPL 131)", "specs": {}},
-    {"id": "Electro-Voice (EV) X1-212/90 (SPL 143)", "name": "X1-212/90 (SPL 143)", "specs": {}},
-    {"id": "Electro-Voice (EV) X2-212/90 (SPL 146)", "name": "X2-212/90 (SPL 146)", "specs": {}},
-    {"id": "Electro-Voice (EV) ETX-35P (SPL 136)", "name": "ETX-35P (SPL 136)", "specs": {}},
-    {"id": "Audio Center AVANDA 212A (SPL 142)", "name": "AVANDA 212A (SPL 142)", "specs": {}},
-    {"id": "Audio Center K-LA212-DSP (SPL 139)", "name": "K-LA212-DSP (SPL 139)", "specs": {}},
-    {"id": "Audio Center K-LA210-DSP (SPL 135)", "name": "K-LA210-DSP (SPL 135)", "specs": {}},
-    {"id": "Audio Center Artis T45-DSP (SPL 136)", "name": "Artis T45-DSP (SPL 136)", "specs": {}},
-    {"id": "FBT Horizon VHA 406A (SPL 133)", "name": "Horizon VHA 406A (SPL 133)", "specs": {}},
-    {"id": "FBT MUSE 210LA (SPL 135)", "name": "MUSE 210LA (SPL 135)", "specs": {}},
-    {"id": "FBT Mitus 206L (SPL 133)", "name": "Mitus 206L (SPL 133)", "specs": {}},
-    {"id": "FBT Vertus CS 1000 (System) (SPL 129)", "name": "Vertus CS 1000 (System) (SPL 129)", "specs": {}},
-    {"id": "BassBoss DV12-MK3 (SPL 138)", "name": "DV12-MK3 (SPL 138)", "specs": {}},
-    {"id": "BassBoss AT212 (SPL 142)", "name": "AT212 (SPL 142)", "specs": {}},
-    {"id": "Yamaha DZR12 (SPL 139)", "name": "DZR12 (SPL 139)", "specs": {}},
-    {"id": "Yamaha DZR15 (SPL 139)", "name": "DZR15 (SPL 139)", "specs": {}},
-    {"id": "Yamaha DZR315 (SPL 143)", "name": "DZR315 (SPL 143)", "specs": {}},
-    {"id": "Bose Professional ShowMatch SM5 (SPL 145)", "name": "ShowMatch SM5 (SPL 145)", "specs": {}},
-    {"id": "Bose Professional F1 Model 812 (SPL 132)", "name": "F1 Model 812 (SPL 132)", "specs": {}},
-    {"id": "Bose Professional L1 Pro32 (SPL 128)", "name": "L1 Pro32 (SPL 128)", "specs": {}},
-    {"id": "DAS Audio LARA (SPL 146)", "name": "LARA (SPL 146)", "specs": {}},
-    {"id": "DAS Audio AERO-40A (SPL 138)", "name": "AERO-40A (SPL 138)", "specs": {}},
-    {"id": "DAS Audio EVENT-210A (SPL 134)", "name": "EVENT-210A (SPL 134)", "specs": {}},
-    {"id": "Mackie DRM12A (SPL 135)", "name": "DRM12A (SPL 135)", "specs": {}},
-    {"id": "Mackie SRM215 V-Class (SPL 136)", "name": "SRM215 V-Class (SPL 136)", "specs": {}},
-    {"id": "Mackie Thump215 (SPL 129)", "name": "Thump215 (SPL 129)", "specs": {}},
-    {"id": "LD Systems MAUI 44 G2 (SPL 132)", "name": "MAUI 44 G2 (SPL 132)", "specs": {}},
-    {"id": "LD Systems STINGER G3 12 (SPL 131)", "name": "STINGER G3 12 (SPL 131)", "specs": {}},
-    {"id": "Alto Professional TS415 (SPL 135)", "name": "TS415 (SPL 135)", "specs": {}},
-    {"id": "Alto Professional TS412 (SPL 132)", "name": "TS412 (SPL 132)", "specs": {}},
-    {"id": "Peavey Versarray 112 (SPL 132)", "name": "Versarray 112 (SPL 132)", "specs": {}},
-    {"id": "Peavey SP 2 (SPL 131)", "name": "SP 2 (SPL 131)", "specs": {}},
-    {"id": "Soundbarrier Core 82P (SPL 136)", "name": "Core 82P (SPL 136)", "specs": {}},
-    {"id": "Soundbarrier SBLA210 (SPL 137)", "name": "SBLA210 (SPL 137)", "specs": {}},
-    {"id": "Soundbarrier Core 102A (SPL 136)", "name": "Core 102A (SPL 136)", "specs": {}},
-    {"id": "Gemini WRX-843 (Column) (SPL 126)", "name": "WRX-843 (Column) (SPL 126)", "specs": {}},
-    {"id": "Gemini GD-L115BT (SPL 120)", "name": "GD-L115BT (SPL 120)", "specs": {}},
-    {"id": "K-array Mugello-KH2 (SPL 136)", "name": "Mugello-KH2 (SPL 136)", "specs": {}},
-    {"id": "K-array KR802 (SPL 138)", "name": "KR802 (SPL 138)", "specs": {}},
-    {"id": "Crest Audio Versarray 212 (SPL 138)", "name": "Versarray 212 (SPL 138)", "specs": {}},
-    {"id": "Soundking G210A (SPL 136)", "name": "G210A (SPL 136)", "specs": {}},
-    {"id": "Soundking L10 (SPL 131)", "name": "L10 (SPL 131)", "specs": {}},
-    {"id": "Steren Pro BAF-1595 (SPL 125)", "name": "BAF-1595 (SPL 125)", "specs": {}},
-    {"id": "Behringer B115D (SPL 126)", "name": "B115D (SPL 126)", "specs": {}}
+    {"id": "L-Acoustics K1 (SPL 149)", "name": "L-Acoustics K1", "specs": {}},
+    {"id": "L-Acoustics K2 (SPL 147)", "name": "L-Acoustics K2", "specs": {}},
+    {"id": "L-Acoustics K3 (SPL 143)", "name": "L-Acoustics K3", "specs": {}},
+    {"id": "L-Acoustics Kara II (SPL 142)", "name": "L-Acoustics Kara II", "specs": {}},
+    {"id": "L-Acoustics Kiva II (SPL 138)", "name": "L-Acoustics Kiva II", "specs": {}},
+    {"id": "Meyer Sound Panther (SPL 150)", "name": "Meyer Sound Panther", "specs": {}},
+    {"id": "Meyer Sound LEO-M (SPL 146)", "name": "Meyer Sound LEO-M", "specs": {}},
+    {"id": "Meyer Sound Lyon-M (SPL 144)", "name": "Meyer Sound Lyon-M", "specs": {}},
+    {"id": "Meyer Sound Leopard (SPL 139)", "name": "Meyer Sound Leopard", "specs": {}},
+    {"id": "Meyer Sound LINA (SPL 138)", "name": "Meyer Sound LINA", "specs": {}},
+    {"id": "d&b audiotechnik GSL8 (SPL 150)", "name": "d&b audiotechnik GSL8", "specs": {}},
+    {"id": "d&b audiotechnik KSL8 (SPL 145)", "name": "d&b audiotechnik KSL8", "specs": {}},
+    {"id": "d&b audiotechnik J8 (SPL 145)", "name": "d&b audiotechnik J8", "specs": {}},
+    {"id": "d&b audiotechnik V8 (SPL 142)", "name": "d&b audiotechnik V8", "specs": {}},
+    {"id": "d&b audiotechnik Y8 (SPL 139)", "name": "d&b audiotechnik Y8", "specs": {}},
+    {"id": "JBL Professional VTX A12 (SPL 146)", "name": "JBL Professional VTX A12", "specs": {}},
+    {"id": "JBL Professional VTX V25 (SPL 147)", "name": "JBL Professional VTX V25", "specs": {}},
+    {"id": "JBL Professional VTX A8 (SPL 139)", "name": "JBL Professional VTX A8", "specs": {}},
+    {"id": "JBL Professional VRX932LA-1 (SPL 130)", "name": "JBL Professional VRX932LA-1", "specs": {}},
+    {"id": "JBL Professional SRX910LA (SPL 137)", "name": "JBL Professional SRX910LA", "specs": {}},
+    {"id": "Adamson E15 (SPL 147)", "name": "Adamson E15", "specs": {}},
+    {"id": "Adamson E12 (SPL 145)", "name": "Adamson E12", "specs": {}},
+    {"id": "Adamson S10 (SPL 141)", "name": "Adamson S10", "specs": {}},
+    {"id": "Adamson CS10 (SPL 141)", "name": "Adamson CS10", "specs": {}},
+    {"id": "RCF HDL 50-A 4K (SPL 143)", "name": "RCF HDL 50-A 4K", "specs": {}},
+    {"id": "RCF HDL 30-A (SPL 137)", "name": "RCF HDL 30-A", "specs": {}},
+    {"id": "RCF HDL 20-A (SPL 135)", "name": "RCF HDL 20-A", "specs": {}},
+    {"id": "RCF HDL 6-A (SPL 131)", "name": "RCF HDL 6-A", "specs": {}},
+    {"id": "Electro-Voice (EV) X1-212/90 (SPL 143)", "name": "Electro-Voice (EV) X1-212/90", "specs": {}},
+    {"id": "Electro-Voice (EV) X2-212/90 (SPL 146)", "name": "Electro-Voice (EV) X2-212/90", "specs": {}},
+    {"id": "Electro-Voice (EV) ETX-35P (SPL 136)", "name": "Electro-Voice (EV) ETX-35P", "specs": {}},
+    {"id": "Audio Center AVANDA 212A (SPL 142)", "name": "Audio Center AVANDA 212A", "specs": {}},
+    {"id": "Audio Center K-LA212-DSP (SPL 139)", "name": "Audio Center K-LA212-DSP", "specs": {}},
+    {"id": "Audio Center K-LA210-DSP (SPL 135)", "name": "Audio Center K-LA210-DSP", "specs": {}},
+    {"id": "Audio Center Artis T45-DSP (SPL 136)", "name": "Audio Center Artis T45-DSP", "specs": {}},
+    {"id": "FBT Horizon VHA 406A (SPL 133)", "name": "FBT Horizon VHA 406A", "specs": {}},
+    {"id": "FBT MUSE 210LA (SPL 135)", "name": "FBT MUSE 210LA", "specs": {}},
+    {"id": "FBT Mitus 206L (SPL 133)", "name": "FBT Mitus 206L", "specs": {}},
+    {"id": "FBT Vertus CS 1000 (System) (SPL 129)", "name": "FBT Vertus CS 1000 (System)", "specs": {}},
+    {"id": "BassBoss DV12-MK3 (SPL 138)", "name": "BassBoss DV12-MK3", "specs": {}},
+    {"id": "BassBoss AT212 (SPL 142)", "name": "BassBoss AT212", "specs": {}},
+    {"id": "Yamaha DZR12 (SPL 139)", "name": "Yamaha DZR12", "specs": {}},
+    {"id": "Yamaha DZR15 (SPL 139)", "name": "Yamaha DZR15", "specs": {}},
+    {"id": "Yamaha DZR315 (SPL 143)", "name": "Yamaha DZR315", "specs": {}},
+    {"id": "Bose Professional ShowMatch SM5 (SPL 145)", "name": "Bose Professional ShowMatch SM5", "specs": {}},
+    {"id": "Bose Professional F1 Model 812 (SPL 132)", "name": "Bose Professional F1 Model 812", "specs": {}},
+    {"id": "Bose Professional L1 Pro32 (SPL 128)", "name": "Bose Professional L1 Pro32", "specs": {}},
+    {"id": "DAS Audio LARA (SPL 146)", "name": "DAS Audio LARA", "specs": {}},
+    {"id": "DAS Audio AERO-40A (SPL 138)", "name": "DAS Audio AERO-40A", "specs": {}},
+    {"id": "DAS Audio EVENT-210A (SPL 134)", "name": "DAS Audio EVENT-210A", "specs": {}},
+    {"id": "Mackie DRM12A (SPL 135)", "name": "Mackie DRM12A", "specs": {}},
+    {"id": "Mackie SRM215 V-Class (SPL 136)", "name": "Mackie SRM215 V-Class", "specs": {}},
+    {"id": "Mackie Thump215 (SPL 129)", "name": "Mackie Thump215", "specs": {}},
+    {"id": "LD Systems MAUI 44 G2 (SPL 132)", "name": "LD Systems MAUI 44 G2", "specs": {}},
+    {"id": "LD Systems STINGER G3 12 (SPL 131)", "name": "LD Systems STINGER G3 12", "specs": {}},
+    {"id": "Alto Professional TS415 (SPL 135)", "name": "Alto Professional TS415", "specs": {}},
+    {"id": "Alto Professional TS412 (SPL 132)", "name": "Alto Professional TS412", "specs": {}},
+    {"id": "Peavey Versarray 112 (SPL 132)", "name": "Peavey Versarray 112", "specs": {}},
+    {"id": "Peavey SP 2 (SPL 131)", "name": "Peavey SP 2", "specs": {}},
+    {"id": "Soundbarrier Core 82P (SPL 136)", "name": "Soundbarrier Core 82P", "specs": {}},
+    {"id": "Soundbarrier SBLA210 (SPL 137)", "name": "Soundbarrier SBLA210", "specs": {}},
+    {"id": "Soundbarrier Core 102A (SPL 136)", "name": "Soundbarrier Core 102A", "specs": {}},
+    {"id": "Gemini WRX-843 (Column) (SPL 126)", "name": "Gemini WRX-843 (Column)", "specs": {}},
+    {"id": "Gemini GD-L115BT (SPL 120)", "name": "Gemini GD-L115BT", "specs": {}},
+    {"id": "K-array Mugello-KH2 (SPL 136)", "name": "K-array Mugello-KH2", "specs": {}},
+    {"id": "K-array KR802 (SPL 138)", "name": "K-array KR802", "specs": {}},
+    {"id": "Crest Audio Versarray 212 (SPL 138)", "name": "Crest Audio Versarray 212", "specs": {}},
+    {"id": "Soundking G210A (SPL 136)", "name": "Soundking G210A", "specs": {}},
+    {"id": "Soundking L10 (SPL 131)", "name": "Soundking L10", "specs": {}},
+    {"id": "Steren Pro BAF-1595 (SPL 125)", "name": "Steren Pro BAF-1595", "specs": {}},
+    {"id": "Behringer B115D (SPL 126)", "name": "Behringer B115D", "specs": {}}
    ]
   },
   {
@@ -4339,109 +4321,109 @@
    "entries": [
     {
      "id": "L-Acoustics X15 HiQ (SPL 138)",
-     "name": "X15 HiQ (SPL 138)",
+     "name": "L-Acoustics X15 HiQ",
      "brand": "L-Acoustics",
      "specs": {"spl": 138, "weightKg": 21, "type": "point_source_single", "verticalDispersionDeg": 40, "stableId": "l-acoustics.x15-hiq"}
     },
     {
      "id": "L-Acoustics X12 (SPL 136)",
-     "name": "X12 (SPL 136)",
+     "name": "L-Acoustics X12",
      "brand": "L-Acoustics",
      "specs": {"spl": 136, "weightKg": 20, "type": "point_source_single", "verticalDispersionDeg": 60, "stableId": "l-acoustics.x12"}
     },
     {
      "id": "L-Acoustics Kara II (Side) (SPL 142)",
-     "name": "Kara II (Side) (SPL 142)",
+     "name": "L-Acoustics Kara II (Side)",
      "brand": "L-Acoustics",
      "specs": {"spl": 142, "weightKg": 26, "type": "line_array_medium", "verticalDispersionDeg": 10, "stableId": "l-acoustics.kara-ii-side"}
     },
     {
      "id": "d&b audiotechnik M2 (SPL 143)",
-     "name": "M2 (SPL 143)",
+     "name": "d&b audiotechnik M2",
      "brand": "d&b audiotechnik",
      "specs": {"spl": 143, "weightKg": 38, "type": "point_source_single", "verticalDispersionDeg": 45, "stableId": "db-audiotechnik.m2"}
     },
     {
      "id": "d&b audiotechnik M4 (SPL 138)",
-     "name": "M4 (SPL 138)",
+     "name": "d&b audiotechnik M4",
      "brand": "d&b audiotechnik",
      "specs": {"spl": 138, "weightKg": 20, "type": "point_source_single", "verticalDispersionDeg": 50, "stableId": "db-audiotechnik.m4"}
     },
     {
      "id": "d&b audiotechnik MAX2 (SPL 135)",
-     "name": "MAX2 (SPL 135)",
+     "name": "d&b audiotechnik MAX2",
      "brand": "d&b audiotechnik",
      "specs": {"spl": 135, "weightKg": 23, "type": "point_source_single", "verticalDispersionDeg": 75, "stableId": "db-audiotechnik.max2"}
     },
     {
      "id": "Meyer Sound MJF-212A (SPL 139)",
-     "name": "MJF-212A (SPL 139)",
+     "name": "Meyer Sound MJF-212A",
      "brand": "Meyer Sound",
      "specs": {"spl": 139, "weightKg": 48, "type": "point_source_single", "verticalDispersionDeg": 50, "stableId": "meyer-sound.mjf-212a"}
     },
     {
      "id": "Meyer Sound MJF-210 (SPL 136)",
-     "name": "MJF-210 (SPL 136)",
+     "name": "Meyer Sound MJF-210",
      "brand": "Meyer Sound",
      "specs": {"spl": 136, "weightKg": 30, "type": "point_source_single", "verticalDispersionDeg": 50, "stableId": "meyer-sound.mjf-210"}
     },
     {
      "id": "Meyer Sound UM-1P (SPL 133)",
-     "name": "UM-1P (SPL 133)",
+     "name": "Meyer Sound UM-1P",
      "brand": "Meyer Sound",
      "specs": {"spl": 133, "weightKg": 21, "type": "point_source_single", "verticalDispersionDeg": 45, "stableId": "meyer-sound.um-1p"}
     },
     {
      "id": "JBL Professional VTX M22 (SPL 138)",
-     "name": "VTX M22 (SPL 138)",
+     "name": "JBL Professional VTX M22",
      "brand": "JBL Professional",
      "specs": {"spl": 138, "weightKg": 27, "type": "point_source_single", "verticalDispersionDeg": 60, "stableId": "jbl.vtx-m22"}
     },
     {
      "id": "JBL Professional VTX M20 (SPL 136)",
-     "name": "VTX M20 (SPL 136)",
+     "name": "JBL Professional VTX M20",
      "brand": "JBL Professional",
      "specs": {"spl": 136, "weightKg": 23, "type": "point_source_single", "verticalDispersionDeg": 60, "stableId": "jbl.vtx-m20"}
     },
     {
      "id": "JBL Professional SRX812P (SPL 136)",
-     "name": "SRX812P (SPL 136)",
+     "name": "JBL Professional SRX812P",
      "brand": "JBL Professional",
      "specs": {"spl": 136, "weightKg": 26, "type": "point_source_single", "verticalDispersionDeg": 60, "stableId": "jbl.srx812p"}
     },
     {
      "id": "RCF TT 25-CXA (SPL 133)",
-     "name": "TT 25-CXA (SPL 133)",
+     "name": "RCF TT 25-CXA",
      "brand": "RCF",
      "specs": {"spl": 133, "weightKg": 18, "type": "point_source_single", "verticalDispersionDeg": 60, "stableId": "rcf.tt-25-cxa"}
     },
     {
      "id": "RCF NX 12-SMA (SPL 129)",
-     "name": "NX 12-SMA (SPL 129)",
+     "name": "RCF NX 12-SMA",
      "brand": "RCF",
      "specs": {"spl": 129, "weightKg": 16, "type": "point_source_single", "verticalDispersionDeg": 60, "stableId": "rcf.nx-12-sma"}
     },
     {
      "id": "Yamaha CHR12M (SPL 123)",
-     "name": "CHR12M (SPL 123)",
+     "name": "Yamaha CHR12M",
      "brand": "Yamaha",
      "specs": {"spl": 123, "weightKg": 16, "type": "point_source_single", "verticalDispersionDeg": 90, "stableId": "yamaha.chr12m"}
     },
     {
      "id": "Yamaha DHR12M (SPL 129)",
-     "name": "DHR12M (SPL 129)",
+     "name": "Yamaha DHR12M",
      "brand": "Yamaha",
      "specs": {"spl": 129, "weightKg": 18, "type": "point_source_single", "verticalDispersionDeg": 90, "stableId": "yamaha.dhr12m"}
     },
     {
      "id": "Electro-Voice (EV) PXM-12MP (SPL 129)",
-     "name": "PXM-12MP (SPL 129)",
+     "name": "Electro-Voice (EV) PXM-12MP",
      "brand": "Electro-Voice (EV)",
      "specs": {"spl": 129, "weightKg": 13, "type": "point_source_single", "verticalDispersionDeg": 90, "stableId": "electro-voice.pxm-12mp"}
     },
     {
      "id": "Clair Brothers 12AM (SPL 138)",
-     "name": "12AM (SPL 138)",
+     "name": "Clair Brothers 12AM",
      "brand": "Clair Brothers",
      "specs": {"spl": 138, "weightKg": 32, "type": "point_source_single", "verticalDispersionDeg": 40, "stableId": "clair-brothers.12am"}
     }
@@ -4451,24 +4433,24 @@
    "id": "monitors.sidefill",
    "label": "Sidefills (mismas entradas que monitors.wedge; datos allí)",
    "entries": [
-    {"id": "L-Acoustics X15 HiQ (SPL 138)", "name": "X15 HiQ (SPL 138)", "specs": {}},
-    {"id": "L-Acoustics X12 (SPL 136)", "name": "X12 (SPL 136)", "specs": {}},
-    {"id": "L-Acoustics Kara II (Side) (SPL 142)", "name": "Kara II (Side) (SPL 142)", "specs": {}},
-    {"id": "d&b audiotechnik M2 (SPL 143)", "name": "M2 (SPL 143)", "specs": {}},
-    {"id": "d&b audiotechnik M4 (SPL 138)", "name": "M4 (SPL 138)", "specs": {}},
-    {"id": "d&b audiotechnik MAX2 (SPL 135)", "name": "MAX2 (SPL 135)", "specs": {}},
-    {"id": "Meyer Sound MJF-212A (SPL 139)", "name": "MJF-212A (SPL 139)", "specs": {}},
-    {"id": "Meyer Sound MJF-210 (SPL 136)", "name": "MJF-210 (SPL 136)", "specs": {}},
-    {"id": "Meyer Sound UM-1P (SPL 133)", "name": "UM-1P (SPL 133)", "specs": {}},
-    {"id": "JBL Professional VTX M22 (SPL 138)", "name": "VTX M22 (SPL 138)", "specs": {}},
-    {"id": "JBL Professional VTX M20 (SPL 136)", "name": "VTX M20 (SPL 136)", "specs": {}},
-    {"id": "JBL Professional SRX812P (SPL 136)", "name": "SRX812P (SPL 136)", "specs": {}},
-    {"id": "RCF TT 25-CXA (SPL 133)", "name": "TT 25-CXA (SPL 133)", "specs": {}},
-    {"id": "RCF NX 12-SMA (SPL 129)", "name": "NX 12-SMA (SPL 129)", "specs": {}},
-    {"id": "Yamaha CHR12M (SPL 123)", "name": "CHR12M (SPL 123)", "specs": {}},
-    {"id": "Yamaha DHR12M (SPL 129)", "name": "DHR12M (SPL 129)", "specs": {}},
-    {"id": "Electro-Voice (EV) PXM-12MP (SPL 129)", "name": "PXM-12MP (SPL 129)", "specs": {}},
-    {"id": "Clair Brothers 12AM (SPL 138)", "name": "12AM (SPL 138)", "specs": {}}
+    {"id": "L-Acoustics X15 HiQ (SPL 138)", "name": "L-Acoustics X15 HiQ", "specs": {}},
+    {"id": "L-Acoustics X12 (SPL 136)", "name": "L-Acoustics X12", "specs": {}},
+    {"id": "L-Acoustics Kara II (Side) (SPL 142)", "name": "L-Acoustics Kara II (Side)", "specs": {}},
+    {"id": "d&b audiotechnik M2 (SPL 143)", "name": "d&b audiotechnik M2", "specs": {}},
+    {"id": "d&b audiotechnik M4 (SPL 138)", "name": "d&b audiotechnik M4", "specs": {}},
+    {"id": "d&b audiotechnik MAX2 (SPL 135)", "name": "d&b audiotechnik MAX2", "specs": {}},
+    {"id": "Meyer Sound MJF-212A (SPL 139)", "name": "Meyer Sound MJF-212A", "specs": {}},
+    {"id": "Meyer Sound MJF-210 (SPL 136)", "name": "Meyer Sound MJF-210", "specs": {}},
+    {"id": "Meyer Sound UM-1P (SPL 133)", "name": "Meyer Sound UM-1P", "specs": {}},
+    {"id": "JBL Professional VTX M22 (SPL 138)", "name": "JBL Professional VTX M22", "specs": {}},
+    {"id": "JBL Professional VTX M20 (SPL 136)", "name": "JBL Professional VTX M20", "specs": {}},
+    {"id": "JBL Professional SRX812P (SPL 136)", "name": "JBL Professional SRX812P", "specs": {}},
+    {"id": "RCF TT 25-CXA (SPL 133)", "name": "RCF TT 25-CXA", "specs": {}},
+    {"id": "RCF NX 12-SMA (SPL 129)", "name": "RCF NX 12-SMA", "specs": {}},
+    {"id": "Yamaha CHR12M (SPL 123)", "name": "Yamaha CHR12M", "specs": {}},
+    {"id": "Yamaha DHR12M (SPL 129)", "name": "Yamaha DHR12M", "specs": {}},
+    {"id": "Electro-Voice (EV) PXM-12MP (SPL 129)", "name": "Electro-Voice (EV) PXM-12MP", "specs": {}},
+    {"id": "Clair Brothers 12AM (SPL 138)", "name": "Clair Brothers 12AM", "specs": {}}
    ]
   },
   {
@@ -4477,104 +4459,149 @@
    "entries": [
     {
      "id": "PLM 20000Q",
-     "name": "PLM 20000Q",
+     "name": "Lab.gruppen PLM 20000Q",
      "brand": "Lab.gruppen",
      "specs": {"maxPowerW": 20000, "channels": 4, "powerFactor": 0.98, "inrushMultiplier": 8, "class": "Class-D", "ampTopology": "modern_d"}
     },
     {
      "id": "PLM 12K44",
-     "name": "PLM 12K44",
+     "name": "Lab.gruppen PLM 12K44",
      "brand": "Lab.gruppen",
      "specs": {"maxPowerW": 12000, "channels": 4, "powerFactor": 0.98, "inrushMultiplier": 8, "class": "Class-D", "ampTopology": "modern_d"}
     },
     {
      "id": "PLM 10000Q",
-     "name": "PLM 10000Q",
+     "name": "Lab.gruppen PLM 10000Q",
      "brand": "Lab.gruppen",
      "specs": {"maxPowerW": 10000, "channels": 4, "powerFactor": 0.98, "inrushMultiplier": 7, "class": "Class-D", "ampTopology": "modern_d"}
     },
-    {"id": "PLM 7000", "name": "PLM 7000", "brand": "Lab.gruppen", "specs": {"maxPowerW": 7000, "channels": 2, "powerFactor": 0.97, "inrushMultiplier": 6, "class": "Class-D", "ampTopology": "modern_d"}},
+    {
+     "id": "PLM 7000",
+     "name": "Lab.gruppen PLM 7000",
+     "brand": "Lab.gruppen",
+     "specs": {"maxPowerW": 7000, "channels": 2, "powerFactor": 0.97, "inrushMultiplier": 6, "class": "Class-D", "ampTopology": "modern_d"}
+    },
     {
      "id": "FP 10000Q",
-     "name": "FP 10000Q",
+     "name": "Lab.gruppen FP 10000Q",
      "brand": "Lab.gruppen",
      "specs": {"maxPowerW": 10000, "channels": 4, "powerFactor": 0.95, "inrushMultiplier": 6, "class": "Class-D", "ampTopology": "modern_d"}
     },
-    {"id": "X8", "name": "X8", "brand": "Powersoft", "specs": {"maxPowerW": 8000, "channels": 4, "powerFactor": 0.95, "inrushMultiplier": 6, "class": "Class-D", "ampTopology": "modern_d"}},
-    {"id": "X4", "name": "X4", "brand": "Powersoft", "specs": {"maxPowerW": 4000, "channels": 4, "powerFactor": 0.95, "inrushMultiplier": 6, "class": "Class-D", "ampTopology": "modern_d"}},
+    {"id": "X8", "name": "Powersoft X8", "brand": "Powersoft", "specs": {"maxPowerW": 8000, "channels": 4, "powerFactor": 0.95, "inrushMultiplier": 6, "class": "Class-D", "ampTopology": "modern_d"}},
+    {"id": "X4", "name": "Powersoft X4", "brand": "Powersoft", "specs": {"maxPowerW": 4000, "channels": 4, "powerFactor": 0.95, "inrushMultiplier": 6, "class": "Class-D", "ampTopology": "modern_d"}},
     {
      "id": "Quattrocanali 8804 DSP+D",
-     "name": "Quattrocanali 8804 DSP+D",
+     "name": "Powersoft Quattrocanali 8804 DSP+D",
      "brand": "Powersoft",
      "specs": {"maxPowerW": 8800, "channels": 4, "powerFactor": 0.96, "inrushMultiplier": 7, "class": "Class-D", "ampTopology": "modern_d"}
     },
     {
      "id": "Quattrocanali 4804 DSP+D",
-     "name": "Quattrocanali 4804 DSP+D",
+     "name": "Powersoft Quattrocanali 4804 DSP+D",
      "brand": "Powersoft",
      "specs": {"maxPowerW": 4800, "channels": 4, "powerFactor": 0.95, "inrushMultiplier": 6, "class": "Class-D", "ampTopology": "modern_d"}
     },
     {
      "id": "M-Force 200",
-     "name": "M-Force 200",
+     "name": "Powersoft M-Force 200",
      "brand": "Powersoft",
      "specs": {"maxPowerW": 200000, "channels": 1, "powerFactor": 0.98, "inrushMultiplier": 10, "class": "Class-D", "ampTopology": "modern_d"}
     },
-    {"id": "D80", "name": "D80", "brand": "d&b audiotechnik", "specs": {"maxPowerW": 3840, "channels": 4, "powerFactor": 0.95, "inrushMultiplier": 6, "class": "Class-D", "ampTopology": "modern_d"}},
-    {"id": "D20", "name": "D20", "brand": "d&b audiotechnik", "specs": {"maxPowerW": 2000, "channels": 4, "powerFactor": 0.95, "inrushMultiplier": 6, "class": "Class-D", "ampTopology": "modern_d"}},
-    {"id": "D12", "name": "D12", "brand": "d&b audiotechnik", "specs": {"maxPowerW": 1200, "channels": 4, "powerFactor": 0.94, "inrushMultiplier": 5, "class": "Class-D", "ampTopology": "modern_d"}},
-    {"id": "30D", "name": "30D", "brand": "d&b audiotechnik", "specs": {"maxPowerW": 2700, "channels": 2, "powerFactor": 0.95, "inrushMultiplier": 6, "class": "Class-D", "ampTopology": "modern_d"}},
+    {
+     "id": "D80",
+     "name": "d&b audiotechnik D80",
+     "brand": "d&b audiotechnik",
+     "specs": {"maxPowerW": 3840, "channels": 4, "powerFactor": 0.95, "inrushMultiplier": 6, "class": "Class-D", "ampTopology": "modern_d"}
+    },
+    {
+     "id": "D20",
+     "name": "d&b audiotechnik D20",
+     "brand": "d&b audiotechnik",
+     "specs": {"maxPowerW": 2000, "channels": 4, "powerFactor": 0.95, "inrushMultiplier": 6, "class": "Class-D", "ampTopology": "modern_d"}
+    },
+    {
+     "id": "D12",
+     "name": "d&b audiotechnik D12",
+     "brand": "d&b audiotechnik",
+     "specs": {"maxPowerW": 1200, "channels": 4, "powerFactor": 0.94, "inrushMultiplier": 5, "class": "Class-D", "ampTopology": "modern_d"}
+    },
+    {
+     "id": "30D",
+     "name": "d&b audiotechnik 30D",
+     "brand": "d&b audiotechnik",
+     "specs": {"maxPowerW": 2700, "channels": 2, "powerFactor": 0.95, "inrushMultiplier": 6, "class": "Class-D", "ampTopology": "modern_d"}
+    },
     {
      "id": "I-Tech 12000 HD",
-     "name": "I-Tech 12000 HD",
+     "name": "Crown I-Tech 12000 HD",
      "brand": "Crown",
      "specs": {"maxPowerW": 12000, "channels": 2, "powerFactor": 0.7, "inrushMultiplier": 4, "class": "Class-AB", "ampTopology": "legacy_ab"}
     },
     {
      "id": "I-Tech 9000 HD",
-     "name": "I-Tech 9000 HD",
+     "name": "Crown I-Tech 9000 HD",
      "brand": "Crown",
      "specs": {"maxPowerW": 9000, "channels": 2, "powerFactor": 0.7, "inrushMultiplier": 4, "class": "Class-AB", "ampTopology": "legacy_ab"}
     },
-    {"id": "XTi 6002", "name": "XTi 6002", "brand": "Crown", "specs": {"maxPowerW": 2400, "channels": 2, "powerFactor": 0.7, "inrushMultiplier": 4, "class": "Class-AB", "ampTopology": "legacy_ab"}},
-    {"id": "XTi 4002", "name": "XTi 4002", "brand": "Crown", "specs": {"maxPowerW": 1600, "channels": 2, "powerFactor": 0.68, "inrushMultiplier": 4, "class": "Class-AB", "ampTopology": "legacy_ab"}},
-    {"id": "DCi 4|2400N", "name": "DCi 4|2400N", "brand": "Crown", "specs": {"maxPowerW": 2400, "channels": 4, "powerFactor": 0.95, "inrushMultiplier": 6, "class": "Class-D", "ampTopology": "modern_d"}},
-    {"id": "PLD 4.5", "name": "PLD 4.5", "brand": "QSC", "specs": {"maxPowerW": 4500, "channels": 4, "powerFactor": 0.95, "inrushMultiplier": 6, "class": "Class-D", "ampTopology": "modern_d"}},
-    {"id": "PLD 4.3", "name": "PLD 4.3", "brand": "QSC", "specs": {"maxPowerW": 4300, "channels": 4, "powerFactor": 0.95, "inrushMultiplier": 6, "class": "Class-D", "ampTopology": "modern_d"}},
-    {"id": "GXD 8", "name": "GXD 8", "brand": "QSC", "specs": {"maxPowerW": 1600, "channels": 2, "powerFactor": 0.7, "inrushMultiplier": 4, "class": "Class-AB", "ampTopology": "legacy_ab"}},
-    {"id": "GXD 4", "name": "GXD 4", "brand": "QSC", "specs": {"maxPowerW": 800, "channels": 2, "powerFactor": 0.68, "inrushMultiplier": 4, "class": "Class-AB", "ampTopology": "legacy_ab"}},
-    {"id": "DCA 3022", "name": "DCA 3022", "brand": "QSC", "specs": {"maxPowerW": 6000, "channels": 2, "powerFactor": 0.96, "inrushMultiplier": 6, "class": "Class-D", "ampTopology": "modern_d"}},
-    {"id": "LA12X", "name": "LA12X", "brand": "L-Acoustics", "specs": {"maxPowerW": 11000, "channels": 4, "powerFactor": 0.98, "inrushMultiplier": 8, "class": "Class-D", "ampTopology": "modern_d"}},
-    {"id": "LA8", "name": "LA8", "brand": "L-Acoustics", "specs": {"maxPowerW": 7000, "channels": 4, "powerFactor": 0.97, "inrushMultiplier": 7, "class": "Class-D", "ampTopology": "modern_d"}},
-    {"id": "LA4X", "name": "LA4X", "brand": "L-Acoustics", "specs": {"maxPowerW": 4000, "channels": 4, "powerFactor": 0.96, "inrushMultiplier": 6, "class": "Class-D", "ampTopology": "modern_d"}},
-    {"id": "LA-RAK II", "name": "LA-RAK II", "brand": "L-Acoustics", "specs": {"maxPowerW": 6400, "channels": 4, "powerFactor": 0.96, "inrushMultiplier": 6, "class": "Class-D", "ampTopology": "modern_d"}},
+    {"id": "XTi 6002", "name": "Crown XTi 6002", "brand": "Crown", "specs": {"maxPowerW": 2400, "channels": 2, "powerFactor": 0.7, "inrushMultiplier": 4, "class": "Class-AB", "ampTopology": "legacy_ab"}},
+    {"id": "XTi 4002", "name": "Crown XTi 4002", "brand": "Crown", "specs": {"maxPowerW": 1600, "channels": 2, "powerFactor": 0.68, "inrushMultiplier": 4, "class": "Class-AB", "ampTopology": "legacy_ab"}},
+    {
+     "id": "DCi 4|2400N",
+     "name": "Crown DCi 4|2400N",
+     "brand": "Crown",
+     "specs": {"maxPowerW": 2400, "channels": 4, "powerFactor": 0.95, "inrushMultiplier": 6, "class": "Class-D", "ampTopology": "modern_d"}
+    },
+    {"id": "PLD 4.5", "name": "QSC PLD 4.5", "brand": "QSC", "specs": {"maxPowerW": 4500, "channels": 4, "powerFactor": 0.95, "inrushMultiplier": 6, "class": "Class-D", "ampTopology": "modern_d"}},
+    {"id": "PLD 4.3", "name": "QSC PLD 4.3", "brand": "QSC", "specs": {"maxPowerW": 4300, "channels": 4, "powerFactor": 0.95, "inrushMultiplier": 6, "class": "Class-D", "ampTopology": "modern_d"}},
+    {"id": "GXD 8", "name": "QSC GXD 8", "brand": "QSC", "specs": {"maxPowerW": 1600, "channels": 2, "powerFactor": 0.7, "inrushMultiplier": 4, "class": "Class-AB", "ampTopology": "legacy_ab"}},
+    {"id": "GXD 4", "name": "QSC GXD 4", "brand": "QSC", "specs": {"maxPowerW": 800, "channels": 2, "powerFactor": 0.68, "inrushMultiplier": 4, "class": "Class-AB", "ampTopology": "legacy_ab"}},
+    {"id": "DCA 3022", "name": "QSC DCA 3022", "brand": "QSC", "specs": {"maxPowerW": 6000, "channels": 2, "powerFactor": 0.96, "inrushMultiplier": 6, "class": "Class-D", "ampTopology": "modern_d"}},
+    {
+     "id": "LA12X",
+     "name": "L-Acoustics LA12X",
+     "brand": "L-Acoustics",
+     "specs": {"maxPowerW": 11000, "channels": 4, "powerFactor": 0.98, "inrushMultiplier": 8, "class": "Class-D", "ampTopology": "modern_d"}
+    },
+    {"id": "LA8", "name": "L-Acoustics LA8", "brand": "L-Acoustics", "specs": {"maxPowerW": 7000, "channels": 4, "powerFactor": 0.97, "inrushMultiplier": 7, "class": "Class-D", "ampTopology": "modern_d"}},
+    {
+     "id": "LA4X",
+     "name": "L-Acoustics LA4X",
+     "brand": "L-Acoustics",
+     "specs": {"maxPowerW": 4000, "channels": 4, "powerFactor": 0.96, "inrushMultiplier": 6, "class": "Class-D", "ampTopology": "modern_d"}
+    },
+    {
+     "id": "LA-RAK II",
+     "name": "L-Acoustics LA-RAK II",
+     "brand": "L-Acoustics",
+     "specs": {"maxPowerW": 6400, "channels": 4, "powerFactor": 0.96, "inrushMultiplier": 6, "class": "Class-D", "ampTopology": "modern_d"}
+    },
     {
      "id": "MPS-488HP",
-     "name": "MPS-488HP",
+     "name": "Meyer Sound MPS-488HP",
      "brand": "Meyer Sound",
      "specs": {"maxPowerW": 22000, "channels": 2, "powerFactor": 0.98, "inrushMultiplier": 8, "class": "Class-D", "ampTopology": "modern_d"}
     },
     {
      "id": "Galileo GALAXY 816",
-     "name": "Galileo GALAXY 816",
+     "name": "Meyer Sound Galileo GALAXY 816",
      "brand": "Meyer Sound",
      "specs": {"maxPowerW": 8000, "channels": 16, "powerFactor": 0.97, "inrushMultiplier": 7, "class": "Class-D", "ampTopology": "modern_d"}
     },
     {
      "id": "MPS-482HP",
-     "name": "MPS-482HP",
+     "name": "Meyer Sound MPS-482HP",
      "brand": "Meyer Sound",
      "specs": {"maxPowerW": 11000, "channels": 2, "powerFactor": 0.97, "inrushMultiplier": 7, "class": "Class-D", "ampTopology": "modern_d"}
     },
     {
      "id": "Amplificador Class-D Genérico (3500W)",
-     "name": "Amplificador Class-D Genérico (3500W)",
+     "name": "Genérico/Otro Amplificador Class-D Genérico (3500W)",
      "brand": "Genérico/Otro",
      "specs": {"maxPowerW": 3500, "channels": 4, "powerFactor": 0.9, "inrushMultiplier": 6, "class": "Class-D", "ampTopology": "modern_d"}
     },
     {
      "id": "Amplificador Class-AB Genérico (2000W)",
-     "name": "Amplificador Class-AB Genérico (2000W)",
+     "name": "Genérico/Otro Amplificador Class-AB Genérico (2000W)",
      "brand": "Genérico/Otro",
      "specs": {"maxPowerW": 2000, "channels": 2, "powerFactor": 0.65, "inrushMultiplier": 4, "class": "Class-AB", "ampTopology": "legacy_ab"}
     }
