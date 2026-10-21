@@ -13,6 +13,8 @@ import { aiRoutes } from './routes/ai';
 import { cspReportRoutes } from './routes/cspReport';
 import { publicRoutes } from './routes/public';
 import { availableProviders } from './ai/providers';
+import { configRunRoutes } from './routes/configRuns';
+import { MAX_RUN_AGE_DAYS } from '../../shared/schema/types';
 
 export const app = new Hono<AppEnv>();
 
@@ -66,6 +68,7 @@ api.route('/teams', teamRoutes);
 api.route('/licenses', licenseRoutes);
 api.route('/billing', billingRoutes);
 api.route('/ai', aiRoutes);
+api.route('/config-runs', configRunRoutes);
 api.route('/public', publicRoutes);
 
 api.notFound((c) => c.json({ error: { code: 'NOT_FOUND', message: 'Ruta no encontrada' } }, 404));
@@ -85,6 +88,10 @@ export default {
       Promise.all([
         env.DB.prepare(`DELETE FROM sessions WHERE expires_at < strftime('%Y-%m-%dT%H:%M:%fZ','now')`).run(),
         pruneRateLimits(env.DB),
+        // Registros del asistente de configuración: se conservan como máximo MAX_RUN_AGE_DAYS días.
+        env.DB.prepare('DELETE FROM config_runs WHERE created_at < ?')
+          .bind(new Date(Date.now() - MAX_RUN_AGE_DAYS * 86_400_000).toISOString())
+          .run(),
       ]),
     );
   },

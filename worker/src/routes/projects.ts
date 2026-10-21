@@ -168,5 +168,7 @@ export const projectRoutes = new Hono<AppEnv>()
     if (!isUuid(id)) throw notFound();
     const res = await c.env.DB.prepare('DELETE FROM projects WHERE id = ? AND user_id = ?').bind(id, user.id).run();
     if (!res.meta.changes) throw notFound();
+    // Los registros del asistente de configuración de ese proyecto contienen su configuración: se borran con él.
+    await c.env.DB.prepare('DELETE FROM config_runs WHERE project_id = ?').bind(id).run();
     return c.json({ ok: true });
   });
