@@ -14,6 +14,7 @@ import { ChunkErrorBoundary } from './components/ChunkErrorBoundary';
 import { MobileMenu } from './components/app/MobileMenu';
 import { CloudSyncIndicator } from './components/app/CloudSyncIndicator';
 import { SetupMethodChooser } from './components/wizard/SetupMethodChooser';
+import { splayPresetText, type SplayPreset } from './lib/splayPresets';
 
 // Vistas pesadas en chunks aparte (Three.js, Recharts, motor físico, jsPDF): la landing no las descarga.
 const named = <K extends string, M extends Record<K, React.ComponentType<any>>>(load: () => Promise<M>, key: K) =>
@@ -175,22 +176,8 @@ const App: React.FC = () => {
   const splayCount = state.splayAngles ? state.splayAngles.split(',').filter(s => s.trim() !== '').length : 0;
   const splayMismatch = state.splayAngles !== "" && splayCount !== state.paBoxCount;
 
-  const applySplayPreset = (type: 'J' | 'Arc' | 'Linear') => {
-    let angles: number[] = [];
-    const n = state.paBoxCount;
-    if (type === 'Linear') {
-      angles = Array(n).fill(0);
-    } else if (type === 'Arc') {
-      angles = Array(n).fill(2.5);
-    } else if (type === 'J') {
-      const third = Math.floor(n / 3);
-      for (let i = 0; i < n; i++) {
-        if (i < third) angles.push(0);
-        else if (i < third * 2) angles.push(3);
-        else angles.push(8);
-      }
-    }
-    actions.updateProjectData({ splayAngles: angles.join(', ') });
+  const applySplayPreset = (type: SplayPreset) => {
+    actions.updateProjectData({ splayAngles: splayPresetText(type, state.paBoxCount) });
   };
 
   const applyTargetPreset = (type: 'corp' | 'concert' | 'festival') => {
