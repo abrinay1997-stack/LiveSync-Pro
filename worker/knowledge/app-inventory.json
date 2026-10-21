@@ -1,0 +1,19 @@
+{
+  "schemaVersion": "1.0.0",
+  "sourceHash": "placeholder-sera-sobrescrito-por-scripts/generate-app-inventory.ts",
+  "sections": [
+    { "id": "env", "label": "Entorno y Atmósfera", "description": "Condiciones del recinto o del aire libre." },
+    { "id": "main", "label": "Sistema Principal (PA) y subgraves", "description": "Line array principal y subwoofers." }
+  ],
+  "params": [
+    { "path": "temperature", "kind": "number", "label": "Temperatura", "description": "Temperatura del aire durante el evento; cambia la velocidad del sonido y la absorción del aire.", "section": "env", "unit": "°C", "min": -20, "max": 50, "typicalMin": 5, "typicalMax": 35, "default": 20, "usedBy": ["atmospheric"], "aiAccess": "propose", "reference": "ISO 9613-1" },
+    { "path": "humidity", "kind": "number", "label": "Humedad relativa", "description": "Humedad relativa del aire; determina la absorción atmosférica de las altas frecuencias.", "section": "env", "unit": "%", "min": 0, "max": 100, "typicalMin": 20, "typicalMax": 90, "default": 50, "usedBy": ["atmospheric"], "aiAccess": "propose", "reference": "ISO 9613-1" },
+    { "path": "paBoxCount", "kind": "integer", "label": "Cajas por lado del PA", "description": "Número de cajas del line array principal por lado.", "section": "main", "unit": "cajas", "min": 1, "max": 24, "typicalMin": 6, "typicalMax": 16, "default": 12, "usedBy": ["splEngine"], "aiAccess": "propose" }
+  ],
+  "rules": [],
+  "actions": [],
+  "modules": [],
+  "results": [],
+  "catalogs": [],
+  "limitations": []
+}

@@ -41,23 +41,27 @@ export function tokenize(text: string): string[] {
     .map((t) => (t.length > 4 && t.endsWith('es') ? t.slice(0, -2) : t.length > 3 && t.endsWith('s') ? t.slice(0, -1) : t));
 }
 
-interface Index {
-  docs: KnowledgeDoc[];
+/** Índice BM25 en memoria sobre una lista de elementos con título y texto (documentos, parámetros del inventario…). */
+export interface Bm25Index<T = KnowledgeDoc> {
+  docs: T[];
   tf: Map<string, number>[];
   len: number[];
   avgLen: number;
   df: Map<string, number>;
 }
+type Index = Bm25Index<KnowledgeDoc>;
 
 let cached: Index | null = null;
 
-export function buildIndex(docs: KnowledgeDoc[]): Index {
+/** Construye un índice BM25 genérico. `fields` da el título (pesa el doble) y el texto de cada elemento. */
+export function buildBm25<T>(docs: T[], fields: (d: T) => { title: string; text: string }): Bm25Index<T> {
   const tf: Map<string, number>[] = [];
   const len: number[] = [];
   const df = new Map<string, number>();
   for (const d of docs) {
+    const { title, text } = fields(d);
     // El título pesa el doble: suele contener el término técnico exacto.
-    const tokens = [...tokenize(d.title), ...tokenize(d.title), ...tokenize(d.text)];
+    const tokens = [...tokenize(title), ...tokenize(title), ...tokenize(text)];
     const m = new Map<string, number>();
     for (const t of tokens) m.set(t, (m.get(t) ?? 0) + 1);
     for (const t of m.keys()) df.set(t, (df.get(t) ?? 0) + 1);
@@ -68,13 +72,17 @@ export function buildIndex(docs: KnowledgeDoc[]): Index {
   return { docs, tf, len, avgLen, df };
 }
 
+export function buildIndex(docs: KnowledgeDoc[]): Index {
+  return buildBm25(docs, (d) => ({ title: d.title, text: d.text }));
+}
+
 function index(): Index {
   if (!cached) cached = buildIndex(corpusData as KnowledgeDoc[]);
   return cached;
 }
 
-/** BM25 (k1=1.2, b=0.75). Devuelve los `k` documentos más relevantes con score > minScore. */
-export function searchKnowledge(query: string, k = 5, minScore = 1.5, idx: Index = index()): KnowledgeHit[] {
+/** BM25 (k1=1.2, b=0.75) genérico. Devuelve los `k` elementos más relevantes con score > minScore. */
+export function bm25Rank<T>(idx: Bm25Index<T>, query: string, k = 5, minScore = 1.5): { item: T; score: number }[] {
   const q = [...new Set(tokenize(query))];
   if (q.length === 0 || idx.docs.length === 0) return [];
   const N = idx.docs.length;
@@ -93,7 +101,12 @@ export function searchKnowledge(query: string, k = 5, minScore = 1.5, idx: Index
     if (s > minScore) scores.push({ i, s });
   }
   scores.sort((a, c) => c.s - a.s);
-  return scores.slice(0, k).map(({ i, s }) => ({ ...idx.docs[i], score: Math.round(s * 100) / 100 }));
+  return scores.slice(0, k).map(({ i, s }) => ({ item: idx.docs[i], score: Math.round(s * 100) / 100 }));
+}
+
+/** Búsqueda en la documentación (manual + base científica). */
+export function searchKnowledge(query: string, k = 5, minScore = 1.5, idx: Index = index()): KnowledgeHit[] {
+  return bm25Rank(idx, query, k, minScore).map(({ item, score }) => ({ ...item, score }));
 }
 
 /** Bloque <knowledge> para el mensaje del usuario (fragmentos acotados, con su fuente). */
