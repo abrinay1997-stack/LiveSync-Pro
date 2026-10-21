@@ -71,6 +71,12 @@ export interface ParamSpec {
   typicalMin?: number;
   typicalMax?: number;
   options?: OptionSpec[];
+  /**
+   * Para kind 'numberList': cómo se guarda en el proyecto ('csv' = texto "1, 1, 2" como `splayAngles`;
+   * 'array' = number[]). `min`/`max` se aplican a cada elemento.
+   */
+  listFormat?: 'csv' | 'array';
+  listLength?: { min?: number; max?: number };
   /** Catálogo del que debe salir el valor (kind 'catalog'). */
   catalog?: CatalogId;
   /** Valor por defecto: lo rellena el generador desde DEFAULT_STATE, no se escribe a mano. */

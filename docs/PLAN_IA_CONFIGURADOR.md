@@ -69,7 +69,7 @@ diferencias, no copias; (3) `compact(state)` enviaría el historial a la IA si n
   (`ConfigProposal`, `ValidatedProposal`, `RejectedProposal`, `ConfigureRequest`), progreso (`ProgressEvent`),
   historial (`ConfigChangeSet`), hallazgos (`Finding`, `Comparison`) y registro (`ConfigRunRecord`).
 - `progress.ts`: etiquetas oficiales de los pasos de progreso.
-- `params.ts`, `rules.ts`, `validate.ts`, `inventory.ts`: registro, reglas deterministas, validador y constructor del
+- `validate.ts` (hecho: validador, rutas, propuestas, diferencias y deshacer; con tests). `params.ts`, `rules.ts`, `inventory.ts`: registro, reglas deterministas y constructor del
   inventario (responsable: parte "inventario").
 - Sin importar React, el motor ni tipos de Workers: el mismo código corre en el navegador, en el Worker y en scripts.
 
