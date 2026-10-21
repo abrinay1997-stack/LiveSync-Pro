@@ -280,8 +280,9 @@ Reproducido con `validateProposal(buildInventory(), DEFAULT_STATE, …)`:
   proyecto»): `validateProposal` exige que exista el contenedor de cualquier ruta con más de un tramo, no solo los elementos de
   lista (`validate.ts:243-245`), así que la IA no puede crear objetos opcionales ausentes. Es conservador (son parámetros
   estructurales y no tienen control en la interfaz), pero conviene saberlo: no se cambió `validate.ts`.
-- `roomDimensions.fieldRT60Bands.125Hz` → `malformed`: `parsePath` no admite nombres que empiezan por número. Son 7 hojas del
-  registro, marcadas `readonly` por coherencia.
+- `roomDimensions.fieldRT60Bands.125Hz` → `malformed`: `parsePath` no admite nombres que empiezan por número (y el test de forma
+  del inventario del Worker, `worker/test/inventory.test.ts`, exige rutas con identificadores). Por eso las 7 claves
+  (`125Hz` … `8kHz`) se registran como UN grupo `roomDimensions.fieldRT60Bands` (`kind: 'object'`, `readonly`); la IA no puede proponerlas.
 - `towers[3].distance` con 1 torre → `not_applicable` (comportamiento buscado); `towers[0].distance`,
   `beamformingConfig.enabled` → aceptadas.
 - Los ids de catálogo son el valor exacto que guarda el proyecto («L-Acoustics K2 (SPL 147)»). `validateValue` acepta el id

@@ -535,16 +535,12 @@
    "limitations": ["Un valor ≤ 0 se ignora en silencio y se vuelve al RT60 teórico."]
   },
   {
-   "kind": "number",
-   "aiAccess": "readonly",
-   "path": "roomDimensions.fieldRT60Bands.125Hz",
-   "label": "RT60 medido en 125 Hz (s)",
+   "path": "roomDimensions.fieldRT60Bands",
+   "kind": "object",
+   "label": "RT60 medido por banda de octava (s)",
    "section": "venue",
-   "unit": "s",
-   "min": 0.1,
-   "max": 10,
-   "step": 0.01,
-   "description": "RT60 medido por banda de octava (125Hz). Opcional; solo lo usa el EQ de sala cuando se marca «Usar RT60 Medido en Campo».",
+   "aiAccess": "readonly",
+   "description": "Grupo opcional con el RT60 medido por banda de octava, en segundos (0.1–10), con las claves 125Hz, 250Hz, 500Hz, 1kHz, 2kHz, 4kHz y 8kHz. Solo lo usa el EQ de sala cuando se marca «Usar RT60 Medido en Campo».",
    "relatedTo": ["roomDimensions.fieldRT60", "roomDimensions.useFieldMeasuredRT60"],
    "appliesWhen": [{"path": "venueType", "op": "eq", "value": "indoor"}, {"path": "roomDimensions.useFieldMeasuredRT60", "op": "truthy"}],
    "appliesWhenText": "Solo en interior con «Usar RT60 Medido en Campo» marcado.",
@@ -552,133 +548,7 @@
    "limitations": [
     "Sin control en la interfaz manual.",
     "Solo lo lee el EQ de sala (roomEQ.ts) y, en 125 Hz, el análisis de modos; el RT60 del STI usa solo «RT60 @ 1kHz».",
-    "La ruta empieza por un número, que el analizador de rutas del validador no admite: la IA no puede proponerlo."
-   ]
-  },
-  {
-   "kind": "number",
-   "aiAccess": "readonly",
-   "path": "roomDimensions.fieldRT60Bands.250Hz",
-   "label": "RT60 medido en 250 Hz (s)",
-   "section": "venue",
-   "unit": "s",
-   "min": 0.1,
-   "max": 10,
-   "step": 0.01,
-   "description": "RT60 medido por banda de octava (250Hz). Opcional; solo lo usa el EQ de sala cuando se marca «Usar RT60 Medido en Campo».",
-   "relatedTo": ["roomDimensions.fieldRT60", "roomDimensions.useFieldMeasuredRT60"],
-   "appliesWhen": [{"path": "venueType", "op": "eq", "value": "indoor"}, {"path": "roomDimensions.useFieldMeasuredRT60", "op": "truthy"}],
-   "appliesWhenText": "Solo en interior con «Usar RT60 Medido en Campo» marcado.",
-   "usedBy": ["roomEQ"],
-   "limitations": [
-    "Sin control en la interfaz manual.",
-    "Solo lo lee el EQ de sala (roomEQ.ts) y, en 125 Hz, el análisis de modos; el RT60 del STI usa solo «RT60 @ 1kHz».",
-    "La ruta empieza por un número, que el analizador de rutas del validador no admite: la IA no puede proponerlo."
-   ]
-  },
-  {
-   "kind": "number",
-   "aiAccess": "readonly",
-   "path": "roomDimensions.fieldRT60Bands.500Hz",
-   "label": "RT60 medido en 500 Hz (s)",
-   "section": "venue",
-   "unit": "s",
-   "min": 0.1,
-   "max": 10,
-   "step": 0.01,
-   "description": "RT60 medido por banda de octava (500Hz). Opcional; solo lo usa el EQ de sala cuando se marca «Usar RT60 Medido en Campo».",
-   "relatedTo": ["roomDimensions.fieldRT60", "roomDimensions.useFieldMeasuredRT60"],
-   "appliesWhen": [{"path": "venueType", "op": "eq", "value": "indoor"}, {"path": "roomDimensions.useFieldMeasuredRT60", "op": "truthy"}],
-   "appliesWhenText": "Solo en interior con «Usar RT60 Medido en Campo» marcado.",
-   "usedBy": ["roomEQ"],
-   "limitations": [
-    "Sin control en la interfaz manual.",
-    "Solo lo lee el EQ de sala (roomEQ.ts) y, en 125 Hz, el análisis de modos; el RT60 del STI usa solo «RT60 @ 1kHz».",
-    "La ruta empieza por un número, que el analizador de rutas del validador no admite: la IA no puede proponerlo."
-   ]
-  },
-  {
-   "kind": "number",
-   "aiAccess": "readonly",
-   "path": "roomDimensions.fieldRT60Bands.1kHz",
-   "label": "RT60 medido en 1k Hz (s)",
-   "section": "venue",
-   "unit": "s",
-   "min": 0.1,
-   "max": 10,
-   "step": 0.01,
-   "description": "RT60 medido por banda de octava (1kHz). Opcional; solo lo usa el EQ de sala cuando se marca «Usar RT60 Medido en Campo».",
-   "relatedTo": ["roomDimensions.fieldRT60", "roomDimensions.useFieldMeasuredRT60"],
-   "appliesWhen": [{"path": "venueType", "op": "eq", "value": "indoor"}, {"path": "roomDimensions.useFieldMeasuredRT60", "op": "truthy"}],
-   "appliesWhenText": "Solo en interior con «Usar RT60 Medido en Campo» marcado.",
-   "usedBy": ["roomEQ"],
-   "limitations": [
-    "Sin control en la interfaz manual.",
-    "Solo lo lee el EQ de sala (roomEQ.ts) y, en 125 Hz, el análisis de modos; el RT60 del STI usa solo «RT60 @ 1kHz».",
-    "La ruta empieza por un número, que el analizador de rutas del validador no admite: la IA no puede proponerlo."
-   ]
-  },
-  {
-   "kind": "number",
-   "aiAccess": "readonly",
-   "path": "roomDimensions.fieldRT60Bands.2kHz",
-   "label": "RT60 medido en 2k Hz (s)",
-   "section": "venue",
-   "unit": "s",
-   "min": 0.1,
-   "max": 10,
-   "step": 0.01,
-   "description": "RT60 medido por banda de octava (2kHz). Opcional; solo lo usa el EQ de sala cuando se marca «Usar RT60 Medido en Campo».",
-   "relatedTo": ["roomDimensions.fieldRT60", "roomDimensions.useFieldMeasuredRT60"],
-   "appliesWhen": [{"path": "venueType", "op": "eq", "value": "indoor"}, {"path": "roomDimensions.useFieldMeasuredRT60", "op": "truthy"}],
-   "appliesWhenText": "Solo en interior con «Usar RT60 Medido en Campo» marcado.",
-   "usedBy": ["roomEQ"],
-   "limitations": [
-    "Sin control en la interfaz manual.",
-    "Solo lo lee el EQ de sala (roomEQ.ts) y, en 125 Hz, el análisis de modos; el RT60 del STI usa solo «RT60 @ 1kHz».",
-    "La ruta empieza por un número, que el analizador de rutas del validador no admite: la IA no puede proponerlo."
-   ]
-  },
-  {
-   "kind": "number",
-   "aiAccess": "readonly",
-   "path": "roomDimensions.fieldRT60Bands.4kHz",
-   "label": "RT60 medido en 4k Hz (s)",
-   "section": "venue",
-   "unit": "s",
-   "min": 0.1,
-   "max": 10,
-   "step": 0.01,
-   "description": "RT60 medido por banda de octava (4kHz). Opcional; solo lo usa el EQ de sala cuando se marca «Usar RT60 Medido en Campo».",
-   "relatedTo": ["roomDimensions.fieldRT60", "roomDimensions.useFieldMeasuredRT60"],
-   "appliesWhen": [{"path": "venueType", "op": "eq", "value": "indoor"}, {"path": "roomDimensions.useFieldMeasuredRT60", "op": "truthy"}],
-   "appliesWhenText": "Solo en interior con «Usar RT60 Medido en Campo» marcado.",
-   "usedBy": ["roomEQ"],
-   "limitations": [
-    "Sin control en la interfaz manual.",
-    "Solo lo lee el EQ de sala (roomEQ.ts) y, en 125 Hz, el análisis de modos; el RT60 del STI usa solo «RT60 @ 1kHz».",
-    "La ruta empieza por un número, que el analizador de rutas del validador no admite: la IA no puede proponerlo."
-   ]
-  },
-  {
-   "kind": "number",
-   "aiAccess": "readonly",
-   "path": "roomDimensions.fieldRT60Bands.8kHz",
-   "label": "RT60 medido en 8k Hz (s)",
-   "section": "venue",
-   "unit": "s",
-   "min": 0.1,
-   "max": 10,
-   "step": 0.01,
-   "description": "RT60 medido por banda de octava (8kHz). Opcional; solo lo usa el EQ de sala cuando se marca «Usar RT60 Medido en Campo».",
-   "relatedTo": ["roomDimensions.fieldRT60", "roomDimensions.useFieldMeasuredRT60"],
-   "appliesWhen": [{"path": "venueType", "op": "eq", "value": "indoor"}, {"path": "roomDimensions.useFieldMeasuredRT60", "op": "truthy"}],
-   "appliesWhenText": "Solo en interior con «Usar RT60 Medido en Campo» marcado.",
-   "usedBy": ["roomEQ"],
-   "limitations": [
-    "Sin control en la interfaz manual.",
-    "Solo lo lee el EQ de sala (roomEQ.ts) y, en 125 Hz, el análisis de modos; el RT60 del STI usa solo «RT60 @ 1kHz».",
-    "La ruta empieza por un número, que el analizador de rutas del validador no admite: la IA no puede proponerlo."
+    "Sus claves empiezan por un número, que el analizador de rutas del validador no admite: se registra como un único grupo y la IA no puede proponerlo."
    ]
   },
   {

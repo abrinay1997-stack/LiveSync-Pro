@@ -340,15 +340,15 @@ export const PARAMS: ParamSpec[] = [
     reference: 'Manual §5.4 L. El motor ignora el valor si es ≤ 0.',
     limitations: ['Un valor ≤ 0 se ignora en silencio y se vuelve al RT60 teórico.']
   }),
-  ...(['125Hz', '250Hz', '500Hz', '1kHz', '2kHz', '4kHz', '8kHz'] as const).map((band) => num({
-    path: `roomDimensions.fieldRT60Bands.${band}`, label: `RT60 medido en ${band.replace('Hz', ' Hz').replace('kHz', ' kHz')} (s)`, section: 'venue', unit: 's', min: 0.1, max: 10, step: 0.01, aiAccess: 'readonly',
-    description: `RT60 medido por banda de octava (${band}). Opcional; solo lo usa el EQ de sala cuando se marca «Usar RT60 Medido en Campo».`,
+  // Las siete claves (125Hz … 8kHz) empiezan por un número: el analizador de rutas del validador (`parsePath`) y la forma de
+  // ruta que exige el Worker las rechazan. Se registran como UN grupo de solo lectura; la IA no puede proponerlas.
+  { path: 'roomDimensions.fieldRT60Bands', kind: 'object', label: 'RT60 medido por banda de octava (s)', section: 'venue', aiAccess: 'readonly',
+    description: 'Grupo opcional con el RT60 medido por banda de octava, en segundos (0.1–10), con las claves 125Hz, 250Hz, 500Hz, 1kHz, 2kHz, 4kHz y 8kHz. Solo lo usa el EQ de sala cuando se marca «Usar RT60 Medido en Campo».',
     relatedTo: ['roomDimensions.fieldRT60', 'roomDimensions.useFieldMeasuredRT60'],
     appliesWhen: [eq('venueType', 'indoor'), { path: 'roomDimensions.useFieldMeasuredRT60', op: 'truthy' }],
     appliesWhenText: 'Solo en interior con «Usar RT60 Medido en Campo» marcado.',
     usedBy: ['roomEQ'],
-    limitations: [CONFIG_UI + '.', 'Solo lo lee el EQ de sala (roomEQ.ts) y, en 125 Hz, el análisis de modos; el RT60 del STI usa solo «RT60 @ 1kHz».', 'La ruta empieza por un número, que el analizador de rutas del validador no admite: la IA no puede proponerlo.']
-  })),
+    limitations: [CONFIG_UI + '.', 'Solo lo lee el EQ de sala (roomEQ.ts) y, en 125 Hz, el análisis de modos; el RT60 del STI usa solo «RT60 @ 1kHz».', 'Sus claves empiezan por un número, que el analizador de rutas del validador no admite: se registra como un único grupo y la IA no puede proponerlo.'] },
 
   // ===== SISTEMA PRINCIPAL (PA) =====
   enm({

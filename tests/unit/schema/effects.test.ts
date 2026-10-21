@@ -47,7 +47,7 @@ const alternative = (p: ParamSpec): unknown => {
 const NON_ENGINE = new Set(['pdfReport', 'dxfExport', 'visualizer3d', 'resultsView', 'configurationView', 'projectHub', 'assistantPanel']);
 
 describe('Parámetros declarados sin efecto en el motor', () => {
-  const inert = inv.params.filter((p) => p.kind !== 'object' && p.usedBy.every((m) => NON_ENGINE.has(m)) && !p.path.includes('[]') && !p.path.includes('fieldRT60Bands'));
+  const inert = inv.params.filter((p) => p.kind !== 'object' && p.usedBy.every((m) => NON_ENGINE.has(m)) && !p.path.includes('[]'));
 
   it('hay una lista razonable de parámetros inertes en el registro', () => {
     const paths = inert.map((p) => p.path);
