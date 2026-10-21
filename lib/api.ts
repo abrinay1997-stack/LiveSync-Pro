@@ -4,6 +4,15 @@
  * navegador envía sola; aquí nunca se manejan tokens ni secretos.
  */
 import type { LaunchPromo, UserProfile } from '../types';
+import type {
+  ConfigRunRecord,
+  ConfigRunSummary,
+  ConfigureRequest,
+  ProgressEvent,
+  RejectedProposal,
+  ValidatedProposal,
+} from '../shared/schema/types';
+import { readSseStream } from './sse';
 
 export class ApiError extends Error {
   constructor(
@@ -74,14 +83,20 @@ export interface TeamInfo {
   members?: TeamMember[];
 }
 
+/**
+ * Estado del asistente de IA. La interfaz no conoce el proveedor ni el modelo (el servidor decide): solo si hay
+ * asistente disponible y si las conversaciones pueden usarse para mejorar el modelo (hay que avisarlo al usuario).
+ */
 export interface AiStatus {
-  /** Plan efectivo y modo de IA (servidores con el contrato de planes). */
-  plan?: string;
-  ai?: 'full' | 'trial';
+  /** Plan efectivo y modo de IA. */
+  plan: string;
+  ai: 'full' | 'trial';
   /** Plan Gratis: preguntas de bienvenida que quedan. */
   trial_remaining?: number;
-  providers: { id: 'anthropic' | 'openai' | 'meta' | 'muse'; model: string; /** El proveedor puede usar las conversaciones para entrenar (Meta, tier contributor). */ trains_on_data?: boolean }[];
-  default_provider: string | null;
+  /** Hay un proveedor habilitado y configurado en el servidor. */
+  available: boolean;
+  /** El proveedor puede usar las preguntas y respuestas para mejorar sus modelos (modalidad «contributor»). */
+  shares_data: boolean;
   spent_today_usd: number;
   daily_budget_usd: number;
 }
@@ -129,12 +144,20 @@ export const api = {
   // IA
   aiStatus: () => request<AiStatus>('GET', '/ai/status'),
 
+  // Registro de ejecuciones del asistente de configuración (solo el propietario; el servidor redacta secretos y correos).
+  // saveConfigRun devuelve el id DEFINITIVO del registro (puede diferir del enviado si ese id ya era de otro usuario).
+  saveConfigRun: (record: ConfigRunRecord) => request<{ id: string }>('POST', '/config-runs', record),
+  listConfigRuns: (projectId: string | null) =>
+    request<{ runs: ConfigRunSummary[] }>('GET', `/config-runs${projectId ? `?project_id=${encodeURIComponent(projectId)}` : ''}`).then((r) => r.runs),
+  getConfigRun: (id: string) => request<{ run: ConfigRunRecord }>('GET', `/config-runs/${encodeURIComponent(id)}`).then((r) => r.run),
+  deleteConfigRun: (id: string) => request<{ ok: true }>('DELETE', `/config-runs/${encodeURIComponent(id)}`),
+
   // Público (sin sesión): oferta de lanzamiento activa o null (docs/ESTRATEGIA_CRECIMIENTO.md §6).
   publicPromo: () => request<PublicPromoResponse>('GET', '/public/promo').then((r) => r?.promo ?? null),
 };
 
 // ---------------------------------------------------------------------------
-// Chat de IA en streaming (SSE sobre fetch POST)
+// IA en streaming (SSE sobre fetch POST): chat y configuración asistida
 // ---------------------------------------------------------------------------
 export interface ChatTurn {
   role: 'user' | 'assistant';
@@ -152,27 +175,30 @@ export interface ChatSource {
   source_url?: string | null;
 }
 
+/** Fin de una respuesta en streaming (no incluye proveedor ni modelo). */
 export interface ChatDone {
-  provider: string;
-  model: string;
-  stop_reason: string;
+  /** Duración total en el servidor, ms. */
+  ms: number;
+  stop_reason?: string;
   cost_usd: number;
   /** Plan Gratis: preguntas de bienvenida que quedan tras esta respuesta. */
   trial_remaining?: number;
 }
 
-export async function streamAiChat(
-  params: { messages: ChatTurn[]; provider?: string; context?: unknown },
-  handlers: { onDelta: (text: string) => void; onDone?: (info: ChatDone) => void; onSources?: (items: ChatSource[]) => void },
-  signal?: AbortSignal,
-): Promise<void> {
+export type ConfigureDone = ChatDone;
+
+/**
+ * POST + lectura del flujo SSE. Los errores HTTP previos al flujo (límites del plan, presupuesto, validación) se lanzan
+ * como ApiError con el código del servidor; un evento `error` dentro del flujo también. Un aborto termina en silencio.
+ */
+async function postEventStream(path: string, payload: unknown, onEvent: (evt: any) => void, signal?: AbortSignal): Promise<void> {
   let res: Response;
   try {
-    res = await fetch('/api/ai/chat', {
+    res = await fetch(`/api${path}`, {
       method: 'POST',
       credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(params),
+      body: JSON.stringify(payload),
       signal,
     });
   } catch (e) {
@@ -183,28 +209,98 @@ export async function streamAiChat(
     const data = await res.json().catch(() => null);
     throw new ApiError(res.status, data?.error?.code ?? 'HTTP_ERROR', data?.error?.message ?? `Error ${res.status}`);
   }
-  const reader = res.body.getReader();
-  const decoder = new TextDecoder();
-  let buf = '';
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    buf += decoder.decode(value, { stream: true });
-    let idx: number;
-    while ((idx = buf.indexOf('\n\n')) >= 0) {
-      const raw = buf.slice(0, idx).trim();
-      buf = buf.slice(idx + 2);
-      if (!raw.startsWith('data:')) continue;
-      let evt: any;
-      try {
-        evt = JSON.parse(raw.slice(5).trim());
-      } catch {
-        continue;
+  await readSseStream(
+    res.body,
+    (evt) => {
+      if (evt?.type === 'error') throw new ApiError(502, evt.code ?? 'AI_ERROR', evt.message ?? 'El asistente no pudo completar la solicitud.');
+      onEvent(evt);
+    },
+    signal,
+  );
+}
+
+export async function streamAiChat(
+  params: { messages: ChatTurn[]; context?: unknown },
+  handlers: {
+    onDelta: (text: string) => void;
+    onDone?: (info: ChatDone) => void;
+    onSources?: (items: ChatSource[]) => void;
+    /** Pasos reales del servidor (solicitud, documentación, inventario, contexto, modelo). */
+    onProgress?: (event: ProgressEvent) => void;
+  },
+  signal?: AbortSignal,
+): Promise<void> {
+  await postEventStream(
+    '/ai/chat',
+    // Solo viajan los mensajes y el contexto: el servidor decide el proveedor y el modelo.
+    { messages: params.messages, ...(params.context !== undefined ? { context: params.context } : {}) },
+    (evt) => {
+      switch (evt?.type) {
+        case 'progress':
+          handlers.onProgress?.(evt as ProgressEvent);
+          break;
+        case 'delta':
+          handlers.onDelta(evt.text);
+          break;
+        case 'sources':
+          handlers.onSources?.(evt.items ?? []);
+          break;
+        case 'done':
+          handlers.onDone?.(evt as ChatDone);
+          break;
       }
-      if (evt.type === 'delta') handlers.onDelta(evt.text);
-      else if (evt.type === 'sources') handlers.onSources?.(evt.items ?? []);
-      else if (evt.type === 'done') handlers.onDone?.(evt);
-      else if (evt.type === 'error') throw new ApiError(502, evt.code, evt.message);
-    }
-  }
+    },
+    signal,
+  );
+}
+
+/**
+ * Configuración asistida: la IA PROPONE, el servidor valida cada propuesta y el usuario decide (nada se aplica aquí).
+ * Los eventos llegan a medida que se producen: progreso real, fuentes, resumen, propuestas validadas, propuestas
+ * descartadas con motivo (`onRejected`; con reason 'duplicate' y proposalId la propuesta ya enviada con ese id queda
+ * sustituida por otra posterior), preguntas y fin.
+ */
+export async function streamConfigure(
+  req: ConfigureRequest,
+  handlers: {
+    onProgress?: (event: ProgressEvent) => void;
+    onSources?: (items: ChatSource[]) => void;
+    onSummary?: (text: string) => void;
+    onProposal?: (proposal: ValidatedProposal) => void;
+    onRejected?: (rejected: RejectedProposal) => void;
+    onQuestion?: (text: string) => void;
+    onDone?: (info: ConfigureDone) => void;
+  },
+  signal?: AbortSignal,
+): Promise<void> {
+  await postEventStream(
+    '/ai/configure',
+    req,
+    (evt) => {
+      switch (evt?.type) {
+        case 'progress':
+          handlers.onProgress?.(evt as ProgressEvent);
+          break;
+        case 'sources':
+          handlers.onSources?.(evt.items ?? []);
+          break;
+        case 'summary':
+          handlers.onSummary?.(evt.text);
+          break;
+        case 'proposal':
+          if (evt.proposal) handlers.onProposal?.(evt.proposal as ValidatedProposal);
+          break;
+        case 'rejected':
+          if (evt.rejected) handlers.onRejected?.(evt.rejected as RejectedProposal);
+          break;
+        case 'question':
+          handlers.onQuestion?.(evt.text);
+          break;
+        case 'done':
+          handlers.onDone?.(evt as ConfigureDone);
+          break;
+      }
+    },
+    signal,
+  );
 }
