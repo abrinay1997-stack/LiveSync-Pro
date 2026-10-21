@@ -85,4 +85,16 @@ describe('recopilación de hallazgos', () => {
     expect(s.riggingLoadPerPointKg).toBe(484);
     expect(engineSummary(null)).toEqual({});
   });
+
+  it('el mismo aviso recibido por dos vías se muestra una vez, con su mayor gravedad', () => {
+    const result = runSystemSimulation(REFERENCE_STATE);
+    const w = 'VARIACIÓN EXCESIVA @ 16000Hz: 33.0dB de diferencia';
+    const f = collectFindings({
+      result: { ...result, acousticAnalysis: { ...result.acousticAnalysis, structuralWarnings: [w] } } as typeof result,
+      unified: { warnings: [{ severity: 'critical', message: w }], recommendations: [] } as never,
+    });
+    const same = f.filter((x) => x.title === w);
+    expect(same).toHaveLength(1);
+    expect(same[0].severity).toBe('critical');
+  });
 });

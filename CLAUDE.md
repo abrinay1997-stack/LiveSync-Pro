@@ -37,7 +37,7 @@ Hecho para manual y ciencia (§4.4); los demás sitios pueden sumarse igual.
 - Frontend: React 18 + TypeScript + Vite 5, Tailwind 3 compilado en el build (`tailwind.config.js`,
   `index.css`, + `tailwindcss-animate`), Three.js, Recharts, jsPDF. Cabeceras de seguridad de la SPA en
   `public/_headers`.
-- Tests: Vitest 1.6 + jsdom. La suite de física (`tests/`) debe pasar siempre (546+ tests).
+- Tests: Vitest 1.6 + jsdom. La suite (`tests/`) debe pasar siempre (física, asistente, auditoría, esquema: 990+ tests).
 - Node 22.
 
 ```bash
@@ -46,6 +46,10 @@ npx tsc --noEmit       # typecheck (excluye worker/ y docs/)
 npx vitest run         # suite de física (tests/unit/physics, tests/regression)
 npm run build          # tsc && vite build → dist/
 npm run build:platform # build + manual y ciencia dentro de dist/ (scripts/build-platform.mjs, §4.4)
+npm run inventory      # regenera worker/knowledge/app-inventory.json (lo que lee la IA); `inventory:check` lo exige en CI (§4.6)
+npx tsx scripts/run-config-audit.ts   # auditoría técnica del configurador → docs/auditorias/2026-10-configurador/RESULTADOS.{json,md} (~3,5 min)
+npx tsx worker/scripts/e2e-server.ts --port 8811 &  # (tras npm run build) Worker real + IA SIMULADA para probar en navegador
+node scripts/e2e/configurator.mjs --base http://localhost:8811   # recorrido E2E en Chromium (capturas + e2e-resultado.json)
 ```
 
 Backend Cloudflare (carpeta `worker/`, paquete npm independiente):
@@ -211,6 +215,35 @@ con `interval`) y los anteriores `STRIPE_PRICE_<PLAN>` (anuales de 97/199/499) s
 paga (`lib/stripe.ts: tierForPrice`). Tests: `worker/test/billing-intervals.test.ts`. Pendiente del dueño: tope
 mensual de IA (propuesta 5 USD/mes; hoy solo hay tope diario de 0.50).
 
+### 4.6 Configurador asistido, inventario técnico y auditoría (`shared/schema/`, `components/wizard/`, `scripts/audit/`)
+Plan y estado: `docs/PLAN_IA_CONFIGURADOR.md`. Informe con evidencias: `docs/auditorias/2026-10-configurador/INFORME.md`.
+- **Inventario técnico** (`shared/schema/{params,rules,inventory}.ts`, código puro sin dependencias de React ni del motor):
+  106 parámetros (uno por hoja de `AppState`, con etiqueta literal de la interfaz, unidad, rango válido y habitual, opciones
+  explicadas, catálogo, `appliesWhen`, módulos que lo usan, permiso de la IA `propose`/`confirm`/`readonly` y limitaciones),
+  60 reglas deterministas (`runRules`), 22 módulos, 67 resultados y 8 catálogos de equipos. `scripts/generate-app-inventory.ts`
+  lo vuelca a `worker/knowledge/app-inventory.json` (el Worker NO importa `shared/schema/inventory.ts`). **Tras cambiar
+  `params.ts`, `rules.ts`, `inventory.ts` o `AppState`, ejecuta `npm run inventory`** (CI falla si está desactualizado).
+  Al corregir un comportamiento del motor que el registro describe como limitación, actualiza el texto del registro.
+- **La IA propone, el código valida, el usuario decide** (`shared/schema/validate.ts`: `validateProposal`, `diffStates`,
+  `undoChangeSet`): rechaza rutas peligrosas (`__proto__`), campos del servidor, rangos, tipos, equipos fuera del catálogo y
+  altas/bajas de torres; las de seguridad (`aiAccess: 'confirm'`) exigen confirmación aparte. `null` es válido solo donde el
+  valor por defecto del parámetro es `null`. Corpus hostil en `scripts/audit/inventoryProbes.ts` (`tests/unit/audit/proposalFuzz.test.ts`).
+- **Asistente guiado** (`components/wizard/`): UNA pregunta por pantalla, fondo `#0a0a0a`, píldoras, barra de porcentaje y Enter
+  para continuar (diseño pedido por el dueño; no volver al formato denso). Secuencia en `lib/wizard/steps.ts`
+  (`WIZARD_QUESTIONS`: básicas → «¿quieres afinar?» → detalle `advanced` → revisión); se adapta (sala solo en interior, subs
+  solo con subs…). Servicios inyectados (`WizardServices`): inventario, reglas, motor (Web Worker), cliente de IA, registro.
+  `ConfigWizardHost` los prepara al abrirse. Historial de cambios (`AppState.configHistory`, máx. 20) con deshacer; no se envía a la IA.
+- **Entradas inválidas**: `utils/physics/units.ts: sanitizeStateInputs` (dentro de `normalizeStateUnits`) sustituye `NaN`/`null`/
+  `Infinity` y recuentos negativos por el valor por defecto en la frontera del motor.
+- **Auditoría técnica** (`scripts/audit/*`, `scripts/run-config-audit.ts`): 8 escenarios profesionales, pruebas metamórficas,
+  invarianza de unidades, ISO 9613-1/-2, rendimiento y perfil de CPU, análisis de capacidades por ausencia de parámetros,
+  sondeos de rango con el inventario (≈400 ejecuciones), cobertura del contexto de la IA y propuestas hostiles. Sin referencia
+  fiable un caso es «no concluyente», nunca aprobado. Referencias físicas independientes en `lib/audit/reference.ts`
+  (velocidad del sonido por mezcla de gases ideales: la comparación con aire seco daba falsos fallos con calor y humedad).
+- **Panel de hallazgos** (`components/audit/*`): críticos / avisos / recomendaciones, pruebas y cambios con deshacer.
+- **E2E** (`worker/scripts/e2e-server.ts` + `scripts/e2e/configurator.mjs`): Worker real + D1 en memoria + SPA compilada + proveedor
+  de IA SIMULADO que habla el protocolo NDJSON real. Ejerce el cable de punta a punta; NO prueba el modelo real.
+
 ### 4.4 Plataforma unificada (`/manual/`, `/ciencia/`)
 El manual y la base científica se **compilan dentro de `dist/`** de la app y los sirve el mismo
 Worker (assets estáticos): un dominio, un despliegue, sin Workers ni DNS extra.
@@ -261,9 +294,9 @@ redirige a `/manual/` (307 de Workers Assets, conserva el hash). Caché inmutabl
 
 ## 7. Estado actual y próximos pasos (actualizar en cada sesión)
 
-Última actualización: **2026-10-20**. Informe de estado y hoja de ruta para el dueño: `docs/ESTADO_PROYECTO.md`
+Última actualización: **2026-10-21**. Informe de estado y hoja de ruta para el dueño: `docs/ESTADO_PROYECTO.md`
 (programación ≈ 90 %, operación ≈ 35 %, total ≈ 75–80 %). Staging en línea y probado por el dueño:
-`https://livesync-pro-staging.abrinay1997.workers.dev` (login Google, Claude, Muse Spark, Llama).
+`https://livesync-pro-staging.abrinay1997.workers.dev` (login Google; la IA de producción es solo Muse Spark contributor, §4.3).
 
 Hecho:
 - [x] Diagnóstico: Supabase estaba pausado (causa de la caída); restaurado. 3 repos leídos.
@@ -286,7 +319,8 @@ En curso / siguiente:
       fase 2 (Stripe en modo prueba por environment `staging`); fase 3 (producción, con el corte).
 - [x] Asientos del Corporativo: 10 personas en toda la UI, como el servidor (`teams.max_members`) y el manual.
 - [x] Planes mensual y anual en los tres planes (§4.5); falta que el dueño cree los 6 precios en Stripe
-      (guía, fase 2) y decida el tope mensual de IA.
+      (guía, fase 2). El tope mensual de IA ya no hace falta: con Muse Spark contributor (≈0,10/0,20 USD por millón de
+      tokens) el tope diario de 0,50 USD por usuario es inalcanzable en la práctica (verificar precios en staging).
 - [ ] Revisar a mano las licencias marcadas `REVISAR` por `supabase-to-d1.ts` antes del corte.
 - [ ] 👤 Dueño: trasladar el DNS de livesyncpro.com a Cloudflare sin cambiar destinos (guía paso a paso
       y registros a conservar en `docs/DNS_CLOUDFLARE.md`; ojo con MX/TXT del correo y con DNSSEC).
@@ -315,6 +349,15 @@ En curso / siguiente:
 - [x] jsPDF 2.5 → 4.2.1 + jspdf-autotable 5 (`npm audit --omit=dev`: 0 vulnerabilidades; había
       avisos críticos/altos en jspdf ≤4.2.0). PDF: símbolos fuera de WinAnsi saneados
       (`utils/pdfText.ts`), polar junto a su tabla, tabla de drift con sus 3 columnas.
+- [x] IA centralizada (§4.3), inventario técnico, asistente guiado minimalista de una pregunta por pantalla, panel de
+      hallazgos, registro de ejecuciones y auditoría técnica (§4.6). Verificado en Chromium con IA simulada.
+- [ ] 👤 Dueño / staging: probar con el **modelo real** (Muse Spark) lo que aquí no se pudo: formato NDJSON y tasa de
+      `AI_BAD_FORMAT`, latencia, `stream_options`, prompt largo, errores 401/429 de Meta, identidad, precios y la facturación
+      de la cuenta de Meta (lista exacta en `docs/auditorias/2026-10-configurador/INFORME.md` §7). Borrar de GitHub/Cloudflare
+      `ANTHROPIC_API_KEY` y `OPENAI_API_KEY` si no se van a usar (siguen subiéndose si existen).
+- [ ] Defectos del inventario sin corregir (H-02 altura de la torre relativa/absoluta, H-05 umbrales de rigging del manual
+      60/80 % frente a 75/90 % del motor, H-06 amplificador «Genérico», H-09 clima → ráfaga…):
+      `docs/auditorias/2026-10-configurador/INVENTARIO_HALLAZGOS.md`; decisiones de producto/seguridad pendientes.
 
 Limitaciones del entorno de agentes (cloud): la red bloquea `api.cloudflare.com` y los dominios
 `*.livesyncpro.com`; el despliegue a Cloudflare se hace por GitHub Actions o por el conector.

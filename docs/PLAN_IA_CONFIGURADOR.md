@@ -1,6 +1,6 @@
 # Plan de implementación: IA centralizada, configurador asistido y auditoría técnica
 
-Fecha: 2026-10-21. Estado: en ejecución. Este documento es el plan acordado entre las partes que trabajan en paralelo
+Fecha: 2026-10-21. Estado: **implementado y verificado** (ver §6 y `docs/auditorias/2026-10-configurador/INFORME.md`). Este documento es el plan acordado entre las partes que trabajan en paralelo
 (proveedor de IA, inventario, asistente de configuración, auditoría). Las interfaces compartidas están en
 `shared/schema/` y no se cambian sin actualizar este documento.
 
@@ -160,3 +160,22 @@ buildInventory() → AppInventory                                    // desde el
 | Errores y limitaciones clasificados | `FindingClass`; informe de auditoría |
 | Regresión | Suites existentes (546 física + 127 Worker) más las nuevas |
 | Informe final | `docs/auditorias/2026-10-configurador/INFORME.md` |
+
+## 6. Estado de la implementación (2026-10-21)
+
+| Línea del plan | Estado | Dónde |
+|---|---|---|
+| 1.1 IA centralizada (solo Muse Spark contributor, sin selector ni nombres de proveedor, capa interna, errores y timeouts controlados) | ✅ | `worker/src/ai/gateway.ts`, `providers.ts`, `AI_PROVIDERS`; `components/ai/AssistantPanel.tsx` |
+| 1.2 Inventario técnico generado desde el código (106 parámetros, 60 reglas, 22 módulos, 67 resultados, 291 equipos, 19 limitaciones) y permisos de la IA (`propose` / `confirm` / `readonly`) | ✅ | `shared/schema/{params,rules,inventory}.ts` → `worker/knowledge/app-inventory.json` (`npm run inventory:check` en CI) |
+| 1.3 Estados de progreso reales con resultados parciales y reintento | ✅ | `shared/schema/progress.ts`, SSE de `/api/ai/chat` y `/configure`, `components/ai/ProgressTimeline.tsx` |
+| 2.1 Creación simplificada: cliente + nombre, luego método (manual o con IA) | ✅ | `components/ProjectHub.tsx`, `components/wizard/SetupMethodChooser.tsx` |
+| 2.2 Asistente guiado | ✅ **rediseñado el 2026-10-21 a petición del dueño**: una pregunta por pantalla, fondo limpio, barra de porcentaje, Enter para continuar, secuencia adaptativa (básicas → «¿quieres afinar?» → detalle → revisión) | `components/wizard/*`, `lib/wizard/steps.ts` |
+| 2.3 IA integrada con el motor real (validación de propuestas con el registro, dimensionado y comprobación con `runSystemSimulation`) | ✅ | `lib/wizard/sizing.ts`, `ConfigWizard.runReview`, `validateProposal` en el Worker |
+| 2.4 Recomendaciones separadas de cambios aplicados; actual → propuesto; aceptar / rechazar / ajustar; validar; aplicar; registrar; deshacer | ✅ | `Suggestions.tsx`, `ReviewScreen.tsx`, `lib/wizard/history.ts`, `/api/config-runs` |
+| 3 Auditoría técnica reproducible | ✅ | `scripts/run-config-audit.ts` → `docs/auditorias/2026-10-configurador/RESULTADOS.{json,md}` |
+| 4 Panel de hallazgos minimalista | ✅ | `components/audit/FindingsPanel.tsx`, `ResultsFindings.tsx` |
+| 5 Verificación de punta a punta | ✅ en navegador real con IA **simulada** | `worker/scripts/e2e-server.ts` + `scripts/e2e/configurator.mjs` (43 comprobaciones) |
+
+**Lo que NO se pudo verificar desde el entorno de desarrollo:** el comportamiento del modelo real (formato NDJSON, latencia,
+`stream_options`, tamaño del prompt con el inventario completo, límites y errores de la API de Meta, identidad). Lista exacta
+y cómo probarlo en staging: `docs/auditorias/2026-10-configurador/INFORME.md` §7.

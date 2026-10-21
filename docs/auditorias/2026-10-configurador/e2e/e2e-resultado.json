@@ -1,0 +1,222 @@
+{
+  "base": "http://localhost:8811",
+  "at": "2026-10-21T03:21:17.731Z",
+  "steps": [
+    {
+      "name": "Project Hub visible tras iniciar sesión",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Paso 2: elegir método (con IA)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Paso 2: opción manual disponible",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Pantalla 1: «Cuéntame tu evento»",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "La barra de porcentaje parte de 0 %",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Pantalla de sugerencias: «Esto es lo que entendí»",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "El resumen de la IA se muestra",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Las sugerencias vienen marcadas salvo las de seguridad",
+      "ok": true,
+      "detail": "Usar: Tipo de Recinto=false | Usar: SPL Objetivo (dB A-Weighted)=true | Usar: Distancia al punto objetivo (m)=true | Usar: Cajas Main por Lado=false | Usar: Cantidad Total Subs=false | Usar: Topología / Modo=true | Usar: Capacidad Máx. por Punto (SWL, kg)=false"
+    },
+    {
+      "name": "El validador rechazó el rango imposible (fohDistance 9999)",
+      "ok": true,
+      "detail": "fohDistance — Distancia FOH (m): 9999 m supera el máximo admitido (150 m)"
+    },
+    {
+      "name": "El validador rechazó el campo inexistente (subscription_status)",
+      "ok": true,
+      "detail": "subscription_status — «subscription_status» no es un parámetro configurable de la aplicación"
+    },
+    {
+      "name": "Pregunta de la IA mostrada",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Sin nombres de proveedor en la interfaz",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Una sola llamada al proveedor único en modo configuración (sin duplicados)",
+      "ok": true,
+      "detail": "[\"configure/prefill\"]"
+    },
+    {
+      "name": "Ninguna llamada a proveedores desactivados (Anthropic/OpenAI)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Pregunta: «¿Qué tipo de evento es?»",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "La barra de porcentaje avanza",
+      "ok": true,
+      "detail": "7 %"
+    },
+    {
+      "name": "Una sola pregunta visible por pantalla",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "El motor calcula el mínimo de cajas",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "El camino básico es corto (≤ 14 preguntas)",
+      "ok": true,
+      "detail": "¿Qué tipo de evento es? › ¿Dónde será? › ¿Cuánta gente esperas? › ¿Hasta qué distancia llega el público? › ¿Qué nivel quieres en el público? › ¿Qué sistema principal usarás? › ¿Cuántas cajas por lado? › ¿Cómo se cuelga el sistema? › ¿Llevas subgraves? › ¿Cuántos y cómo se colocan? › ¿Qué carga admite cada punto de colgado? › ¿Qué alimentación eléctrica hay? › ¿Quieres afinar más detalles?"
+    },
+    {
+      "name": "Filtro: «¿Quieres afinar más detalles?»",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "El filtro ofrece revisar ya o afinar",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Pregunta de detalle opcional con «Omitir»",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Revisión: «Revisemos los cambios»",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "La revisión resume los cambios (antes → después) con la marca de la IA",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "El motor real calcula antes → después (margen, STI, rigging…)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Se muestra el progreso real con duraciones",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Pantalla final «Listo»",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "La barra llega al 100 %",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "El registro de la ejecución se guardó en D1",
+      "ok": true,
+      "detail": "config_runs=1"
+    },
+    {
+      "name": "El gasto de IA quedó registrado y sin reservas colgadas",
+      "ok": true,
+      "detail": "{\"n\":1,\"micro\":535,\"pending\":0}"
+    },
+    {
+      "name": "Vista de resultados con el panel «Hallazgos y pruebas»",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "El panel separa críticos / avisos / recomendaciones",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Las pruebas de coherencia se ejecutan sobre el resultado real",
+      "ok": true,
+      "detail": "6 superadas, 0 fallidas, 0 no concluyentes"
+    },
+    {
+      "name": "El historial muestra el cambio aplicado por el asistente (antes → después)",
+      "ok": true,
+      "detail": "targetSPL: 105 → 102 (ai)"
+    },
+    {
+      "name": "Deshacer marca el conjunto como deshecho y registra la reversión",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "El proyecto en la nube volvió a targetSPL 105 tras deshacer",
+      "ok": true,
+      "detail": "{\"spl\":105,\"mode\":\"omni\"}"
+    },
+    {
+      "name": "Método manual: la pantalla de configuración de siempre",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "La configuración manual conserva sus acordeones",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "La configuración manual ofrece el atajo al asistente",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "El Ingeniero IA responde (proveedor único simulado)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Sin selector de modelo ni nombres de proveedor en el panel de IA",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "El aviso de datos es neutro y enlaza a privacidad",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "El chat usó la misma capa única (una llamada, modo chat)",
+      "ok": true,
+      "detail": "[\"chat\"]"
+    }
+  ],
+  "consoleErrors": []
+}

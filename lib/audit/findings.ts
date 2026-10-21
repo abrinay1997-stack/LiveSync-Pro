@@ -182,7 +182,15 @@ export function collectFindings(input: FindingsInput): Finding[] {
     }
   }
 
-  return sortFindings(out);
+  // El mismo aviso puede llegar por dos vías (p. ej. el motor y el análisis unificado): se muestra una sola vez, con la
+  // mayor gravedad con la que llegó.
+  const best = new Map<string, Finding>();
+  for (const f of out) {
+    const key = f.title.trim().toLowerCase();
+    const prev = best.get(key);
+    if (!prev || ORDER[f.severity] < ORDER[prev.severity]) best.set(key, f);
+  }
+  return sortFindings(out.filter((f) => best.get(f.title.trim().toLowerCase()) === f));
 }
 
 /** Resumen escalar del resultado del motor para el registro de ejecuciones (valores medibles y comparables). */

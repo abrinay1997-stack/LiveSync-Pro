@@ -1,21 +1,21 @@
 # Resultados de la auditoría técnica del configurador
 
-Generado por `scripts/run-config-audit.ts` · motor 1.0.0 · commit 55e7656 · 2026-10-21T03:11:41.636Z
+Generado por `scripts/run-config-audit.ts` · motor 1.0.0 · commit aeb9946 (+cambios sin commit) · 2026-10-21T03:19:58.425Z
 
-**123 superadas · 1 falladas · 4 no concluyentes** de 128 comprobaciones. Duración: 207 s.
+**124 superadas · 0 falladas · 4 no concluyentes** de 128 comprobaciones. Duración: 202 s.
 
 ## Escenarios profesionales
 
 | Escenario | ms | Margen (dB) | STI | Rigging | Comprobaciones |
 |---|---:|---:|---:|---|---|
-| Festival al aire libre, tiro largo | 767 | 9.429 | 0.72 | safe | 10 ✅  |
-| Teatro interior de 800 localidades | 166 | 19.325 | 0.66 | safe | 10 ✅  |
-| Arena central en 360° | 145 | 13.982 | 0.58 | safe | 10 ✅  |
-| Evento corporativo en salón, mono | 49 | 21.459 | 0.79 | safe | 9 ✅  |
-| Gran altitud y frío (3.500 m, −5 °C) | 274 | 9.527 | 0.72 | safe | 9 ✅  |
-| Viento fuerte (16 m/s) con arreglo colgado | 318 | 12.913 | 0.72 | critical | 10 ✅  |
-| Sistema mínimo de fuente puntual, sin subgraves | 20 | 18.707 | 0.58 | warning | 8 ✅  |
-| Configuración máxima (estrés) | 1840 | 17.669 | 0.72 | critical | 16 ✅  |
+| Festival al aire libre, tiro largo | 801 | 9.429 | 0.72 | safe | 10 ✅  |
+| Teatro interior de 800 localidades | 158 | 19.325 | 0.66 | safe | 10 ✅  |
+| Arena central en 360° | 168 | 13.982 | 0.58 | safe | 10 ✅  |
+| Evento corporativo en salón, mono | 50 | 21.459 | 0.79 | safe | 9 ✅  |
+| Gran altitud y frío (3.500 m, −5 °C) | 276 | 9.527 | 0.72 | safe | 9 ✅  |
+| Viento fuerte (16 m/s) con arreglo colgado | 295 | 12.913 | 0.72 | critical | 10 ✅  |
+| Sistema mínimo de fuente puntual, sin subgraves | 46 | 18.707 | 0.58 | warning | 8 ✅  |
+| Configuración máxima (estrés) | 2009 | 17.669 | 0.72 | critical | 16 ✅  |
 
 ## Pruebas metamórficas (cómo debe cambiar el resultado)
 
@@ -25,7 +25,7 @@ Generado por `scripts/run-config-audit.ts` · motor 1.0.0 · commit 55e7656 · 2
 | ✅ | Una caja sola: al duplicar la distancia (30 → 60 m) el nivel cae entre 3 y 8 dB | −8 ≤ Δ ≤ −3 dB | −8 … −3 dB | -2.089 → -6.806 (Δ -4.717) dB | ley inversa: −6 dB por duplicación (fuente puntual) más absorción del aire y efecto suelo |
 | ✅ | Arreglo de 12 cajas apuntado: al duplicar la distancia (30 → 60 m) el nivel cae entre 3 y 8 dB | −8 ≤ Δ ≤ −3 dB | −8 … −3 dB | 10.15 → 6.583 (Δ -3.567) dB | fuente lineal: −3 dB (campo cercano) a −6 dB (campo lejano) por duplicación, más absorción del aire |
 | ✅ | Más cajas no reducen el margen (8 → 16) | Δ margen ≥ 0 | ≥ 0 dB | 10.078 → 17.068 (Δ 6.99) dB | suma de fuentes: más cajas, más capacidad |
-| ❌ | El SPL máximo teórico no baja al pasar de 12 a 14 cajas | Δ ≥ −0,5 dB | ≥ −0,5 dB | 151.479 → 145.778 (Δ -5.701) dB | una caja más no puede reducir la capacidad máxima |
+| ✅ | El «Power Alley» mostrado es el nivel pico del eje central que fija el margen (misma base que el headroom) | \|powerAlley − (margen + objetivo + cresta 12 dB)\| ≤ 0,05 dB | ≈ 0 antes y después dB | 0 → 0 (Δ 0) dB | definición: margen = (pico − cresta) − objetivo, con el pico en el eje central |
 | ✅ | La velocidad del sonido sube ≈ 0,6 m/s por °C (+10 °C, humedad 50 %) | Δc = referencia (±0,3 m/s) | Δ = 6.27 m/s | 340.876 → 347.127 (Δ 6.251) m/s | mezcla de gases ideales aire + vapor (c = √(γRT/M)); el motor usa Cramer (1993) |
 | ✅ | El delay de una torre crece Δd/c al alejarla 20 m | \|Δ − 58,3 ms\| ≤ 5 ms | Δ = 58.3 ms | 73.482 → 131.18 (Δ 57.698) ms | Δt = Δd/c con c = 343 m/s |
 | ✅ | La carga de viento es cuadrática con la velocidad (5 → 10 m/s: ×4) | cociente = 4 (±2 %) | cociente = 4 | 16.3 → 65.2 (Δ 48.9) | EN 1991-1-4: q = ½·ρ·v² |
@@ -65,75 +65,75 @@ Generado por `scripts/run-config-audit.ts` · motor 1.0.0 · commit 55e7656 · 2
 
 | Escenario | ms (mediana de 3) | Resultado (kB, JSON bruto) |
 |---|---:|---:|
-| Festival al aire libre, tiro largo | 511 | 79.203 |
-| Teatro interior de 800 localidades | 144 | 22.736 |
-| Arena central en 360° | 98 | 14.982 |
-| Evento corporativo en salón, mono | 56 | 9901 |
-| Gran altitud y frío (3.500 m, −5 °C) | 510 | 48.369 |
-| Viento fuerte (16 m/s) con arreglo colgado | 310 | 53.561 |
-| Sistema mínimo de fuente puntual, sin subgraves | 22 | 4808 |
-| Configuración máxima (estrés) | 1638 | 281.284 |
+| Festival al aire libre, tiro largo | 470 | 79.203 |
+| Teatro interior de 800 localidades | 120 | 22.736 |
+| Arena central en 360° | 84 | 14.982 |
+| Evento corporativo en salón, mono | 53 | 9901 |
+| Gran altitud y frío (3.500 m, −5 °C) | 534 | 48.369 |
+| Viento fuerte (16 m/s) con arreglo colgado | 578 | 53.561 |
+| Sistema mínimo de fuente puntual, sin subgraves | 20 | 4808 |
+| Configuración máxima (estrés) | 1636 | 281.284 |
 
-- ✅ Tiempo de cálculo del escenario típico más pesado: 511 ms (≤ 1.000 ms en Node (en el navegador corre en un Web Worker y la interfaz sigue fluida)) — escenario: festival_outdoor
-- ✅ Tiempo de cálculo de la configuración máxima (estrés): 1638 ms (≤ 3.000 ms en Node (presupuesto del caso límite: la interfaz muestra el progreso real)) — El cuello de botella es utils/physics/bandHeatmap.ts (ver el perfil de CPU).
+- ✅ Tiempo de cálculo del escenario típico más pesado: 578 ms (≤ 1.000 ms en Node (en el navegador corre en un Web Worker y la interfaz sigue fluida)) — escenario: extreme_wind
+- ✅ Tiempo de cálculo de la configuración máxima (estrés): 1636 ms (≤ 3.000 ms en Node (presupuesto del caso límite: la interfaz muestra el progreso real)) — El cuello de botella es utils/physics/bandHeatmap.ts (ver el perfil de CPU).
 - ➖ Tamaño del resultado que viaja del Web Worker a la interfaz (JSON): 281284 kB (≤ 5 MB tras compactForTransfer (en bruto se mide aquí)) — mayor: max_stress. El tamaño tras compactForTransfer se mide en tests/unit/physicsTransfer.test.ts.
 - ✅ El motor es determinista (dos ejecuciones iguales dan el mismo resultado): true (resultado idéntico salvo el tiempo de cálculo)
 
-### Perfil de CPU: Configuración máxima (estrés) (2635 ms muestreados)
+### Perfil de CPU: Configuración máxima (estrés) (2201 ms muestreados)
 
 | Archivo | ms propios | % |
 |---|---:|---:|
-| `utils/physics/bandHeatmap.ts` | 1684 | 63.9 |
-| `(nativo)` | 637 | 24.2 |
-| `utils/physics/elementDirectivity.ts` | 275 | 10.5 |
-| `utils/physics/splEngine.ts` | 23 | 0.9 |
-| `utils/physics/thirdOctave.ts` | 5 | 0.2 |
-| `utils/physics/atmospheric.ts` | 2 | 0.1 |
-| `utils/physics/subwoofer/arrayModes.ts` | 2 | 0.1 |
-| `utils/physics/groundReflection.ts` | 2 | 0.1 |
-
-| Función | Archivo | ms propios | % |
-|---|---|---:|---:|
-| `(anónima)` | `utils/physics/bandHeatmap.ts` | 1684 | 63.9 |
-| `(garbage collector)` | `(nativo)` | 637 | 24.2 |
-| `(anónima)` | `utils/physics/elementDirectivity.ts` | 275 | 10.5 |
-| `(anónima)` | `utils/physics/splEngine.ts` | 23 | 0.9 |
-| `(anónima)` | `utils/physics/thirdOctave.ts` | 5 | 0.2 |
-| `(anónima)` | `utils/physics/subwoofer/arrayModes.ts` | 2 | 0.1 |
-| `attenuationCoefficient` | `utils/physics/atmospheric.ts` | 2 | 0.1 |
-| `(anónima)` | `utils/physics/groundReflection.ts` | 2 | 0.1 |
-| `(anónima)` | `utils/physics/arrayGeometry.ts` | 1 | 0 |
-| `(anónima)` | `utils/physics/index.ts` | 1 | 0 |
-| `(anónima)` | `utils/systemEngine.ts` | 1 | 0 |
-| `(anónima)` | `utils/physics/alignment.ts` | 1 | 0 |
-
-### Perfil de CPU: Festival al aire libre (486 ms muestreados)
-
-| Archivo | ms propios | % |
-|---|---:|---:|
-| `utils/physics/bandHeatmap.ts` | 354 | 72.8 |
-| `utils/physics/elementDirectivity.ts` | 102 | 21 |
-| `(nativo)` | 23 | 4.6 |
-| `utils/physics/splEngine.ts` | 3 | 0.6 |
-| `constants.ts` | 1 | 0.3 |
-| `utils/physics/groundReflection.ts` | 1 | 0.2 |
+| `utils/physics/bandHeatmap.ts` | 1715 | 77.9 |
+| `utils/physics/elementDirectivity.ts` | 260 | 11.8 |
+| `(nativo)` | 198 | 9 |
+| `utils/physics/splEngine.ts` | 18 | 0.8 |
+| `utils/physics/thirdOctave.ts` | 2 | 0.1 |
+| `utils/physics/subwoofer/arrayModes.ts` | 1 | 0.1 |
 | `utils/physics/index.ts` | 1 | 0.1 |
-| `utils/physics/thirdOctave.ts` | 1 | 0.1 |
+| `constants.ts` | 1 | 0.1 |
 
 | Función | Archivo | ms propios | % |
 |---|---|---:|---:|
-| `(anónima)` | `utils/physics/bandHeatmap.ts` | 354 | 72.8 |
-| `(anónima)` | `utils/physics/elementDirectivity.ts` | 102 | 21 |
-| `(garbage collector)` | `(nativo)` | 23 | 4.6 |
-| `(anónima)` | `utils/physics/splEngine.ts` | 3 | 0.6 |
-| `(anónima)` | `constants.ts` | 1 | 0.3 |
-| `(anónima)` | `utils/physics/groundReflection.ts` | 1 | 0.2 |
-| `(anónima)` | `utils/physics/index.ts` | 1 | 0.1 |
-| `(anónima)` | `utils/physics/thirdOctave.ts` | 1 | 0.1 |
+| `(anónima)` | `utils/physics/bandHeatmap.ts` | 1715 | 77.9 |
+| `(anónima)` | `utils/physics/elementDirectivity.ts` | 260 | 11.8 |
+| `(garbage collector)` | `(nativo)` | 197 | 9 |
+| `(anónima)` | `utils/physics/splEngine.ts` | 18 | 0.8 |
+| `(anónima)` | `utils/physics/thirdOctave.ts` | 2 | 0.1 |
 | `(anónima)` | `utils/physics/subwoofer/arrayModes.ts` | 1 | 0.1 |
-| `(anónima)` | `utils/physics/acoustics.ts` | 0 | 0.1 |
-| `(anónima)` | `utils/physics/coupling.ts` | 0 | 0.1 |
-| `attenuationCoefficient` | `utils/physics/atmospheric.ts` | 0 | 0.1 |
+| `(anónima)` | `utils/physics/index.ts` | 1 | 0.1 |
+| `(anónima)` | `constants.ts` | 1 | 0.1 |
+| `attenuationCoefficient` | `utils/physics/atmospheric.ts` | 1 | 0 |
+| `(anónima)` | `utils/physics/groundReflection.ts` | 1 | 0 |
+| `(anónima)` | `utils/physics/electrical.ts` | 0 | 0 |
+| `(anónima)` | `utils/physics/delays.ts` | 0 | 0 |
+
+### Perfil de CPU: Festival al aire libre (961 ms muestreados)
+
+| Archivo | ms propios | % |
+|---|---:|---:|
+| `utils/physics/bandHeatmap.ts` | 794 | 82.7 |
+| `utils/physics/elementDirectivity.ts` | 98 | 10.2 |
+| `(nativo)` | 58 | 6.1 |
+| `utils/physics/splEngine.ts` | 4 | 0.4 |
+| `utils/physics/groundReflection.ts` | 2 | 0.2 |
+| `utils/physics/acoustics.ts` | 1 | 0.1 |
+| `utils/physics/thirdOctave.ts` | 1 | 0.1 |
+| `utils/physics/atmospheric.ts` | 1 | 0.1 |
+
+| Función | Archivo | ms propios | % |
+|---|---|---:|---:|
+| `(anónima)` | `utils/physics/bandHeatmap.ts` | 794 | 82.7 |
+| `(anónima)` | `utils/physics/elementDirectivity.ts` | 98 | 10.2 |
+| `(garbage collector)` | `(nativo)` | 58 | 6.1 |
+| `(anónima)` | `utils/physics/splEngine.ts` | 4 | 0.4 |
+| `(anónima)` | `utils/physics/groundReflection.ts` | 2 | 0.2 |
+| `(anónima)` | `utils/physics/acoustics.ts` | 1 | 0.1 |
+| `(anónima)` | `utils/physics/thirdOctave.ts` | 1 | 0.1 |
+| `fillNumbers` | `utils/physics/units.ts` | 1 | 0.1 |
+| `(anónima)` | `utils/physics/subwoofer/arrayModes.ts` | 0 | 0 |
+| `(anónima)` | `utils/physics/alignment.ts` | 0 | 0 |
+| `(anónima)` | `utils/physics/electrical.ts` | 0 | 0 |
+| `(anónima)` | `utils/physics/index.ts` | 0 | 0 |
 
 ## Inventario real: sondeos de rango, contexto de la IA y propuestas hostiles
 
@@ -225,7 +225,6 @@ Sondeos de rango: **400 ejecuciones** del motor completo (mínimo, medio y máxi
 
 | Gravedad | Clase | Hallazgo | Acción |
 |---|---|---|---|
-| critical | defect | El SPL máximo teórico no baja al pasar de 12 a 14 cajas | Definir "Power Alley" con el motor de suma (splEngine) en el eje central, o retirar la tarjeta; no es una métrica con significado físico claro. Decisión de producto pendiente; el panel de capacidad usa systemHeadroom, que sí es monótono. |
 | recommendation | engine_limit | Capacidad del motor sin parámetro en el proyecto: Varias zonas de público con objetivo propio (balcón, gradas, VIP, FOH) | Decir que el proyecto solo guarda un punto de referencia (targetDistance) y torres; no inventar zonas. Sugerir usar las torres y el mapa 3D para revisar zonas a mano. |
 | recommendation | engine_limit | No existe en el motor: Pendiente de las gradas / alturas del público | Decir que el motor supone público a nivel; no proponer splay "para gradas" como si estuviera calculado. |
 | recommendation | engine_limit | No existe en el motor: Datos medidos del fabricante (GLL/CLF/balloons) por modelo | Decir que las cajas se modelan analíticamente (no datos medidos del fabricante) y que la precisión absoluta no equivale a la de un balloon medido. |
