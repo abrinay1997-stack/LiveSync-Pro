@@ -1,0 +1,60 @@
+name: Preparar Stripe
+
+# Crea (o reutiliza) en Stripe los 3 productos, los 6 precios (mensual y anual) y, si quieres, la oferta Fundadores. Es IDEMPOTENTE
+# (se puede repetir sin duplicar nada) y nunca modifica ni borra: ver worker/scripts/stripe-setup.mjs.
+# Uso (Actions → Preparar Stripe → Run workflow): primero con «dry_run» activado (solo lee y cuenta lo que crearía) y luego sin él.
+#   staging    → clave de PRUEBA (sk_test_…) en el secreto STRIPE_SECRET_KEY del environment «staging».
+#   production → clave REAL (sk_live_…) en el environment «production», y SOLO desde main.
+# El despliegue encuentra los precios por su lookup_key (livesync_<plan>_<month|year>): no hay que copiar ningún ID.
+# Guía: docs/GUIA_VARIABLES_DESPLIEGUE.md, fase 2.
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Entorno (staging = Stripe de prueba; production = Stripe real)
+        type: choice
+        options: [staging, production]
+        default: staging
+      dry_run:
+        description: Solo simular (no crea nada)
+        type: boolean
+        default: true
+      promo:
+        description: Crear también la oferta Fundadores (cupón 30 % y código FUNDADORES)
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  stripe:
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.target }}
+    steps:
+      - name: Producción solo desde main
+        if: inputs.target == 'production' && github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::Preparar Stripe en producción solo se permite desde main (rama actual: $GITHUB_REF)."
+          exit 1
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Preparar productos y precios
+        env:
+          STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SECRET_KEY }}
+          TARGET: ${{ inputs.target }}
+          DRY_RUN: ${{ inputs.dry_run }}
+          PROMO: ${{ inputs.promo }}
+        run: |
+          if [ -z "$STRIPE_SECRET_KEY" ]; then
+            echo "::error::Falta el secreto STRIPE_SECRET_KEY en el environment '$TARGET' (Settings → Environments → $TARGET → Environment secrets)."
+            exit 1
+          fi
+          args=(setup "--target=$TARGET")
+          if [ "$DRY_RUN" = "true" ]; then args+=(--dry-run); fi
+          if [ "$PROMO" != "true" ]; then args+=(--no-promo); fi
+          node worker/scripts/stripe-setup.mjs "${args[@]}"

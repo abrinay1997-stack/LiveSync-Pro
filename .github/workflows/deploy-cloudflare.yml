@@ -152,6 +152,16 @@ jobs:
             npx wrangler d1 migrations apply livesync-pro-staging --remote --env staging
           fi
 
+      # Precios de Stripe: si los productos se crearon con «Preparar Stripe» (lookup_key livesync_<plan>_<mes|año>), el despliegue los
+      # encuentra solo y no hay que copiar IDs. Las variables STRIPE_PRICE_* del environment, si existen, tienen prioridad. Un fallo
+      # aquí (sin clave, modo equivocado, Stripe caído) no impide el despliegue: simplemente no se resuelven.
+      - name: Resolver precios de Stripe
+        continue-on-error: true
+        working-directory: worker
+        env:
+          STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SECRET_KEY }}
+        run: node scripts/stripe-setup.mjs resolve "$TARGET" >> "$GITHUB_ENV"
+
       # Variables (no secretas) opcionales del environment de GitHub: IDs de precio de Stripe del
       # modo que corresponda (staging usa los de prueba). APP_URL lo calcula ensure-cloudflare.mjs.
       - name: Desplegar Worker
@@ -160,15 +170,19 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           # Vigentes (mensual y anual de cada plan) y anteriores (anual de 97/199/499 USD, solo reconocidos).
-          PRICE_CORE_MONTHLY: ${{ vars.STRIPE_PRICE_CORE_MONTHLY }}
-          PRICE_CORE_ANNUAL: ${{ vars.STRIPE_PRICE_CORE_ANNUAL }}
-          PRICE_PARTNER_MONTHLY: ${{ vars.STRIPE_PRICE_PARTNER_MONTHLY }}
-          PRICE_PARTNER_ANNUAL: ${{ vars.STRIPE_PRICE_PARTNER_ANNUAL }}
-          PRICE_CORPORATE_MONTHLY: ${{ vars.STRIPE_PRICE_CORPORATE_MONTHLY }}
-          PRICE_CORPORATE_ANNUAL: ${{ vars.STRIPE_PRICE_CORPORATE_ANNUAL }}
+          PRICE_CORE_MONTHLY: ${{ vars.STRIPE_PRICE_CORE_MONTHLY || env.RESOLVED_PRICE_CORE_MONTHLY }}
+          PRICE_CORE_ANNUAL: ${{ vars.STRIPE_PRICE_CORE_ANNUAL || env.RESOLVED_PRICE_CORE_ANNUAL }}
+          PRICE_PARTNER_MONTHLY: ${{ vars.STRIPE_PRICE_PARTNER_MONTHLY || env.RESOLVED_PRICE_PARTNER_MONTHLY }}
+          PRICE_PARTNER_ANNUAL: ${{ vars.STRIPE_PRICE_PARTNER_ANNUAL || env.RESOLVED_PRICE_PARTNER_ANNUAL }}
+          PRICE_CORPORATE_MONTHLY: ${{ vars.STRIPE_PRICE_CORPORATE_MONTHLY || env.RESOLVED_PRICE_CORPORATE_MONTHLY }}
+          PRICE_CORPORATE_ANNUAL: ${{ vars.STRIPE_PRICE_CORPORATE_ANNUAL || env.RESOLVED_PRICE_CORPORATE_ANNUAL }}
           PRICE_CORE: ${{ vars.STRIPE_PRICE_CORE }}
           PRICE_PARTNER: ${{ vars.STRIPE_PRICE_PARTNER }}
           PRICE_CORPORATE: ${{ vars.STRIPE_PRICE_CORPORATE }}
+          # Oferta de lanzamiento «Fundadores» (opcional; `Preparar Stripe` imprime los valores): GET /api/public/promo.
+          LAUNCH_PROMO_CODE: ${{ vars.LAUNCH_PROMO_CODE }}
+          LAUNCH_PROMO_PERCENT: ${{ vars.LAUNCH_PROMO_PERCENT }}
+          LAUNCH_PROMO_ENDS: ${{ vars.LAUNCH_PROMO_ENDS }}
         run: |
           args=()
           if [ "$TARGET" = "staging" ]; then args+=(--env staging); fi
@@ -180,6 +194,15 @@ jobs:
               args+=(--var "STRIPE_PRICE_$p:${!v}")
             fi
           done
+          if [ -n "$LAUNCH_PROMO_CODE" ]; then
+            [[ "$LAUNCH_PROMO_CODE" =~ ^[A-Za-z0-9_-]{3,40}$ ]] || { echo "::error::LAUNCH_PROMO_CODE no es válido"; exit 1; }
+            [[ "$LAUNCH_PROMO_PERCENT" =~ ^[0-9]{1,3}$ ]] || { echo "::error::LAUNCH_PROMO_PERCENT debe ser un número"; exit 1; }
+            args+=(--var "LAUNCH_PROMO_CODE:$LAUNCH_PROMO_CODE" --var "LAUNCH_PROMO_PERCENT:$LAUNCH_PROMO_PERCENT")
+            if [ -n "$LAUNCH_PROMO_ENDS" ]; then
+              [[ "$LAUNCH_PROMO_ENDS" =~ ^[0-9T:.Z+-]{10,40}$ ]] || { echo "::error::LAUNCH_PROMO_ENDS debe ser una fecha ISO"; exit 1; }
+              args+=(--var "LAUNCH_PROMO_ENDS:$LAUNCH_PROMO_ENDS")
+            fi
+          fi
           npx wrangler deploy "${args[@]}"
 
       - name: Comprobar y resumir
