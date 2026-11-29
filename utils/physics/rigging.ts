@@ -273,9 +273,10 @@ export interface WindForceResult {
  * Unidades: v en m/s, A en m², ρ en kg/m³ → q en Pa y F en N.
  * Límites de validez:
  *  - `v` debe ser la velocidad de RÁFAGA de diseño a la altura del array. Si se
- *    introduce la media de 10 min a 10 m (p. ej. la de una API meteorológica),
- *    la presión pico q_p = [1 + 7·I_v]·q_m (ec. 4.8) es del orden de 1.7–2.4 veces
- *    mayor y este cálculo la subestima.
+ *    introduce la media de 10 min a 10 m, la presión pico q_p = [1 + 7·I_v]·q_m
+ *    (ec. 4.8) es del orden de 1.7–2.4 veces mayor y este cálculo la subestima.
+ *    «Detectar Clima» importa la ráfaga máxima de la última hora a 10 m
+ *    (`wind_gusts_10m`, lib/weather.ts), no la media; sigue siendo a 10 m.
  *  - Viento normal a la cara frontal: es el caso más desfavorable porque la cara
  *    frontal es la mayor área proyectada. Se ignora la reducción por la curvatura
  *    del array (es conservador) y la superficie del bumper y del cableado.

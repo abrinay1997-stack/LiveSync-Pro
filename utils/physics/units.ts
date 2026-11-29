@@ -24,7 +24,7 @@ export const toMeters = (value: number, unit: 'm' | 'ft' | undefined): number =>
 
 /**
  * Torre con la distancia en metros. `distanceUnit` solo declara la unidad de
- * `distance`: la UI muestra altura y ancho en metros ("Alt. Rel. (m)", "Ancho L/R (m)")
+ * `distance`: la UI muestra altura y ancho en metros ("Alt. caja sup. (m)", "Ancho L/R (m)")
  * y el motor siempre los trató así, por eso no se convierten.
  */
 export const normalizeTowerUnits = (t: DelayTower): DelayTower =>

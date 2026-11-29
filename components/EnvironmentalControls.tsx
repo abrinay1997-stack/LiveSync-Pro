@@ -5,6 +5,7 @@ import { Thermometer, Droplets, Mountain, Wind, MapPin, CloudRain, AlertTriangle
 import { HelpTrigger, HelpTopicKey } from './HelpSystem';
 import { DEFAULT_BACKGROUND_NOISE_DBA } from '../utils/physics/acoustics';
 import { meteorologicalToStageWindDirection, DEFAULT_STAGE_AZIMUTH_DEG } from '../utils/physics/atmospheric';
+import { openMeteoUrl, weatherPatchFromOpenMeteo } from '../lib/weather';
 
 interface Props {
   state: AppState;
@@ -54,28 +55,11 @@ export const EnvironmentalControls: React.FC<Props> = ({ state, onChange, active
           // Open-Meteo API (Free, No Key Required)
           // We ask for temp, humidity, wind speed, wind direction, and elevation (provided by API logic)
           // PLUS hourly forecast for drift prediction
-          const response = await fetch(
-            `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,relative_humidity_2m,wind_speed_10m,wind_direction_10m,surface_pressure&hourly=temperature_2m&timezone=auto`
-          );
+          const response = await fetch(openMeteoUrl(lat, lon));
           const data = await response.json();
-          
-          if (data.current) {
-            onChange({
-              temperature: data.current.temperature_2m,
-              showtimeTemperature: data.current.temperature_2m, // Sync initially
-              humidity: data.current.relative_humidity_2m,
-              windSpeed: (data.current.wind_speed_10m / 3.6), // Convert km/h to m/s
-              // Open-Meteo da el rumbo meteorológico (DESDE dónde sopla, norte = 0°).
-              // Se convierte a la dirección relativa al escenario con su azimut.
-              windFromBearingDeg: data.current.wind_direction_10m,
-              windDirection: meteorologicalToStageWindDirection(
-                data.current.wind_direction_10m,
-                state.stageAzimuthDeg ?? DEFAULT_STAGE_AZIMUTH_DEG
-              ),
-              // Open-Meteo returns elevation in the response metadata
-              altitude: data.elevation || 0
-            });
-          }
+
+          // Temperatura, humedad, VIENTO COMO RÁFAGA (wind_gusts_10m: lo que necesita el rigging), dirección y altitud.
+          if (data.current) onChange(weatherPatchFromOpenMeteo(data, state.stageAzimuthDeg ?? DEFAULT_STAGE_AZIMUTH_DEG));
 
           if (data.hourly) {
               setForecast({
@@ -213,7 +197,7 @@ export const EnvironmentalControls: React.FC<Props> = ({ state, onChange, active
         {activeTab === Tab.ADVANCED && (
           <div className="space-y-8">
              <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-                <ControlCard label="Velocidad Viento (m/s)" icon={<Wind size={14} className="text-emerald-400" />} helpTopic="ENV_WIND" onOpenHelp={onOpenHelp}>
+                <ControlCard label="Viento: ráfaga de diseño (m/s)" icon={<Wind size={14} className="text-emerald-400" />} helpTopic="ENV_WIND" onOpenHelp={onOpenHelp}>
                   <StyledInput
                     type="number"
                     step="0.1"

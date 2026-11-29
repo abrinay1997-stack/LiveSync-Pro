@@ -18,6 +18,8 @@ interface PlansViewProps {
   initialInterval?: BillingInterval;
   onClose: () => void;
   onLogout: () => void;
+  /** Abre el diálogo para eliminar la cuenta (derecho de supresión). */
+  onDeleteAccount?: () => void;
   onRedeemLicense: (code: string) => Promise<boolean>;
   onJoinTeam: (code: string) => void;
 }
@@ -34,7 +36,7 @@ const PLAN_LABEL: Record<string, string> = {
  * (el plan Gratis entra siempre); conserva el canje de licencias, el código de equipo, el pago con
  * Stripe de los tres planes, la verificación del pago y el contacto con soporte.
  */
-export const PlansView: React.FC<PlansViewProps> = ({ currentUser, pendingPlan, initialInterval, onClose, onLogout, onRedeemLicense, onJoinTeam }) => {
+export const PlansView: React.FC<PlansViewProps> = ({ currentUser, pendingPlan, initialInterval, onClose, onLogout, onDeleteAccount, onRedeemLicense, onJoinTeam }) => {
   const { createCheckout, loading, error, clearError } = useStripe();
   const promo = usePromo();
   const [licenseKey, setLicenseKey] = useState('');
@@ -208,6 +210,11 @@ export const PlansView: React.FC<PlansViewProps> = ({ currentUser, pendingPlan, 
               Volver a la app
             </button>
           </div>
+          {onDeleteAccount && (
+            <div className="mt-3 text-center">
+              <button onClick={onDeleteAccount} className="text-[10px] text-slate-600 underline hover:text-red-400">Eliminar mi cuenta</button>
+            </div>
+          )}
 
           <div className="mt-4 pt-3 border-t border-white/5 text-[9px] text-slate-600 font-mono text-center">
             Estado: {currentUser?.subscription_status} | Rol: {currentUser?.role ?? '—'}

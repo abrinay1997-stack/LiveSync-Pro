@@ -14,6 +14,7 @@
  *  - Una regla nunca lanza: runRules descarta la que falle con un estado malformado.
  *  - `kind: 'engine-limit'` marca lo que el motor no puede representar con la configuración pedida.
  */
+import { RIGGING_WARN_PCT, RIGGING_CRITICAL_PCT } from './limits';
 import type { CatalogEntry, CatalogId, CatalogSpec, Issue, RuleSpec, Severity } from './types';
 
 type S = Record<string, any>;
@@ -190,8 +191,7 @@ export const BUMPER_KG = { large: 100, medium: 45 } as const;
 export const CABLE_KG_PER_M = 0.5;
 export const CABLE_M_PER_BOX = 0.4;
 export const RIGGING_DYNAMIC_FACTOR = 1.25;
-export const RIGGING_WARN_PCT = 75;
-export const RIGGING_CRITICAL_PCT = 90;
+export { RIGGING_WARN_PCT, RIGGING_CRITICAL_PCT } from './limits';
 /** Manual §11.3.2: 1 motor solo para arrays ligeros (< 150 kg). */
 export const ONE_MOTOR_MAX_KG = 150;
 /** Cramer (1993), atmospheric.ts: validez 0–30 °C y 75–102 kPa. */
@@ -422,7 +422,7 @@ export const RULES: Rule[] = [
   },
   {
     id: 'tower-underground', title: 'Torre con cajas por debajo del suelo', kind: 'consistency', severity: 'warning',
-    description: 'La interfaz rotula la altura como «Alt. Rel.» pero el motor la usa como altura absoluta de la caja superior. Con una columna de N cajas, si esa altura es menor que (N − 0.5) × altura de caja, las cajas inferiores quedan bajo el suelo.',
+    description: 'La altura de la torre es la de su caja SUPERIOR sobre el suelo (absoluta). Con una columna de N cajas, si esa altura es menor que (N − 0.5) × altura de caja, las cajas inferiores quedan bajo el suelo. Era el valor por defecto de los proyectos antiguos (0).',
     paths: ['towers[].height', 'towers[].boxCount', 'towers[].model'],
     reference: 'splEngine.ts buildSystemSources (topZ = height); comprobado con el proyecto por defecto (z hasta −1.75 m).',
     check: (s, ctx) => arr<S>(s.towers).flatMap((t, i) => {
@@ -435,7 +435,7 @@ export const RULES: Rule[] = [
       const suggested = Math.ceil(minTop * 10) / 10;
       return [{
         paths: [`towers[${i}].height`],
-        message: `Torre «${t?.id ?? i + 1}»: con la caja superior a ${f1(top)} m y ${f0(n)} cajas de ${h.toFixed(2)} m, las inferiores quedan bajo el suelo (el motor trata «Alt. Rel.» como altura absoluta).`,
+        message: `Torre «${t?.id ?? i + 1}»: con la caja superior a ${f1(top)} m y ${f0(n)} cajas de ${h.toFixed(2)} m, las inferiores quedan bajo el suelo (la altura es la de la caja superior sobre el suelo).`,
         suggestion: suggested <= 30 ? [{ path: `towers[${i}].height`, value: suggested, why: 'Apoya la columna en el suelo: la caja inferior queda a ras de suelo.' }] : undefined
       }];
     })
@@ -698,14 +698,14 @@ export const RULES: Rule[] = [
     }
   },
   {
-    id: 'wind-api-mean-underestimates', title: 'Viento importado de una API (media, no ráfaga)', kind: 'engine-limit', severity: 'warning',
-    description: 'El rigging interpreta el viento como ráfaga de diseño a la altura del array; el valor de la API es la media de 10 min a 10 m, que subestima la presión.',
+    id: 'wind-api-gust-at-10m', title: 'Viento importado de una API (ráfaga a 10 m)', kind: 'engine-limit', severity: 'info',
+    description: 'El viento importado de la API de clima es la ráfaga máxima de la última hora a 10 m de altura. Un array más alto o un terreno abierto reciben más viento.',
     paths: ['windSpeed', 'windFromBearingDeg'],
-    reference: 'rigging.ts calculateWindForce (EN 1991-1-4: pico q_p ≈ 1.7–2.4 × q_m); EnvironmentalControls.tsx fetchLocalWeather.',
+    reference: 'lib/weather.ts (Open-Meteo wind_gusts_10m); rigging.ts calculateWindForce (EN 1991-1-4: el perfil de velocidad crece con la altura).',
     check: (s) => {
       const w = num(s.windSpeed);
       return s.windFromBearingDeg !== undefined && s.windFromBearingDeg !== null && w !== undefined && w > 0 && !isIndoor(s)
-        ? [{ message: `El viento (${f1(w)} m/s) viene de la API de clima, que da la media de 10 minutos a 10 m. Para el rigging introduzca la ráfaga de diseño a la altura del array.` }] : [];
+        ? [{ message: `El viento (${f1(w)} m/s) viene de la API de clima: ráfaga máxima de la última hora a 10 m. Si el array cuelga más alto o el terreno es abierto, la presión será mayor: confirme con el parte meteorológico del recinto.` }] : [];
     }
   },
   {
@@ -789,9 +789,9 @@ export const RULES: Rule[] = [
   },
   {
     id: 'rigging-capacity-estimate', title: 'Carga por punto de rigging cerca o por encima de la capacidad', kind: 'range', severity: 'warning',
-    description: 'Estimación sin viento de la carga por punto (cajas + bumper + cableado, × 1.25 dinámico, entre los puntos). El motor da advertencia por encima del 75 % de la capacidad y crítico por encima del 90 %.',
+    description: `Estimación sin viento de la carga por punto (cajas + bumper + cableado, × 1.25 dinámico, entre los puntos). El motor da advertencia por encima del ${RIGGING_WARN_PCT} % de la capacidad y crítico por encima del ${RIGGING_CRITICAL_PCT} %.`,
     paths: ['riggingCapPerPoint', 'riggingPointsPerArray', 'paBoxCount', 'paModel'],
-    reference: 'index.ts generateLogisticsReport (umbrales 75/90 %; el Manual §11.3.1 da 60/80 %); constants.ts SAFETY_CONSTANTS.',
+    reference: 'shared/schema/limits.ts (umbrales 60/80 %, los del Manual §11.3.1; decisión H-05, 2026-11-29); index.ts generateLogisticsReport; constants.ts SAFETY_CONSTANTS.',
     check: (s, ctx) => {
       const n = num(s.paBoxCount), pts = s.riggingPointsPerArray === 1 ? 1 : s.riggingPointsPerArray === 2 ? 2 : undefined;
       const cap = num(s.riggingCapPerPoint) || 1000;
@@ -806,7 +806,7 @@ export const RULES: Rule[] = [
       if (pct <= RIGGING_WARN_PCT) return [];
       return [{
         severity: pct > RIGGING_CRITICAL_PCT ? 'error' : 'warning',
-        message: `Carga estimada por punto: ${f0(perPoint)} kg (${f0(pct)} % de ${f0(cap)} kg), sin contar el viento. ${pct > RIGGING_CRITICAL_PCT ? 'CRÍTICO (> 90 %)' : 'Advertencia (> 75 %)'}. Revise motores, cajas o capacidad del punto.`
+        message: `Carga estimada por punto: ${f0(perPoint)} kg (${f0(pct)} % de ${f0(cap)} kg), sin contar el viento. ${pct > RIGGING_CRITICAL_PCT ? `CRÍTICO (> ${RIGGING_CRITICAL_PCT} %)` : `Advertencia (> ${RIGGING_WARN_PCT} %)`}. Revise motores, cajas o capacidad del punto.`
       }];
     }
   },

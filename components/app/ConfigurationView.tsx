@@ -438,7 +438,7 @@ export const ConfigurationView: React.FC<ConfigurationViewProps> = ({
                      <StyledInput type="number" step="0.5" value={tower.distance} onChange={(e) => updateTower(index, { distance: parseFloat(e.target.value) })} className="!py-3 !text-sm font-mono text-cyan-400" />
                    </div>
                    <div>
-                     <label className="text-[11px] text-purple-400 uppercase font-bold mb-2 block" title="Diferencia de Altura">Alt. Rel. (m)</label>
+                     <label className="text-[11px] text-purple-400 uppercase font-bold mb-2 block" title="Altura de la caja superior de la torre sobre el suelo (m). La columna cuelga hacia abajo desde ahí: necesita al menos ≈ cajas × altura de caja.">Alt. caja sup. (m)</label>
                      <StyledInput type="number" step="0.1" value={tower.height} onChange={(e) => updateTower(index, { height: parseFloat(e.target.value) })} className="!py-3 !text-sm font-mono text-purple-400" placeholder="0" />
                    </div>
                  </div>
@@ -497,7 +497,7 @@ export const ConfigurationView: React.FC<ConfigurationViewProps> = ({
                     </div>
 
                     <div className="col-span-2">
-                      <label className="text-[10px] text-purple-500/70 uppercase font-bold mb-2 block" title="Diferencia de Altura (Altura Torre - Altura PA)">Alt. Rel. (m)</label>
+                      <label className="text-[10px] text-purple-500/70 uppercase font-bold mb-2 block" title="Altura de la caja superior de la torre sobre el suelo (m). La columna cuelga hacia abajo desde ahí: necesita al menos ≈ cajas × altura de caja.">Alt. caja sup. (m)</label>
                       <StyledInput type="number" step="0.1" value={tower.height} onChange={(e) => updateTower(index, { height: parseFloat(e.target.value) })} className="!py-2.5 !text-xs font-mono text-purple-400" placeholder="0" />
                     </div>
 
@@ -550,7 +550,7 @@ export const ConfigurationView: React.FC<ConfigurationViewProps> = ({
                          actions.updateProjectData({
                            amplifierBrand: brand || undefined,
                            amplifierModel: undefined,
-                           ampTopology: brand ? 'modern_d' : 'modern_d'
+                           ampTopology: brand ? 'modern_d' : 'legacy_ab'
                          });
                        }}><option value="" className="bg-slate-900 text-slate-200">⚠️ Genérico (Estimación Conservadora)</option><option value="Lab.gruppen" className="bg-slate-900 text-slate-200">Lab.gruppen</option><option value="Powersoft" className="bg-slate-900 text-slate-200">Powersoft</option><option value="d&b audiotechnik" className="bg-slate-900 text-slate-200">d&b audiotechnik</option><option value="Crown" className="bg-slate-900 text-slate-200">Crown</option><option value="QSC" className="bg-slate-900 text-slate-200">QSC</option><option value="L-Acoustics" className="bg-slate-900 text-slate-200">L-Acoustics</option><option value="Meyer Sound" className="bg-slate-900 text-slate-200">Meyer Sound</option><option value="Genérico/Otro" className="bg-slate-900 text-slate-200">Genérico/Otro</option></StyledSelect></InputGroup>
                        <InputGroup label="Modelo de Amplificador">{!state.amplifierBrand ? <div className="py-3 px-4 bg-slate-800/50 rounded-xl border border-white/10 text-xs text-slate-500 text-center">Selecciona una marca primero</div> : <StyledSelect value={state.amplifierModel || ""} onChange={(e) => {

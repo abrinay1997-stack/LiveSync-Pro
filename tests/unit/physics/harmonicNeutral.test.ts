@@ -110,19 +110,26 @@ describe('Corriente de neutro: fundamental vectorial + triplen aritmético', () 
     });
 });
 
-describe('Integración en la logística (proyecto de referencia, amplificador genérico PF 0.95)', () => {
-    it('sin medida: h3 estimado 31.2 % → neutro 17 → 86 A (cota superior)', () => {
+describe('Integración en la logística (proyecto de referencia, amplificador genérico: FP conservador 0.70)', () => {
+    // Sin modelo de amplificador el motor usa el FP CONSERVADOR 0.70 (manual §11.1.3; hallazgo H-06, 2026-11-29).
+    // Cuenta del proyecto: 56 kW de red repartidos en L1/L2/L3 = 137/114/114 A a 220 V con FP 0.70.
+    it('sin medida: h3 estimado √(1 − 0.70²) = 71.4 % → neutro √(23² + 0.714·365²) ≈ 261 A (cota superior)', () => {
         const pa = runSystemSimulation(REFERENCE_STATE as AppState).logistics.powerAnalysis;
+        expect(pa.powerFactorUsed).toBe(0.7);
+        expect(pa.usingGenericAmp).toBe(true);
         expect(pa.thirdHarmonicSource).toBe('estimated');
-        expect(pa.thirdHarmonicPct).toBeCloseTo(31.2, 1);
-        expect(pa.phaseLoad.neutral).toBe(86);
+        expect(pa.thirdHarmonicPct).toBeCloseTo(Math.sqrt(1 - 0.7 ** 2) * 100, 1);
+        expect(pa.phaseLoad).toMatchObject({ l1: 137, l2: 114, l3: 114 });
+        const fundamental = Math.sqrt(137 ** 2 + 114 ** 2 + 114 ** 2 - 137 * 114 - 137 * 114 - 114 * 114);
+        const triplen = Math.sqrt(1 - 0.7 ** 2) * (137 + 114 + 114);
+        expect(pa.phaseLoad.neutral).toBe(Math.floor(Math.hypot(fundamental, triplen)));
     });
 
-    it('con 3.er armónico medido = 0 % se recupera el neutro solo por desequilibrio (17 A)', () => {
+    it('con 3.er armónico medido = 0 % se recupera el neutro solo por desequilibrio (23 A)', () => {
         const pa = runSystemSimulation({ ...REFERENCE_STATE, thirdHarmonicPct: 0 } as AppState).logistics.powerAnalysis;
         expect(pa.thirdHarmonicSource).toBe('measured');
         expect(pa.neutralTriplenA).toBe(0);
-        expect(pa.phaseLoad.neutral).toBe(17);
+        expect(pa.phaseLoad.neutral).toBe(23);
     });
 
     it('monofásico: el neutro lleva toda la corriente de fase', () => {
@@ -132,8 +139,14 @@ describe('Integración en la logística (proyecto de referencia, amplificador ge
 
     it('kVA del generador = kW / cos φ (ya corregido en la corrección 3; se verifica aquí)', () => {
         const pa = runSystemSimulation(REFERENCE_STATE as AppState).logistics.powerAnalysis;
-        expect(pa.apparentPowerKVA!).toBeCloseTo(pa.totalWatts / 0.95 / 1000, 2);
+        expect(pa.apparentPowerKVA!).toBeCloseTo(pa.totalWatts / 0.7 / 1000, 2);
         const kva = Math.ceil(pa.apparentPowerKVA! * 1.25);
         expect(pa.generatorRecommend).toContain(`${kva} kVA`);
+    });
+
+    it('un modelo de amplificador elegido usa su propio FP (no el genérico)', () => {
+        const pa = runSystemSimulation({ ...REFERENCE_STATE, amplifierBrand: 'Lab.gruppen', amplifierModel: 'PLM 20000Q' } as AppState).logistics.powerAnalysis;
+        expect(pa.usingGenericAmp).toBe(false);
+        expect(pa.powerFactorUsed).toBeGreaterThan(0.9);
     });
 });

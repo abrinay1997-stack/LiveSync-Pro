@@ -136,7 +136,7 @@ export const PARAMS: ParamSpec[] = [
 
   // ===== Pestaña «Viento / Avanzado» =====
   num({
-    path: 'windSpeed', label: 'Velocidad Viento (m/s)', section: 'env', aiAccess: 'confirm', unit: 'm/s', min: 0, max: 30, step: 0.1, typicalMin: 0, typicalMax: 10,
+    path: 'windSpeed', label: 'Viento: ráfaga de diseño (m/s)', section: 'env', aiAccess: 'confirm', unit: 'm/s', min: 0, max: 30, step: 0.1, typicalMin: 0, typicalMax: 10,
     description: 'Viento en el recinto. Corrige el tiempo de vuelo del sonido por trayecto y calcula la carga de viento sobre el array. En interior no se aplica a la velocidad del sonido ni al rigging (solo entra en el índice de coherencia prevista). Debe ser la ráfaga de diseño a la altura del array, no la media de una estación meteorológica.',
     relatedTo: ['windDirection', 'venueType', 'paBoxCount', 'riggingCapPerPoint'],
     appliesWhen: [{ path: 'venueType', op: 'neq', value: 'indoor' }],
@@ -144,7 +144,7 @@ export const PARAMS: ParamSpec[] = [
     usedBy: ['atmospheric', 'alignment', 'rigging', 'acoustics', 'visualizer3d'],
     reference: 'Manual §5.1 D: 10–15 m/s = peligro (límite estructural), > 15 m/s = crítico (bajar el sistema). EN 1991-1-4 (carga de viento, rigging.ts) y Ostashev & Wilson (2015) para c_eff = c + v·û.',
     limitations: [
-      'El cálculo de rigging interpreta este valor como RÁFAGA de diseño a la altura del array; la media de 10 min a 10 m que da una API meteorológica subestima la presión (rigging.ts).',
+      'El cálculo de rigging interpreta este valor como RÁFAGA de diseño a la altura del array. «Detectar Clima» importa la ráfaga máxima de la última hora a 10 m (desde el 2026-11-29; antes la media, que subestimaba la presión): con el array más alto o el terreno abierto el viento real es mayor (rigging.ts).',
       'Viento uniforme (sin perfil de altura ni turbulencia); la refracción por gradiente de viento no se modela.',
       'Los avisos de viento (PELIGRO/CRÍTICO) solo se emiten en exterior, no en carpa, aunque en carpa el viento sí se aplica al retardo y al rigging.',
       'En interior el viento no entra en la velocidad del sonido, el retardo ni la carga de viento, pero SÍ reduce el índice acousticAnalysis.predictedCoherence (con 12 m/s pasa de 0.83 a 0.33 en el proyecto base): la fórmula no distingue el recinto.',
@@ -714,12 +714,12 @@ export const PARAMS: ParamSpec[] = [
     limitations: ['Todas las posiciones de una fila están a la misma distancia (misma profundidad), separadas lateralmente por «Ancho L/R».']
   }),
   num({
-    path: 'towers[].height', label: 'Alt. Rel. (m)', section: 'delays', unit: 'm', min: 0, max: 30, step: 0.1,
-    description: 'La interfaz la rotula «Altura relativa» (torre − PA), pero el motor la usa como altura ABSOLUTA de la caja superior de la torre (y como diferencia vertical en la distancia oblicua). Con 0 las cajas cuelgan desde el suelo hacia abajo.',
+    path: 'towers[].height', label: 'Alt. caja sup. (m)', section: 'delays', unit: 'm', min: 0, max: 30, step: 0.1,
+    description: 'Altura sobre el suelo de la caja SUPERIOR de la columna de la torre (m). La columna cuelga hacia abajo desde ahí, así que con N cajas necesita al menos ≈ N × la altura de una caja (si no, las inferiores quedan bajo el suelo). Es ABSOLUTA, no relativa al PA: así la usan el motor, la vista 3D y el DXF.',
     relatedTo: ['towers[].distance', 'towers[].boxCount', 'paHeight'],
     usedBy: ['alignment', 'splEngine', 'beamforming', 'logistics', 'dxfExport', 'visualizer3d'],
-    reference: 'Manual §10.2.3 (relativa a la altura del PA).',
-    limitations: ['Incoherencia: splEngine y calculateTowerDelayMs la tratan como altura absoluta (z de la caja superior), la tabla de torres como diferencia respecto al PA. Con el valor por defecto (0) las cajas quedan por debajo del suelo (z < 0).']
+    reference: 'Manual §10.2.3 (altura de la caja superior sobre el suelo, corregido el 2026-11-29; antes decía «relativa al PA»); splEngine.ts buildSystemSources (topZ = height).',
+    limitations: ['Decisión H-02 (2026-11-29): la altura es ABSOLUTA (caja superior sobre el suelo) en todo el sistema; la interfaz y el manual la llamaban «relativa al PA». El valor por defecto pasa de 0 a 6 m (la altura del PA); los proyectos antiguos con 0 siguen calculándose igual y la regla tower-underground avisa de que sus cajas quedan bajo el suelo.']
   }),
   num({
     path: 'towers[].width', label: 'Ancho L/R (m)', section: 'delays', unit: 'm', min: 0, max: 100, step: 0.5, typicalMin: 12, typicalMax: 20,
@@ -770,11 +770,11 @@ export const PARAMS: ParamSpec[] = [
   // ===== INFRAESTRUCTURA: RIGGING Y CARGA =====
   num({
     path: 'riggingCapPerPoint', label: 'Capacidad Máx. por Punto (SWL, kg)', section: 'infra', unit: 'kg', min: 100, max: 10000, step: 10, typicalMin: 250, typicalMax: 2000, aiAccess: 'confirm',
-    description: 'Carga de trabajo segura (SWL) de cada punto de colgado, dato del recinto o del rigger. El motor compara la carga por punto con ella: > 75 % advertencia, > 90 % crítico.',
+    description: 'Carga de trabajo segura (SWL) de cada punto de colgado, dato del recinto o del rigger. El motor compara la carga por punto con ella: > 60 % advertencia, > 80 % crítico («no volar»).',
     relatedTo: ['riggingPointsPerArray', 'paBoxCount', 'paModel', 'windSpeed'],
     usedBy: ['rigging', 'logistics'],
     reference: 'Manual §11.3.1: teatros pequeños 250 kg, medianos 500 kg, arenas 1000 kg, estadios 2000 kg. Umbrales del código en index.ts (el manual da 60 % / 80 %).',
-    limitations: ['Dato estructural: no lo puede estimar el motor. Con 0 se usa 1000 kg.', 'Los umbrales de alerta del manual (60/80 %) no coinciden con los del motor (75/90 %).']
+    limitations: ['Dato estructural: no lo puede estimar el motor. Con 0 se usa 1000 kg.', 'Umbrales 60/80 % iguales a los del manual (alineados el 2026-11-29; antes el motor aplicaba 75/90 %). La estimación no sustituye la verificación de un rigger certificado.']
   }),
   enm({
     path: 'riggingPointsPerArray', label: 'Motores por Array (Main)', section: 'infra', aiAccess: 'confirm',
@@ -883,7 +883,7 @@ export const PARAMS: ParamSpec[] = [
   }),
   enm({
     path: 'ampTopology', label: 'Topología de amplificador (derivada)', section: 'infra', aiAccess: 'readonly',
-    description: 'Clase del amplificador. La interfaz la rellena sola al elegir marca y modelo; sin modelo elegido solo decide el factor de potencia de respaldo (0.70 en clase AB, 0.95 en las demás).',
+    description: 'Clase del amplificador. La interfaz la rellena sola al elegir marca y modelo (con «Genérico» fija clase AB). Sin modelo elegido el motor usa el factor de potencia conservador 0.70, sea cual sea esta clase; con modelo usa los datos del fabricante.',
     relatedTo: ['amplifierBrand', 'amplifierModel'],
     options: [
       o('modern_pfc', 'modern_pfc', 'Moderno con corrección de factor de potencia (valor por defecto del proyecto).'),
@@ -891,11 +891,11 @@ export const PARAMS: ParamSpec[] = [
       o('modern_d', 'modern_d', 'Clase D moderna: factor de potencia de respaldo 0.95.')
     ],
     usedBy: ['electrical', 'pdfReport'],
-    limitations: [CONFIG_UI + ' (se deriva de la marca/modelo).', 'Con la opción «Genérico» la interfaz fija «modern_d», así que el factor de respaldo es 0.95 y no el 0.70 «conservador» que dice el manual.']
+    limitations: [CONFIG_UI + ' (se deriva de la marca/modelo).', 'Sin modelo de amplificador el motor ignora esta clase y usa el factor de potencia conservador 0.70 (corregido el 2026-11-29; antes salía 0.95 con «Genérico»).']
   }),
   enm({
     path: 'amplifierBrand', label: 'Marca de Amplificador', section: 'infra', aiAccess: 'confirm',
-    description: 'Marca del amplificador. Junto con el modelo permite calcular el consumo real de red con datos del fabricante; sin marca el motor usa una estimación genérica de 3500 W de red por amplificador.',
+    description: 'Marca del amplificador. Junto con el modelo permite calcular el consumo real de red con datos del fabricante; sin marca ni modelo el motor usa una estimación genérica conservadora: 3500 W de red por amplificador y factor de potencia 0.70.',
     relatedTo: ['amplifierModel', 'ampDutyProfile'],
     options: [
       o('Lab.gruppen', 'Lab.gruppen', 'Amplificadores Class-D (PLM, FP).'),

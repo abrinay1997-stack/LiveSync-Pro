@@ -78,7 +78,7 @@ const CASES: Record<string, Case> = {
   'wind-structural': { bad: (s) => { s.windSpeed = 12; }, good: (s) => { s.windSpeed = 8; } },
   'wind-acoustic-refraction': { bad: (s) => { s.windSpeed = 7; s.windDirection = 180; }, good: (s) => { s.windSpeed = 7; s.windDirection = 0; } },
   'wind-ignored-indoor': { bad: (s) => { s.venueType = 'indoor'; s.windSpeed = 5; }, good: (s) => { s.venueType = 'indoor'; s.windSpeed = 0; } },
-  'wind-api-mean-underestimates': { bad: (s) => { s.windSpeed = 4; s.windFromBearingDeg = 270; } },
+  'wind-api-gust-at-10m': { bad: (s) => { s.windSpeed = 4; s.windFromBearingDeg = 270; } },
   'humidity-low': { bad: (s) => { s.humidity = 20; }, good: (s) => { s.humidity = 30; } },
   'speed-of-sound-extrapolated': { bad: (s) => { s.temperature = 40; s.showtimeTemperature = 40; }, good: (s) => { s.temperature = 30; s.showtimeTemperature = 30; } },
   'target-spl-hearing-risk': { bad: (s) => { s.targetSPL = 110; }, good: (s) => { s.targetSPL = 108; } },
@@ -142,9 +142,16 @@ describe('Reglas deterministas', () => {
     expect(errors, errors.map((e) => e.message).join('\n')).toEqual([]);
   });
 
-  it('el estado por defecto sí avisa de sus incoherencias reales (torre bajo el suelo, FOH, cable)', () => {
+  it('el estado por defecto sí avisa de sus incoherencias reales (FOH, cable, tierra)', () => {
     const got = ids(runRules(DEFAULT_STATE as any, ctx));
-    for (const id of ['tower-underground', 'foh-beyond-target', 'cable-damping-factor', 'power-ground-unverified']) expect(got.has(id), id).toBe(true);
+    for (const id of ['foh-beyond-target', 'cable-damping-factor', 'power-ground-unverified']) expect(got.has(id), id).toBe(true);
+  });
+
+  it('H-02 (2026-11-29): la torre por defecto ya no queda bajo el suelo, pero un proyecto antiguo con altura 0 sigue avisándolo', () => {
+    expect(ids(runRules(DEFAULT_STATE as any, ctx)).has('tower-underground')).toBe(false);
+    expect(DEFAULT_STATE.towers[0].height).toBe(DEFAULT_STATE.paHeight);
+    const legacy = { ...DEFAULT_STATE, towers: [{ ...DEFAULT_STATE.towers[0], height: 0 }] };
+    expect(ids(runRules(legacy as any, ctx)).has('tower-underground')).toBe(true);
   });
 
   it('el proyecto de referencia GOOD no dispara avisos ni errores (solo notas informativas)', () => {

@@ -166,6 +166,7 @@ Todo lo demás, **corregido el mismo día** con pruebas de explotación en `work
 | B7 | BAJO | El borrador del asistente (sessionStorage) sobrevivía al cierre de sesión y guardaba metadatos | Se limpia al cerrar sesión y no guarda metadatos del proyecto |
 | B8 | BAJO | El servidor E2E escuchaba en todas las interfaces | `127.0.0.1` (además, no se despliega) |
 
-Pendiente (decisión del dueño, no es un defecto del código): no existe un endpoint de **borrado de cuenta** (la política dice
-que se borra a petición; `ON DELETE CASCADE` ya elimina los registros). El identificador de ejecución del cliente usa
-`Math.random`; el servidor lo sustituye ante colisión y no es un secreto.
+Borrado de cuenta (29-nov): `DELETE /api/auth/account` (derecho de supresión), con el correo escrito como confirmación, sin cancelar
+antes una suscripción de pago vigente (409 `SUBSCRIPTION_ACTIVE`) ni con un equipo propio con miembros (409 `TEAM_HAS_MEMBERS`); borra por
+cascada y deja facturación y bitácora **sin datos personales**. Tests: `worker/test/account-delete.test.ts`. El identificador de ejecución
+del cliente usa `Math.random`; el servidor lo sustituye ante colisión y no es un secreto.

@@ -7,7 +7,7 @@ import { createSession, destroySession, requireUser } from '../lib/session';
 import { accessFor, publicProfile, featuresFor, planFor, usageCounts } from '../lib/entitlements';
 import { enforceRateLimit, clientIp } from '../lib/rateLimit';
 import { audit } from '../lib/audit';
-import { ApiError } from '../lib/http';
+import { ApiError, badRequest, conflict, isRecord, readJson } from '../lib/http';
 import { tierForPrice } from '../lib/stripe';
 
 /** `__Host-` impide que un subdominio hermano fije esta cookie (login-CSRF). */
@@ -159,6 +159,51 @@ export const authRoutes = new Hono<AppEnv>()
     const user = c.get('user');
     await destroySession(c);
     if (user) await audit(c.env.DB, user.id, 'auth.logout');
+    return c.json({ ok: true });
+  })
+
+  /**
+   * Eliminar la cuenta (derecho de supresión). Exige:
+   *  - sesión válida y el CORREO de la cuenta escrito tal cual (confirmación deliberada; el CSRF ya lo cubre csrfGuard);
+   *  - ninguna suscripción de pago vigente (Stripe seguiría cobrando una cuenta que ya no existe): hay que cancelarla antes
+   *    en «Gestionar suscripción»; una cancelación programada al fin del periodo sí vale;
+   *  - ningún equipo propio con otros miembros (se quitan o se disuelve antes: no se deja a nadie sin su licencia por sorpresa).
+   * Borra la cuenta y, por cascada, sus sesiones, proyectos, canjes de licencia, uso de IA, registros de ejecución y el equipo
+   * propio vacío. Se conserva lo que la ley o la seguridad piden, SIN datos personales: los eventos de facturación (sin
+   * metadatos ni referencia al usuario) y la bitácora de seguridad (anonimizada). Stripe conserva sus propios registros de pago.
+   */
+  .delete('/account', async (c) => {
+    const user = requireUser(c);
+    const db = c.env.DB;
+    await enforceRateLimit(db, `account-delete:${user.id}`, 5, 3600);
+    const body = await readJson<unknown>(c, 2_000);
+    const typed = isRecord(body) && typeof body.confirm === 'string' ? body.confirm.trim().toLowerCase() : '';
+    if (typed !== user.email.trim().toLowerCase()) {
+      throw badRequest('CONFIRM_MISMATCH', 'Escribe el correo de tu cuenta, exactamente, para confirmar que quieres eliminarla.');
+    }
+
+    const paying = Boolean(user.stripe_subscription_id) && ['active', 'past_due'].includes(user.subscription_status);
+    if (paying && !user.cancel_at_period_end) {
+      throw conflict('SUBSCRIPTION_ACTIVE', 'Tienes una suscripción de pago vigente. Cancélala primero desde «Gestionar suscripción» y, cuando quede programada su baja, vuelve a eliminar tu cuenta.');
+    }
+    const team = await db.prepare('SELECT id FROM teams WHERE owner_id = ?').bind(user.id).first<{ id: string }>();
+    if (team) {
+      const others = await db.prepare('SELECT COUNT(*) AS n FROM users WHERE team_id = ? AND id != ?').bind(team.id, user.id).first<{ n: number }>();
+      if ((others?.n ?? 0) > 0) {
+        throw conflict('TEAM_HAS_MEMBERS', `Eres el dueño de un equipo con ${others!.n} ${others!.n === 1 ? 'miembro' : 'miembros'}. Quítalos o disuelve el equipo antes de eliminar tu cuenta.`);
+      }
+    }
+
+    const projects = await db.prepare('SELECT COUNT(*) AS n FROM projects WHERE user_id = ?').bind(user.id).first<{ n: number }>();
+    await db.batch([
+      // Sin datos personales en lo que se conserva (el FK de subscription_events pasa a NULL al borrar el usuario).
+      db.prepare(`UPDATE subscription_events SET metadata = '{}' WHERE user_id = ?`).bind(user.id),
+      db.prepare('UPDATE audit_log SET user_id = NULL WHERE user_id = ?').bind(user.id),
+      db.prepare('UPDATE audit_log SET target = NULL WHERE target = ?').bind(user.id),
+      db.prepare('DELETE FROM users WHERE id = ?').bind(user.id),
+    ]);
+    await audit(db, null, 'account.delete', null, { paid_plan: paying, projects: projects?.n ?? 0 });
+    await destroySession(c); // la fila de la sesión ya se borró en cascada; esto limpia la cookie
     return c.json({ ok: true });
   })
 

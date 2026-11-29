@@ -26,7 +26,7 @@ const indoorish = (d: AppState) => d.venueType === 'indoor' || d.venueType === '
 export const newTower = (draft: AppState): DelayTower => ({
   id: `Delay ${draft.towers.length + 1}`,
   distance: 40,
-  height: 0,
+  height: draft.paHeight || 6, // altura de la caja superior sobre el suelo (H-02): por defecto, la del PA
   model: DEFAULT_SPEAKER_MODELS.tower,
   boxCount: 4,
   count: 1,

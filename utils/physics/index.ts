@@ -6,6 +6,7 @@ import { analyzeRoomModes, RoomModeAnalysis, calculateImageSourceReflections, an
 import { calculateComplexAlignment, calculateSubMainAlignment, endFireDepthM, SUB_ACOUSTIC_CENTRE_HEIGHT_M } from './alignment';
 import { calculateElectricalDynamics, generateElectricalDistribution, inrushMultiplierForTopology, amplifierMainsPower, estimateThirdHarmonicFraction, neutralCurrentWithHarmonics } from './electrical';
 import { calculateRiggingVectors, calculateWindForce, speakerFrontAreaM2, calculateArrayMechanics, WIND_UNSAFE_MS, WIND_STOP_SHOW_MS } from './rigging';
+import { RIGGING_CRITICAL_PCT, RIGGING_WARN_PCT } from '../../shared/schema/limits';
 import { calculateLineSourceDirectivity, curvedArrayHfPenalty, getLayoutMultiplier, getZoneLabel, getElementHeight } from './helpers';
 import { attenuationCoefficient, calculateAtmosphericLoss } from './atmospheric';
 import { generateRoomEQCorrection } from './roomEQ';
@@ -1013,8 +1014,9 @@ export const generateLogisticsReport = (
     const usagePercent = (loadPerPoint / capacity) * 100;
 
     let safetyStatus: 'safe' | 'warning' | 'critical' = 'safe';
-    if (usagePercent > 90) safetyStatus = 'critical';
-    else if (usagePercent > 75) safetyStatus = 'warning';
+    // Umbrales 60/80 % (shared/schema/limits.ts, decisión H-05 del 2026-11-29): los del manual §11.3.1, los más prudentes.
+    if (usagePercent > RIGGING_CRITICAL_PCT) safetyStatus = 'critical';
+    else if (usagePercent > RIGGING_WARN_PCT) safetyStatus = 'warning';
 
     // Límites OPERATIVOS de viento (los mismos de los avisos de arriba: manual §5.2): son un criterio distinto de la
     // capacidad estructural por punto, pero la interfaz muestra ambos juntos; un estado de rigging "seguro" con el aviso
@@ -1081,7 +1083,11 @@ export const generateLogisticsReport = (
     // conservadora heredada (sin fuente de fabricante); con un modelo seleccionado
     // se calcula desde sus datos (abajo).
     let avgWattsPerAmp = 3500;
-    let pf = state.ampTopology === 'legacy_ab' ? 0.7 : 0.95; // Fallback PF
+    // Sin modelo de amplificador («Genérico (Estimación Conservadora)») el FP es el CONSERVADOR 0.70, sea cual sea la topología
+    // guardada en el proyecto: un amplificador sin PFC (clase AB convencional) ronda 0.6–0.8 y 0.95 solo lo alcanzan los que
+    // llevan PFC (IEC 61000-3-2). Antes: 0.95 salvo `legacy_ab` (que la interfaz no permitía elegir), de modo que la etiqueta
+    // «conservadora» daba una corriente ≈ 26 % MENOR que el manual (§11.1.3: «FP conservador de 0.70»). Hallazgo H-06.
+    let pf = 0.7;
     let inrushMultiplier = 4; // Conservative default
     let usingGenericAmp = true;
     const dutyProfile = state.ampDutyProfile ?? 'music';

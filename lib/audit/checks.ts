@@ -31,7 +31,7 @@ export function runCoherenceChecks(state: AppState, result: CalculationResult): 
     note: `Temperatura usada por el motor: ${result.localTemp} °C; humedad ${state.humidity} %; altitud ${Math.round(altM)} m.`,
   });
 
-  // 2. Distancia oblicua de cada torre: hipotenusa de la distancia horizontal (en metros) y la altura relativa.
+  // 2. Distancia oblicua de cada torre: hipotenusa de la distancia horizontal (en metros) y la altura de la caja superior sobre el suelo.
   for (const t of result.towers ?? []) {
     const cfg = state.towers?.find((x) => x.id === t.id);
     if (!cfg) continue;

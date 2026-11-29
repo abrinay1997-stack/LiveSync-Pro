@@ -27,6 +27,7 @@ const ResultsView = named(() => import('./components/app/ResultsView'), 'Results
 const AssistantPanel = named(() => import('./components/ai/AssistantPanel'), 'AssistantPanel');
 const ConfigWizardHost = named(() => import('./components/wizard/ConfigWizardHost'), 'ConfigWizardHost');
 const UpgradeModal = named(() => import('./components/billing/UpgradeModal'), 'UpgradeModal');
+const DeleteAccountDialog = named(() => import('./components/account/DeleteAccountDialog'), 'DeleteAccountDialog');
 const PlansView = named(() => import('./components/billing/PlansView'), 'PlansView');
 
 const ViewLoading: React.FC = () => (
@@ -42,6 +43,7 @@ const App: React.FC = () => {
   const [upgradeReason, setUpgradeReason] = useState<UpgradeReason | null>(null);
   const requireUpgrade = useCallback((reason: UpgradeReason) => setUpgradeReason(reason), []);
   const [showPlans, setShowPlans] = useState(false);
+  const [showDeleteAccount, setShowDeleteAccount] = useState(false);
 
   // Use Custom Hook for all Logic
   const {
@@ -203,7 +205,7 @@ const App: React.FC = () => {
       {
         id: `Delay ${state.towers.length + 1}`,
         distance: 40,
-        height: 0,
+        height: state.paHeight || 6, // altura de la caja superior sobre el suelo (H-02): por defecto, la del PA
         model: DEFAULT_SPEAKER_MODELS.tower, // antes 'L-Acoustics Kara': no existe en el catálogo
         boxCount: 4,
         count: 1,
@@ -383,8 +385,16 @@ ${JSON.stringify(result, null, 2)}
             initialInterval={pendingInterval}
             onClose={() => setShowPlans(false)}
             onLogout={() => { setShowPlans(false); handleLogout(); }}
+            onDeleteAccount={() => setShowDeleteAccount(true)}
             onRedeemLicense={actions.redeemLicense}
             onJoinTeam={actions.joinTeam}
+          />
+        )}
+        {showDeleteAccount && currentUser && (
+          <DeleteAccountDialog
+            email={currentUser.email}
+            onClose={() => setShowDeleteAccount(false)}
+            onDeleted={() => { setShowDeleteAccount(false); setShowPlans(false); handleLogout(); }}
           />
         )}
         {upgradeReason && (

@@ -124,6 +124,10 @@ Clases: **UX** (la interfaz o el manual inducen a error), **defecto** (la aplica
 | El asistente preguntaba por `networkConfig.redundancy`, un campo que ningún módulo lee | UX | baja | Retirado de las preguntas (lo detectó la prueba de integración con el registro) |
 | El mismo aviso llegaba dos veces al panel (motor y análisis unificado) | UX | baja | Se muestra una vez, con su mayor gravedad |
 | El progreso de otra pantalla quedaba visible en la revisión | UX | baja | El progreso es el de la operación de esa pantalla |
+| **H-02** «Alt. Rel.» de la torre: relativa en la interfaz y el manual, absoluta en el motor, la vista 3D y el DXF; la torre por defecto (0) colgaba bajo el suelo | defecto | alta | **Decisión 2026-11-29:** la altura es la de la caja superior sobre el suelo (absoluta). Etiqueta «Alt. caja sup.», valor por defecto = altura del PA (6 m), manual §10.2.3, regla `tower-underground` (los proyectos antiguos con 0 siguen avisando) — `towerHeightAbsolute.test.ts` |
+| **H-05** Umbrales de rigging: manual 60/80 %, motor 75/90 % (entre 80 y 90 % el manual decía «no volar» y la app, advertencia) | defecto (seguridad) | alta | **Decisión 2026-11-29:** criterio más prudente, 60/80 % (`shared/schema/limits.ts`, única fuente del motor, la regla y los textos) — `riggingThresholds.test.ts` |
+| **H-06** «Genérico (Estimación Conservadora)» usaba FP 0.95 (corriente ≈ 26 % menor que la del manual, que dice 0.70) | defecto | media | **Decisión 2026-11-29:** sin modelo de amplificador el FP es 0.70. Efecto en el proyecto de referencia: 101 → 137 A, interruptor 160 → 200 A, neutro estimado 86 → 261 A (cota superior por h3 = √(1 − PF²)) — `harmonicNeutral.test.ts` |
+| **H-09** «Detectar Clima» importaba la media de 10 min a 10 m como si fuera la ráfaga de diseño del rigging (subestima la presión 1.7–2.4×) | defecto | alta | **Decisión 2026-11-29:** se importa `wind_gusts_10m` (ráfaga máxima de la última hora a 10 m), etiqueta «Viento: ráfaga de diseño», regla `wind-api-gust-at-10m` (a 10 m: un array más alto recibe más viento) — `weather.test.ts` |
 
 ### 5.2 Errores de MIS propias pruebas, detectados y corregidos (transparencia)
 

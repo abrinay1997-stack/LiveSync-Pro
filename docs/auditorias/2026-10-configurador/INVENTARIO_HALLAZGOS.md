@@ -15,6 +15,12 @@ comportamiento del motor ni de la interfaz.
 a error o no informan; `engine_limit` = el motor no puede representar lo pedido. Gravedad: A (afecta a resultados o a
 seguridad), M (resultado confuso o incoherente), B (cosmético o documental).
 
+## Estado (actualizado el 2026-11-29)
+
+Este informe describe el estado del 21-oct. **Corregidos después:** H-01, H-03, H-04, H-07 y H-10 (21-oct, ver `INFORME.md` §5.1) y
+**H-02, H-05, H-06 y H-09 (2026-11-29, decisiones técnicas con su referencia y prueba, ver `INFORME.md` §5.1)**. H-11 queda en 3 avisos
+propios del proyecto por defecto (la torre por defecto ya no está bajo el suelo). El resto sigue abierto tal como se describe abajo.
+
 ## Resumen
 
 | Id | Clase | Gravedad | Título |

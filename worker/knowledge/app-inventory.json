@@ -153,7 +153,7 @@
    "kind": "number",
    "aiAccess": "confirm",
    "path": "windSpeed",
-   "label": "Velocidad Viento (m/s)",
+   "label": "Viento: ráfaga de diseño (m/s)",
    "section": "env",
    "unit": "m/s",
    "min": 0,
@@ -168,7 +168,7 @@
    "usedBy": ["atmospheric", "alignment", "rigging", "acoustics", "visualizer3d"],
    "reference": "Manual §5.1 D: 10–15 m/s = peligro (límite estructural), > 15 m/s = crítico (bajar el sistema). EN 1991-1-4 (carga de viento, rigging.ts) y Ostashev & Wilson (2015) para c_eff = c + v·û.",
    "limitations": [
-    "El cálculo de rigging interpreta este valor como RÁFAGA de diseño a la altura del array; la media de 10 min a 10 m que da una API meteorológica subestima la presión (rigging.ts).",
+    "El cálculo de rigging interpreta este valor como RÁFAGA de diseño a la altura del array. «Detectar Clima» importa la ráfaga máxima de la última hora a 10 m (desde el 2026-11-29; antes la media, que subestimaba la presión): con el array más alto o el terreno abierto el viento real es mayor (rigging.ts).",
     "Viento uniforme (sin perfil de altura ni turbulencia); la refracción por gradiente de viento no se modela.",
     "Los avisos de viento (PELIGRO/CRÍTICO) solo se emiten en exterior, no en carpa, aunque en carpa el viento sí se aplica al retardo y al rigging.",
     "En interior el viento no entra en la velocidad del sonido, el retardo ni la carga de viento, pero SÍ reduce el índice acousticAnalysis.predictedCoherence (con 12 m/s pasa de 0.83 a 0.33 en el proyecto base): la fórmula no distingue el recinto.",
@@ -1285,20 +1285,20 @@
    "kind": "number",
    "aiAccess": "propose",
    "path": "towers[].height",
-   "label": "Alt. Rel. (m)",
+   "label": "Alt. caja sup. (m)",
    "section": "delays",
    "unit": "m",
    "min": 0,
    "max": 30,
    "step": 0.1,
-   "description": "La interfaz la rotula «Altura relativa» (torre − PA), pero el motor la usa como altura ABSOLUTA de la caja superior de la torre (y como diferencia vertical en la distancia oblicua). Con 0 las cajas cuelgan desde el suelo hacia abajo.",
+   "description": "Altura sobre el suelo de la caja SUPERIOR de la columna de la torre (m). La columna cuelga hacia abajo desde ahí, así que con N cajas necesita al menos ≈ N × la altura de una caja (si no, las inferiores quedan bajo el suelo). Es ABSOLUTA, no relativa al PA: así la usan el motor, la vista 3D y el DXF.",
    "relatedTo": ["towers[].distance", "towers[].boxCount", "paHeight"],
    "usedBy": ["alignment", "splEngine", "beamforming", "logistics", "dxfExport", "visualizer3d"],
-   "reference": "Manual §10.2.3 (relativa a la altura del PA).",
+   "reference": "Manual §10.2.3 (altura de la caja superior sobre el suelo, corregido el 2026-11-29; antes decía «relativa al PA»); splEngine.ts buildSystemSources (topZ = height).",
    "limitations": [
-    "Incoherencia: splEngine y calculateTowerDelayMs la tratan como altura absoluta (z de la caja superior), la tabla de torres como diferencia respecto al PA. Con el valor por defecto (0) las cajas quedan por debajo del suelo (z < 0)."
+    "Decisión H-02 (2026-11-29): la altura es ABSOLUTA (caja superior sobre el suelo) en todo el sistema; la interfaz y el manual la llamaban «relativa al PA». El valor por defecto pasa de 0 a 6 m (la altura del PA); los proyectos antiguos con 0 siguen calculándose igual y la regla tower-underground avisa de que sus cajas quedan bajo el suelo."
    ],
-   "default": 0
+   "default": 6
   },
   {
    "kind": "number",
@@ -1411,11 +1411,14 @@
    "step": 10,
    "typicalMin": 250,
    "typicalMax": 2000,
-   "description": "Carga de trabajo segura (SWL) de cada punto de colgado, dato del recinto o del rigger. El motor compara la carga por punto con ella: > 75 % advertencia, > 90 % crítico.",
+   "description": "Carga de trabajo segura (SWL) de cada punto de colgado, dato del recinto o del rigger. El motor compara la carga por punto con ella: > 60 % advertencia, > 80 % crítico («no volar»).",
    "relatedTo": ["riggingPointsPerArray", "paBoxCount", "paModel", "windSpeed"],
    "usedBy": ["rigging", "logistics"],
    "reference": "Manual §11.3.1: teatros pequeños 250 kg, medianos 500 kg, arenas 1000 kg, estadios 2000 kg. Umbrales del código en index.ts (el manual da 60 % / 80 %).",
-   "limitations": ["Dato estructural: no lo puede estimar el motor. Con 0 se usa 1000 kg.", "Los umbrales de alerta del manual (60/80 %) no coinciden con los del motor (75/90 %)."],
+   "limitations": [
+    "Dato estructural: no lo puede estimar el motor. Con 0 se usa 1000 kg.",
+    "Umbrales 60/80 % iguales a los del manual (alineados el 2026-11-29; antes el motor aplicaba 75/90 %). La estimación no sustituye la verificación de un rigger certificado."
+   ],
    "default": 1000
   },
   {
@@ -1604,7 +1607,7 @@
    "path": "ampTopology",
    "label": "Topología de amplificador (derivada)",
    "section": "infra",
-   "description": "Clase del amplificador. La interfaz la rellena sola al elegir marca y modelo; sin modelo elegido solo decide el factor de potencia de respaldo (0.70 en clase AB, 0.95 en las demás).",
+   "description": "Clase del amplificador. La interfaz la rellena sola al elegir marca y modelo (con «Genérico» fija clase AB). Sin modelo elegido el motor usa el factor de potencia conservador 0.70, sea cual sea esta clase; con modelo usa los datos del fabricante.",
    "relatedTo": ["amplifierBrand", "amplifierModel"],
    "options": [
     {"value": "modern_pfc", "label": "modern_pfc", "explanation": "Moderno con corrección de factor de potencia (valor por defecto del proyecto)."},
@@ -1614,7 +1617,7 @@
    "usedBy": ["electrical", "pdfReport"],
    "limitations": [
     "Sin control en la interfaz manual (se deriva de la marca/modelo).",
-    "Con la opción «Genérico» la interfaz fija «modern_d», así que el factor de respaldo es 0.95 y no el 0.70 «conservador» que dice el manual."
+    "Sin modelo de amplificador el motor ignora esta clase y usa el factor de potencia conservador 0.70 (corregido el 2026-11-29; antes salía 0.95 con «Genérico»)."
    ],
    "default": "modern_pfc"
   },
@@ -1624,7 +1627,7 @@
    "path": "amplifierBrand",
    "label": "Marca de Amplificador",
    "section": "infra",
-   "description": "Marca del amplificador. Junto con el modelo permite calcular el consumo real de red con datos del fabricante; sin marca el motor usa una estimación genérica de 3500 W de red por amplificador.",
+   "description": "Marca del amplificador. Junto con el modelo permite calcular el consumo real de red con datos del fabricante; sin marca ni modelo el motor usa una estimación genérica conservadora: 3500 W de red por amplificador y factor de potencia 0.70.",
    "relatedTo": ["amplifierModel", "ampDutyProfile"],
    "options": [
     {"value": "Lab.gruppen", "label": "Lab.gruppen", "explanation": "Amplificadores Class-D (PLM, FP)."},
@@ -2026,7 +2029,7 @@
   {
    "id": "tower-underground",
    "title": "Torre con cajas por debajo del suelo",
-   "description": "La interfaz rotula la altura como «Alt. Rel.» pero el motor la usa como altura absoluta de la caja superior. Con una columna de N cajas, si esa altura es menor que (N − 0.5) × altura de caja, las cajas inferiores quedan bajo el suelo.",
+   "description": "La altura de la torre es la de su caja SUPERIOR sobre el suelo (absoluta). Con una columna de N cajas, si esa altura es menor que (N − 0.5) × altura de caja, las cajas inferiores quedan bajo el suelo. Era el valor por defecto de los proyectos antiguos (0).",
    "severity": "warning",
    "kind": "consistency",
    "paths": ["towers[].height", "towers[].boxCount", "towers[].model"],
@@ -2218,13 +2221,13 @@
    "paths": ["windSpeed", "venueType"]
   },
   {
-   "id": "wind-api-mean-underestimates",
-   "title": "Viento importado de una API (media, no ráfaga)",
-   "description": "El rigging interpreta el viento como ráfaga de diseño a la altura del array; el valor de la API es la media de 10 min a 10 m, que subestima la presión.",
-   "severity": "warning",
+   "id": "wind-api-gust-at-10m",
+   "title": "Viento importado de una API (ráfaga a 10 m)",
+   "description": "El viento importado de la API de clima es la ráfaga máxima de la última hora a 10 m de altura. Un array más alto o un terreno abierto reciben más viento.",
+   "severity": "info",
    "kind": "engine-limit",
    "paths": ["windSpeed", "windFromBearingDeg"],
-   "reference": "rigging.ts calculateWindForce (EN 1991-1-4: pico q_p ≈ 1.7–2.4 × q_m); EnvironmentalControls.tsx fetchLocalWeather."
+   "reference": "lib/weather.ts (Open-Meteo wind_gusts_10m); rigging.ts calculateWindForce (EN 1991-1-4: el perfil de velocidad crece con la altura)."
   },
   {
    "id": "humidity-low",
@@ -2283,11 +2286,11 @@
   {
    "id": "rigging-capacity-estimate",
    "title": "Carga por punto de rigging cerca o por encima de la capacidad",
-   "description": "Estimación sin viento de la carga por punto (cajas + bumper + cableado, × 1.25 dinámico, entre los puntos). El motor da advertencia por encima del 75 % de la capacidad y crítico por encima del 90 %.",
+   "description": "Estimación sin viento de la carga por punto (cajas + bumper + cableado, × 1.25 dinámico, entre los puntos). El motor da advertencia por encima del 60 % de la capacidad y crítico por encima del 80 %.",
    "severity": "warning",
    "kind": "range",
    "paths": ["riggingCapPerPoint", "riggingPointsPerArray", "paBoxCount", "paModel"],
-   "reference": "index.ts generateLogisticsReport (umbrales 75/90 %; el Manual §11.3.1 da 60/80 %); constants.ts SAFETY_CONSTANTS."
+   "reference": "shared/schema/limits.ts (umbrales 60/80 %, los del Manual §11.3.1; decisión H-05, 2026-11-29); index.ts generateLogisticsReport; constants.ts SAFETY_CONSTANTS."
   },
   {
    "id": "bumper-points-ignored",

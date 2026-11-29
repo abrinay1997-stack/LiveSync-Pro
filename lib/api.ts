@@ -118,6 +118,8 @@ export const api = {
   },
   me: () => request<{ user: UserProfile }>('GET', '/auth/me').then((r) => r.user),
   logout: () => request<{ ok: true }>('POST', '/auth/logout'),
+  /** Derecho de supresión: borra la cuenta y sus datos personales. `confirm` es el correo de la cuenta, escrito tal cual. */
+  deleteAccount: (confirm: string) => request<{ ok: true }>('DELETE', '/auth/account', { confirm }),
 
   // Proyectos
   listProjects: () => request<{ projects: ApiProject[] }>('GET', '/projects').then((r) => r.projects),
