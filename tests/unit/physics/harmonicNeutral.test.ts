@@ -81,12 +81,25 @@ describe('IEC 60364-5-52 Anexo E, Tabla E.52.1: bandas de 3.er armónico', () =>
     });
 });
 
-describe('Cota del 3.er armónico por factor de potencia: h3 ≤ √(1 − PF²) (IEEE 1459)', () => {
-    it('PF 0.95 → 31.2 %; PF 0.99 → 14.1 %; PF 0.70 → 71.4 %; PF 1 → 0', () => {
+describe('Cota del 3.er armónico por factor de potencia: h3 ≤ min(√(1 − PF²), 1/√3) (IEEE 1459 + tope de pulsos)', () => {
+    it('PF 0.95 → 31.2 %; PF 0.99 → 14.1 %; PF 1 → 0 (sin tope: √(1 − PF²) < 1/√3)', () => {
         expect(estimateThirdHarmonicFraction(0.95)).toBeCloseTo(0.31225, 5);
         expect(estimateThirdHarmonicFraction(0.99)).toBeCloseTo(0.14107, 5);
-        expect(estimateThirdHarmonicFraction(0.70)).toBeCloseTo(0.71414, 5);
         expect(estimateThirdHarmonicFraction(1)).toBe(0);
+    });
+
+    it('con PF bajo actúa el tope 1/√3 = 57.7 % (neutro ≤ √3 × fase): PF 0.70 y PF 0.50 dan 57.7 %, no 71.4 % ni 86.6 %', () => {
+        // Auditoría independiente 29-nov, F5: un modelo de pulsos de rectificador da I_triplen/I_rms ≈ 0.55–0.58 con PF 0.70.
+        expect(estimateThirdHarmonicFraction(0.70)).toBeCloseTo(1 / Math.sqrt(3), 12);
+        expect(estimateThirdHarmonicFraction(0.50)).toBeCloseTo(1 / Math.sqrt(3), 12);
+        expect(Math.sqrt(1 - 0.7 ** 2)).toBeCloseTo(0.71414, 5); // la cota de IEEE 1459 sola SÍ llegaba a 71.4 %
+    });
+
+    it('el tope empieza exactamente donde √(1 − PF²) = 1/√3, es decir PF = √(2/3) ≈ 0.8165: por encima rige IEEE 1459', () => {
+        const pfStar = Math.sqrt(2 / 3);
+        expect(estimateThirdHarmonicFraction(pfStar - 1e-3)).toBeCloseTo(1 / Math.sqrt(3), 12);
+        expect(estimateThirdHarmonicFraction(pfStar + 1e-3)).toBeLessThan(1 / Math.sqrt(3));
+        expect(estimateThirdHarmonicFraction(0.85)).toBeCloseTo(Math.sqrt(1 - 0.85 ** 2), 12);
     });
 });
 
@@ -113,16 +126,26 @@ describe('Corriente de neutro: fundamental vectorial + triplen aritmético', () 
 describe('Integración en la logística (proyecto de referencia, amplificador genérico: FP conservador 0.70)', () => {
     // Sin modelo de amplificador el motor usa el FP CONSERVADOR 0.70 (manual §11.1.3; hallazgo H-06, 2026-11-29).
     // Cuenta del proyecto: 56 kW de red repartidos en L1/L2/L3 = 137/114/114 A a 220 V con FP 0.70.
-    it('sin medida: h3 estimado √(1 − 0.70²) = 71.4 % → neutro √(23² + 0.714·365²) ≈ 261 A (cota superior)', () => {
+    it('sin medida: h3 estimado = min(√(1 − 0.70²), 1/√3) = 57.7 % → neutro √(23² + 0.577·365²) ≈ 211 A (cota superior)', () => {
         const pa = runSystemSimulation(REFERENCE_STATE as AppState).logistics.powerAnalysis;
         expect(pa.powerFactorUsed).toBe(0.7);
         expect(pa.usingGenericAmp).toBe(true);
         expect(pa.thirdHarmonicSource).toBe('estimated');
-        expect(pa.thirdHarmonicPct).toBeCloseTo(Math.sqrt(1 - 0.7 ** 2) * 100, 1);
+        expect(pa.thirdHarmonicPct).toBeCloseTo(100 / Math.sqrt(3), 1);
         expect(pa.phaseLoad).toMatchObject({ l1: 137, l2: 114, l3: 114 });
         const fundamental = Math.sqrt(137 ** 2 + 114 ** 2 + 114 ** 2 - 137 * 114 - 137 * 114 - 114 * 114);
-        const triplen = Math.sqrt(1 - 0.7 ** 2) * (137 + 114 + 114);
-        expect(pa.phaseLoad.neutral).toBe(Math.floor(Math.hypot(fundamental, triplen)));
+        const triplen = (1 / Math.sqrt(3)) * (137 + 114 + 114);
+        // Las corrientes de fase del cuadro se redondean hacia arriba y el neutro se calcula con las exactas: ± 1 A.
+        expect(Math.abs(pa.phaseLoad.neutral - Math.hypot(fundamental, triplen))).toBeLessThanOrEqual(1.5);
+        expect(pa.phaseLoad.neutral).toBeLessThan(261); // antes del tope (71.4 %) daba 261 A
+    });
+
+    it('el FP del amplificador genérico es 0.70 con CUALQUIER topología guardada (no depende de ampTopology)', () => {
+        for (const ampTopology of ['modern_d', 'modern_pfc', 'legacy_ab'] as const) {
+            const pa = runSystemSimulation({ ...REFERENCE_STATE, ampTopology } as AppState).logistics.powerAnalysis;
+            expect(pa.usingGenericAmp, ampTopology).toBe(true);
+            expect(pa.powerFactorUsed, ampTopology).toBe(0.7);
+        }
     });
 
     it('con 3.er armónico medido = 0 % se recupera el neutro solo por desequilibrio (23 A)', () => {

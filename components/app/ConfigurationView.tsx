@@ -439,7 +439,7 @@ export const ConfigurationView: React.FC<ConfigurationViewProps> = ({
                    </div>
                    <div>
                      <label className="text-[11px] text-purple-400 uppercase font-bold mb-2 block" title="Altura de la caja superior de la torre sobre el suelo (m). La columna cuelga hacia abajo desde ahí: necesita al menos ≈ cajas × altura de caja.">Alt. caja sup. (m)</label>
-                     <StyledInput type="number" step="0.1" value={tower.height} onChange={(e) => updateTower(index, { height: parseFloat(e.target.value) })} className="!py-3 !text-sm font-mono text-purple-400" placeholder="0" />
+                     <StyledInput type="number" step="0.1" value={tower.height} onChange={(e) => updateTower(index, { height: parseFloat(e.target.value) })} className="!py-3 !text-sm font-mono text-purple-400" placeholder="6" />
                    </div>
                  </div>
 
@@ -498,7 +498,7 @@ export const ConfigurationView: React.FC<ConfigurationViewProps> = ({
 
                     <div className="col-span-2">
                       <label className="text-[10px] text-purple-500/70 uppercase font-bold mb-2 block" title="Altura de la caja superior de la torre sobre el suelo (m). La columna cuelga hacia abajo desde ahí: necesita al menos ≈ cajas × altura de caja.">Alt. caja sup. (m)</label>
-                      <StyledInput type="number" step="0.1" value={tower.height} onChange={(e) => updateTower(index, { height: parseFloat(e.target.value) })} className="!py-2.5 !text-xs font-mono text-purple-400" placeholder="0" />
+                      <StyledInput type="number" step="0.1" value={tower.height} onChange={(e) => updateTower(index, { height: parseFloat(e.target.value) })} className="!py-2.5 !text-xs font-mono text-purple-400" placeholder="6" />
                     </div>
 
                     <div className="col-span-2">

@@ -183,25 +183,33 @@ a subir una clave real a staging o una de prueba a producción.
    (y otro `production`). En `staging` **no** pongas revisores obligatorios ni limites las ramas.
 2. **Stripe en modo de prueba**: en <https://dashboard.stripe.com> activa **Test mode** (interruptor
    arriba a la derecha) o abre un **Sandbox**.
-3. **Crea los 3 productos de prueba** (*Product catalog* → *Add product*). Cada producto lleva **dos
-   precios recurrentes** en USD: uno **mensual** (*Monthly*) y otro **anual** (*Yearly*). En el formulario
-   del producto pones el primero y, ya creado, *Add another price* para el segundo:
+3. **Guarda la clave de prueba en GitHub** (Settings → Environments → **staging** → *Environment secrets* →
+   *Add secret*): `STRIPE_SECRET_KEY` = la clave secreta de prueba (Stripe → *Developers* → *API keys* →
+   *Secret key*, empieza por `sk_test_`).
+4. **Que el sistema cree los productos y precios por ti** (camino recomendado, 2 minutos): GitHub → pestaña
+   **Actions** → **Preparar Stripe** → *Run workflow* → entorno `staging`:
+   1. Primero con **«Solo simular»** activado: no crea nada, solo muestra qué haría.
+   2. Luego otra vez con «Solo simular» **desactivado**: crea (o reutiliza) los 3 productos, los **6 precios**
+      (mensual y anual) y, si lo dejas marcado, la oferta **Fundadores** (cupón 30 % + código `FUNDADORES`,
+      100 canjes, 60 días).
+   Es **idempotente** (puedes repetirlo sin duplicar nada) y **nunca modifica ni borra** nada de Stripe: si un
+   precio ya existe con otro importe, se detiene y te lo dice. Los precios quedan marcados con un nombre
+   interno (`livesync_<plan>_<month|year>`), y **el despliegue los encuentra solo**: no copias ningún `price_…`.
+   El resumen de la ejecución imprime, si quieres la oferta, las 3 variables `LAUNCH_PROMO_*` para pegarlas
+   como *Environment variables* (opcional; sin ellas la web no muestra la oferta).
 
-   | Producto | Precio mensual | Precio anual | Variable del mensual | Variable del anual |
-   |---|---|---|---|---|
-   | LiveSync Pro | 20 USD/mes | 199 USD/año | `STRIPE_PRICE_CORE_MONTHLY` | `STRIPE_PRICE_CORE_ANNUAL` |
-   | Partner | 25 USD/mes | 249 USD/año | `STRIPE_PRICE_PARTNER_MONTHLY` | `STRIPE_PRICE_PARTNER_ANNUAL` |
-   | Corporativo PRO (hasta 10 personas) | 99 USD/mes | 990 USD/año | `STRIPE_PRICE_CORPORATE_MONTHLY` | `STRIPE_PRICE_CORPORATE_ANNUAL` |
+   Importes que se crean (los que ve el cliente salen de `lib/plan.ts`):
 
-   De cada precio copia su **ID** (empieza por `price_`; no es secreto): son **6**. Los importes que ve el
-   cliente en la web salen de `lib/plan.ts`; si cambias un importe en Stripe, avísame para cambiarlo también
-   en la web.
-4. GitHub → Settings → Environments → **staging**:
-   - **Environment variables** → *Add variable*: las 6 variables de la tabla, cada una con su `price_…`
-     de prueba. (Ponlos aquí, en el entorno `staging`, y **no** como variables del repositorio: así
-     producción usa los precios reales.)
-   - **Environment secrets** → *Add secret*: `STRIPE_SECRET_KEY` = la clave secreta de prueba
-     (Stripe → *Developers* → *API keys* → *Secret key*, empieza por `sk_test_`).
+   | Producto | Mensual | Anual |
+   |---|---|---|
+   | LiveSync Pro | 20 USD/mes | 199 USD/año |
+   | Partner | 25 USD/mes | 249 USD/año |
+   | Corporativo PRO (hasta 10 personas) | 99 USD/mes | 990 USD/año |
+
+   *Camino manual (solo si el automático no te sirve):* crea los 3 productos en *Product catalog* con sus dos
+   precios recurrentes cada uno, copia los 6 `price_…` y guárdalos como *Environment variables* del entorno
+   `staging` con los nombres `STRIPE_PRICE_{CORE,PARTNER,CORPORATE}_{MONTHLY,ANNUAL}` (si existen, tienen
+   prioridad sobre los encontrados automáticamente).
 5. **Webhook de prueba** (para que Stripe avise al servidor cuando alguien paga): Stripe (en modo de
    prueba) → *Developers* → **Webhooks** → *Add endpoint*:
    - URL: `https://livesync-pro-staging.TU-SUBDOMINIO.workers.dev/api/stripe/webhook`
@@ -245,18 +253,20 @@ Solo cuando staging esté verificado. Resumen (detalle en `docs/MIGRACION_CLOUDF
    tráfico pueden superarlo; el de pago incluye 10 millones de peticiones al mes.
 3. Entorno **production** en GitHub: secretos `STRIPE_SECRET_KEY` (clave **real**, `sk_live_`) y
    `STRIPE_WEBHOOK_SECRET` del webhook **real** apuntando a `https://livesyncpro.com/api/stripe/webhook`
-   (mismos 5 eventos). **Precios reales**: crea en Stripe (modo real) los 6 precios de la tabla de la fase 2
-   y pon sus `price_…` como **Environment variables** del entorno `production`, con los mismos nombres.
+   (mismos 5 eventos). **Precios reales**: Actions → **Preparar Stripe** → entorno `production` (solo desde
+   `main`; primero «Solo simular»). Crea los mismos 6 precios en modo real y el despliegue los encuentra solo.
    Los 3 precios anuales antiguos (97/199/499 USD) **no se borran ni se archivan mientras alguien los pague**:
    el servidor los sigue reconociendo (`STRIPE_PRICE_CORE` / `_PARTNER` / `_CORPORATE` en
    `worker/wrangler.jsonc`), así esos clientes conservan su plan y su precio en cada renovación.
 4. **Correo (opcional)**: <https://resend.com> → verificar el dominio `livesyncpro.com` (añade en
    Cloudflare DNS los registros que indique Resend) → *API Keys* → secreto `RESEND_API_KEY`.
-5. **Oferta Fundadores (opcional)**: cupón 30 % `forever` y código `FUNDADORES` en Stripe
-   (`docs/ESTRATEGIA_CRECIMIENTO.md` §6); me avisas y la activo en la web.
+5. **Oferta Fundadores (opcional)**: la crea el mismo flujo «Preparar Stripe» (casilla «oferta Fundadores»);
+   pega las 3 variables `LAUNCH_PROMO_*` que imprime su resumen en el entorno `production` y publica
+   (`docs/ESTRATEGIA_CRECIMIENTO.md` §6).
 6. Copia de tus usuarios y proyectos reales a la base nueva, despliegue manual a producción
    (Actions → Deploy Cloudflare → *Run workflow* → `production`, solo desde `main`) y cambio del dominio.
-   Netlify y Supabase quedan intactos 30 días como plan de vuelta atrás.
+   Netlify y Supabase quedan intactos 30 días como plan de vuelta atrás. **Paso a paso, con comprobaciones y
+   vuelta atrás: `docs/RUNBOOK_CORTE.md`.**
 
 ---
 
@@ -271,7 +281,8 @@ Solo cuando staging esté verificado. Resumen (detalle en `docs/MIGRACION_CLOUDF
 | `ANTHROPIC_API_KEY` | Secreto del repositorio | 1 | No | Desactivado: solo se usa si `AI_PROVIDERS` en `worker/wrangler.jsonc` incluye `anthropic` |
 | `OPENAI_API_KEY` | Secreto del repositorio | 1 | No | Desactivado: solo si `AI_PROVIDERS` incluye `openai`; solo claves `sk-…` |
 | `META_API_KEY` | Secreto del repositorio | 1 | Sí (para la IA) | Asistente de IA (único proveedor activo: Meta Muse Spark). Sin ella el asistente responde «no disponible» |
-| `STRIPE_PRICE_CORE_MONTHLY` / `_ANNUAL`, `STRIPE_PRICE_PARTNER_MONTHLY` / `_ANNUAL`, `STRIPE_PRICE_CORPORATE_MONTHLY` / `_ANNUAL` | **Variables** del entorno (`staging`: prueba; `production`: reales) | 2 / 3 | Para cobrar | Los 6 precios que se venden (mensual y anual de cada plan) |
+| `STRIPE_PRICE_CORE_MONTHLY` / `_ANNUAL`, `STRIPE_PRICE_PARTNER_MONTHLY` / `_ANNUAL`, `STRIPE_PRICE_CORPORATE_MONTHLY` / `_ANNUAL` | **Variables** del entorno (`staging`: prueba; `production`: reales) | 2 / 3 | **No** (se encuentran solos) | Los 6 precios que se venden. Tras «Preparar Stripe» el despliegue los resuelve por su nombre interno; poner la variable solo sirve para forzar otro precio |
+| `LAUNCH_PROMO_CODE` / `_PERCENT` / `_ENDS` | **Variables** del entorno | 2 / 3 | No | Oferta «Fundadores» en la web (los valores los imprime «Preparar Stripe») |
 | `STRIPE_PRICE_CORE` / `_PARTNER` / `_CORPORATE` | Ya en `worker/wrangler.jsonc` | — | No | Precios anuales antiguos: solo se reconocen para quien ya los paga |
 | `STRIPE_SECRET_KEY` | Secreto del entorno (`staging`: prueba; `production`: real) | 2 / 3 | Para pagos | Cobrar |
 | `STRIPE_WEBHOOK_SECRET` | Secreto del entorno (igual que el anterior) | 2 / 3 | Para pagos | Activar Pro tras el pago |

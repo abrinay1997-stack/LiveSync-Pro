@@ -3,6 +3,7 @@ import jsPDF from 'jspdf';
 import baseAutoTable, { type UserOptions } from 'jspdf-autotable';
 import { AppState, Project, CalculationResult } from '../types';
 import { pdfSafe } from './pdfText';
+import { AMPLIFIER_MODELS } from '../constants';
 import { stampFreePlanFooter } from './pdfWatermark';
 import { computeSystemLevelMetrics, SystemLevelMetrics } from './physics/systemLevelMetrics';
 import type { ArrayMechanicsResult } from './physics/rigging';
@@ -60,6 +61,17 @@ export const arrayMechanicsRows = (am: ArrayMechanicsResult | null | undefined):
 };
 
 /** autoTable con el texto de cada celda pasado por pdfSafe. */
+/** Clase del amplificador ELEGIDO (la del modelo del catálogo; `state.ampTopology` es un campo derivado que el asistente o la IA no sincronizan). */
+const ampTopologyLabel = (state: AppState): string => {
+    const model = (AMPLIFIER_MODELS as Record<string, { name: string; ampTopology?: string }[]>)[state.amplifierBrand ?? '']?.find((a) => a.name === state.amplifierModel);
+    switch (model?.ampTopology) {
+        case 'legacy_ab': return 'Legacy AB';
+        case 'modern_pfc': return 'Class-D con PFC';
+        case 'modern_d': return 'Class-D';
+        default: return 'según modelo';
+    }
+};
+
 const autoTable = (doc: jsPDF, opts: UserOptions) =>
   baseAutoTable(doc, {
     ...opts,
@@ -528,7 +540,7 @@ export const generateSystemReportPDF = async (state: AppState, activeProject: Pr
             head: [['PARÁMETRO', 'VALOR', 'DETALLES']],
             body: [
                 ['Breaker Principal', elec.mainBreaker.rating === null ? `N/D ${elec.mainBreaker.type} (ver errores)` : `${elec.mainBreaker.rating}A ${elec.mainBreaker.type}`, elec.mainBreaker.busbarRating === null ? 'Busbar: N/D' : `Busbar: ${elec.mainBreaker.busbarRating}A`],
-                ['Voltaje Sistema', `${state.powerVoltage}V ${state.powerPhase === 'three' ? 'Trifásico' : 'Monofásico'}`, `PF: ${logistics.powerAnalysis.powerFactorUsed.toFixed(2)} (${logistics.powerAnalysis.usingGenericAmp ? 'Genérico, estimación conservadora' : state.ampTopology === 'modern_d' ? 'Class-D PFC' : 'Legacy AB'})`],
+                ['Voltaje Sistema', `${state.powerVoltage}V ${state.powerPhase === 'three' ? 'Trifásico' : 'Monofásico'}`, `PF: ${logistics.powerAnalysis.powerFactorUsed.toFixed(2)} (${logistics.powerAnalysis.usingGenericAmp ? 'Genérico, estimación conservadora' : ampTopologyLabel(state)})`],
                 ['Corriente Total', `${logistics.powerAnalysis.totalAmps.toFixed(1)} A`, `Potencia: ${(logistics.powerAnalysis.totalWatts / 1000).toFixed(1)} kW`],
                 ['Inrush Current', `${elec.inrushCurrent.peak.toFixed(0)} A pico`, `Duración: ${elec.inrushCurrent.duration}ms ${elec.inrushCurrent.generatorCanHandle ? '(OK Generador)' : '([!] CRÍTICO)'}`],
                 ['Cable Principal', elec.cableSpecs.mainFeeder.size, `${elec.cableSpecs.mainFeeder.length}m - ${elec.cableSpecs.mainFeeder.type}${elec.cableSpecs.mainFeeder.harmonics ? ` · 3.er armónico ${(elec.cableSpecs.mainFeeder.harmonics.thirdHarmonicFraction * 100).toFixed(0)}%: sección por ${elec.cableSpecs.mainFeeder.harmonics.basis === 'neutral' ? 'neutro' : 'fase'}, factor ${elec.cableSpecs.mainFeeder.harmonics.reductionFactor} (IEC 60364-5-52 Tab. E.52.1)` : ''}`],

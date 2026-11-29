@@ -491,7 +491,13 @@ export interface AppState {
   altitudeUnit: 'm' | 'ft';
   distanceUnit: 'm' | 'ft';
   tempAtAltitude: boolean;
+  /** Velocidad MEDIA del viento (m/s): corrige el tiempo de vuelo del sonido (retardos, torres) y los avisos de refracción. */
   windSpeed: number;
+  /**
+   * Ráfaga de DISEÑO (m/s) a la altura del array: carga de viento del rigging (EN 1991-1-4) y límites operativos. 0 o ausente = sin
+   * dato (se usa `windSpeed`, como antes). La ráfaga efectiva nunca es menor que la media (`designWindGustMs`).
+   */
+  windGustMs?: number;
   /**
    * Dirección HACIA la que sopla el viento, relativa al escenario (°): horario en
    * planta desde el eje escenario→público. 0 = hacia el público, 90 = hacia +x

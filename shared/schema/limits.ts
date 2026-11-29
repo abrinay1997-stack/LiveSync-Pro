@@ -10,9 +10,26 @@
  * motor ya aplica el factor dinámico, de modo que pasar del 80 % deja menos del 20 % de reserva para lo que la estimación no
  * modela (reparto desigual real entre puntos, ángulos de eslinga, desgaste, cargas auxiliares); (2) es el margen habitual de
  * operación en rigging de espectáculos; (3) un falso «CRÍTICO» cuesta una revisión; un falso «seguro», una caída. La estimación
- * NO sustituye la verificación de un rigger certificado con los datos del fabricante (DGUV V17/V18, BGV-C1, ANSI E1.6).
+ * NO sustituye la verificación de un rigger certificado con los datos del fabricante. Los porcentajes 60/80 son un CRITERIO DE LIVESYNC
+ * (política de margen), NO un valor fijado por una norma: la referencia a contrastar es la DGUV Information 215-313 (antes BGI 810-3,
+ * «Lasten über Personen»), según la lectura de la auditoría independiente del 29-nov (verificar contra el texto vigente): §1.4 exige un recargo dinámico de al menos el 20 % (el motor aplica 1.25) y §2.1/Anexo 3 limitan al 50 % del
+ * WLL las eslingas, cadenas y grilletes que cargan sobre personas (un PA sobre público lo es: con 1.25 incluido, el 80 % del límite de
+ * la app equivale a ≈ 64 % estático, y el 50 % de la DGUV sería más estricto aún; pendiente de un perfil «carga sobre personas»).
  *
  * Código puro (sin dependencias).
  */
 export const RIGGING_WARN_PCT = 60;
 export const RIGGING_CRITICAL_PCT = 80;
+
+/**
+ * VIENTO — dos magnitudes distintas (auditoría independiente 29-nov, F2):
+ *  - `windSpeed` = velocidad MEDIA (m/s). Es la que corrige el tiempo de vuelo del sonido (c_eff = c + v·û) y los avisos de
+ *    refracción: con una ráfaga el retardo de una torre a 60 m cambia ≈ 3.5 ms (el periodo de 1 kHz es 1 ms).
+ *  - `windGustMs` = ráfaga de diseño (m/s) a la altura del array. Es la que carga el rigging (EN 1991-1-4, presión de pico) y la
+ *    que se compara con los límites operativos de viento. 0 / ausente = sin dato: se usa la media como ráfaga (comportamiento anterior).
+ * La ráfaga efectiva nunca es menor que la media. Código puro.
+ */
+export const designWindGustMs = (s: { windSpeed?: unknown; windGustMs?: unknown }): number => {
+  const pos = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : 0);
+  return Math.max(pos(s.windSpeed), pos(s.windGustMs));
+};

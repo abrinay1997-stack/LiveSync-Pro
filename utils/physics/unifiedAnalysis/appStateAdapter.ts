@@ -285,7 +285,7 @@ function createDelayTowerSources(state: AppState): UnifiedSource[] {
         position: {
           x: xPos,
           y: tower.distance,
-          z: tower.height || 6
+          z: Number.isFinite(tower.height) ? tower.height : 6 // misma cota absoluta de la caja superior que el motor (un 0 explícito es 0, no 6)
         },
         orientation: 0,
         tilt: -5, // Típico down-tilt para delays

@@ -340,14 +340,18 @@ export const protectiveConductorSize = (phaseMm2: number): number => {
  * RMS) a partir del factor de potencia, con tensión senoidal:
  *   PF = (I_1/I)·cos φ_1 ≤ I_1/I   (IEEE Std 1459-2010, factor de distorsión)
  *   ⇒ I_H/I = √(1 − (I_1/I)²) ≤ √(1 − PF²),  y además I_3 ≤ I_H.
- * Atribuir toda la distorsión al 3.er armónico es CONSERVADOR para el neutro.
- * Ejemplos: PF 0.99 → ≤ 14 %; PF 0.95 → ≤ 31 %; PF 0.70 → ≤ 71 %.
- * Si hay una medida (analizador de red) o el dato del fabricante, úsese en su lugar
- * (`AppState.thirdHarmonicPct`).
+ * Atribuir toda la distorsión al 3.er armónico es CONSERVADOR para el neutro, pero con PF bajo la cota
+ * √(1 − PF²) deja de ser alcanzable: en una corriente de tipo rectificador (pulsos estrechos por semiciclo) los armónicos
+ * impares tienen amplitudes comparables y los de secuencia cero (3, 9, 15…) son 1 de cada 3, así que I_triplen/I ≤ 1/√3 ≈ 0.577;
+ * es el límite práctico conocido «la corriente de neutro no supera √3 × la de fase» (I_N = 3·I_3). Se aplica ese tope
+ * (auditoría independiente 29-nov, F5: sin él PF 0.70 daba 71 %, 24–29 % por encima de lo que un modelo de pulsos reproduce).
+ * Ejemplos: PF 0.99 → ≤ 14 %; PF 0.95 → ≤ 31 %; PF 0.816 → 57.7 %; PF 0.70 → 57.7 % (tope). Límite de validez: es una cota de
+ * diseño, NO una medida; no es una cifra normativa (la Tabla E.52.1 de IEC 60364-5-52 usa el contenido de 3.er armónico que se le dé).
+ * Si hay una medida (analizador de red) o el dato del fabricante, úsese en su lugar (`AppState.thirdHarmonicPct`).
  */
 export const estimateThirdHarmonicFraction = (powerFactor: number): number => {
   const pf = Math.min(1, Math.max(0, powerFactor));
-  return Math.sqrt(1 - pf * pf);
+  return Math.min(Math.sqrt(1 - pf * pf), 1 / Math.sqrt(3));
 };
 
 export type HarmonicBand = '0-15' | '15-33' | '33-45' | '>45';
@@ -573,7 +577,7 @@ export const generateElectricalDistribution = (
   // la peor entre la de montaje y la de show.
   const ambientTempC = Math.max(state.temperature ?? 30, state.showtimeTemperature ?? 30);
   const cableLabel = (c: CableSizeResult) =>
-    c.sizeMm2 === null ? 'N/D (>240mm², ver errores)' : `${c.awg}AWG (${c.mm2}mm²)`;
+    c.sizeMm2 === null ? 'N/D (>240mm², ver errores)' : `${/kcmil$/i.test(c.awg) ? c.awg : `${c.awg}AWG`} (${c.mm2}mm²)`;
 
   // Main breaker sizing (por fase)
   const mainBreakerRating = calculateBreakerSize(perPhaseCurrent);

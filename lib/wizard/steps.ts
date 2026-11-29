@@ -26,7 +26,7 @@ const indoorish = (d: AppState) => d.venueType === 'indoor' || d.venueType === '
 export const newTower = (draft: AppState): DelayTower => ({
   id: `Delay ${draft.towers.length + 1}`,
   distance: 40,
-  height: draft.paHeight || 6, // altura de la caja superior sobre el suelo (H-02): por defecto, la del PA
+  height: Math.min(30, draft.paHeight || 6), // altura de la caja superior sobre el suelo (H-02): por defecto, la del PA (máx. 30 m, el rango del campo)
   model: DEFAULT_SPEAKER_MODELS.tower,
   boxCount: 4,
   count: 1,
@@ -152,7 +152,16 @@ export const WIZARD_QUESTIONS: WizardQuestion[] = [
     hint: 'La temperatura, la humedad y el viento cambian la velocidad del sonido y cuánto se pierden los agudos.',
     advanced: true,
     optional: true,
-    fields: [{ path: 'temperature', label: 'Temperatura (°C)' }, { path: 'humidity', label: 'Humedad (%)' }, { path: 'windSpeed', label: 'Viento (m/s)' }],
+    fields: [{ path: 'temperature', label: 'Temperatura (°C)' }, { path: 'humidity', label: 'Humedad (%)' }, { path: 'windSpeed', label: 'Viento medio (m/s)' }],
+  },
+  {
+    id: 'wind-gust',
+    title: '¿Qué ráfaga de viento hay que soportar?',
+    hint: 'Es la que empuja el array y decide si se puede volar. Si no la sabes, déjala en 0: usaremos el viento medio (la ráfaga real suele ser 1.5–2 veces mayor).',
+    advanced: true,
+    optional: true,
+    when: (d) => d.venueType !== 'indoor',
+    fields: [{ path: 'windGustMs', label: 'Ráfaga de diseño (m/s)' }],
   },
   {
     id: 'splay',

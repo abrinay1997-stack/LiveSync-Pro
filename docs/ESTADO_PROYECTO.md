@@ -1,7 +1,13 @@
 # Estado del proyecto y hoja de ruta — primera entrega
 
-Actualizado: 2026-11-29. Último trabajo de desarrollo: 2026-10-21 (rama `claude/affectionate-faraday-gr7n50`, último commit
-`c77639b`; pruebas y despliegue a staging en verde). Para el dueño: dónde estamos, qué falta y en qué orden.
+Actualizado: 2026-11-29 (rama `claude/affectionate-faraday-gr7n50`). Para el dueño: dónde estamos, qué falta y en qué orden.
+
+> ⚠️ **GitHub Actions no está ejecutando nada desde hoy (29-nov).** Los tres últimos runs (CI de las dos confirmaciones de
+> hoy y el despliegue a staging) fallan en 1–3 segundos, sin pasos ni registros, **también el de una confirmación que solo
+> tocaba documentación**; hasta el 21-oct todo corría en verde. No es el código: lo verifiqué en local (1046 pruebas en la
+> aplicación y 363 en el servidor, tipos y inventario en verde). El patrón es el de una cuenta de GitHub con el uso de
+> Actions bloqueado (facturación, límite de gasto o minutos agotados), pero **no puedo confirmar la causa desde aquí**.
+> Consecuencia: **staging sigue con el código del 21-oct** y los cambios de hoy no se han desplegado. Qué hacer: paso 0 de §2.
 
 **Primera entrega** = LiveSync Pro funcionando en **livesyncpro.com sobre Cloudflare**, con los usuarios,
 proyectos y licencias de siempre, pagos con Stripe, IA, manual y ciencia en el mismo sitio, y Supabase/Netlify
@@ -14,12 +20,12 @@ apagados tras un periodo de seguridad.
 
 | Bloque | Avance | Comentario |
 |---|---|---|
-| Programación (lo que hago yo) | **≈ 90 %** | Todo construido, probado y publicado en staging. Lo único que frena es que **el modelo de IA real todavía no responde** (ver §2, paso 1) y las decisiones tuyas (§3). |
-| Operación (lo que depende de cuentas tuyas) | **≈ 35 %** | Cloudflare, Google y Meta listos. Faltan Stripe, copia de datos, DNS, producción y el corte. |
+| Programación (lo que hago yo) | **≈ 92 %** | Todo construido y probado en local. Las 4 decisiones del motor ya están resueltas (29-nov), el borrado de cuenta existe y Stripe se prepara con un clic. Lo único que frena es que **el modelo de IA real todavía no responde** (§2, paso 2) y que Actions no despliega (§2, paso 0). |
+| Operación (lo que depende de cuentas tuyas) | **≈ 35 %** | Cloudflare, Google y Meta listos. Faltan Stripe (ahora casi automático), copia de datos, DNS, producción y el corte (con manual paso a paso en `docs/RUNBOOK_CORTE.md`). |
 | **Total hasta la primera entrega** | **≈ 75–80 %** | El resto es sobre todo configuración y un corte planificado de 1–2 horas. |
 
-Los porcentajes son una estimación mía, no una medición. No cambian desde el 19-oct porque el avance reciente fue
-de calidad (seguridad, IA, configurador) y los pasos de operación siguen esperando acciones tuyas.
+Los porcentajes son una estimación mía, no una medición. El avance de programación es de calidad y de dejarte los
+pasos de operación lo más masticados posible; los de operación siguen esperando acciones tuyas.
 
 ## 1. Ya cumplido
 
@@ -35,6 +41,32 @@ de calidad (seguridad, IA, configurador) y los pasos de operación siguen espera
 - 46 correcciones auditadas y verificadas numéricamente: splay, eléctrica por norma IEC, RT60, STI según
   IEC 60268-16, viento y rigging, directividad por caja, mapas por bandas, suma de línea, efecto suelo, etc.
 - Cada fórmula con su norma o paper. Cálculo en segundo plano: la app no se congela.
+
+**Decisiones del motor (resueltas el 29-nov con la autoridad que me delegaste; cada una con referencia y pruebas)**
+- **Altura de la torre de delay = la de la caja superior sobre el suelo** (absoluta); por defecto 6 m. Antes el aviso de
+  «torre bajo el suelo» saltaba con la altura por defecto.
+- **Umbrales de rigging 60 % (aviso) / 80 % (crítico)**, una sola fuente (`shared/schema/limits.ts`) para el motor, las
+  reglas y el manual. Elegí el criterio **más prudente** (el del manual) como margen de operación habitual: **no es un
+  valor que fijen las normas** (DGUV V17/V18, ANSI E1.6) y la estimación no sustituye la verificación de un rigger.
+- **Amplificador «Genérico»: factor de potencia 0,70** (estimación **conservadora**). Efecto visible: el neutro estimado de
+  una instalación sube (p. ej. 86 → 261 A en el caso de regresión) porque con un factor bajo los armónicos de 3.er orden
+  pesan más; es una cota superior hasta que elijas la marca real del amplificador, y la interfaz lo dice.
+- **Clima: se importa la ráfaga** (`wind_gusts_10m`), que es la que manda para el rigging; la etiqueta pasa a «Viento:
+  ráfaga de diseño».
+- Auditoría independiente de estas cuatro decisiones en curso (informe `docs/auditorias/2026-10-configurador/INFORME.md` §5.1).
+
+**Privacidad y cuentas**
+- **Eliminar mi cuenta** (Planes → «Eliminar mi cuenta», `DELETE /api/auth/account`): hay que escribir tu correo; se
+  niega con una suscripción de pago vigente (te explica cómo cancelar) o con un equipo con miembros; borra proyectos,
+  sesiones, registro de IA y licencias en cascada y deja la facturación y la bitácora **sin datos personales**.
+  Con límite de frecuencia y pruebas de explotación (`worker/test/account-delete.test.ts`). La política de privacidad lo dice.
+
+**Operación acelerada**
+- **Stripe con un clic**: Actions → **Preparar Stripe** crea (o reutiliza) los 3 productos y los **6 precios**
+  (mensual y anual) y, si quieres, la oferta Fundadores; es repetible, nunca modifica ni borra, primero se puede
+  «simular», y staging solo acepta claves de prueba y producción solo reales. El despliegue encuentra los precios solo.
+- **`docs/RUNBOOK_CORTE.md`**: lista de pruebas de staging para ti (~30 min), el corte paso a paso con comprobaciones,
+  criterios para abortar y vuelta atrás.
 
 **IA (rediseñada el 21-oct)**
 - **Un solo proveedor** (Meta Muse Spark, modalidad `contributor`), detrás de una capa interna: sin selector de
@@ -56,9 +88,9 @@ de calidad (seguridad, IA, configurador) y los pasos de operación siguen espera
   el nombre del cliente, el del proyecto, las notas y los textos libres **ya no salen hacia el proveedor de IA**; el
   servidor no se fía del navegador; el registro de sesiones tiene cuota por plan. Detalle en `docs/SEGURIDAD.md`.
 
-**Pruebas (última ejecución, 21-oct)**
-- 1019 pruebas en la aplicación y 328 en el servidor, todas en verde.
-- Recorrido completo en un navegador real con IA **simulada**: 53/53 pasos, sin errores.
+**Pruebas (última ejecución: 29-nov, en local)**
+- 1046 pruebas en la aplicación y 363 en el servidor, todas en verde; tipos e inventario al día.
+- Recorrido completo en un navegador real con IA **simulada**: 53/53 pasos (21-oct; no repetido tras los cambios de hoy).
 - Auditoría técnica del configurador: 124 superadas, 0 falladas, 4 no concluyentes (sin referencia fiable: no se dan por buenas).
 
 **Producto y negocio**
@@ -72,12 +104,13 @@ de calidad (seguridad, IA, configurador) y los pasos de operación siguen espera
 
 | # | Paso | Quién | Esfuerzo |
 |---|---|---|---|
+| 0 | **Reactivar GitHub Actions** (hoy los jobs fallan en 1 s sin ejecutar nada). Abre una ejecución en rojo (pestaña *Actions*) y lee el aviso de arriba; revisa también GitHub → tu foto → *Settings* → **Billing and plans** (método de pago, límite de gasto y minutos de Actions). Cuando se corrija, pulsa «Re-run all jobs» en el último run de **Deploy Cloudflare** (el del 29-nov): despliega a staging todo lo de hoy. Sin esto nada llega a staging. | 👤 Tú | 5–10 min |
 | 1 | **Repetir en staging la pregunta «Revisa mi diseño y dime los 3 mayores riesgos» y mandarme captura del mensaje.** El modelo real devolvió una respuesta vacía; dejé un diagnóstico en pantalla (solo estructura, nunca contenido) para saber qué manda Meta. Sin esto no puedo cerrar la IA. | 👤 Tú → yo corrijo | 5 min |
 | 2 | Cuando responda: probar con el modelo real **«Analizar mi diseño»**, latencia, errores de Meta y qué tan buenas son las propuestas (lista en `docs/auditorias/2026-10-configurador/INFORME.md` §7) | 👤 Tú → yo ajusto | 30 min |
-| 3 | **Stripe en modo prueba** (fase 2 de la guía): 3 productos con precio mensual y anual (6 precios), clave `sk_test_`, webhook y cupón Fundadores. Staging aún lleva los precios antiguos: hay que cargar los nuevos `_MONTHLY` y `_ANNUAL` | 👤 Tú | 25 min |
+| 3 | **Stripe en modo prueba** (fase 2 de la guía, ahora casi automática): pones la clave `sk_test_` en el entorno `staging`, pulsas *Actions → Preparar Stripe* (primero «simular») y creas el webhook de prueba con su `whsec_…`. Ya no se copian los 6 `price_…` a mano | 👤 Tú | 10 min |
 | 4 | **Copia de datos a staging**: el proceso en GitHub ya está construido (`import-data.yml`); falta el secreto `SUPABASE_DB_URL` | 👤 tú pones 1 secreto · yo lo lanzo | 10 min |
 | 5 | Revisar las licencias marcadas `REVISAR` por la herramienta de migración | Yo + 👤 tú decides | 15 min |
-| 6 | Decidir los 4 defectos de producto del inventario (ver §3) | 👤 Tú | 15 min |
+| 6 | Recorrer la **lista de pruebas de staging** (`docs/RUNBOOK_CORTE.md` §1) y mandarme lo que falle con captura | 👤 Tú | 30 min |
 | 7 | Borrar de GitHub/Cloudflare `ANTHROPIC_API_KEY` y `OPENAI_API_KEY` si no se van a usar (el despliegue las sigue subiendo si existen) | 👤 Tú | 5 min |
 | 8 | **Mover el DNS de livesyncpro.com a Cloudflare** sin cambiar destinos (guía `docs/DNS_CLOUDFLARE.md`; ojo con el correo MX/TXT y DNSSEC) | 👤 Tú | 20 min + espera |
 | 9 | Producción: plan Workers Paid (5 USD/mes), Stripe real y su webhook, **`META_API_KEY` también en el entorno de producción**, correo (Resend, opcional) | 👤 Tú | 30 min |
@@ -87,16 +120,12 @@ de calidad (seguridad, IA, configurador) y los pasos de operación siguen espera
 
 ## 3. Decisiones pendientes tuyas
 
-1. **Defectos del inventario que dependen de producto o seguridad** (detalle en
-   `docs/auditorias/2026-10-configurador/INVENTARIO_HALLAZGOS.md`):
-   - Altura de la torre de delay: ¿relativa al suelo o absoluta?
-   - Umbrales de rigging: el manual dice 60/80 %, el motor usa 75/90 %. ¿Cuál es el correcto?
-   - Amplificador «Genérico»: factor de potencia 0,95 frente a 0,70.
-   - Clima: ¿la detección automática debe llenar también la ráfaga de viento?
-2. **Borrado de cuenta**: no existe el botón; la política dice que se borra a petición. ¿Lo construimos antes del corte?
+1. ~~Defectos del inventario (altura de la torre, umbrales de rigging, amplificador genérico, clima)~~ — **resueltos por mí
+   el 29-nov** (ver §1). Si no estás de acuerdo con alguna, dímelo y se cambia en un único sitio con su prueba.
+2. ~~Borrado de cuenta~~ — **construido** (ver §1).
 3. **Correo de soporte**: la app usa `support@livesync.pro` (otro dominio). ¿Es tuyo? Si no, ¿cuál?
 4. **Titular legal y país** para Privacidad y Términos (antes ponía "Live Sync Audio"). Conviene que un abogado los revise.
-5. **Cupón Fundadores** (30 %, 100 canjes, 60 días) y fijar `LAUNCH_PROMO_*` en el Worker. Precios ya decididos e
+5. **Cupón Fundadores** (30 %, 100 canjes, 60 días): lo crea «Preparar Stripe» y te imprime los valores `LAUNCH_PROMO_*` para pegar en GitHub; solo falta que confirmes si lo quieres. Precios ya decididos e
    implementados: Pro 20/199, Partner 25/249, Corporativo 99/990 USD. El tope mensual de IA ya no hace falta con el
    modelo barato (el tope diario de 0,50 USD por usuario es inalcanzable en la práctica; verificar precios reales).
 6. **Redes sociales**: enlaces de Facebook, YouTube y X, si existen.
@@ -116,9 +145,11 @@ app lo avisa junto al asistente y en `/privacidad/`). Si prefieres privacidad to
 - **Rendimiento**: el mapa por bandas es el cuello de botella (la configuración máxima tarda ≈ 1,7 s en calcular).
 - **Manual**: verificar que documenta la opción de suelo "Césped compactado" y el modelo de público.
 - **Base científica**: 6 fuentes por verificar (lista en su CLAUDE.md).
-- **GitHub Actions**: aviso de Node 20 obsoleto en las acciones (actualizar versiones; sin impacto hoy).
+- **GitHub Actions**: aviso de Node 20 obsoleto en las acciones (actualizar versiones; sin impacto hoy). El bloqueo de hoy es otro asunto (paso 0).
 - **Tu cuenta de prueba**: las preguntas que fallan por respuesta vacía ya no se descuentan. Para seguir probando la IA
   sin gastar las 3 de bienvenida: otra cuenta de Google como usuario de prueba, o Pro con el pago de prueba de Stripe (paso 3).
+- **Estimaciones conservadoras que verás en pantalla**: el amplificador «Genérico» (PF 0,70) da un neutro y unos amperios
+  mayores que uno de marca; elegir la marca real los afina.
 
 ## 5. Cómo se ve el corte (para cuando llegue)
 
@@ -127,3 +158,5 @@ app lo avisa junto al asistente y en `/privacidad/`). Si prefieres privacidad to
 3. En una ventana tranquila: despliegue a producción, copia final de datos, `livesyncpro.com` pasa al Worker.
 4. Webhook real de Stripe y app de Google publicada con `livesyncpro.com/privacidad/` y `/terminos/`.
 5. Prueba de punta a punta. Si algo falla, se vuelve a Netlify en minutos (los registros antiguos se conservan).
+
+Detalle operativo, con comprobaciones y vuelta atrás: **`docs/RUNBOOK_CORTE.md`**.

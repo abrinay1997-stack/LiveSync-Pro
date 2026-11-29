@@ -665,8 +665,8 @@ DYNAMIC_LOAD_FACTOR = 1.25
 loadPerPoint = (arrayWeight * DLF) / riggingPoints
 usagePercent = (loadPerPoint / capacity) * 100
 safetyStatus = {
-  critical: usage > 90%
-  warning: usage > 75%
+  critical: usage > 80%   // RIGGING_CRITICAL_PCT (shared/schema/limits.ts; criterio LiveSync, 29-nov-2026)
+  warning: usage > 60%    // RIGGING_WARN_PCT; usage = max(reparto igual, motor más cargado)
   safe: else
 }
 // 5. BRIDLE VECTORS

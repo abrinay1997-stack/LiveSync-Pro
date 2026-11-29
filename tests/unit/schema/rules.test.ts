@@ -78,7 +78,7 @@ const CASES: Record<string, Case> = {
   'wind-structural': { bad: (s) => { s.windSpeed = 12; }, good: (s) => { s.windSpeed = 8; } },
   'wind-acoustic-refraction': { bad: (s) => { s.windSpeed = 7; s.windDirection = 180; }, good: (s) => { s.windSpeed = 7; s.windDirection = 0; } },
   'wind-ignored-indoor': { bad: (s) => { s.venueType = 'indoor'; s.windSpeed = 5; }, good: (s) => { s.venueType = 'indoor'; s.windSpeed = 0; } },
-  'wind-api-gust-at-10m': { bad: (s) => { s.windSpeed = 4; s.windFromBearingDeg = 270; } },
+  'wind-api-gust-at-10m': { bad: (s) => { s.windSpeed = 4; s.windGustMs = 0; } },
   'humidity-low': { bad: (s) => { s.humidity = 20; }, good: (s) => { s.humidity = 30; } },
   'speed-of-sound-extrapolated': { bad: (s) => { s.temperature = 40; s.showtimeTemperature = 40; }, good: (s) => { s.temperature = 30; s.showtimeTemperature = 30; } },
   'target-spl-hearing-risk': { bad: (s) => { s.targetSPL = 110; }, good: (s) => { s.targetSPL = 108; } },
@@ -387,5 +387,39 @@ describe('Cota de nivel de la regla target-spl-unreachable', () => {
     const st = mutate((x) => { x.paModel = 'Inexistente X1'; x.targetSPL = 125; });
     expect(R.maxDeliverableLeq(st, ctx)).toBeNull();
     expect(fires(st, 'target-spl-unreachable')).toEqual([]);
+  });
+});
+
+
+describe('viento: media para la acústica, ráfaga para el rigging (auditoría 29-nov, F2)', () => {
+  const outdoor = (over: S) => { const s = clone(GOOD); s.venueType = 'outdoor'; Object.assign(s, over); return s as AppState; };
+
+  it('wind-structural compara la RÁFAGA de diseño: media 5 m/s + ráfaga 16 m/s → error; media 5 m/s sola → nada', () => {
+    const hit = fires(outdoor({ windSpeed: 5, windGustMs: 16 }), 'wind-structural');
+    expect(hit).toHaveLength(1);
+    expect(hit[0].severity).toBe('error');
+    expect(fires(outdoor({ windSpeed: 5, windGustMs: 0 }), 'wind-structural')).toHaveLength(0);
+  });
+
+  it('wind-api-gust-at-10m: media sin ráfaga → avisa y propone ≈ 2 × la media; con ráfaga indicada y sin API → calla', () => {
+    const noGust = fires(outdoor({ windSpeed: 6, windGustMs: 0 }), 'wind-api-gust-at-10m');
+    expect(noGust).toHaveLength(1);
+    expect(noGust[0].message).toMatch(/ninguna ráfaga de diseño/);
+    expect(JSON.stringify(noGust[0].suggestion)).toContain('12');
+    expect(fires(outdoor({ windSpeed: 6, windGustMs: 12, windFromBearingDeg: undefined }), 'wind-api-gust-at-10m')).toHaveLength(0);
+  });
+
+  it('wind-api-gust-at-10m: ráfaga importada de la API → aclara que es un valor de modelo a 10 m, no el máximo del evento', () => {
+    const imported = fires(outdoor({ windSpeed: 6, windGustMs: 12, windFromBearingDeg: 270 }), 'wind-api-gust-at-10m');
+    expect(imported).toHaveLength(1);
+    expect(imported[0].message).toMatch(/valor de modelo/);
+  });
+
+  it('en interior ninguna de las dos se usa y las reglas de ráfaga callan', () => {
+    const indoor = clone(GOOD) as S;
+    indoor.venueType = 'indoor';
+    Object.assign(indoor, { windSpeed: 6, windGustMs: 0 });
+    expect(fires(indoor as AppState, 'wind-api-gust-at-10m')).toHaveLength(0);
+    expect(fires(indoor as AppState, 'wind-structural')).toHaveLength(0);
   });
 });

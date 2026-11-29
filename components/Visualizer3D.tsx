@@ -433,18 +433,21 @@ export const Visualizer3D: React.FC<Props> = ({ state }) => {
     // 5. TOWERS
     state.towers.forEach((t) => {
         const tZ = t.distance;
+        // `height` = altura ABSOLUTA de la caja superior sobre el suelo (la misma z que usa el motor, H-02): el mástil termina medio metro
+        // por encima y las cajas cuelgan hacia abajo desde esa cota.
         const tY = t.height || 0;
-        const geoTruss = new THREE.BoxGeometry(0.5, tY + 5, 0.5); 
+        const mastH = tY + 0.5;
+        const geoTruss = new THREE.BoxGeometry(0.5, mastH, 0.5); 
         const geoDelayBox = new THREE.BoxGeometry(0.6, 0.4, 0.4);
         
         const createTowerVisual = (x: number, z: number, rotationY: number) => {
             const truss = new THREE.Mesh(geoTruss, new THREE.MeshStandardMaterial({color: 0x334155}));
-            truss.position.set(x, (tY + 5)/2, z); 
+            truss.position.set(x, mastH/2, z); 
             truss.name = 'dynamic_mesh';
             scene.add(truss);
             for(let i=0; i<t.boxCount; i++) {
                  const mesh = new THREE.Mesh(geoDelayBox, matTower);
-                 const yPos = tY + 5 - (i * 0.45); 
+                 const yPos = tY - (i * 0.45); 
                  mesh.position.set(x, yPos, z); 
                  mesh.rotation.set(0,0,0);
                  mesh.rotation.y = rotationY;

@@ -205,7 +205,7 @@ const App: React.FC = () => {
       {
         id: `Delay ${state.towers.length + 1}`,
         distance: 40,
-        height: state.paHeight || 6, // altura de la caja superior sobre el suelo (H-02): por defecto, la del PA
+        height: Math.min(30, state.paHeight || 6), // altura de la caja superior sobre el suelo (H-02): por defecto, la del PA (máx. 30 m, el rango del campo)
         model: DEFAULT_SPEAKER_MODELS.tower, // antes 'L-Acoustics Kara': no existe en el catálogo
         boxCount: 4,
         count: 1,

@@ -383,9 +383,9 @@ Sistema completo de análisis de rigging:
 - ✅ **Safety Margin**: % de uso de capacidad estructural
 
 **Safety Status:**
-- 🟢 **Safe**: < 75% de capacidad
-- 🟡 **Warning**: 75-90% de capacidad
-- 🔴 **Critical**: > 90% - **NO VOLAR**
+- 🟢 **Safe**: < 60% de la capacidad por punto
+- 🟡 **Warning**: 60-80%
+- 🔴 **Critical**: > 80% - **NO VOLAR** (se juzga el punto más cargado; criterio de LiveSync, no una norma: `shared/schema/limits.ts`)
 
 **Bridle Analysis (Vectorial):**
 - 📐 **Beam Span**: Distancia entre puntos estructurales

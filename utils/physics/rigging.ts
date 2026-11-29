@@ -1,5 +1,6 @@
 import { AppState, RiggingVectorResult, SpeakerModel } from '../../types';
 import { computeLineArrayChain } from './arrayGeometry';
+import { RIGGING_CRITICAL_PCT, RIGGING_WARN_PCT } from '../../shared/schema/limits';
 
 /**
  * Límites OPERATIVOS de viento para un PA colgado al aire libre (manual de LiveSync Pro, §5.2): por encima del primero
@@ -450,28 +451,30 @@ export const calculateRiggingVectors = (
         alerts.push(`ÁNGULO ABIERTO: ${apexAngle.toFixed(1)}°.`);
     }
 
-    // Factor de seguridad del bridle: MBS ≥ T × SF; margen de trabajo WLL ≥ T/0.8.
+    // Factor de seguridad del bridle: MBS ≥ T × SF. El margen de trabajo usa los MISMOS umbrales que la capacidad por punto
+    // (shared/schema/limits.ts, H-05): se recomienda la eslinga más pequeña que quede en el verde (WLL ≥ T/0.60); si ninguna
+    // llega, la más pequeña dentro del límite crítico (WLL ≥ T/0.80) con aviso de «ALTA CARGA». Antes: 0.8 y 80 fijos en este
+    // archivo, de modo que el aviso `utilization > 80` era inalcanzable (la eslinga elegida ya cumplía ≤ 80 %).
     const sf = safetyFactor || 5;
     const requiredBreakingStrength = legTension * sf;
-    const recommendedComponent = RIGGING_MATERIALS
-        .filter(c => c.type === 'sling' && c.wll >= legTension / 0.8 && c.breakingStrength >= requiredBreakingStrength)
-        .sort((a, b) => a.wll - b.wll)[0];
+    const strongEnough = RIGGING_MATERIALS
+        .filter(c => c.type === 'sling' && c.breakingStrength >= requiredBreakingStrength)
+        .sort((a, b) => a.wll - b.wll);
+    const usePct = (c: RiggingComponent) => (legTension / c.wll) * 100;
+    const recommendedComponent = strongEnough.find(c => usePct(c) <= RIGGING_WARN_PCT)
+        ?? strongEnough.find(c => usePct(c) <= RIGGING_CRITICAL_PCT);
 
     if (!recommendedComponent) {
         status = 'critical';
-        alerts.push(`SOBRECARGA COMPONENTE: ${Math.ceil(legTension)}kg por pata con factor de seguridad ${sf}:1 exige MBS ≥ ${Math.ceil(requiredBreakingStrength)} kg; ninguna eslinga disponible cumple (máx 10000kg WLL).`);
+        const maxWll = Math.max(...RIGGING_MATERIALS.filter(c => c.type === 'sling').map(c => c.wll));
+        alerts.push(`SOBRECARGA COMPONENTE: ${Math.ceil(legTension)}kg por pata con factor de seguridad ${sf}:1 exige MBS ≥ ${Math.ceil(requiredBreakingStrength)} kg y un uso ≤ ${RIGGING_CRITICAL_PCT} % del WLL; ninguna eslinga disponible cumple (máx ${maxWll}kg WLL).`);
         alerts.push(`RECOMENDACIÓN: Usar múltiples puntos de rigging o reducir peso del array.`);
     } else {
-        // Check utilization percentage
-        const utilization = (legTension / recommendedComponent.wll) * 100;
-
+        const utilization = usePct(recommendedComponent);
         // No degradar un 'critical' ya establecido (p.ej. por ángulo de bridle)
-        if (utilization > 100) {
-            status = 'critical';
-            alerts.push(`SOBRECARGA COMPONENTE: ${Math.ceil(legTension)}kg > ${recommendedComponent.wll}kg WLL (${recommendedComponent.name})`);
-        } else if (utilization > 80 && status !== 'critical') {
+        if (utilization > RIGGING_WARN_PCT && status !== 'critical') {
             status = 'warning';
-            alerts.push(`ALTA CARGA: ${utilization.toFixed(0)}% WLL en ${recommendedComponent.name} (${recommendedComponent.wll}kg rated)`);
+            alerts.push(`ALTA CARGA: ${utilization.toFixed(0)}% WLL en ${recommendedComponent.name} (${recommendedComponent.wll}kg rated); no hay una eslinga disponible con un uso ≤ ${RIGGING_WARN_PCT} %.`);
         }
         // Don't push an "OK" message for safe loads to keep alerts array clean
     }

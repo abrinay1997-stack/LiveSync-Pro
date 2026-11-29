@@ -58,7 +58,7 @@ export const EnvironmentalControls: React.FC<Props> = ({ state, onChange, active
           const response = await fetch(openMeteoUrl(lat, lon));
           const data = await response.json();
 
-          // Temperatura, humedad, VIENTO COMO RÁFAGA (wind_gusts_10m: lo que necesita el rigging), dirección y altitud.
+          // Temperatura, humedad, viento (media → windSpeed; ráfaga → windGustMs), dirección y altitud. Unidades comprobadas en lib/weather.ts.
           if (data.current) onChange(weatherPatchFromOpenMeteo(data, state.stageAzimuthDeg ?? DEFAULT_STAGE_AZIMUTH_DEG));
 
           if (data.hourly) {
@@ -197,13 +197,27 @@ export const EnvironmentalControls: React.FC<Props> = ({ state, onChange, active
         {activeTab === Tab.ADVANCED && (
           <div className="space-y-8">
              <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-                <ControlCard label="Viento: ráfaga de diseño (m/s)" icon={<Wind size={14} className="text-emerald-400" />} helpTopic="ENV_WIND" onOpenHelp={onOpenHelp}>
+                <ControlCard label="Viento: velocidad media (m/s)" icon={<Wind size={14} className="text-emerald-400" />} helpTopic="ENV_WIND" onOpenHelp={onOpenHelp}>
                   <StyledInput
                     type="number"
                     step="0.1"
                     value={state.windSpeed}
                     onChange={(e) => onChange({ windSpeed: parseFloat(e.target.value) })}
                   />
+                  <p className="text-[10px] text-slate-500 mt-2">Corrige el tiempo de vuelo del sonido (retardos, torres) y la refracción.</p>
+                </ControlCard>
+                <ControlCard label="Viento: ráfaga de diseño (m/s)" icon={<Wind size={14} className="text-emerald-400" />}>
+                  <StyledInput
+                    type="number"
+                    step="0.1"
+                    min="0"
+                    value={state.windGustMs ?? 0}
+                    onChange={(e) => onChange({ windGustMs: parseFloat(e.target.value) })}
+                  />
+                  <p className="text-[10px] text-slate-500 mt-2">
+                    Carga de viento del rigging y límites de operación. 0 = sin dato: se usa la velocidad media como ráfaga (la ráfaga real suele ser 1.5–2 veces mayor).
+                    «Detectar Clima» la rellena con la ráfaga del modelo a 10 m: un array más alto o un terreno abierto reciben más viento.
+                  </p>
                 </ControlCard>
                 <ControlCard label="Dirección hacia la que sopla (° rel. escenario)" icon={<MapPin size={14} className="text-emerald-400" />}>
                   <StyledInput

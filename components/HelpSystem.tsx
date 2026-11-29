@@ -42,7 +42,7 @@ export const HELP_DB: Record<HelpTopicKey, HelpContent> = {
   },
   ENV_WIND: {
     title: "Viento y Refracción",
-    basic: "El viento puede 'doblar' el sonido hacia arriba o hacia abajo, y empujarlo. Si el viento viene hacia ti, el sonido podría pasar por encima de tu cabeza.",
+    basic: "El viento puede 'doblar' el sonido hacia arriba o hacia abajo, y empujarlo. Si el viento viene hacia ti, el sonido podría pasar por encima de tu cabeza. Hay dos datos: la velocidad MEDIA (afecta al sonido y a los retardos) y la RÁFAGA de diseño (es la que empuja el array y decide si se puede volar).",
     advanced: "El gradiente de viento crea refracción. Viento en contra (Headwind) refracta el sonido hacia arriba (creando zonas de sombra). Viento a favor (Tailwind) lo refracta hacia el suelo. El vector de velocidad del viento también se suma/resta vectorialmente a la velocidad del sonido, aunque su impacto en el tiempo de llegada es menor comparado con la temperatura.",
     proTip: "En festivales outdoor, el viento es el mayor enemigo de la coherencia de fase en frecuencias altas. No intente corregir con EQ lo que el viento se lleva; es un fenómeno físico inestable."
   },

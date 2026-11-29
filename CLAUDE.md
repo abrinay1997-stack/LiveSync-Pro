@@ -37,7 +37,7 @@ Hecho para manual y ciencia (§4.4); los demás sitios pueden sumarse igual.
 - Frontend: React 18 + TypeScript + Vite 5, Tailwind 3 compilado en el build (`tailwind.config.js`,
   `index.css`, + `tailwindcss-animate`), Three.js, Recharts, jsPDF. Cabeceras de seguridad de la SPA en
   `public/_headers`.
-- Tests: Vitest 1.6 + jsdom. La suite (`tests/`) debe pasar siempre (física, asistente, auditoría, esquema: 990+ tests).
+- Tests: Vitest 1.6 + jsdom. La suite (`tests/`) debe pasar siempre (física, asistente, auditoría, esquema: 1070+ tests).
 - Node 22.
 
 ```bash
@@ -130,7 +130,16 @@ LAeq por bandas en A, lóbulos de rejilla por vía con el ARF de WST (`lineArray
 pyrato (IEC 60268-16), clases Nord2000 confirmadas y mecánica del array (`rigging.calculateArrayMechanics`:
 CdG, pickpoint, motores, eslabones; UI con los puntos del bumper); auditoría independiente (`AUDITORIA_RONDA5.md`):
 el retardo del main (subs detrás o end-fire) pasa a torres, front fill y preset (corrección 44). Suite: 546 tests.
-**Abiertos:** mapa por bandas con 5 subfrecuencias (p95 1.5–3 dB por celda; modo `subFrequencies: 'adaptive'`
+Ronda 6 del 29-nov (decisiones del dueño delegadas, H-02/H-05/H-06/H-09; informe `docs/auditorias/2026-10-configurador/INFORME.md` §5.1,
+revisadas por una auditoría independiente): altura de torre = cota ABSOLUTA de la caja superior (motor, vista 3D y DXF coinciden;
+por defecto = altura del PA, máx. 30); umbrales de rigging 60/80 % en `shared/schema/limits.ts` aplicados al punto MÁS cargado y al bridle
+(criterio de LiveSync, NO una norma; referencia a contrastar: DGUV Información 215-313); amplificador genérico con PF 0.70 y 3.er armónico
+topado en 1/√3 (neutro ≤ √3 × fase; sin tope daba 71 %); **viento en dos campos**: `windSpeed` = media (acústica: retardos, refracción) y
+`windGustMs` = ráfaga de diseño (rigging y límites operativos; 0 = sin dato → se usa la media), `lib/weather.ts` pide m/s, comprueba
+`current_units` y rellena ambos. Suite: 1073 tests (raíz) y 363 (worker).
+**Abiertos:** `generatorCanHandle` (inrush ≤ 3 × I fase, siempre «CRÍTICO» con multiplicador > 3: falta un modelo de capacidad del generador),
+perfil «carga sobre personas» (50 % del WLL en eslingas/cadenas/grilletes, DGUV 215-313), ráfaga del EVENTO (máximo de la ventana, no del
+instante) y perfil de altura (EN 1991-1-4), mapa por bandas con 5 subfrecuencias (p95 1.5–3 dB por celda; modo `subFrequencies: 'adaptive'`
 disponible pero ~8× más lento), texto oficial del STI (espectro 250/500 Hz, ed. 5), torres sin inclinación,
 WLL de eslabón y factores EN 17206/DGUV, disposiciones de subs de `subArrayStats`/DXF/`SubPolarPlot` distintas
 de la configurada, CSA con filas sin equilibrar (M1: falta el preset de la caja trasera), geometría de vías de
@@ -234,7 +243,7 @@ no hace falta con el modelo barato (tope diario de 0.50 USD por usuario; verific
 ### 4.6 Configurador asistido, inventario técnico y auditoría (`shared/schema/`, `components/wizard/`, `scripts/audit/`)
 Plan y estado: `docs/PLAN_IA_CONFIGURADOR.md`. Informe con evidencias: `docs/auditorias/2026-10-configurador/INFORME.md`.
 - **Inventario técnico** (`shared/schema/{params,rules,inventory}.ts`, código puro sin dependencias de React ni del motor):
-  106 parámetros (uno por hoja de `AppState`, con etiqueta literal de la interfaz, unidad, rango válido y habitual, opciones
+  107 parámetros (uno por hoja de `AppState`, con etiqueta literal de la interfaz, unidad, rango válido y habitual, opciones
   explicadas, catálogo, `appliesWhen`, módulos que lo usan, permiso de la IA `propose`/`confirm`/`readonly` y limitaciones),
   60 reglas deterministas (`runRules`), 22 módulos, 67 resultados y 8 catálogos de equipos. `scripts/generate-app-inventory.ts`
   lo vuelca a `worker/knowledge/app-inventory.json` (el Worker NO importa `shared/schema/inventory.ts`). **Tras cambiar
@@ -311,8 +320,8 @@ redirige a `/manual/` (307 de Workers Assets, conserva el hash). Caché inmutabl
 
 ## 7. Estado actual y próximos pasos (actualizar en cada sesión)
 
-Última actualización: **2026-11-29** (último trabajo de desarrollo: 2026-10-21). Informe de estado y hoja de ruta para el dueño: `docs/ESTADO_PROYECTO.md`
-(programación ≈ 90 %, operación ≈ 35 %, total ≈ 75–80 %). Staging en línea y probado por el dueño:
+Última actualización: **2026-11-29** (rama de migración al día; **GitHub Actions no ejecutaba jobs el 29-nov** —fallan en 1 s sin pasos ni registros, incluso con una confirmación solo de documentos—, así que staging seguía con el código del 21-oct; causa no confirmada, probable bloqueo de facturación/uso de Actions de la cuenta: comprobar primero). Informe de estado y hoja de ruta para el dueño: `docs/ESTADO_PROYECTO.md`
+(programación ≈ 92 %, operación ≈ 35 %, total ≈ 75–80 %). Staging en línea y probado por el dueño:
 `https://livesync-pro-staging.abrinay1997.workers.dev` (login Google; la IA de producción es solo Muse Spark contributor, §4.3).
 
 Hecho:
@@ -374,9 +383,17 @@ En curso / siguiente:
       `AI_BAD_FORMAT`, latencia, `stream_options`, prompt largo, errores 401/429 de Meta, identidad, precios y la facturación
       de la cuenta de Meta (lista exacta en `docs/auditorias/2026-10-configurador/INFORME.md` §7). Borrar de GitHub/Cloudflare
       `ANTHROPIC_API_KEY` y `OPENAI_API_KEY` si no se van a usar (siguen subiéndose si existen).
-- [ ] Defectos del inventario sin corregir (H-02 altura de la torre relativa/absoluta, H-05 umbrales de rigging del manual
-      60/80 % frente a 75/90 % del motor, H-06 amplificador «Genérico», H-09 clima → ráfaga…):
-      `docs/auditorias/2026-10-configurador/INVENTARIO_HALLAZGOS.md`; decisiones de producto/seguridad pendientes.
+- [x] Defectos del inventario H-02, H-05, H-06 y H-09 resueltos el 29-nov con la autoridad delegada por el dueño (§4.1, ronda 6) y una
+      auditoría independiente (10 hallazgos F1–F10, corregidos o documentados en `INFORME.md` §5.1). Quedan los H-xx de menor gravedad
+      en `docs/auditorias/2026-10-configurador/INVENTARIO_HALLAZGOS.md`.
+- [x] Eliminar la cuenta (`DELETE /api/auth/account`, `components/account/DeleteAccountDialog.tsx`): confirmación por correo, se niega con una
+      suscripción de pago vigente o un equipo con miembros, borra en cascada y deja facturación y bitácora sin datos personales
+      (`worker/test/account-delete.test.ts`).
+- [x] Stripe automatizado (`worker/scripts/stripe-setup.mjs`, workflow manual «Preparar Stripe», paso «Resolver precios de Stripe» del despliegue):
+      3 productos y 6 precios por `lookup_key` (`livesync_<plan>_<month|year>`), oferta Fundadores opcional, idempotente, staging solo con
+      claves de prueba y producción solo con reales. `docs/GUIA_VARIABLES_DESPLIEGUE.md` fase 2 y `docs/RUNBOOK_CORTE.md` (lista de pruebas de
+      staging, corte, abortar, vuelta atrás).
+- [ ] 👤 Dueño: **reactivar GitHub Actions** (ver «Última actualización») y re-ejecutar el último «Deploy Cloudflare» para llevar a staging lo del 29-nov.
 
 Limitaciones del entorno de agentes (cloud): la red bloquea `api.cloudflare.com` y los dominios
 `*.livesyncpro.com`; el despliegue a Cloudflare se hace por GitHub Actions o por el conector.

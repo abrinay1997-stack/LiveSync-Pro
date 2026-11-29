@@ -2,6 +2,7 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { CalculationResult, AppState } from '../types';
 import { toMeters } from '../utils/physics/units';
+import { RIGGING_CRITICAL_PCT } from '../shared/schema/limits';
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, AreaChart, Area, ReferenceLine } from 'recharts';
 import { FileText, Zap, Anchor, AlignLeft, Waves, Moon, ArrowRight, Speaker, Scale, ShieldAlert, GitMerge, Network, Home, Layers, List, Activity, Clock, Microscope, Flame, Target } from 'lucide-react';
 import { HelpTrigger, HelpTopicKey } from './HelpSystem';
@@ -907,7 +908,7 @@ export const ResultsVisualizer: React.FC<Props> = ({ result, state, onOpenHelp, 
                       </div>
                       <ul className="list-none text-red-200 space-y-2 text-[10px] font-medium ml-0">
                           {logistics.riggingAnalysis.safetyStatus === 'critical' && (
-                              <li>• SOBRECARGA: El peso ({logistics.riggingAnalysis.weightPerMainArray}kg) excede 90% de SWL.</li>
+                              <li>• RIGGING CRÍTICO: uso de {logistics.riggingAnalysis.safetyMargin}% de la capacidad por punto (límite {RIGGING_CRITICAL_PCT}%); array de {logistics.riggingAnalysis.weightPerMainArray}kg.</li>
                           )}
                           {logistics.powerAnalysis.groundWarning && (
                               <li>• PELIGRO ELÉCTRICO: Sin tierra física.</li>

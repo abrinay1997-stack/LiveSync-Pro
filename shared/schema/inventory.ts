@@ -200,7 +200,7 @@ export const RESULTS: ResultSpec[] = [
   r('logistics.electricalDistribution.errors', 'Errores de dimensionamiento eléctrico', 'electrical', 'Mensajes cuando ningún breaker o conductor normalizado cubre la carga.'),
   // Rigging
   r('logistics.riggingAnalysis.loadPerPoint', 'Carga por punto', 'rigging', 'Carga de cada punto de colgado (peso × 1.25 y viento).', 'kg'),
-  r('logistics.riggingAnalysis.safetyStatus', 'Estado del rigging', 'rigging', 'safe / warning (> 75 % de la capacidad) / critical (> 90 %, geometría o motor sin carga).'),
+  r('logistics.riggingAnalysis.safetyStatus', 'Estado del rigging', 'rigging', 'safe / warning (> 60 % de la capacidad por punto) / critical (> 80 %, o geometría o motor sin reserva; se juzga el punto MÁS cargado).'),
   r('logistics.riggingAnalysis.safetyMargin', 'Uso de la capacidad por punto', 'rigging', 'Porcentaje de la capacidad máxima por punto que se usa.', '%'),
   r('logistics.riggingAnalysis.windLoadKg', 'Carga de viento sobre el array', 'rigging', 'F = c_f · ½ρv² · A sobre un array principal (EN 1991-1-4).', 'kg'),
   r('logistics.riggingAnalysis.arrayMechanics', 'Mecánica del array', 'rigging', 'Centro de gravedad, pickpoint, carga de cada motor y de los eslabones (solo modelos con fondo de caja publicado).')
@@ -311,7 +311,7 @@ export const ACTIONS: ActionSpec[] = [
   { id: 'apply-target-preset', label: 'Asistente de Objetivos (Corporativo / Concierto / Festival)', where: 'Objetivos de Calibración', description: 'Ajusta SPL objetivo, distancia FOH y precedencia (95 dB/25 m/5 ms, 102/35/12, 105/50/15). No cambia la distancia al punto objetivo.', permission: 'ai-propose', requires: null },
   { id: 'add-tower', label: 'AÑADIR FILA', where: 'Torres de Delay', description: 'Añade una torre (40 m, 4 cajas, modelo Kara II, ancho = 130 % del escenario). La IA no crea ni elimina torres.', permission: 'user-only', requires: null },
   { id: 'remove-tower', label: 'Eliminar torre (papelera)', where: 'Torres de Delay (cada fila)', description: 'Quita una torre del inventario.', permission: 'user-only', requires: null },
-  { id: 'detect-local-weather', label: 'Detectar Clima Local & Altitud', where: 'Entorno y Atmósfera → Básico', description: 'Pide la ubicación al navegador y consulta la API Open-Meteo para rellenar temperatura, humedad, viento (media de 10 min), dirección y altitud.', permission: 'user-only', requires: null },
+  { id: 'detect-local-weather', label: 'Detectar Clima Local & Altitud', where: 'Entorno y Atmósfera → Básico', description: 'Pide la ubicación al navegador y consulta la API Open-Meteo para rellenar temperatura, humedad, viento (velocidad media y ráfaga a 10 m, valores de modelo para ahora), dirección y altitud.', permission: 'user-only', requires: null },
   { id: 'view-3d', label: 'Visor 3D', where: 'Resultados (botón del visor)', description: 'Muestra o esconde la escena 3D con el mapa de predicción.', permission: 'user-only', requires: null },
   { id: 'copy-report', label: 'Copiar reporte', where: 'Resultados', description: 'Copia al portapapeles el resultado completo en JSON.', permission: 'user-only', requires: null },
   { id: 'export-pdf', label: 'Descargar PDF', where: 'Resultados', description: 'Genera el informe técnico en PDF. En el plan Gratis incluye un pie «Calculado con LiveSync Pro» en cada página; el PDF sin marca requiere Pro.', permission: 'user-only', requires: null },

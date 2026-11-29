@@ -1,6 +1,6 @@
 {
  "schemaVersion": "1.0.0",
- "sourceHash": "5665adae8526dfa97bfd16dcb508fe47b36e0ae16758acee5437f7f8c08ab4dd",
+ "sourceHash": "a555cc1a7804b5a56cdbdb1734d117e86dc7d4d9d1b0228241f1c33731329713",
  "sections": [
   {
    "id": "env",
@@ -153,7 +153,7 @@
    "kind": "number",
    "aiAccess": "confirm",
    "path": "windSpeed",
-   "label": "Viento: ráfaga de diseño (m/s)",
+   "label": "Viento: velocidad media (m/s)",
    "section": "env",
    "unit": "m/s",
    "min": 0,
@@ -161,18 +161,41 @@
    "step": 0.1,
    "typicalMin": 0,
    "typicalMax": 10,
-   "description": "Viento en el recinto. Corrige el tiempo de vuelo del sonido por trayecto y calcula la carga de viento sobre el array. En interior no se aplica a la velocidad del sonido ni al rigging (solo entra en el índice de coherencia prevista). Debe ser la ráfaga de diseño a la altura del array, no la media de una estación meteorológica.",
-   "relatedTo": ["windDirection", "venueType", "paBoxCount", "riggingCapPerPoint"],
+   "description": "Velocidad MEDIA del viento en el recinto. Corrige el tiempo de vuelo del sonido por trayecto (retardos y torres) y los avisos de refracción. Si no se indica la ráfaga de diseño, el rigging usa también este valor como ráfaga. En interior no se aplica a la velocidad del sonido ni al rigging (solo entra en el índice de coherencia prevista).",
+   "relatedTo": ["windGustMs", "windDirection", "venueType", "paBoxCount", "riggingCapPerPoint"],
    "appliesWhen": [{"path": "venueType", "op": "neq", "value": "indoor"}],
    "appliesWhenText": "Solo en exterior o carpa; en interior el viento se ignora.",
    "usedBy": ["atmospheric", "alignment", "rigging", "acoustics", "visualizer3d"],
-   "reference": "Manual §5.1 D: 10–15 m/s = peligro (límite estructural), > 15 m/s = crítico (bajar el sistema). EN 1991-1-4 (carga de viento, rigging.ts) y Ostashev & Wilson (2015) para c_eff = c + v·û.",
+   "reference": "Manual §5.1 D: 10–15 m/s = peligro (límite estructural), > 15 m/s = crítico (bajar el sistema). Ostashev & Wilson (2015) para c_eff = c + v·û. «Detectar Clima» importa wind_speed_10m (media a 10 m).",
    "limitations": [
-    "El cálculo de rigging interpreta este valor como RÁFAGA de diseño a la altura del array. «Detectar Clima» importa la ráfaga máxima de la última hora a 10 m (desde el 2026-11-29; antes la media, que subestimaba la presión): con el array más alto o el terreno abierto el viento real es mayor (rigging.ts).",
     "Viento uniforme (sin perfil de altura ni turbulencia); la refracción por gradiente de viento no se modela.",
-    "Los avisos de viento (PELIGRO/CRÍTICO) solo se emiten en exterior, no en carpa, aunque en carpa el viento sí se aplica al retardo y al rigging.",
+    "Los límites estructurales (PELIGRO/CRÍTICO) se comparan con la RÁFAGA de diseño (el mayor de este valor y windGustMs) y solo se emiten en exterior, no en carpa, aunque en carpa el viento sí se aplica al retardo y al rigging.",
     "En interior el viento no entra en la velocidad del sonido, el retardo ni la carga de viento, pero SÍ reduce el índice acousticAnalysis.predictedCoherence (con 12 m/s pasa de 0.83 a 0.33 en el proyecto base): la fórmula no distingue el recinto.",
     "El motor acepta hasta 1000 m/s sin fallar, sin sentido físico."
+   ],
+   "default": 0
+  },
+  {
+   "kind": "number",
+   "aiAccess": "confirm",
+   "path": "windGustMs",
+   "label": "Viento: ráfaga de diseño (m/s)",
+   "section": "env",
+   "unit": "m/s",
+   "min": 0,
+   "max": 40,
+   "step": 0.1,
+   "typicalMin": 0,
+   "typicalMax": 20,
+   "description": "Ráfaga de DISEÑO a la altura del array: es la que carga el rigging (presión de pico, EN 1991-1-4) y la que se compara con los límites operativos de viento. 0 = sin dato: el rigging usa la velocidad media como ráfaga, lo que subestima la carga (la ráfaga real suele ser 1.5–2 veces la media). Nunca se usa una ráfaga menor que la media.",
+   "relatedTo": ["windSpeed", "venueType", "paBoxCount", "riggingCapPerPoint"],
+   "appliesWhen": [{"path": "venueType", "op": "neq", "value": "indoor"}],
+   "appliesWhenText": "Solo en exterior o carpa; en interior el viento se ignora.",
+   "usedBy": ["rigging"],
+   "reference": "EN 1991-1-4 (presión de pico q_p, ec. 4.8; c_f ec. 7.7) en rigging.ts calculateWindForce; Manual §5.1 D (límites 10/15 m/s).",
+   "limitations": [
+    "«Detectar Clima» la rellena con wind_gusts_10m de Open-Meteo: valor de MODELO para ahora a 10 m (Open-Meteo no documenta la agregación en `current`), no el máximo de la ventana del evento. Un array más alto o el terreno abierto reciben más viento: con la categoría de terreno II de la EN 1991-1-4, a 15–25 m de altura la velocidad de pico es ≈ 5–12 % mayor y la presión ≈ 11–26 % mayor que a 10 m; no se aplica ese perfil automáticamente.",
+    "Viento uniforme sobre el array, en la dirección de la resultante peso+viento."
    ],
    "default": 0
   },
@@ -222,7 +245,7 @@
    "description": "Rumbo DESDE el que sopla el viento según la API de clima (norte = 0°). Lo escribe el botón «Detectar Clima Local & Altitud»; un valor manual en «Dirección» lo borra.",
    "relatedTo": ["windDirection", "stageAzimuthDeg", "windSpeed"],
    "usedBy": [],
-   "limitations": ["El motor no lo lee. Su presencia indica que el viento se importó de una API (media de 10 min, no ráfaga).", "Sin control en la interfaz manual."]
+   "limitations": ["El motor no lo lee. Su presencia indica que el viento se importó de una API (media y ráfaga a 10 m).", "Sin control en la interfaz manual."]
   },
   {
    "kind": "number",
@@ -1412,7 +1435,7 @@
    "typicalMin": 250,
    "typicalMax": 2000,
    "description": "Carga de trabajo segura (SWL) de cada punto de colgado, dato del recinto o del rigger. El motor compara la carga por punto con ella: > 60 % advertencia, > 80 % crítico («no volar»).",
-   "relatedTo": ["riggingPointsPerArray", "paBoxCount", "paModel", "windSpeed"],
+   "relatedTo": ["riggingPointsPerArray", "paBoxCount", "paModel", "windSpeed", "windGustMs"],
    "usedBy": ["rigging", "logistics"],
    "reference": "Manual §11.3.1: teatros pequeños 250 kg, medianos 500 kg, arenas 1000 kg, estadios 2000 kg. Umbrales del código en index.ts (el manual da 60 % / 80 %).",
    "limitations": [
@@ -1610,9 +1633,17 @@
    "description": "Clase del amplificador. La interfaz la rellena sola al elegir marca y modelo (con «Genérico» fija clase AB). Sin modelo elegido el motor usa el factor de potencia conservador 0.70, sea cual sea esta clase; con modelo usa los datos del fabricante.",
    "relatedTo": ["amplifierBrand", "amplifierModel"],
    "options": [
-    {"value": "modern_pfc", "label": "modern_pfc", "explanation": "Moderno con corrección de factor de potencia (valor por defecto del proyecto)."},
-    {"value": "legacy_ab", "label": "legacy_ab", "explanation": "Clase AB heredada: factor de potencia de respaldo 0.70."},
-    {"value": "modern_d", "label": "modern_d", "explanation": "Clase D moderna: factor de potencia de respaldo 0.95."}
+    {
+     "value": "modern_pfc",
+     "label": "modern_pfc",
+     "explanation": "Moderno con corrección de factor de potencia (valor por defecto del proyecto). Solo informativo: el factor de potencia sale del modelo elegido o, sin modelo, es 0.70."
+    },
+    {
+     "value": "legacy_ab",
+     "label": "legacy_ab",
+     "explanation": "Clase AB heredada. Solo informativo (rótulo del PDF): el motor usa la clase del MODELO elegido para el inrush (×10) y su factor de potencia."
+    },
+    {"value": "modern_d", "label": "modern_d", "explanation": "Clase D moderna. Solo informativo (rótulo del PDF): el motor usa la clase del MODELO elegido para el inrush (×4) y su factor de potencia."}
    ],
    "usedBy": ["electrical", "pdfReport"],
    "limitations": [
@@ -2033,7 +2064,7 @@
    "severity": "warning",
    "kind": "consistency",
    "paths": ["towers[].height", "towers[].boxCount", "towers[].model"],
-   "reference": "splEngine.ts buildSystemSources (topZ = height); comprobado con el proyecto por defecto (z hasta −1.75 m)."
+   "reference": "splEngine.ts buildSystemSources (topZ = height); comprobado con altura 0 (proyectos antiguos: z hasta −1.75 m con 8 cajas)."
   },
   {
    "id": "tower-beyond-room",
@@ -2197,10 +2228,10 @@
   {
    "id": "wind-structural",
    "title": "Viento por encima de los límites estructurales",
-   "description": "De 10 a 15 m/s se considera límite de operación estructural; por encima de 15 m/s hay que bajar el sistema. El motor solo emite estos avisos en exterior, no en carpa.",
+   "description": "De 10 a 15 m/s se considera límite de operación estructural; por encima de 15 m/s hay que bajar el sistema. Se compara la RÁFAGA de diseño (el mayor de la velocidad media y la ráfaga indicada). El motor solo emite estos avisos en exterior, no en carpa.",
    "severity": "warning",
    "kind": "range",
-   "paths": ["windSpeed", "venueType"],
+   "paths": ["windSpeed", "windGustMs", "venueType"],
    "reference": "Manual §5.1 D e index.ts calculateAcousticAnalysis."
   },
   {
@@ -2222,12 +2253,12 @@
   },
   {
    "id": "wind-api-gust-at-10m",
-   "title": "Viento importado de una API (ráfaga a 10 m)",
-   "description": "El viento importado de la API de clima es la ráfaga máxima de la última hora a 10 m de altura. Un array más alto o un terreno abierto reciben más viento.",
+   "title": "Ráfaga de diseño del viento: origen y alcance",
+   "description": "El rigging carga el array con la RÁFAGA de diseño (windGustMs); sin ese dato usa la velocidad media como ráfaga, que subestima la presión. La ráfaga importada de la API es un valor de modelo para ahora a 10 m: un array más alto o un terreno abierto reciben más viento.",
    "severity": "info",
    "kind": "engine-limit",
-   "paths": ["windSpeed", "windFromBearingDeg"],
-   "reference": "lib/weather.ts (Open-Meteo wind_gusts_10m); rigging.ts calculateWindForce (EN 1991-1-4: el perfil de velocidad crece con la altura)."
+   "paths": ["windSpeed", "windGustMs", "windFromBearingDeg"],
+   "reference": "lib/weather.ts (Open-Meteo wind_speed_10m y wind_gusts_10m); rigging.ts calculateWindForce (EN 1991-1-4: el perfil de velocidad crece con la altura)."
   },
   {
    "id": "humidity-low",
@@ -2375,7 +2406,7 @@
   {
    "id": "generic-amp-estimate",
    "title": "Consumo estimado con un amplificador genérico",
-   "description": "Sin marca y modelo, el motor supone 3500 W de red por amplificador con un factor de potencia de respaldo; el dimensionado eléctrico es solo orientativo.",
+   "description": "Sin marca y modelo, el motor supone 3500 W de red por amplificador, un factor de potencia pesimista de 0.70 (cualquiera que sea la topología guardada), un 3.er armónico de hasta 57.7 % (tope 1/√3) y un inrush ×4: el neutro, los amperios y el generador salen sobredimensionados. El dimensionado eléctrico es solo orientativo hasta elegir la marca real.",
    "severity": "info",
    "kind": "engine-limit",
    "paths": ["amplifierBrand", "amplifierModel"],
@@ -2552,7 +2583,7 @@
    "id": "detect-local-weather",
    "label": "Detectar Clima Local & Altitud",
    "where": "Entorno y Atmósfera → Básico",
-   "description": "Pide la ubicación al navegador y consulta la API Open-Meteo para rellenar temperatura, humedad, viento (media de 10 min), dirección y altitud.",
+   "description": "Pide la ubicación al navegador y consulta la API Open-Meteo para rellenar temperatura, humedad, viento (velocidad media y ráfaga a 10 m, valores de modelo para ahora), dirección y altitud.",
    "permission": "user-only",
    "requires": null
   },
@@ -2880,7 +2911,7 @@
     "Viento = ráfaga de diseño introducida a la altura del array.",
     "Mecánica del array solo para modelos con fondo de caja publicado."
    ],
-   "inputs": ["windSpeed", "venueType", "paModel", "paBoxCount", "splayAngles", "riggingCapPerPoint", "riggingPointsPerArray", "bumperPickPointsM.front", "bumperPickPointsM.rear", "bridleConfig"],
+   "inputs": ["windSpeed", "windGustMs", "venueType", "paModel", "paBoxCount", "splayAngles", "riggingCapPerPoint", "riggingPointsPerArray", "bumperPickPointsM.front", "bumperPickPointsM.rear", "bridleConfig"],
    "outputs": [
     "logistics.riggingAnalysis.loadPerPoint",
     "logistics.riggingAnalysis.safetyStatus",
@@ -3162,6 +3193,7 @@
     "altitude",
     "altitudeUnit",
     "windSpeed",
+    "windGustMs",
     "windDirection",
     "stageAzimuthDeg",
     "precedenceMs",
@@ -3524,7 +3556,7 @@
    "path": "logistics.riggingAnalysis.safetyStatus",
    "label": "Estado del rigging",
    "producedBy": "rigging",
-   "meaning": "safe / warning (> 75 % de la capacidad) / critical (> 90 %, geometría o motor sin carga)."
+   "meaning": "safe / warning (> 60 % de la capacidad por punto) / critical (> 80 %, o geometría o motor sin reserva; se juzga el punto MÁS cargado)."
   },
   {"path": "logistics.riggingAnalysis.safetyMargin", "label": "Uso de la capacidad por punto", "producedBy": "rigging", "meaning": "Porcentaje de la capacidad máxima por punto que se usa.", "unit": "%"},
   {

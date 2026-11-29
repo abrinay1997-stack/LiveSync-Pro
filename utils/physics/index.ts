@@ -6,7 +6,7 @@ import { analyzeRoomModes, RoomModeAnalysis, calculateImageSourceReflections, an
 import { calculateComplexAlignment, calculateSubMainAlignment, endFireDepthM, SUB_ACOUSTIC_CENTRE_HEIGHT_M } from './alignment';
 import { calculateElectricalDynamics, generateElectricalDistribution, inrushMultiplierForTopology, amplifierMainsPower, estimateThirdHarmonicFraction, neutralCurrentWithHarmonics } from './electrical';
 import { calculateRiggingVectors, calculateWindForce, speakerFrontAreaM2, calculateArrayMechanics, WIND_UNSAFE_MS, WIND_STOP_SHOW_MS } from './rigging';
-import { RIGGING_CRITICAL_PCT, RIGGING_WARN_PCT } from '../../shared/schema/limits';
+import { RIGGING_CRITICAL_PCT, RIGGING_WARN_PCT, designWindGustMs } from '../../shared/schema/limits';
 import { calculateLineSourceDirectivity, curvedArrayHfPenalty, getLayoutMultiplier, getZoneLabel, getElementHeight } from './helpers';
 import { attenuationCoefficient, calculateAtmosphericLoss } from './atmospheric';
 import { generateRoomEQCorrection } from './roomEQ';
@@ -543,8 +543,10 @@ export const calculateAcousticAnalysis = (
 
     // --- SAFETY WARNINGS (WIND & FOH) ---
     if (state.venueType === 'outdoor') {
-        if (state.windSpeed > WIND_UNSAFE_MS) structuralWarnings.push(`PELIGRO ESTRUCTURAL: Viento de ${(state.windSpeed * 3.6).toFixed(0)} km/h excede límites de operación segura.`);
-        if (state.windSpeed > WIND_STOP_SHOW_MS) structuralWarnings.push(`CRÍTICO: DETENER SHOW. Viento de ${(state.windSpeed * 3.6).toFixed(0)} km/h requiere bajar el PA inmediatamente.`);
+        // Los límites operativos se comparan con la RÁFAGA de diseño (designWindGustMs: máx(media, ráfaga)); la refracción, con la media.
+        const gustMs = designWindGustMs(state);
+        if (gustMs > WIND_UNSAFE_MS) structuralWarnings.push(`PELIGRO ESTRUCTURAL: Viento de ${(gustMs * 3.6).toFixed(0)} km/h excede límites de operación segura.`);
+        if (gustMs > WIND_STOP_SHOW_MS) structuralWarnings.push(`CRÍTICO: DETENER SHOW. Viento de ${(gustMs * 3.6).toFixed(0)} km/h requiere bajar el PA inmediatamente.`);
 
         const isHeadwind = state.windDirection > 135 && state.windDirection < 225;
         const isCrosswind = (state.windDirection > 45 && state.windDirection < 135) || (state.windDirection > 225 && state.windDirection < 315);
@@ -993,7 +995,10 @@ export const generateLogisticsReport = (
     const riggingWarnings: string[] = [];
     const paFace = speakerFrontAreaM2(findSpeakerModel(state.paModel, { category: 'top' })?.model);
     const arrayArea = state.paBoxCount * paFace.areaM2;
-    const windSpeed = state.venueType === 'indoor' ? 0 : Math.max(0, state.windSpeed || 0);
+    // Rigging: ráfaga de DISEÑO (windGustMs) y, si no hay dato, la velocidad media como ráfaga (auditoría 29-nov, F2: la media sigue
+    // gobernando la acústica; no se mezclan las dos magnitudes en un solo campo).
+    const windSpeed = state.venueType === 'indoor' ? 0 : designWindGustMs(state);
+    const gustGiven = Number.isFinite(state.windGustMs) && (state.windGustMs as number) > 0;
     const mainWind = calculateWindForce(windSpeed, arrayArea);
     if (windSpeed > 0) {
         if (paFace.source === 'fallback') {
@@ -1001,7 +1006,9 @@ export const generateLogisticsReport = (
         }
         riggingWarnings.push(
             `VIENTO EN EL PA: ${Math.ceil(mainWind.forceKg)} kg por array (q = ${mainWind.pressurePa.toFixed(0)} Pa, c_f = ${mainWind.forceCoefficient}, A = ${arrayArea.toFixed(2)} m², EN 1991-1-4). ` +
-            `Supone que ${state.windSpeed} m/s es la ráfaga de diseño a la altura del array; con la velocidad media la carga real es mayor.`
+            (gustGiven
+                ? `Usa ${windSpeed} m/s como ráfaga de diseño a la altura del array.`
+                : `Sin ráfaga de diseño indicada: usa la velocidad media (${windSpeed} m/s) como ráfaga; la ráfaga real suele ser 1.5–2 veces mayor y la carga, mucho más.`)
         );
     }
 
@@ -1011,7 +1018,7 @@ export const generateLogisticsReport = (
     const loadPerPoint = Math.hypot(singleArrayTotalWeight * DYNAMIC_LOAD_FACTOR, mainWind.forceKg) / state.riggingPointsPerArray;
 
     const capacity = state.riggingCapPerPoint || 1000;
-    const usagePercent = (loadPerPoint / capacity) * 100;
+    let usagePercent = (loadPerPoint / capacity) * 100;
 
     let safetyStatus: 'safe' | 'warning' | 'critical' = 'safe';
     // Umbrales 60/80 % (shared/schema/limits.ts, decisión H-05 del 2026-11-29): los del manual §11.3.1, los más prudentes.
@@ -1022,10 +1029,10 @@ export const generateLogisticsReport = (
     // capacidad estructural por punto, pero la interfaz muestra ambos juntos; un estado de rigging "seguro" con el aviso
     // "DETENER SHOW" a la vista era incoherente (auditoría del configurador, 2026-10). Un aviso operativo eleva el estado.
     if (state.venueType === 'outdoor') {
-        if (state.windSpeed > WIND_STOP_SHOW_MS) {
+        if (windSpeed > WIND_STOP_SHOW_MS) {
             safetyStatus = 'critical';
-            riggingWarnings.push(`VIENTO SOBRE EL LÍMITE OPERATIVO: ${state.windSpeed} m/s supera ${WIND_STOP_SHOW_MS} m/s; el PA debe bajarse aunque la capacidad por punto alcance.`);
-        } else if (state.windSpeed > WIND_UNSAFE_MS && safetyStatus === 'safe') {
+            riggingWarnings.push(`VIENTO SOBRE EL LÍMITE OPERATIVO: ${windSpeed} m/s supera ${WIND_STOP_SHOW_MS} m/s; el PA debe bajarse aunque la capacidad por punto alcance.`);
+        } else if (windSpeed > WIND_UNSAFE_MS && safetyStatus === 'safe') {
             safetyStatus = 'warning';
         }
     }
@@ -1066,9 +1073,19 @@ export const generateLogisticsReport = (
             // El reparto igual (loadPerPoint) subestima el motor más cargado si el CdG no
             // está a mitad de camino entre los puntos: se comprueba el más cargado.
             const worst = Math.max(m.frontKg, m.rearKg);
-            if (worst > capacity) {
+            // El motor más cargado se juzga con los MISMOS umbrales 60/80 % que el reparto igual (auditoría 29-nov, F3: antes solo se
+            // marcaba «crítico» por encima del 100 %, de modo que un motor al 99 % salía «seguro» mientras el manual dice «NO VOLAR» > 80 %)
+            // y el margen que se muestra es el del peor punto, no el del reparto ideal.
+            const worstPct = (worst / capacity) * 100;
+            usagePercent = Math.max(usagePercent, worstPct);
+            const side = m.frontKg >= m.rearKg ? 'delantero' : 'trasero';
+            const detail = `motor ${side} con ${Math.ceil(worst)} kg (CdG y factor dinámico ${DYNAMIC_LOAD_FACTOR}) = ${worstPct.toFixed(0)} % de la capacidad por punto (${capacity} kg)`;
+            if (worstPct > RIGGING_CRITICAL_PCT) {
                 safetyStatus = 'critical';
-                riggingWarnings.push(`ARRAY: motor ${m.frontKg >= m.rearKg ? 'delantero' : 'trasero'} con ${Math.ceil(worst)} kg (CdG y factor dinámico ${DYNAMIC_LOAD_FACTOR}) > capacidad por punto ${capacity} kg.`);
+                riggingWarnings.push(`ARRAY: ${detail}; supera el ${RIGGING_CRITICAL_PCT} % (${worst > capacity ? 'EXCEDE la capacidad' : 'sin reserva suficiente'}).`);
+            } else if (worstPct > RIGGING_WARN_PCT) {
+                if (safetyStatus === 'safe') safetyStatus = 'warning';
+                riggingWarnings.push(`ARRAY: ${detail}; supera el ${RIGGING_WARN_PCT} %.`);
             }
             if (m.status !== 'ok') safetyStatus = 'critical';
         }
@@ -1085,10 +1102,14 @@ export const generateLogisticsReport = (
     let avgWattsPerAmp = 3500;
     // Sin modelo de amplificador («Genérico (Estimación Conservadora)») el FP es el CONSERVADOR 0.70, sea cual sea la topología
     // guardada en el proyecto: un amplificador sin PFC (clase AB convencional) ronda 0.6–0.8 y 0.95 solo lo alcanzan los que
-    // llevan PFC (IEC 61000-3-2). Antes: 0.95 salvo `legacy_ab` (que la interfaz no permitía elegir), de modo que la etiqueta
+    // llevan corrección activa del factor de potencia (PFC). Antes: 0.95 salvo `legacy_ab` (que la interfaz no permitía elegir), de modo que la etiqueta
     // «conservadora» daba una corriente ≈ 26 % MENOR que el manual (§11.1.3: «FP conservador de 0.70»). Hallazgo H-06.
     let pf = 0.7;
-    let inrushMultiplier = 4; // Conservative default
+    // Inrush sin modelo: ×4 (valor de la topología Class-D/SMPS, la más habitual hoy). A diferencia del PF y del neutro, NO es una cota
+    // superior: una clase AB con toroidal llega a ×10 (inrushMultiplierForTopology). Se deja en ×4 a propósito (auditoría 29-nov, F6): con el
+    // genérico el PF ya es el pesimista y subir también el pico solo agravaría un «CRÍTICO» que hoy ya sale siempre (ver generatorCanHandle,
+    // pendiente de un modelo de capacidad del generador); el arranque escalonado de los amplificadores es la mitigación habitual.
+    let inrushMultiplier = 4;
     let usingGenericAmp = true;
     const dutyProfile = state.ampDutyProfile ?? 'music';
     let dutyCycleUsed: number | null = null;

@@ -14,7 +14,7 @@
  *  - Una regla nunca lanza: runRules descarta la que falle con un estado malformado.
  *  - `kind: 'engine-limit'` marca lo que el motor no puede representar con la configuración pedida.
  */
-import { RIGGING_WARN_PCT, RIGGING_CRITICAL_PCT } from './limits';
+import { RIGGING_WARN_PCT, RIGGING_CRITICAL_PCT, designWindGustMs } from './limits';
 import type { CatalogEntry, CatalogId, CatalogSpec, Issue, RuleSpec, Severity } from './types';
 
 type S = Record<string, any>;
@@ -424,7 +424,7 @@ export const RULES: Rule[] = [
     id: 'tower-underground', title: 'Torre con cajas por debajo del suelo', kind: 'consistency', severity: 'warning',
     description: 'La altura de la torre es la de su caja SUPERIOR sobre el suelo (absoluta). Con una columna de N cajas, si esa altura es menor que (N − 0.5) × altura de caja, las cajas inferiores quedan bajo el suelo. Era el valor por defecto de los proyectos antiguos (0).',
     paths: ['towers[].height', 'towers[].boxCount', 'towers[].model'],
-    reference: 'splEngine.ts buildSystemSources (topZ = height); comprobado con el proyecto por defecto (z hasta −1.75 m).',
+    reference: 'splEngine.ts buildSystemSources (topZ = height); comprobado con altura 0 (proyectos antiguos: z hasta −1.75 m con 8 cajas).',
     check: (s, ctx) => arr<S>(s.towers).flatMap((t, i) => {
       const n = num(t?.boxCount), top = num(t?.height) ?? 0;
       if (n === undefined || n < 1) return [];
@@ -664,14 +664,14 @@ export const RULES: Rule[] = [
   // ===== Viento y atmósfera =====
   {
     id: 'wind-structural', title: 'Viento por encima de los límites estructurales', kind: 'range', severity: 'warning',
-    description: 'De 10 a 15 m/s se considera límite de operación estructural; por encima de 15 m/s hay que bajar el sistema. El motor solo emite estos avisos en exterior, no en carpa.',
-    paths: ['windSpeed', 'venueType'],
+    description: 'De 10 a 15 m/s se considera límite de operación estructural; por encima de 15 m/s hay que bajar el sistema. Se compara la RÁFAGA de diseño (el mayor de la velocidad media y la ráfaga indicada). El motor solo emite estos avisos en exterior, no en carpa.',
+    paths: ['windSpeed', 'windGustMs', 'venueType'],
     reference: 'Manual §5.1 D e index.ts calculateAcousticAnalysis.',
     check: (s) => {
-      const w = num(s.windSpeed);
-      if (w === undefined || isIndoor(s)) return [];
-      if (w > WIND_CRITICAL_MS) return [{ severity: 'error', message: `Viento de ${f1(w)} m/s (${f0(w * 3.6)} km/h): CRÍTICO, por encima de ${WIND_CRITICAL_MS} m/s hay que bajar el PA.` }];
-      if (w > WIND_DANGER_MS) return [{ message: `Viento de ${f1(w)} m/s (${f0(w * 3.6)} km/h): límite de operación estructural (${WIND_DANGER_MS}–${WIND_CRITICAL_MS} m/s).` }];
+      const w = designWindGustMs(s);
+      if (w <= 0 || isIndoor(s)) return [];
+      if (w > WIND_CRITICAL_MS) return [{ severity: 'error', message: `Viento (ráfaga de diseño) de ${f1(w)} m/s (${f0(w * 3.6)} km/h): CRÍTICO, por encima de ${WIND_CRITICAL_MS} m/s hay que bajar el PA.` }];
+      if (w > WIND_DANGER_MS) return [{ message: `Viento (ráfaga de diseño) de ${f1(w)} m/s (${f0(w * 3.6)} km/h): límite de operación estructural (${WIND_DANGER_MS}–${WIND_CRITICAL_MS} m/s).` }];
       return [];
     }
   },
@@ -698,14 +698,20 @@ export const RULES: Rule[] = [
     }
   },
   {
-    id: 'wind-api-gust-at-10m', title: 'Viento importado de una API (ráfaga a 10 m)', kind: 'engine-limit', severity: 'info',
-    description: 'El viento importado de la API de clima es la ráfaga máxima de la última hora a 10 m de altura. Un array más alto o un terreno abierto reciben más viento.',
-    paths: ['windSpeed', 'windFromBearingDeg'],
-    reference: 'lib/weather.ts (Open-Meteo wind_gusts_10m); rigging.ts calculateWindForce (EN 1991-1-4: el perfil de velocidad crece con la altura).',
+    id: 'wind-api-gust-at-10m', title: 'Ráfaga de diseño del viento: origen y alcance', kind: 'engine-limit', severity: 'info',
+    description: 'El rigging carga el array con la RÁFAGA de diseño (windGustMs); sin ese dato usa la velocidad media como ráfaga, que subestima la presión. La ráfaga importada de la API es un valor de modelo para ahora a 10 m: un array más alto o un terreno abierto reciben más viento.',
+    paths: ['windSpeed', 'windGustMs', 'windFromBearingDeg'],
+    reference: 'lib/weather.ts (Open-Meteo wind_speed_10m y wind_gusts_10m); rigging.ts calculateWindForce (EN 1991-1-4: el perfil de velocidad crece con la altura).',
     check: (s) => {
-      const w = num(s.windSpeed);
-      return s.windFromBearingDeg !== undefined && s.windFromBearingDeg !== null && w !== undefined && w > 0 && !isIndoor(s)
-        ? [{ message: `El viento (${f1(w)} m/s) viene de la API de clima: ráfaga máxima de la última hora a 10 m. Si el array cuelga más alto o el terreno es abierto, la presión será mayor: confirme con el parte meteorológico del recinto.` }] : [];
+      if (isIndoor(s)) return [];
+      const mean = num(s.windSpeed) ?? 0, gust = num(s.windGustMs) ?? 0;
+      if (mean > 0 && gust <= 0) {
+        return [{ message: `Hay ${f1(mean)} m/s de viento medio y ninguna ráfaga de diseño: el rigging usa la media como ráfaga, que subestima la carga (la ráfaga suele ser 1.5–2 veces mayor). Indica la ráfaga de diseño a la altura del array.`, suggestion: [{ path: 'windGustMs', value: Math.round(mean * 2 * 10) / 10, why: 'Ráfaga ≈ 2 × la media (valor orientativo: confirma con el parte meteorológico del recinto).' }] }];
+      }
+      if (gust > 0 && s.windFromBearingDeg !== undefined && s.windFromBearingDeg !== null) {
+        return [{ message: `La ráfaga (${f1(gust)} m/s) viene de la API de clima: valor de modelo para ahora a 10 m, no el máximo del evento. Si el array cuelga más alto o el terreno es abierto, la presión será mayor: confirma con el parte meteorológico del recinto.` }];
+      }
+      return [];
     }
   },
   {
@@ -916,10 +922,10 @@ export const RULES: Rule[] = [
   },
   {
     id: 'generic-amp-estimate', title: 'Consumo estimado con un amplificador genérico', kind: 'engine-limit', severity: 'info',
-    description: 'Sin marca y modelo, el motor supone 3500 W de red por amplificador con un factor de potencia de respaldo; el dimensionado eléctrico es solo orientativo.',
+    description: 'Sin marca y modelo, el motor supone 3500 W de red por amplificador, un factor de potencia pesimista de 0.70 (cualquiera que sea la topología guardada), un 3.er armónico de hasta 57.7 % (tope 1/√3) y un inrush ×4: el neutro, los amperios y el generador salen sobredimensionados. El dimensionado eléctrico es solo orientativo hasta elegir la marca real.',
     paths: ['amplifierBrand', 'amplifierModel'],
     reference: 'index.ts generateLogisticsReport (avgWattsPerAmp = 3500).',
-    check: (s) => (!(s.amplifierBrand && s.amplifierModel) ? [{ message: 'Sin marca y modelo de amplificador el consumo eléctrico usa una estimación genérica de 3500 W por equipo.' }] : [])
+    check: (s) => (!(s.amplifierBrand && s.amplifierModel) ? [{ message: 'Sin marca y modelo de amplificador el consumo eléctrico usa una estimación genérica (3500 W por equipo, factor de potencia 0.70): las corrientes y el neutro salen mayores que con un modelo real, por prudencia. Elige la marca y el modelo para afinarlo.' }] : [])
   },
 
   // ===== Red, FOH y procesador =====

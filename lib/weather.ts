@@ -1,38 +1,63 @@
 /**
  * Importación del clima actual desde Open-Meteo (API gratuita, sin clave).
  *
- * VIENTO = RÁFAGA. El rigging (`utils/physics/rigging.ts: calculateWindForce`) usa el viento como ráfaga de diseño a la
- * altura del array (EN 1991-1-4: la presión de pico q_p ≈ 1.7–2.4 × la dinámica de la media de 10 min). Hasta el 2026-11-29 se
- * importaba `wind_speed_10m` (la MEDIA de 10 min a 10 m), que subestimaba esa presión (hallazgo H-09 del inventario). Ahora
- * se importa `wind_gusts_10m`: la ráfaga máxima de la última hora a 10 m. Sigue siendo a 10 m: un array más alto o un terreno
- * abierto reciben más viento, y eso lo dice la regla `wind-api-gust-at-10m`; no se extrapola con un perfil inventado.
+ * VIENTO = DOS MAGNITUDES (auditoría independiente 29-nov, F2). La API da la velocidad media y la ráfaga a 10 m, y cada una va a su
+ * campo: `wind_speed_10m` → `windSpeed` (media; corrige el tiempo de vuelo del sonido y la refracción) y `wind_gusts_10m` →
+ * `windGustMs` (ráfaga de diseño; carga del rigging, EN 1991-1-4, y límites operativos). Mezclarlas en un campo hacía que importar la
+ * ráfaga corrigiera el rigging pero desplazara ≈ 3.5 ms el retardo de una torre a 60 m (periodo de 1 kHz = 1 ms).
+ *
+ * Limitaciones que el usuario debe conocer (las dice la regla `wind-api-gust-at-10m`): es un valor de MODELO meteorológico para
+ * AHORA a 10 m (Open-Meteo no documenta la agregación de la ráfaga en `current`; en la serie horaria es el máximo de la hora previa),
+ * no el máximo de la ventana del evento; un array más alto o un terreno abierto reciben más viento; no se extrapola con un perfil.
+ * Las unidades se piden y se COMPRUEBAN (`current_units`): si llegan en otra unidad se convierten y, si no se reconocen, no se escribe.
  *
  * Código puro (sin red ni React) para poder probarlo.
  */
 import type { AppState } from '../types';
 import { meteorologicalToStageWindDirection, DEFAULT_STAGE_AZIMUTH_DEG } from '../utils/physics/atmospheric';
 
-export const OPEN_METEO_CURRENT_FIELDS = 'temperature_2m,relative_humidity_2m,wind_gusts_10m,wind_direction_10m,surface_pressure';
+export const OPEN_METEO_CURRENT_FIELDS = 'temperature_2m,relative_humidity_2m,wind_speed_10m,wind_gusts_10m,wind_direction_10m,surface_pressure';
 
+/** Se pide el viento en m/s de forma explícita (no se depende del valor por defecto de la API). */
 export const openMeteoUrl = (lat: number, lon: number): string =>
-  `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=${OPEN_METEO_CURRENT_FIELDS}&hourly=temperature_2m&timezone=auto`;
+  `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=${OPEN_METEO_CURRENT_FIELDS}&wind_speed_unit=ms&hourly=temperature_2m&timezone=auto`;
 
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 
+/** m/s por unidad de velocidad de Open-Meteo (`current_units`); undefined si la unidad no se reconoce. */
+const MS_PER_UNIT: Record<string, number> = { 'm/s': 1, 'km/h': 1 / 3.6, mph: 0.44704, kn: 0.514444 };
+
+/** Velocidad → m/s según la unidad declarada por la API (sin unidad declarada se asume m/s, lo que se pidió en la URL). */
+export function windToMs(value: unknown, unit: unknown): number | undefined {
+  if (!finite(value)) return undefined;
+  const factor = unit === undefined || unit === null || unit === '' ? 1 : MS_PER_UNIT[String(unit)];
+  return factor === undefined ? undefined : value * factor;
+}
+
 /**
- * Campos del proyecto que se rellenan con la respuesta de Open-Meteo. La velocidad del viento llega en km/h (unidad por
- * defecto de la API) y se guarda en m/s. Lo que la API no envía (o no es un número) NO se toca: no se inventan valores.
+ * Campos del proyecto que se rellenan con la respuesta de Open-Meteo. Lo que la API no envía (o no es un número) NO se toca: no se
+ * inventan valores. Si llega la velocidad media pero no la ráfaga, `windGustMs` se pone a 0 («sin dato»: el rigging usa la media) para
+ * no dejar una ráfaga antigua de otro lugar o de otra hora; el rumbo solo se actualiza junto con la velocidad.
  */
 export function weatherPatchFromOpenMeteo(data: any, stageAzimuthDeg: number = DEFAULT_STAGE_AZIMUTH_DEG): Partial<AppState> {
   const c = data?.current;
   if (!c) return {};
+  const units = data?.current_units ?? {};
   const patch: Partial<AppState> = {};
   if (finite(c.temperature_2m)) {
     patch.temperature = c.temperature_2m;
     patch.showtimeTemperature = c.temperature_2m; // sincronizada al principio
   }
   if (finite(c.relative_humidity_2m)) patch.humidity = c.relative_humidity_2m;
-  if (finite(c.wind_gusts_10m)) patch.windSpeed = c.wind_gusts_10m / 3.6; // km/h → m/s
+  const mean = windToMs(c.wind_speed_10m, units.wind_speed_10m);
+  const gust = windToMs(c.wind_gusts_10m, units.wind_gusts_10m);
+  if (mean !== undefined) {
+    patch.windSpeed = mean;
+    patch.windGustMs = gust !== undefined ? Math.max(gust, mean) : 0;
+  } else if (gust !== undefined) {
+    // Solo ráfaga: no se inventa una media. Se guarda la ráfaga para el rigging y se deja la media como estaba.
+    patch.windGustMs = gust;
+  }
   if (finite(c.wind_direction_10m)) {
     // Rumbo meteorológico (DESDE dónde sopla, norte = 0°) y su equivalente relativo al escenario.
     patch.windFromBearingDeg = c.wind_direction_10m;

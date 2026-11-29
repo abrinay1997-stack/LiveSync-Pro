@@ -60,3 +60,41 @@ describe('umbrales de rigging 60/80 %', () => {
     expect(ruleFor(100000)).toBeUndefined();
   });
 });
+
+describe('motor más cargado: mismos umbrales 60/80 % (auditoría independiente 29-nov, F3)', () => {
+  // Proyecto de referencia con los puntos del bumper en 0 y 1.2 m: reparto igual 484 kg por punto, pero el motor delantero real
+  // lleva 575.78 kg (tests/unit/physics/arrayMechanics.test.ts). Con capacidad C: igual = 484/C, peor = 575.78/C.
+  const WORST_KG = 575.7792;
+  const EQUAL_KG = 484;
+  const run = (cap: number) => runSystemSimulation({ ...base, venueType: 'indoor', bumperPickPointsM: { front: 0, rear: 1.2 }, riggingCapPerPoint: cap } as AppState).logistics.riggingAnalysis;
+
+  it('C = 850 kg: reparto igual 56.9 % (verde) pero el motor delantero 67.7 % → advertencia, y el margen mostrado es el del PEOR punto', () => {
+    const rig = run(850);
+    expect((EQUAL_KG / 850) * 100).toBeLessThan(RIGGING_WARN_PCT);
+    expect((WORST_KG / 850) * 100).toBeGreaterThan(RIGGING_WARN_PCT);
+    expect(rig.safetyStatus).toBe('warning');
+    expect(rig.safetyMargin).toBeCloseTo((WORST_KG / 850) * 100, 1);
+    expect(rig.warnings!.some((w) => w.includes('motor delantero') && w.includes('68 %'))).toBe(true);
+  });
+
+  it('C = 700 kg: reparto igual 69.1 % (advertencia) pero el motor delantero 82.3 % → CRÍTICO aunque no supere la capacidad', () => {
+    const rig = run(700);
+    expect((EQUAL_KG / 700) * 100).toBeLessThanOrEqual(RIGGING_CRITICAL_PCT);
+    expect(WORST_KG).toBeLessThan(700); // no excede el 100 %: antes salía «warning» (solo > 100 % era crítico)
+    expect(rig.safetyStatus).toBe('critical');
+    expect(rig.safetyMargin).toBeCloseTo((WORST_KG / 700) * 100, 1);
+  });
+
+  it('C = 1000 kg: peor punto 57.6 % → verde, y el margen es 57.6 (no el 48.4 del reparto ideal)', () => {
+    const rig = run(1000);
+    expect(rig.safetyStatus).toBe('safe');
+    expect(rig.safetyMargin).toBeCloseTo(57.6, 1);
+    expect(rig.warnings!.some((w) => w.startsWith('ARRAY: motor'))).toBe(false);
+  });
+
+  it('un motor sobre la capacidad sigue siendo crítico y lo dice (C = 500 kg)', () => {
+    const rig = run(500);
+    expect(rig.safetyStatus).toBe('critical');
+    expect(rig.warnings!.some((w) => w.includes('motor delantero con 576 kg') && w.includes('EXCEDE la capacidad'))).toBe(true);
+  });
+});

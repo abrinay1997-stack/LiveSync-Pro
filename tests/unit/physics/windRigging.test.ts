@@ -149,12 +149,32 @@ describe('Factor de seguridad del bridle (antes no se usaba)', () => {
     // T = 1500 kg por pata: W = 1500 × 2 × cos30° = 2598.08 kg, sin viento, f_d = 1
     const W = 1500 * 2 * Math.cos(Math.PI / 6);
 
-    it('SF 5:1 → MBS ≥ 7500 kg: basta la eslinga 2T (MBS 14000 kg, WLL 2000 ≥ 1500/0.8)', () => {
+    it('SF 5:1 → MBS ≥ 7500 kg: la 2T (WLL 2000) cumpliría MBS pero queda al 75 % > 60 %, así que se recomienda la 4T (37.5 %)', () => {
         const r = calculateRiggingVectors(W, { ...bridle30Static, safetyFactor: 5 }, 0, 0)!;
         expect(r.legTension).toBeCloseTo(1500, 1);
         expect(r.requiredBreakingStrength).toBeCloseTo(7500, 0);
-        expect(r.recommendedComponent).toBe('Polyester Round Sling 2T');
-        expect(r.achievedSafetyFactor).toBeCloseTo(14000 / 1500, 2);
+        // H-05 (umbrales 60/80 en el bridle): antes WLL ≥ T/0.8 → 2T al 75 %; ahora se prefiere una eslinga en el verde (≤ 60 %).
+        expect(r.recommendedComponent).toBe('Polyester Round Sling 4T');
+        expect(r.achievedSafetyFactor).toBeCloseTo(28000 / 1500, 2);
+        expect(r.alerts.some(a => a.includes('ALTA CARGA'))).toBe(false);
+    });
+
+    it('si ninguna eslinga queda ≤ 60 % pero una sí ≤ 80 %: se recomienda esa con aviso ALTA CARGA (estado «warning»)', () => {
+        // T = 7500 kg por pata: la 10T (WLL 10000) queda al 75 %; no hay eslinga mayor.
+        const Wbig = 7500 * 2 * Math.cos(Math.PI / 6);
+        const r = calculateRiggingVectors(Wbig, { ...bridle30Static, safetyFactor: 5 }, 0, 0)!;
+        expect(r.legTension).toBeCloseTo(7500, 0);
+        expect(r.recommendedComponent).toBe('Dyneema Sling 10T (Heavy Duty)');
+        expect(r.safetyStatus).toBe('warning');
+        expect(r.alerts.some(a => a.includes('ALTA CARGA: 75%'))).toBe(true);
+    });
+
+    it('si la mejor eslinga supera el 80 %: sobrecarga crítica (el aviso ya no es inalcanzable)', () => {
+        const Wbig = 9000 * 2 * Math.cos(Math.PI / 6); // 9000/10000 = 90 % en la mayor
+        const r = calculateRiggingVectors(Wbig, { ...bridle30Static, safetyFactor: 5 }, 0, 0)!;
+        expect(r.recommendedComponent).toBeUndefined();
+        expect(r.safetyStatus).toBe('critical');
+        expect(r.alerts.some(a => a.includes('SOBRECARGA COMPONENTE'))).toBe(true);
     });
 
     it('SF 10:1 → MBS ≥ 15000 kg: hace falta la 4T (MBS 28000 kg)', () => {
