@@ -4,8 +4,8 @@ Actualizado: 2026-11-29 (rama `claude/affectionate-faraday-gr7n50`). Para el due
 
 > ⚠️ **GitHub Actions no está ejecutando nada desde hoy (29-nov).** Los tres últimos runs (CI de las dos confirmaciones de
 > hoy y el despliegue a staging) fallan en 1–3 segundos, sin pasos ni registros, **también el de una confirmación que solo
-> tocaba documentación**; hasta el 21-oct todo corría en verde. No es el código: lo verifiqué en local (1046 pruebas en la
-> aplicación y 363 en el servidor, tipos y inventario en verde). El patrón es el de una cuenta de GitHub con el uso de
+> tocaba documentación**; hasta el 21-oct todo corría en verde. No es el código: lo verifiqué en local (1076 pruebas en la
+> aplicación y 363 en el servidor, tipos e inventario en verde, y el recorrido en navegador 53/53). El patrón es el de una cuenta de GitHub con el uso de
 > Actions bloqueado (facturación, límite de gasto o minutos agotados), pero **no puedo confirmar la causa desde aquí**.
 > Consecuencia: **staging sigue con el código del 21-oct** y los cambios de hoy no se han desplegado. Qué hacer: paso 0 de §2.
 
@@ -48,12 +48,18 @@ pasos de operación lo más masticados posible; los de operación siguen esperan
 - **Umbrales de rigging 60 % (aviso) / 80 % (crítico)**, una sola fuente (`shared/schema/limits.ts`) para el motor, las
   reglas y el manual. Elegí el criterio **más prudente** (el del manual) como margen de operación habitual: **no es un
   valor que fijen las normas** (DGUV V17/V18, ANSI E1.6) y la estimación no sustituye la verificación de un rigger.
-- **Amplificador «Genérico»: factor de potencia 0,70** (estimación **conservadora**). Efecto visible: el neutro estimado de
-  una instalación sube (p. ej. 86 → 261 A en el caso de regresión) porque con un factor bajo los armónicos de 3.er orden
-  pesan más; es una cota superior hasta que elijas la marca real del amplificador, y la interfaz lo dice.
-- **Clima: se importa la ráfaga** (`wind_gusts_10m`), que es la que manda para el rigging; la etiqueta pasa a «Viento:
-  ráfaga de diseño».
-- Auditoría independiente de estas cuatro decisiones en curso (informe `docs/auditorias/2026-10-configurador/INFORME.md` §5.1).
+- **Amplificador «Genérico»: factor de potencia 0,70** (estimación **conservadora**). Efecto visible: las corrientes suben
+  (101 → 137 A) y el neutro estimado también (86 → 211 A en el caso de regresión; con el tope físico del 3.er armónico, 1/√3,
+  que la auditoría independiente añadió: sin él habría salido 261 A). Es una cota superior hasta que elijas la marca real del
+  amplificador, y la interfaz lo dice.
+- **Viento en dos campos**: *velocidad media* (corrige retardos y refracción) y *ráfaga de diseño* (carga del rigging y límites
+  de 10/15 m/s; 0 = sin dato, se usa la media). «Detectar Clima» rellena las dos. Una primera versión usaba solo la ráfaga y la
+  auditoría independiente detectó que desplazaba ≈ 3,5 ms el retardo de una torre a 60 m: por eso son dos.
+- **Auditoría independiente de las cuatro decisiones (hecha):** 10 hallazgos, todos corregidos o documentados. Los más
+  importantes: la vista 3D y el DXF dibujaban las torres 5 m más altas que el motor (corregido); los umbrales 60/80 % no se
+  aplicaban al punto de rigging más cargado (corregido); los porcentajes 60/80 son un **criterio de LiveSync, no una norma**
+  (la referencia a contrastar es la DGUV 215-313, que además pide un 50 % del WLL en eslingas/cadenas/grilletes sobre personas:
+  queda como mejora). Detalle en `docs/auditorias/2026-10-configurador/INFORME.md` §5.1.
 
 **Privacidad y cuentas**
 - **Eliminar mi cuenta** (Planes → «Eliminar mi cuenta», `DELETE /api/auth/account`): hay que escribir tu correo; se
@@ -89,8 +95,8 @@ pasos de operación lo más masticados posible; los de operación siguen esperan
   servidor no se fía del navegador; el registro de sesiones tiene cuota por plan. Detalle en `docs/SEGURIDAD.md`.
 
 **Pruebas (última ejecución: 29-nov, en local)**
-- 1046 pruebas en la aplicación y 363 en el servidor, todas en verde; tipos e inventario al día.
-- Recorrido completo en un navegador real con IA **simulada**: 53/53 pasos (21-oct; no repetido tras los cambios de hoy).
+- 1076 pruebas en la aplicación y 363 en el servidor, todas en verde; tipos e inventario al día.
+- Recorrido completo en un navegador real con IA **simulada**: 53/53 pasos y 0 errores de consola (repetido el 29-nov tras los cambios).
 - Auditoría técnica del configurador: 124 superadas, 0 falladas, 4 no concluyentes (sin referencia fiable: no se dan por buenas).
 
 **Producto y negocio**
