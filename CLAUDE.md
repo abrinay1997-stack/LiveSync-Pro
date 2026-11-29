@@ -311,7 +311,7 @@ redirige a `/manual/` (307 de Workers Assets, conserva el hash). Caché inmutabl
 
 ## 7. Estado actual y próximos pasos (actualizar en cada sesión)
 
-Última actualización: **2026-10-21**. Informe de estado y hoja de ruta para el dueño: `docs/ESTADO_PROYECTO.md`
+Última actualización: **2026-11-29** (último trabajo de desarrollo: 2026-10-21). Informe de estado y hoja de ruta para el dueño: `docs/ESTADO_PROYECTO.md`
 (programación ≈ 90 %, operación ≈ 35 %, total ≈ 75–80 %). Staging en línea y probado por el dueño:
 `https://livesync-pro-staging.abrinay1997.workers.dev` (login Google; la IA de producción es solo Muse Spark contributor, §4.3).
 
@@ -368,6 +368,8 @@ En curso / siguiente:
       (`utils/pdfText.ts`), polar junto a su tabla, tabla de drift con sus 3 columnas.
 - [x] IA centralizada (§4.3), inventario técnico, asistente guiado minimalista de una pregunta por pantalla, panel de
       hallazgos, registro de ejecuciones y auditoría técnica (§4.6). Verificado en Chromium con IA simulada.
+- [ ] 👤 Dueño / staging: **el modelo real devolvió una respuesta vacía** (21-oct): repetir «Revisa mi diseño y dime los 3 mayores riesgos» y enviar captura del
+      error (staging lleva `AI_DEBUG=1`: añade `[diagnóstico de staging: …]` con la estructura del flujo, sin contenido); sin ella la causa sigue sin confirmar.
 - [ ] 👤 Dueño / staging: probar con el **modelo real** (Muse Spark) lo que aquí no se pudo: formato NDJSON y tasa de
       `AI_BAD_FORMAT`, latencia, `stream_options`, prompt largo, errores 401/429 de Meta, identidad, precios y la facturación
       de la cuenta de Meta (lista exacta en `docs/auditorias/2026-10-configurador/INFORME.md` §7). Borrar de GitHub/Cloudflare
