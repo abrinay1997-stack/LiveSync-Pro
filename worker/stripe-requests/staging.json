@@ -1,0 +1,5 @@
+{
+  "dry_run": true,
+  "promo": true,
+  "nota": "Petición sin datos secretos. Con dry_run=true solo simula (no crea nada en Stripe). Para crear de verdad: dry_run=false."
+}

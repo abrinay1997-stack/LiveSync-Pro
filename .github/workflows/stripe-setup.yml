@@ -7,7 +7,14 @@ name: Preparar Stripe
 #   production → clave REAL (sk_live_…) en el environment «production», y SOLO desde main.
 # El despliegue encuentra los precios por su lookup_key (livesync_<plan>_<month|year>): no hay que copiar ningún ID.
 # Guía: docs/GUIA_VARIABLES_DESPLIEGUE.md, fase 2.
+# Además del botón manual, se lanza al hacer push de un cambio en worker/stripe-requests/staging.json en la rama de la migración
+# (una «petición» sin datos secretos: {"dry_run": true|false, "promo": true|false}). GitHub solo muestra el botón «Run workflow» de un
+# flujo que ya está en la rama principal; este disparador permite usarlo ANTES del corte, como la copia de datos (import-data.yml).
+# Solo para staging: producción solo a mano y desde main.
 on:
+  push:
+    branches: [claude/affectionate-faraday-gr7n50]
+    paths: ['worker/stripe-requests/staging.json']
   workflow_dispatch:
     inputs:
       target:
@@ -30,7 +37,7 @@ permissions:
 jobs:
   stripe:
     runs-on: ubuntu-latest
-    environment: ${{ inputs.target }}
+    environment: ${{ inputs.target || 'staging' }}
     steps:
       - name: Producción solo desde main
         if: inputs.target == 'production' && github.ref != 'refs/heads/main'
@@ -46,10 +53,16 @@ jobs:
       - name: Preparar productos y precios
         env:
           STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SECRET_KEY }}
-          TARGET: ${{ inputs.target }}
+          EVENT: ${{ github.event_name }}
+          TARGET: ${{ inputs.target || 'staging' }}
           DRY_RUN: ${{ inputs.dry_run }}
           PROMO: ${{ inputs.promo }}
         run: |
+          if [ "$EVENT" = "push" ]; then
+            # Petición versionada (solo staging): se lee el JSON; ante cualquier duda, simulación.
+            DRY_RUN=$(node -p "String(require('./worker/stripe-requests/staging.json').dry_run !== false)")
+            PROMO=$(node -p "String(require('./worker/stripe-requests/staging.json').promo !== false)")
+          fi
           if [ -z "$STRIPE_SECRET_KEY" ]; then
             echo "::error::Falta el secreto STRIPE_SECRET_KEY en el environment '$TARGET' (Settings → Environments → $TARGET → Environment secrets)."
             exit 1

@@ -1,0 +1,4 @@
+{
+  "nota": "Petición sin datos. Un cambio en este archivo lanza .github/workflows/import-data.yml hacia STAGING (vacía antes la base de prueba). Los datos van de Supabase a D1 dentro del runner; solo se imprimen recuentos.",
+  "solicitud": 1
+}
