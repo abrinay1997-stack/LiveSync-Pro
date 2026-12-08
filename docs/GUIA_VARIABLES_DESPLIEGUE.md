@@ -187,7 +187,9 @@ a subir una clave real a staging o una de prueba a producción.
    *Add secret*): `STRIPE_SECRET_KEY` = la clave secreta de prueba (Stripe → *Developers* → *API keys* →
    *Secret key*, empieza por `sk_test_`).
 4. **Que el sistema cree los productos y precios por ti** (camino recomendado, 2 minutos): GitHub → pestaña
-   **Actions** → **Preparar Stripe** → *Run workflow* → entorno `staging`:
+   **Actions** → **Preparar Stripe** → *Run workflow* → entorno `staging` (si no ves el flujo en la lista es normal: vive en la rama
+   de la migración y GitHub solo muestra los botones de la rama principal; **avísame «ya puse la clave» y lo lanzo yo** desde
+   `worker/stripe-requests/staging.json`, primero simulando):
    1. Primero con **«Solo simular»** activado: no crea nada, solo muestra qué haría.
    2. Luego otra vez con «Solo simular» **desactivado**: crea (o reutiliza) los 3 productos, los **6 precios**
       (mensual y anual) y, si lo dejas marcado, la oferta **Fundadores** (cupón 30 % + código `FUNDADORES`,
