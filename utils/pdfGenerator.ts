@@ -542,7 +542,7 @@ export const generateSystemReportPDF = async (state: AppState, activeProject: Pr
                 ['Breaker Principal', elec.mainBreaker.rating === null ? `N/D ${elec.mainBreaker.type} (ver errores)` : `${elec.mainBreaker.rating}A ${elec.mainBreaker.type}`, elec.mainBreaker.busbarRating === null ? 'Busbar: N/D' : `Busbar: ${elec.mainBreaker.busbarRating}A`],
                 ['Voltaje Sistema', `${state.powerVoltage}V ${state.powerPhase === 'three' ? 'Trifásico' : 'Monofásico'}`, `PF: ${logistics.powerAnalysis.powerFactorUsed.toFixed(2)} (${logistics.powerAnalysis.usingGenericAmp ? 'Genérico, estimación conservadora' : ampTopologyLabel(state)})`],
                 ['Corriente Total', `${logistics.powerAnalysis.totalAmps.toFixed(1)} A`, `Potencia: ${(logistics.powerAnalysis.totalWatts / 1000).toFixed(1)} kW`],
-                ['Inrush Current', `${elec.inrushCurrent.peak.toFixed(0)} A pico`, `Duración: ${elec.inrushCurrent.duration}ms ${elec.inrushCurrent.generatorCanHandle ? '(OK Generador)' : '([!] CRÍTICO)'}`],
+                ['Inrush Current', `${elec.inrushCurrent.peak.toFixed(0)} A pico`, `Duración: ${elec.inrushCurrent.duration}ms${elec.inrushCurrent.peakOverBreaker === null ? '' : ` · ${elec.inrushCurrent.peakOverBreaker.toFixed(1)} × In del breaker`}${elec.inrushCurrent.breakerAdvice === 'ok' ? ' (OK; arranque escalonado recomendado)' : ' ([!] ver aviso)'}`],
                 ['Cable Principal', elec.cableSpecs.mainFeeder.size, `${elec.cableSpecs.mainFeeder.length}m - ${elec.cableSpecs.mainFeeder.type}${elec.cableSpecs.mainFeeder.harmonics ? ` · 3.er armónico ${(elec.cableSpecs.mainFeeder.harmonics.thirdHarmonicFraction * 100).toFixed(0)}%: sección por ${elec.cableSpecs.mainFeeder.harmonics.basis === 'neutral' ? 'neutro' : 'fase'}, factor ${elec.cableSpecs.mainFeeder.harmonics.reductionFactor} (IEC 60364-5-52 Tab. E.52.1)` : ''}`],
                 ['Sistema Tierra', elec.earthing.system, `${elec.earthing.earthStakeRequired ? 'Requiere estaca' : 'Tierra existente'} - Cable: ${elec.earthing.earthCableSize}`]
             ],
@@ -609,8 +609,14 @@ export const generateSystemReportPDF = async (state: AppState, activeProject: Pr
         if (logistics.electricalAnalysis.status === 'poor') {
             electricalWarnings.push(`[!] ADVERTENCIA: ${logistics.electricalAnalysis.advice}`);
         }
-        if (!elec.inrushCurrent.generatorCanHandle) {
-            electricalWarnings.push(`[!] INRUSH CRÍTICO: Pico de ${elec.inrushCurrent.peak.toFixed(0)}A puede disparar breakers o sobrecargar generador.`);
+        if (elec.inrushCurrent.breakerAdvice !== 'ok') {
+            const x = elec.inrushCurrent.peakOverBreaker === null ? 'más de' : `${elec.inrushCurrent.peakOverBreaker.toFixed(1)} ×`;
+            electricalWarnings.push(
+                `[!] ARRANQUE: pico estimado de ${elec.inrushCurrent.peak.toFixed(0)} A (${x} el calibre del breaker principal). ` +
+                (elec.inrushCurrent.breakerAdvice === 'curve_d_or_stagger'
+                    ? 'Con curva C (5–10 × In, IEC 60898-1) puede disparar: usar curva D o arranque escalonado de los amplificadores.'
+                    : 'Puede disparar incluso con curva D (10–20 × In): arranque escalonado de los amplificadores. Verificar el generador con el fabricante.')
+            );
         }
 
         if (electricalWarnings.length > 0) {

@@ -14,6 +14,16 @@ export interface BreakerSpec {
   phase: 'L1' | 'L2' | 'L3' | 'L1+L2+L3';
 }
 
+export type InrushBreakerAdvice = 'ok' | 'curve_d_or_stagger' | 'stagger';
+
+/** Riesgo de disparo del breaker por el pico de arranque (ver `ElectricalDistribution.inrushCurrent.breakerAdvice`). */
+export const inrushBreakerAdvice = (peakOverBreaker: number | null): InrushBreakerAdvice => {
+  if (peakOverBreaker === null || !Number.isFinite(peakOverBreaker)) return 'stagger';
+  if (peakOverBreaker < 5) return 'ok';
+  if (peakOverBreaker < 10) return 'curve_d_or_stagger';
+  return 'stagger';
+};
+
 export interface ElectricalDistribution {
   /** Incumplimientos de dimensionamiento (sin breaker/conductor normalizado). Vacío = OK. */
   errors: string[];
@@ -28,7 +38,15 @@ export interface ElectricalDistribution {
   inrushCurrent: {
     peak: number;
     duration: number; // ms
-    generatorCanHandle: boolean;
+    /** Pico de arranque ÷ calibre del breaker principal (múltiplos de In); null si no hay calibre normalizado. */
+    peakOverBreaker: number | null;
+    /**
+     * Riesgo de disparo magnético del breaker principal por el arranque (IEC 60898-1, Tabla 7: curva B 3–5 × In, C 5–10 × In,
+     * D 10–20 × In). El pico se compara directamente con esos umbrales (que son valores eficaces), lo que es CONSERVADOR en √2.
+     * 'ok' < 5 × In; 'curve_d_or_stagger' 5–10 × In (con curva C puede disparar); 'stagger' ≥ 10 × In (puede disparar incluso con D).
+     * Estimación: el multiplicador de arranque por topología es un valor típico, no un dato de fabricante.
+     */
+    breakerAdvice: InrushBreakerAdvice;
   };
   protections: {
     hasRCD: boolean;
@@ -706,9 +724,11 @@ export const generateElectricalDistribution = (
   // de fase (antes se dimensionaba por caída de tensión con I/2 — sin base normativa).
   const earthCableSizeMm2 = mainCable.sizeMm2 === null ? null : protectiveConductorSize(mainCable.sizeMm2);
 
-  // Generator can handle check (por fase, coherente con el inrush por fase)
-  const generatorRatedAmps = perPhaseCurrent * 1.5; // 150% sizing
-  const generatorCanHandle = inrushAmps <= generatorRatedAmps * 2;
+  // Arranque frente al breaker principal (IEC 60898-1, Tabla 7). Antes había un veredicto «generador» que comparaba el pico con 3 × la
+  // corriente de fase —un criterio sin fuente que daba «CRÍTICO» con cualquier multiplicador > 3, es decir, casi siempre—. La capacidad de
+  // un generador ante un arranque depende de su reactancia subtransitoria y de su regulador (ISO 8528), datos que la app no tiene: lo
+  // honesto es avisar del arranque escalonado y no emitir un veredicto sobre el generador.
+  const peakOverBreaker = mainBreakerRating === null ? null : inrushAmps / mainBreakerRating;
 
   return {
     errors,
@@ -722,7 +742,8 @@ export const generateElectricalDistribution = (
     inrushCurrent: {
       peak: parseFloat(inrushAmps.toFixed(1)),
       duration: 30, // ms
-      generatorCanHandle
+      peakOverBreaker: peakOverBreaker === null ? null : parseFloat(peakOverBreaker.toFixed(2)),
+      breakerAdvice: inrushBreakerAdvice(peakOverBreaker)
     },
     protections: {
       hasRCD: breakers.some(b => b.protectionType.includes('RCD')),

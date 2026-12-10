@@ -150,7 +150,7 @@ prueba, no del motor**. Se corrigieron antes de concluir nada:
 
 | Hallazgo | Clase | Gravedad |
 |---|---|---|
-| Estado de las cuatro decisiones del 29-nov (H-02, H-05, H-06, H-09): **resueltas** y revisadas por una auditoría independiente (§5.1); lo que queda abierto de esa revisión: `generatorCanHandle` compara el inrush con 3 × la corriente de fase y por eso sale «CRÍTICO» con cualquier multiplicador > 3 (falta un modelo de capacidad del generador); perfil «carga sobre personas» (50 % del WLL en eslingas, cadenas y grilletes); ráfaga del evento (máximo de la ventana, no del instante) y perfil de altura | defecto / mejora | media |
+| Estado de las cuatro decisiones del 29-nov (H-02, H-05, H-06, H-09): **resueltas** y revisadas por una auditoría independiente (§5.1); lo que queda abierto de esa revisión: `generatorCanHandle` comparaba el inrush con 3 × la corriente de fase y por eso salía «CRÍTICO» con cualquier multiplicador > 3 → **retirado el 10-dic**: el arranque se evalúa contra el breaker principal (IEC 60898-1 Tabla 7, `inrushBreakerAdvice`; el genérico ×4 queda en «ok» y la clase AB ×10 recomienda curva D o arranque escalonado), y falta un modelo de generador (reactancia subtransitoria, ISO 8528); perfil «carga sobre personas» (50 % del WLL en eslingas, cadenas y grilletes); ráfaga del evento (máximo de la ventana, no del instante) y perfil de altura | defecto / mejora | media |
 | H-08, H-29 y otros (ver `INVENTARIO_HALLAZGOS.md`, 31 hallazgos con evidencia archivo:línea y corrección propuesta) | varios | M / B |
 
 ### 5.4 Limitaciones del motor (no es un error; la IA debe decirlo y no inventar)

@@ -137,7 +137,8 @@ por defecto = altura del PA, máx. 30); umbrales de rigging 60/80 % en `shared/s
 topado en 1/√3 (neutro ≤ √3 × fase; sin tope daba 71 %); **viento en dos campos**: `windSpeed` = media (acústica: retardos, refracción) y
 `windGustMs` = ráfaga de diseño (rigging y límites operativos; 0 = sin dato → se usa la media), `lib/weather.ts` pide m/s, comprueba
 `current_units` y rellena ambos. Suite: 1073 tests (raíz) y 363 (worker).
-**Abiertos:** `generatorCanHandle` (inrush ≤ 3 × I fase, siempre «CRÍTICO» con multiplicador > 3: falta un modelo de capacidad del generador),
+**Abiertos:** capacidad real del generador ante el arranque (el veredicto `generatorCanHandle`, siempre «CRÍTICO», se retiró el 10-dic: ahora el arranque se juzga
+contra el breaker principal con IEC 60898-1 Tabla 7, `inrushBreakerAdvice`; falta un modelo de generador con su reactancia subtransitoria, ISO 8528),
 perfil «carga sobre personas» (50 % del WLL en eslingas/cadenas/grilletes, DGUV 215-313), ráfaga del EVENTO (máximo de la ventana, no del
 instante) y perfil de altura (EN 1991-1-4), mapa por bandas con 5 subfrecuencias (p95 1.5–3 dB por celda; modo `subFrequencies: 'adaptive'`
 disponible pero ~8× más lento), texto oficial del STI (espectro 250/500 Hz, ed. 5), torres sin inclinación,

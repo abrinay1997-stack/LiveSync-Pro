@@ -1107,8 +1107,8 @@ export const generateLogisticsReport = (
     let pf = 0.7;
     // Inrush sin modelo: ×4 (valor de la topología Class-D/SMPS, la más habitual hoy). A diferencia del PF y del neutro, NO es una cota
     // superior: una clase AB con toroidal llega a ×10 (inrushMultiplierForTopology). Se deja en ×4 a propósito (auditoría 29-nov, F6): con el
-    // genérico el PF ya es el pesimista y subir también el pico solo agravaría un «CRÍTICO» que hoy ya sale siempre (ver generatorCanHandle,
-    // pendiente de un modelo de capacidad del generador); el arranque escalonado de los amplificadores es la mitigación habitual.
+    // genérico el PF ya es el pesimista y subir también el pico solo agravaría el aviso de arranque (el veredicto «generador», siempre rojo,
+    // se retiró: ver `inrushBreakerAdvice` en electrical.ts); el arranque escalonado de los amplificadores es la mitigación habitual.
     let inrushMultiplier = 4;
     let usingGenericAmp = true;
     const dutyProfile = state.ampDutyProfile ?? 'music';

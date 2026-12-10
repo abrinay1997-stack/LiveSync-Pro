@@ -1,5 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { calculateElectricalDynamics, inrushMultiplierForTopology, generateElectricalDistribution, voiceCoilThermalCompressionDb } from '../../../utils/physics';
+import { inrushBreakerAdvice } from '../../../utils/physics/electrical';
+import { runSystemSimulation } from '../../../utils/systemEngine';
+import type { AppState } from '../../../types';
 import { REFERENCE_STATE } from '../../fixtures/referenceProject';
 
 describe('Inrush por topología (F3.2) y breaker por fase (F3.1)', () => {
@@ -125,5 +128,33 @@ describe('Compresión térmica de la bobina: 20·log10(R_hot/R_cold) (auditoría
     expect(voiceCoilThermalCompressionDb(0)).toBe(0);
     // Aluminio/CCAW α ≈ 0.00403 K⁻¹: 20·log10(1.403) = 2.941 dB
     expect(voiceCoilThermalCompressionDb(100, 0.00403)).toBeCloseTo(2.941, 3);
+  });
+});
+
+
+describe('Arranque frente al breaker principal (IEC 60898-1 Tabla 7; auditoría 29-nov: el veredicto «generador» salía siempre CRÍTICO)', () => {
+  it('umbrales: < 5 × In ok (la curva C no dispara); 5–10 × In curva D o escalonar; ≥ 10 × In escalonar', () => {
+    expect(inrushBreakerAdvice(0)).toBe('ok');
+    expect(inrushBreakerAdvice(4.99)).toBe('ok');
+    expect(inrushBreakerAdvice(5)).toBe('curve_d_or_stagger');
+    expect(inrushBreakerAdvice(9.99)).toBe('curve_d_or_stagger');
+    expect(inrushBreakerAdvice(10)).toBe('stagger');
+    expect(inrushBreakerAdvice(null)).toBe('stagger'); // sin calibre normalizado: no se da por bueno
+    expect(inrushBreakerAdvice(NaN)).toBe('stagger');
+  });
+
+  it('proyecto de referencia (genérico ×4, breaker ≥ 1.25 × I): no hay falso CRÍTICO — ratio ≤ 3.2 × In → ok', () => {
+    const d = runSystemSimulation(REFERENCE_STATE as AppState).logistics.electricalDistribution!;
+    expect(d.inrushCurrent.peakOverBreaker!).toBeLessThanOrEqual(4 / 1.25 + 0.01);
+    expect(d.inrushCurrent.peakOverBreaker!).toBeGreaterThan(2);
+    expect(d.inrushCurrent.breakerAdvice).toBe('ok');
+    expect('generatorCanHandle' in d.inrushCurrent).toBe(false); // el veredicto sin fuente se retiró
+  });
+
+  it('un amplificador clase AB (×10) pasa de «ok» a recomendar curva D o arranque escalonado', () => {
+    const ab = { ...REFERENCE_STATE, amplifierBrand: 'Crown', amplifierModel: 'XTi 6002' } as AppState;
+    const d = runSystemSimulation(ab).logistics.electricalDistribution!;
+    expect(d.inrushCurrent.peakOverBreaker!).toBeGreaterThanOrEqual(5);
+    expect(d.inrushCurrent.breakerAdvice).not.toBe('ok');
   });
 });
