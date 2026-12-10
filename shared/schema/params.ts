@@ -198,7 +198,7 @@ export const PARAMS: ParamSpec[] = [
 
   // ===== Pestaña «Recinto» =====
   enm({
-    path: 'venueType', label: 'Tipo de Recinto', section: 'env',
+    path: 'venueType', label: 'Tipo de Recinto', section: 'env', aiAccess: 'confirm',
     description: 'Cambia qué modelos acústicos se aplican: reverberación y modos de sala solo en interior; viento y avisos estructurales solo en exterior.',
     options: [
       o('outdoor', 'Outdoor Open Air', 'Aire libre. Sin reverberación (RT60 = 0): solo sonido directo y efecto suelo. Aplica el viento y todos los avisos estructurales de viento.'),

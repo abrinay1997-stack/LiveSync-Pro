@@ -238,10 +238,14 @@ prueba que hayas creado allí se borran (tu cuenta reaparece con su licencia rea
    Copia la cadena: empieza por `postgresql://postgres.ggxghpvfdbvhikvszuuk:` y termina en `…pooler.supabase.com:5432/postgres`.
 3. Sustituye `[YOUR-PASSWORD]` por la contraseña de la base de datos. Si no la recuerdas: **Project Settings →
    Database → Reset database password** (no afecta a la app actual, que no usa esa contraseña).
-4. En la caja fuerte de GitHub crea el secreto **`SUPABASE_DB_URL`** con esa cadena completa.
+4. En GitHub crea el secreto **`SUPABASE_DB_URL`** con esa cadena completa, pero como **secreto del entorno `staging`**, no del repositorio:
+   *Settings → Environments → staging → Environment secrets → Add secret*. (Como el repositorio es **público**, cualquier credencial con permiso
+   de escritura puede lanzar un flujo con los secretos del repositorio; esta cadena abre toda tu base de usuarios, así que conviene que solo la
+   vea el entorno que la necesita. En ese entorno, además, activa *Deployment branches → Selected branches* con la rama de la migración.)
 5. Avísame: lanzo la copia y te paso los recuentos (usuarios, proyectos, equipos, licencias).
 
-Cuando terminemos la migración (30 días después del corte), borra `SUPABASE_DB_URL` de GitHub.
+Cuando terminemos la migración (30 días después del corte), borra `SUPABASE_DB_URL` de GitHub **y cambia la contraseña de la base** (*Reset database password*): la cadena
+vivió en GitHub y no debe seguir sirviendo.
 
 ## FASE 3 — Producción (el corte; lo hacemos juntos)
 
@@ -276,7 +280,7 @@ Solo cuando staging esté verificado. Resumen (detalle en `docs/MIGRACION_CLOUDF
 
 | Nombre | Dónde se pone | Fase | ¿Obligatorio? | Para qué |
 |---|---|---|---|---|
-| `CLOUDFLARE_API_TOKEN` | Secreto del repositorio | 1 | Sí | Publicar en Cloudflare |
+| `CLOUDFLARE_API_TOKEN` | Secreto del repositorio *(recomendado: tokens distintos para `staging` y `production`, cada uno como secreto de su entorno y con el mínimo permiso)* | 1 | Sí | Publicar en Cloudflare |
 | `CLOUDFLARE_ACCOUNT_ID` | Secreto del repositorio | 1 | Sí | Saber en qué cuenta publicar |
 | `GOOGLE_CLIENT_ID` | Secreto del repositorio | 1 | Sí (para entrar) | Entrar con Google |
 | `GOOGLE_CLIENT_SECRET` | Secreto del repositorio | 1 | Sí (para entrar) | Entrar con Google |
@@ -289,7 +293,7 @@ Solo cuando staging esté verificado. Resumen (detalle en `docs/MIGRACION_CLOUDF
 | `STRIPE_SECRET_KEY` | Secreto del entorno (`staging`: prueba; `production`: real) | 2 / 3 | Para pagos | Cobrar |
 | `STRIPE_WEBHOOK_SECRET` | Secreto del entorno (igual que el anterior) | 2 / 3 | Para pagos | Activar Pro tras el pago |
 | `RESEND_API_KEY` | Secreto del repositorio | 3 | No | Correos automáticos |
-| `SUPABASE_DB_URL` | Secreto del repositorio | Copia de datos | Para copiar tus datos | Leer Supabase (borrar tras la migración) |
+| `SUPABASE_DB_URL` | Secreto del **entorno** `staging` (y `production` el día del corte) | Copia de datos | Para copiar tus datos | Leer Supabase (borrar y cambiar la contraseña tras la migración) |
 
 La firma de las sesiones (`SESSION_SECRET`) **se genera sola**: no tienes que crearla.
 

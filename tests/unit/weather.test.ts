@@ -82,3 +82,22 @@ describe('importación del clima (Open-Meteo): media y ráfaga por separado', ()
     expect(weatherPatchFromOpenMeteo(null)).toEqual({});
   });
 });
+
+describe('endurecimiento de la respuesta de la API (auditoría 10-dic, B6)', () => {
+  it.each(['constructor', '__proto__', 'toString', 'hasOwnProperty', 'valueOf'])('una unidad «%s» no resuelve a una propiedad del prototipo: no se escribe nada', (unit) => {
+    expect(windToMs(10, unit)).toBeUndefined();
+    const p = weatherPatchFromOpenMeteo({ current: { wind_speed_10m: 5, wind_gusts_10m: 12 }, current_units: { wind_speed_10m: unit, wind_gusts_10m: unit } });
+    expect(p.windSpeed).toBeUndefined();
+    expect(p.windGustMs).toBeUndefined();
+  });
+
+  it('valores absurdos o negativos se acotan al rango del inventario (0–40 m/s)', () => {
+    expect(windToMs(1e308, 'm/s')).toBe(40);
+    expect(windToMs(500, 'km/h')).toBe(40);
+    expect(windToMs(-5, 'm/s')).toBe(0);
+    const p = weatherPatchFromOpenMeteo({ current: { wind_speed_10m: 1e9, wind_gusts_10m: 1e9 } });
+    expect(p.windSpeed).toBe(40);
+    expect(p.windGustMs).toBe(40);
+  });
+});
+

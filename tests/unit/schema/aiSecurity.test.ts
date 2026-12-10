@@ -62,6 +62,9 @@ describe('M2 · supuestos que mejoran un margen de seguridad', () => {
 
   it.each([
     ['windSpeed', 0],
+    ['windGustMs', 0],
+    // Auditoría 10-dic, M4: pasar a «indoor» anula todo el viento del rigging (carga 260.8 kg → 0, estado critical → safe).
+    ['venueType', 'indoor'],
     ['ampDutyProfile', 'music'],
     ['amplifierBrand', 'Lab Gruppen'],
   ])('%s exige confirmación aparte', (path, value) => {

@@ -55,7 +55,7 @@ function fakeStripe(seed: { prices?: Row[] } = {}) {
     }
     if (method === 'GET' && path === '/promotion_codes') return json(200, { data: promos.filter((p) => p.code === params.get('code')) });
     if (method === 'POST' && path === '/promotion_codes') {
-      const p = { id: id('promo'), code: params.get('code'), coupon: params.get('coupon'), max_redemptions: Number(params.get('max_redemptions')), expires_at: Number(params.get('expires_at')) };
+      const p = { id: id('promo'), code: params.get('code'), coupon: { id: params.get('coupon') }, max_redemptions: Number(params.get('max_redemptions')), expires_at: Number(params.get('expires_at')) };
       promos.push(p);
       return json(200, p);
     }
@@ -202,3 +202,20 @@ describe('resolve (despliegue)', () => {
     await expect(runResolve({ key: KEY, target: 'staging', fetchImpl: s.fetchImpl })).rejects.toThrow(/no coincide/);
   });
 });
+
+describe('endurecimiento del cupón y de la salida (auditoría 10-dic, B7)', () => {
+  it('un cupón FUNDADORES30 existente con OTRO porcentaje NO se reutiliza como 30 %: se detiene sin escribir', async () => {
+    const s = fakeStripe();
+    s.coupons.push({ id: PROMO.couponId, percent_off: 100, duration: 'forever' } as any);
+    await expect(runSetup({ key: KEY, dryRun: false, withPromo: true, allowLive: false, fetchImpl: s.fetchImpl, now: 1_700_000_000_000 } as any)).rejects.toThrow(/no es de 30 %/);
+    expect(s.promos).toHaveLength(0);
+  });
+
+  it('un código FUNDADORES que apunta a OTRO cupón no se reutiliza', async () => {
+    const s = fakeStripe();
+    s.coupons.push({ id: PROMO.couponId, percent_off: 30, duration: 'forever' } as any);
+    s.promos.push({ id: 'promo_x', code: PROMO.code, coupon: { id: 'OTRO_CUPON' }, expires_at: 0 } as any);
+    await expect(runSetup({ key: KEY, dryRun: false, withPromo: true, allowLive: false, fetchImpl: s.fetchImpl, now: 1_700_000_000_000 } as any)).rejects.toThrow(/apunta a otro cupón/);
+  });
+});
+

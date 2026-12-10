@@ -14,6 +14,8 @@ const HINT: Record<string, string> = {
   SUBSCRIPTION_ACTIVE: 'Cancela primero tu suscripción en «Gestionar suscripción» (Planes y licencia). Cuando su baja quede programada, vuelve aquí.',
   TEAM_HAS_MEMBERS: 'Elimina a los miembros de tu equipo o disuelve el equipo y vuelve aquí.',
   CONFIRM_MISMATCH: 'El correo no coincide con el de tu cuenta.',
+  REAUTH_REQUIRED: 'Por seguridad, cierra sesión y vuelve a entrar con Google; después podrás eliminar tu cuenta (la sesión debe ser de los últimos 15 minutos).',
+  STRIPE_DELETE_FAILED: 'No se pudo cerrar tu cliente de pagos y no se ha borrado nada. Inténtalo de nuevo en unos minutos.',
   RATE_LIMITED: 'Demasiados intentos. Inténtalo de nuevo dentro de una hora.',
 };
 

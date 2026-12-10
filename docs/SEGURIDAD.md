@@ -17,7 +17,35 @@ Severidad: CRÍTICO = explotable hoy con impacto económico o de datos; ALTO; ME
 | S10 | BAJO | `leaveTeam` hace `UPDATE` directo del perfil desde el cliente. | `useProjectManager.ts:568` | Depende de S1 | Endpoint `/api/teams/leave` |
 | S11 | BAJO | Logs de depuración con datos de perfil en consola del navegador. | `useProjectManager.ts` | Ruido / PII en consola | Eliminados |
 
-## Mitigación inmediata mientras Supabase siga en producción
+## Estado en producción (Supabase legado) — 2026-12-10
+
+Una auditoría independiente del 10-dic comprobó (solo leyendo `pg_policies`, sin explotar nada) que **la mitigación de abajo nunca se había
+aplicado**: S1, S6 y S7 estaban abiertos en la base real, con la receta de explotación ya pública (el repositorio es público desde el 29-nov).
+**Se aplicó ese mismo día** como migración `security_profiles_lockdown_2026_12_10` (SQL y marcha atrás en
+`docs/seguridad/2026-12-10_supabase_profiles_lockdown.sql`), probada antes en una transacción que se deshizo sola (12 comprobaciones):
+- S1: un disparador solo deja que el cliente haga cambios que QUITAN privilegios (nombre, salir del equipo, caducar la propia licencia);
+  plan, nivel, fechas, campos de Stripe, rol y equipo quedan de solo lectura para el navegador. Las RPC `SECURITY DEFINER` y el webhook no se limitan.
+  Se conservó «salir del equipo» (la app actual lo hace con un UPDATE directo), que la REVOKE del texto de abajo habría roto.
+- S6: `profiles` solo se lee a uno mismo o al mismo equipo (función auxiliar `my_team_id()` para evitar la recursión de RLS).
+- La política `System can insert profiles WITH CHECK (true)` se eliminó; insertar el propio perfil solo se admite como `trial`/`member`.
+- S7: `anon` ya no ejecuta ninguna función del esquema `public`.
+- Verificación posterior: 11 perfiles intactos, 7 con plan activo (igual que antes), sin perfiles «activos» sin Stripe, licencia ni equipo (no hay señales de abuso previo).
+- **Residuo (bajo, desaparece con el corte):** las Edge Functions `stripe-portal` y `stripe-checkout` siguen tomando `userId` del cuerpo
+  (S2/S3); exigen sesión, pero un usuario conectado que conozca el UUID de otro podría abrir su portal de facturación. Tras cerrar S6 los UUID
+  ya no se pueden listar (solo los ven los compañeros de equipo) y hoy hay un único perfil con Stripe. Si el corte se demora, derivar `userId` de `auth.getUser(token)`.
+
+## Auditoría independiente del código nuevo (10-dic-2026)
+
+Sin críticos explotables en el código del Worker. Corregido: el borrado de cuenta (M2) ya no se esquiva con un canje `partner` mientras Stripe
+sigue cobrando; elimina también el cliente de Stripe (aborta si falla) y los contadores `rate_limits` del usuario; exige una sesión de ≤ 15 min
+(B1, ASVS 3.7.1); `venueType` pasa a `confirm` para la IA (M4: pasar a «interior» anulaba la carga de viento del rigging); la importación del
+clima rechaza unidades del prototipo y acota 0–40 m/s (B6); los scripts de Stripe validan los ids que escriben a `$GITHUB_ENV` y no reutilizan un
+cupón o código ajeno (B7); `.gitignore` cubre `.env.*`, `.dev.vars.*` y los exportes; `SECURITY.md` con canal de aviso privado y `CODEOWNERS`.
+**Pendiente del dueño (configuración de GitHub, no verificable desde el repo):** mover `CLOUDFLARE_API_TOKEN`, `SUPABASE_DB_URL` y la clave real de Stripe
+a *environments* con ramas permitidas y revisores (hoy cualquier credencial con permiso de escritura puede lanzar un flujo con los secretos del
+repositorio); activar *Private vulnerability reporting* y la regla *Require review from Code Owners*; sustituir `support@livesync.pro` (el dominio no existe).
+
+## Mitigación inmediata mientras Supabase siga en producción (APLICADA el 10-dic: ver arriba)
 
 Si el corte a Cloudflare se demora, aplicar en Supabase (SQL Editor):
 

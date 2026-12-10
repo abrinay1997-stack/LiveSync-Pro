@@ -22,6 +22,9 @@ export const OPEN_METEO_CURRENT_FIELDS = 'temperature_2m,relative_humidity_2m,wi
 export const openMeteoUrl = (lat: number, lon: number): string =>
   `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=${OPEN_METEO_CURRENT_FIELDS}&wind_speed_unit=ms&hourly=temperature_2m&timezone=auto`;
 
+/** Máximo del rango de `windGustMs` en el inventario (shared/schema/params.ts). */
+const MAX_WIND_MS = 40;
+
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 
 /** m/s por unidad de velocidad de Open-Meteo (`current_units`); undefined si la unidad no se reconoce. */
@@ -30,8 +33,12 @@ const MS_PER_UNIT: Record<string, number> = { 'm/s': 1, 'km/h': 1 / 3.6, mph: 0.
 /** Velocidad → m/s según la unidad declarada por la API (sin unidad declarada se asume m/s, lo que se pidió en la URL). */
 export function windToMs(value: unknown, unit: unknown): number | undefined {
   if (!finite(value)) return undefined;
-  const factor = unit === undefined || unit === null || unit === '' ? 1 : MS_PER_UNIT[String(unit)];
-  return factor === undefined ? undefined : value * factor;
+  const key = unit === undefined || unit === null || unit === '' ? null : String(unit);
+  // `Object.hasOwn`: una unidad como «constructor» o «__proto__» no debe resolver a una propiedad heredada del prototipo.
+  const factor = key === null ? 1 : Object.hasOwn(MS_PER_UNIT, key) ? MS_PER_UNIT[key] : undefined;
+  if (factor === undefined) return undefined;
+  // Acotado al rango válido del inventario (0–40 m/s): un valor absurdo de la API no llega al motor.
+  return Math.min(MAX_WIND_MS, Math.max(0, value * factor));
 }
 
 /**

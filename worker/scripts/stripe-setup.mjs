@@ -146,9 +146,20 @@ export async function runSetup({ key, fetchImpl = fetch, dryRun = false, withPro
     if (!coupon) {
       if (!dryRun) coupon = await api('POST', '/coupons', { id: PROMO.couponId, percent_off: PROMO.percent, duration: 'forever', name: `Fundadores ${PROMO.percent} %` });
       record('created', `cupón ${PROMO.couponId} (${PROMO.percent} % para siempre)`);
-    } else record('reused', `cupón ${PROMO.couponId}`);
-    const codes = await api('GET', '/promotion_codes', { code: PROMO.code, limit: 1 });
+    } else {
+      // Un cupón con otro porcentaje o con otra duración NO se reutiliza como «30 %»: se informa y se detiene (no se modifica nada).
+      if (coupon.percent_off !== PROMO.percent || coupon.duration !== 'forever' || coupon.valid === false) {
+        throw new Error(`El cupón ${PROMO.couponId} ya existe pero no es de ${PROMO.percent} % para siempre y válido (percent_off=${coupon.percent_off}, duration=${coupon.duration}, valid=${coupon.valid}). Revísalo en Stripe: no se reutiliza.`);
+      }
+      record('reused', `cupón ${PROMO.couponId}`);
+    }
+    const codes = await api('GET', '/promotion_codes', { code: PROMO.code, active: true, limit: 1 });
     let code = codes?.data?.[0] ?? null;
+    // El cupón del código llega como objeto (`coupon`) o, en las versiones nuevas de la API, como `promotion.coupon` (objeto o id).
+    const codeCoupon = code ? (code.coupon?.id ?? code.coupon ?? code.promotion?.coupon?.id ?? code.promotion?.coupon ?? null) : null;
+    if (code && codeCoupon && codeCoupon !== PROMO.couponId) {
+      throw new Error(`El código ${PROMO.code} ya existe pero apunta a otro cupón (${codeCoupon}). Revísalo en Stripe: no se reutiliza.`);
+    }
     if (!code) {
       const expiresAt = Math.floor(now / 1000) + PROMO.days * 86400;
       if (!dryRun) code = await api('POST', '/promotion_codes', { coupon: PROMO.couponId, code: PROMO.code, max_redemptions: PROMO.maxRedemptions, expires_at: expiresAt });
@@ -225,7 +236,12 @@ async function main() {
     if (process.env.GITHUB_STEP_SUMMARY) (await import('node:fs')).appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${md}\n`);
   } else if (cmd === 'resolve') {
     const out = await runResolve({ key, target: arg });
-    for (const [k, v] of Object.entries(out)) console.log(`RESOLVED_${k}=${v}`);
+    // Se escribe a $GITHUB_ENV: un valor con saltos de línea o `NOMBRE=valor` inyectaría variables de entorno en el resto del trabajo.
+    // Solo se emiten nombres y ids con la forma exacta de Stripe; lo demás se descarta con un aviso.
+    for (const [k, v] of Object.entries(out)) {
+      if (/^PRICE_[A-Z]+_(MONTHLY|ANNUAL)$/.test(k) && /^price_[A-Za-z0-9]{8,64}$/.test(String(v))) console.log(`RESOLVED_${k}=${v}`);
+      else console.error(`::warning::Se descartó un precio con forma no válida (${String(k).slice(0, 40)}).`);
+    }
   } else {
     console.error('Uso: node scripts/stripe-setup.mjs <setup [--target=staging|production] [--dry-run] [--no-promo] | resolve [staging|production]>');
     process.exit(2);

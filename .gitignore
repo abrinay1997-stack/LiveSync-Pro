@@ -27,6 +27,8 @@ dist-ssr
 .env
 .env.local
 .env.*.local
+.env.*
+!.env.example
 
 # Copias de trabajo temporales de agentes
 .claude/worktrees/
@@ -34,9 +36,15 @@ dist-ssr
 # Wrangler / Miniflare local
 .wrangler/
 .dev.vars
+.dev.vars.*
 
 # Exportes de base de datos (contienen datos personales)
 worker/scripts/out/
+export*.json
+import*.sql
+*.dump
+supabase-export*
+
 
 # Repos del manual y la base científica clonados por el CI (scripts/build-platform.mjs)
 satellites/

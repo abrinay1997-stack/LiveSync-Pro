@@ -271,7 +271,7 @@
   },
   {
    "kind": "enum",
-   "aiAccess": "propose",
+   "aiAccess": "confirm",
    "path": "venueType",
    "label": "Tipo de Recinto",
    "section": "env",

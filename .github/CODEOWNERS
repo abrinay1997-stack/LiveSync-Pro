@@ -1,0 +1,10 @@
+# Rutas sensibles: flujos que usan secretos, instrucciones que siguen las sesiones de agentes y el backend (auditoría de seguridad 10-dic-2026).
+# GitHub solo lo exige si la regla de rama tiene activado «Require review from Code Owners».
+/.github/            @abrinay1997-stack
+/.claude/            @abrinay1997-stack
+/CLAUDE.md           @abrinay1997-stack
+/SECURITY.md         @abrinay1997-stack
+/worker/src/         @abrinay1997-stack
+/worker/scripts/     @abrinay1997-stack
+/worker/migrations/  @abrinay1997-stack
+/worker/wrangler.jsonc @abrinay1997-stack

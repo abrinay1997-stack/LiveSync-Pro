@@ -88,7 +88,8 @@ if (secrets.OPENAI_API_KEY && !secrets.OPENAI_API_KEY.startsWith('sk-')) {
 }
 
 // Staging nunca cobra de verdad y producción nunca usa el modo de prueba.
-const stripeKey = secrets.STRIPE_SECRET_KEY;
+const stripeKey = typeof secrets.STRIPE_SECRET_KEY === 'string' ? secrets.STRIPE_SECRET_KEY.trim() : secrets.STRIPE_SECRET_KEY;
+if (stripeKey) secrets.STRIPE_SECRET_KEY = stripeKey; // sin espacios ni saltos de línea: una clave real con un espacio inicial se colaba en staging
 const wrongMode = target === 'staging' ? /^(sk|rk)_live_/ : /^(sk|rk)_test_/;
 if (stripeKey && wrongMode.test(stripeKey)) {
   console.log(

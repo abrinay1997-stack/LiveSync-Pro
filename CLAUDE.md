@@ -394,7 +394,15 @@ En curso / siguiente:
       3 productos y 6 precios por `lookup_key` (`livesync_<plan>_<month|year>`), oferta Fundadores opcional, idempotente, staging solo con
       claves de prueba y producción solo con reales. `docs/GUIA_VARIABLES_DESPLIEGUE.md` fase 2 y `docs/RUNBOOK_CORTE.md` (lista de pruebas de
       staging, corte, abortar, vuelta atrás).
-- [ ] 👤 Dueño: **reactivar GitHub Actions** (ver «Última actualización») y re-ejecutar el último «Deploy Cloudflare» para llevar a staging lo del 29-nov.
+- [x] GitHub Actions funciona desde que el dueño hizo el repo PÚBLICO (29-nov); staging al día con el código del 29-nov. Acciones a v5 (Node 24).
+- [x] **Seguridad 10-dic** (auditoría independiente del código nuevo + `docs/SEGURIDAD.md`): la mitigación documentada del Supabase LEGADO **nunca se había
+      aplicado** (S1 autoasignarse licencia, S6 perfiles legibles, S7 funciones para anon, con la receta ya pública): aplicada y verificada el 10-dic
+      (`docs/seguridad/2026-12-10_supabase_profiles_lockdown.sql`, con «salir del equipo» preservado y marcha atrás). Worker: borrado de cuenta con sesión ≤ 15 min,
+      cliente de Stripe eliminado, `paying` sin el bypass `partner`, `rate_limits` limpio; `venueType` `confirm` para la IA; endurecimiento de weather/Stripe scripts;
+      `SECURITY.md`, `CODEOWNERS`, `.gitignore`. Residuo bajo: Edge Functions `stripe-portal`/`stripe-checkout` toman `userId` del cuerpo (desaparece con el corte).
+- [ ] 👤 Dueño (GitHub): secretos sensibles (`SUPABASE_DB_URL`, token de Cloudflare, clave real de Stripe) en *environments* con ramas permitidas y revisores; activar
+      *Private vulnerability reporting* y *Require review from Code Owners*; sustituir `support@livesync.pro` (el dominio NO existe: cualquiera podría registrarlo y recibir
+      solicitudes de privacidad); decidir si el repo sigue público (el historial ya lo es). Faltan además `SUPABASE_DB_URL` (staging) y `STRIPE_SECRET_KEY` (staging) para la copia de datos y Stripe.
 
 Limitaciones del entorno de agentes (cloud): la red bloquea `api.cloudflare.com` y los dominios
 `*.livesyncpro.com`; el despliegue a Cloudflare se hace por GitHub Actions o por el conector.
