@@ -44,10 +44,10 @@ jobs:
         run: |
           echo "::error::Preparar Stripe en producción solo se permite desde main (rama actual: $GITHUB_REF)."
           exit 1
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
       - name: Preparar productos y precios

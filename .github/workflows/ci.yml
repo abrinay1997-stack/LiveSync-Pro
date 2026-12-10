@@ -17,10 +17,10 @@ jobs:
     name: Frontend (física + build)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
@@ -33,13 +33,13 @@ jobs:
       - name: Versiones fijadas de la plataforma
         id: platform
         run: node -e 'for (const s of require("./platform.json").sites) console.log(`${s.route}_repo=${s.repo}\n${s.route}_commit=${s.commit}`)' >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           repository: ${{ steps.platform.outputs.manual_repo }}
           ref: ${{ steps.platform.outputs.manual_commit }}
           path: satellites/manual
           persist-credentials: false
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           repository: ${{ steps.platform.outputs.ciencia_repo }}
           ref: ${{ steps.platform.outputs.ciencia_commit }}
@@ -58,10 +58,10 @@ jobs:
       run:
         working-directory: worker
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
