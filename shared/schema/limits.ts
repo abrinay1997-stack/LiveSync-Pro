@@ -11,11 +11,15 @@
  * modela (reparto desigual real entre puntos, ángulos de eslinga, desgaste, cargas auxiliares); (2) es el margen habitual de
  * operación en rigging de espectáculos; (3) un falso «CRÍTICO» cuesta una revisión; un falso «seguro», una caída. La estimación
  * NO sustituye la verificación de un rigger certificado con los datos del fabricante. Los porcentajes 60/80 son un CRITERIO DE LIVESYNC
- * (política de margen), NO un valor fijado por una norma: la referencia a contrastar es la DGUV Information 215-313 (antes BGI 810-3,
- * «Lasten über Personen»), según la lectura de la auditoría independiente del 29-nov (verificar contra el texto vigente): §1.4 exige un recargo dinámico de al menos el 20 % (el motor aplica 1.25) y §2.1/Anexo 3 limitan al 50 % del
- * WLL las eslingas, cadenas y grilletes que cargan sobre personas (un PA sobre público lo es: con 1.25 incluido, el 80 % del límite de
- * la app equivale a ≈ 64 % estático, y el 50 % de la DGUV sería más estricto aún; pendiente de un perfil «carga sobre personas»).
- *
+ * (política de margen), NO un valor fijado por una norma: la referencia que SÍ existe es la DGUV Información 215-313
+ * (antes BGI 810-3, «Lasten über Personen»), leída el 10-dic-2026 en su copia de archivo de la edición 03/2017 (marcada como sustituida: falta
+ * contrastarla con la edición vigente): §1.4 da como valor orientativo (Richtwert) un recargo dinámico de AL MENOS el 20 % para cargas en
+ * movimiento (el motor aplica 1.25); §2.1 (Tabla 1, Tabla 2b y §2.1.2) limita a LA MITAD de la carga de trabajo del fabricante (coeficiente de
+ * seguridad duplicado) los medios de enganche —eslingas, cadenas, grilletes y demás elementos metálicos del tren de carga— cuando hay personas
+ * debajo. Ninguna parte de ese texto fija 60 %, 75 %, 80 % ni 90 %: esos porcentajes son nuestros. Un PA sobre público es carga sobre personas,
+ * así que el criterio de esa norma (50 % del WLL del medio de enganche) es MÁS estricto que el 80 % «crítico» de la app; queda pendiente un
+ * perfil «carga sobre personas» (no se aplica solo porque `riggingCapPerPoint` es la capacidad declarada del punto, que puede ser un motor
+ * —con sus propias reglas— y no un medio de enganche). *
  * Código puro (sin dependencias).
  */
 export const RIGGING_WARN_PCT = 60;
